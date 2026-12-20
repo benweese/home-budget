@@ -2244,10 +2244,36 @@ const onTaxesYearless =
 	};
 interactions.push(
 	{
-		name: "taxes: the Member's list, read only",
-		path: "taxes?as=member",
+		name: "taxes: the Member's list, read only: the result and no numbers",
+		path: "taxes?as=member&taxes=owed",
 		forced: true,
-		run: onTaxes((p) => p.getByText("Only the admin adds or changes a form.").waitFor({ timeout: 5_000 })),
+		run: onTaxes((p) =>
+			p
+				.getByText(
+					"Only the admin adds or changes a form, and only the admin sees the numbers copied off them.",
+				)
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: the result of the return typed, and its form with mistakes",
+		path: "taxes?as=admin&taxes=owed",
+		forced: true,
+		run: onTaxes(
+			press("Change the result of the return"),
+			(p) => p.getByLabel("What did the return come to?").selectOption(""),
+			(p) => p.getByLabel("Amount, in dollars").fill("lots"),
+			press("Save the result"),
+			(p) => p.getByText("Say whether it is a refund or an amount owed.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: a childcare form with no provider tax ID warns",
+		path: TAXES,
+		forced: true,
+		run: onTaxes(press("Enter the numbers: Sample Daycare"), (p) =>
+			p.getByText("No provider tax ID is saved.").first().waitFor({ timeout: 5_000 }),
+		),
 	},
 	{
 		name: "taxes: the admin's list, the reminders and the worksheet",
@@ -2259,7 +2285,7 @@ interactions.push(
 	},
 	{
 		name: "taxes: every form entered",
-		path: "taxes?as=member&taxes=done",
+		path: "taxes?as=admin&taxes=done",
 		run: onTaxes((p) => p.getByText("(total of 2 forms)").first().waitFor({ timeout: 5_000 })),
 	},
 	{

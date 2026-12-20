@@ -111,7 +111,7 @@ function items(): readonly TaxItem[] {
 	];
 }
 
-type Scenario = "list" | "none" | "empty" | "done";
+type Scenario = "list" | "none" | "empty" | "done" | "refund" | "owed" | "care";
 
 function pageOf(scenario: Scenario, role: "admin" | "member", today: IsoDate = d("2026-02-20")): TaxesPage {
 	const all = items();
@@ -136,15 +136,47 @@ function pageOf(scenario: Scenario, role: "admin" | "member", today: IsoDate = d
 				today,
 			);
 		case "list":
+		case "refund":
+		case "owed":
+		case "care": {
+			const typed =
+				scenario === "refund"
+					? { result: { kind: "refund", cents: 142_500 } as const }
+					: scenario === "owed"
+						? { result: { kind: "owed", cents: 38_000 } as const }
+						: {};
+			// A childcare form saved and entered with no provider tax ID: it still counts as entered, and warns.
+			const care: TaxItem = {
+				...base,
+				id: "t7",
+				formKind: "childcare",
+				label: "Sample After-School Care",
+				holder: "household",
+				status: "entered",
+				values: {
+					kind: "childcare",
+					providerName: "Sample After-School Care",
+					providerTaxId: "",
+					amountPaidCents: 240_000,
+					childLabel: "Wednesday",
+				},
+			};
 			return taxesPage(
 				{
 					years: [2025, 2024],
-					year: { taxYear: 2025, appointmentDate: d("2026-03-05"), items: all, priorItems: all.slice(0, 5) },
+					year: {
+						taxYear: 2025,
+						appointmentDate: d("2026-03-05"),
+						items: scenario === "care" ? [...all, care] : all,
+						priorItems: all.slice(0, 5),
+						...typed,
+					},
 					people: PEOPLE,
 				},
 				role,
 				today,
 			);
+		}
 	}
 }
 
@@ -164,6 +196,7 @@ const ui = (over: Partial<TaxesUi> = {}): TaxesUi => ({
 	onEditItem: none,
 	onStartYear: none,
 	onChangeAppointment: none,
+	onChangeResult: none,
 	onMove: none,
 	onAskRemove: none,
 	onCancelRemove: none,
@@ -176,6 +209,10 @@ const ui = (over: Partial<TaxesUi> = {}): TaxesUi => ({
 	onRemoveCode: none,
 	onItemField: none,
 	onAppointment: none,
+	onResultKind: none,
+	onResultAmount: none,
+	onSaveResult: none,
+	onClearResult: none,
 	onSaveValues: none,
 	onSaveItem: none,
 	onSaveYear: none,
@@ -233,7 +270,19 @@ export function taxesStates(): readonly { readonly title: string; readonly node:
 		{ title: "Taxes: a year with no forms, the admin", node: show(pageOf("empty", "admin")) },
 		{ title: "Taxes: a year with no forms, a Member", node: show(pageOf("empty", "member")) },
 		{ title: "Taxes: the admin's list (reminders, every status, the worksheet)", node: show(admin) },
-		{ title: "Taxes: a Member's list (read only)", node: show(member) },
+		{ title: "Taxes: a Member's list (read only: no numbers, no worksheet)", node: show(member) },
+		{ title: "Taxes: a refund typed, the admin", node: show(pageOf("refund", "admin")) },
+		{ title: "Taxes: a refund typed, a Member", node: show(pageOf("refund", "member")) },
+		{ title: "Taxes: an amount owed typed, the admin", node: show(pageOf("owed", "admin")) },
+		{ title: "Taxes: an amount owed typed, a Member", node: show(pageOf("owed", "member")) },
+		{
+			title: "Taxes: a childcare form with no provider tax ID (card and worksheet row warn), the admin",
+			node: show(pageOf("care", "admin")),
+		},
+		{
+			title: "Taxes: a childcare form with no provider tax ID, a Member (the warning, no worksheet)",
+			node: show(pageOf("care", "member")),
+		},
 		{ title: "Taxes: every form entered", node: show(pageOf("done", "admin", d("2026-02-20"))) },
 		{
 			title: "Taxes: reminders overdue (the missing-forms check, three weeks late)",
@@ -368,6 +417,48 @@ export function taxesStates(): readonly { readonly title: string; readonly node:
 			title: "Form: start the next tax year",
 			node: show(pageOf("list", "admin", d("2027-01-04")), {
 				screen: { kind: "year", taxYear: 2026, appointment: "", errors: {} },
+			}),
+		},
+		{
+			title: "Form: type the result of the return",
+			node: show(admin, {
+				screen: {
+					kind: "result",
+					taxYear: 2025,
+					resultKind: "",
+					amountText: "",
+					hasResult: false,
+					errors: {},
+				},
+			}),
+		},
+		{
+			title: "Form: change or clear the result",
+			node: show(pageOf("owed", "admin"), {
+				screen: {
+					kind: "result",
+					taxYear: 2025,
+					resultKind: "owed",
+					amountText: "380.00",
+					hasResult: true,
+					errors: {},
+				},
+			}),
+		},
+		{
+			title: "Form: the result is refused",
+			node: show(admin, {
+				screen: {
+					kind: "result",
+					taxYear: 2025,
+					resultKind: "",
+					amountText: "lots",
+					hasResult: false,
+					errors: {
+						resultKind: "Say whether it is a refund or an amount owed.",
+						resultAmount: "Enter an amount in dollars and cents, like 12.50.",
+					},
+				},
 			}),
 		},
 		{

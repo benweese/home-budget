@@ -6,6 +6,7 @@ import {
 	taxDraftOf,
 	taxItemFormOf,
 	taxItemRead,
+	taxResultRead,
 	taxValuesRead,
 	TAX_FORM_FIELDS,
 	type TaxDraft,
@@ -318,5 +319,38 @@ describe("the details of a form on the list", () => {
 		const same = taxItemFormOf(existing);
 		expect(taxItemRead(same, ["gomez"], [existing])).toMatchObject({ ok: false, first: "label" });
 		expect(taxItemRead(same, ["gomez"], [existing], "t1").ok).toBe(true);
+	});
+});
+
+describe("taxResultRead", () => {
+	it("reads dollars into whole cents for a refund or owed", () => {
+		expect(taxResultRead("refund", "1,425.50")).toEqual({
+			ok: true,
+			result: { kind: "refund", cents: 142_550 },
+		});
+		expect(taxResultRead("owed", "$380")).toEqual({ ok: true, result: { kind: "owed", cents: 38_000 } });
+		expect(taxResultRead("owed", "0")).toEqual({ ok: true, result: { kind: "owed", cents: 0 } });
+	});
+
+	it("says a kind that isn't chosen and a mistyped amount, each on its own box, the kind first", () => {
+		expect(taxResultRead("", "12")).toMatchObject({ ok: false, first: "resultKind" });
+		expect(taxResultRead("refund", "")).toMatchObject({
+			ok: false,
+			first: "resultAmount",
+			errors: { resultAmount: "Enter an amount in dollars and cents, like 12.50." },
+		});
+		expect(taxResultRead("refund", "1.234")).toMatchObject({ ok: false, first: "resultAmount" });
+		const both = taxResultRead("", "x");
+		expect(both).toMatchObject({ ok: false, first: "resultKind" });
+		if (!both.ok) expect(Object.keys(both.errors).sort()).toEqual(["resultAmount", "resultKind"]);
+	});
+
+	it("refuses an amount over the limit with core's words", () => {
+		expect(taxResultRead("owed", "10,000,000.01")).toMatchObject({
+			ok: false,
+			first: "resultAmount",
+			errors: { resultAmount: "Enter an amount from $0.00 to $10,000,000.00." },
+		});
+		expect(taxResultRead("owed", "10,000,000.00").ok).toBe(true);
 	});
 });

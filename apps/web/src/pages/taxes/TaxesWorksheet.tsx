@@ -1,6 +1,7 @@
 import type { Worksheet, WorksheetForm, WorksheetRow, WorksheetSection } from "@home-budget/core";
 import { useId } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
+import { Icon } from "../../components/Icon.tsx";
 import { Money } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TAXES_WORDS as W } from "./taxes-words.ts";
@@ -27,6 +28,12 @@ function FormRows({ form, onCopy }: { form: WorksheetForm; onCopy: OnCopy }) {
 								<span class="taxes-ws-value">
 									<RowValue row={row} />
 								</span>
+								{row.warning !== undefined && (
+									<span class="taxes-ws-warning">
+										<Icon name="alert" />
+										{row.warning}
+									</span>
+								)}
 								{row.copyText !== "" && (
 									<Button
 										variant="secondary"

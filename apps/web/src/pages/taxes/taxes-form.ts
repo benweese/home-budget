@@ -15,6 +15,7 @@ import {
 	NE_VEHICLE_TAX_FIELDS,
 	NEST_529_FIELDS,
 	parseAmountText,
+	taxResultCheck,
 	taxItemCheck,
 	taxValuesCheck,
 	W2_FIELDS,
@@ -24,6 +25,8 @@ import {
 	type TaxItem,
 	type TaxItemField,
 	type TaxItemInput,
+	type TaxResult,
+	type TaxResultField,
 	type TaxValues,
 	type W2Box12,
 } from "@home-budget/core";
@@ -328,4 +331,27 @@ export function taxItemRead(
 	});
 	if (!checked.ok) return { ok: false, errors: checked.errors, first: checked.first };
 	return { ok: true, input: checked.item };
+}
+
+export type TaxResultRead =
+	| { readonly ok: true; readonly result: TaxResult }
+	| {
+			readonly ok: false;
+			readonly errors: Readonly<Partial<Record<TaxResultField, string>>>;
+			readonly first: TaxResultField;
+	  };
+
+/** Reads the typed result (a kind and dollars) into whole cents, then core's `taxResultCheck` decides; a mistake sits on its own box. */
+export function taxResultRead(kind: string, amountText: string): TaxResultRead {
+	const parsed = parseAmountText(amountText);
+	if ("problem" in parsed) {
+		const checked = taxResultCheck({ kind, cents: 0 });
+		return {
+			ok: false,
+			errors: { ...(checked.ok ? {} : checked.errors), resultAmount: parsed.problem },
+			first: checked.ok ? "resultAmount" : "resultKind",
+		};
+	}
+	const checked = taxResultCheck({ kind, cents: parsed.cents });
+	return checked.ok ? { ok: true, result: checked.result } : checked;
 }

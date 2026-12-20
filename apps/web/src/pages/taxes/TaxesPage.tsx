@@ -4,6 +4,7 @@ import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Chip } from "../../components/Chip.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { Money } from "../../components/Money.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { DataSource } from "../../data/data-source.ts";
@@ -14,7 +15,7 @@ import {
 	type Screen,
 	type TaxesController,
 } from "./taxes-controller.ts";
-import { ItemForm, ValuesForm, YearForm, type TaxesFormsUi } from "./TaxesForms.tsx";
+import { ItemForm, ResultForm, ValuesForm, YearForm, type TaxesFormsUi } from "./TaxesForms.tsx";
 import { WorksheetView } from "./TaxesWorksheet.tsx";
 import { REMINDER_STATE_WORDS, TAXES_WORDS as W } from "./taxes-words.ts";
 
@@ -30,6 +31,7 @@ export interface TaxesUi extends TaxesFormsUi {
 	readonly onEditItem: (id: string) => void;
 	readonly onStartYear: () => void;
 	readonly onChangeAppointment: () => void;
+	readonly onChangeResult: () => void;
 	readonly onMove: (id: string, to: "expected" | "received" | "entered") => void;
 	readonly onAskRemove: (id: string) => void;
 	readonly onCancelRemove: (id: string) => void;
@@ -117,6 +119,7 @@ function ItemCard({ row, canEdit, ui }: { row: TaxItemRow; canEdit: boolean; ui:
 				)}
 				{row.carriedFrom && <Chip>{W.carriedFrom}</Chip>}
 			</div>
+			{row.warning !== "" && <Banner tone="caution" title={row.warning} />}
 			<p class="taxes-line">{row.holderText}</p>
 			<p class="taxes-line taxes-muted">{row.whereText}</p>
 			{canEdit &&
@@ -247,11 +250,27 @@ function Glance({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
 			<h2 id={headingId}>{view.title}</h2>
 			<p class="taxes-headline">{view.countText}</p>
 			<p>{view.appointmentText}</p>
+			<p class="taxes-result" data-result={view.result?.kind ?? "none"}>
+				{view.result === null ? (
+					view.resultText
+				) : (
+					<>
+						{view.result.label}: <Money cents={view.result.signedCents} />
+					</>
+				)}
+			</p>
 			<div class="taxes-actions">
 				{view.canEdit && view.taxYear !== undefined && (
 					<span data-taxes-focus="appointment-edit">
 						<Button variant="secondary" onPress={ui.onChangeAppointment}>
 							{W.changeAppointment}
+						</Button>
+					</span>
+				)}
+				{view.canEdit && view.taxYear !== undefined && (
+					<span data-taxes-focus="result-edit">
+						<Button variant="secondary" onPress={ui.onChangeResult}>
+							{view.result === null ? W.typeResult : W.changeResult}
 						</Button>
 					</span>
 				)}
@@ -329,7 +348,7 @@ export function TaxesView({ state, message, view, ui, focus, onRetry }: TaxesVie
 	useLayoutEffect(() => {
 		if (focus.seq === 0) return;
 		const fallbacks =
-			/^(edit|add|keep|remove|numbers|item|year-start|appointment-edit):|^(add|year-start|appointment-edit)$/.test(
+			/^(edit|add|keep|remove|numbers|item|year-start|appointment-edit|result-edit):|^(add|year-start|appointment-edit|result-edit)$/.test(
 				focus.id,
 			)
 				? ["list-heading"]
@@ -358,6 +377,7 @@ export function TaxesView({ state, message, view, ui, focus, onRetry }: TaxesVie
 					)}
 					{screen.kind === "values" && <ValuesForm screen={screen} ui={ui} />}
 					{screen.kind === "item" && <ItemForm screen={screen} ui={ui} />}
+					{screen.kind === "result" && <ResultForm screen={screen} ui={ui} />}
 					{(screen.kind === "year" || screen.kind === "appointment") && (
 						<YearForm screen={screen} ui={ui} startText={view.startYear?.text ?? ""} />
 					)}
@@ -413,6 +433,7 @@ export function TaxesBody({ ctrl }: { ctrl: TaxesController }) {
 				},
 				onStartYear: ctrl.openYear,
 				onChangeAppointment: ctrl.openAppointment,
+				onChangeResult: ctrl.openResult,
 				onMove: (id, to) => {
 					void ctrl.move(id, to);
 				},
@@ -433,6 +454,14 @@ export function TaxesBody({ ctrl }: { ctrl: TaxesController }) {
 				onRemoveCode: ctrl.removeCode,
 				onItemField: ctrl.setItemField,
 				onAppointment: ctrl.setAppointment,
+				onResultKind: ctrl.setResultKind,
+				onResultAmount: ctrl.setResultAmount,
+				onSaveResult: () => {
+					void ctrl.saveResult();
+				},
+				onClearResult: () => {
+					void ctrl.saveResult(true);
+				},
 				onSaveValues: () => {
 					void ctrl.saveValues();
 				},
@@ -455,7 +484,7 @@ export function TaxesBody({ ctrl }: { ctrl: TaxesController }) {
 	);
 }
 
-/** Taxes: both people read the household's forms and numbers; only the admin changes them. Every sentence comes from core or the words file. */
+/** Taxes: both people read the checklist and the year's result; only the admin sees the numbers and changes anything. Every sentence comes from core or the words file. */
 export function TaxesPage({ source }: { source: DataSource }) {
 	const [ctrl] = useState(() => createTaxesController(source));
 	useEffect(() => {

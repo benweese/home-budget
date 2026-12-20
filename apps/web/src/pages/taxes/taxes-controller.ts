@@ -1,14 +1,20 @@
 /**
  * Everything the Taxes page does, as signals: loading a tax year, the screens a press opens (the numbers off one form, a form's
  * details, starting a year, the appointment), saving, moving a form one step, removing a form after a confirm step and copying a
- * worksheet line. It reads and writes only through a {@link DataSource} (`taxes`, `startTaxYear`, `editTaxYear`, `addTaxItem`,
+ * worksheet line. It reads and writes only through a {@link DataSource} (`taxes`, `startTaxYear`, `editTaxYear`, `saveTaxYearResult`, `addTaxItem`,
  * `editTaxItem`, `moveTaxItem`, `saveTaxValues`, `removeTaxItem`) and hands every rule to `@home-budget/core`: the page, its reminders
  * and its worksheet arrive already worded in the response, and `taxValuesCheck` / `taxItemCheck` read the forms. Nothing here works
  * out a tax or adds up a number. The components only show these signals, so this is also what the tests drive.
  */
 
 import { batch, signal } from "@preact/signals";
-import type { TaxesPage, TaxFormKind, TaxItem, TaxItemStatus } from "@home-budget/core";
+import {
+	centsInputText,
+	type TaxesPage,
+	type TaxFormKind,
+	type TaxItem,
+	type TaxItemStatus,
+} from "@home-budget/core";
 import type { TaxesResponse, TaxWriteField, TaxWriteResult } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
@@ -17,6 +23,7 @@ import {
 	taxDraftOf,
 	taxItemFormOf,
 	taxItemRead,
+	taxResultRead,
 	taxValuesRead,
 	TAX_FORM_FIELDS,
 	type Box12Line,
@@ -60,6 +67,17 @@ export type Screen =
 			readonly taxYear: number;
 			readonly appointment: string;
 			readonly errors: WriteErrors;
+	  }
+	| {
+			readonly kind: "result";
+			readonly taxYear: number;
+			/** "refund", "owed" or "" while nothing is chosen. */
+			readonly resultKind: string;
+			/** The amount as typed, in dollars. */
+			readonly amountText: string;
+			/** The year already has a result, so the form can clear it. */
+			readonly hasResult: boolean;
+			readonly errors: WriteErrors;
 	  };
 
 /** What the last press told the person, in words (announced as a status). */
@@ -95,6 +113,8 @@ function fieldsShown(screen: Screen): ReadonlySet<TaxWriteField> {
 		case "year":
 		case "appointment":
 			return new Set<TaxWriteField>(["appointmentDate"]);
+		case "result":
+			return new Set<TaxWriteField>(["resultKind", "resultAmount"]);
 		case "list":
 			return new Set<TaxWriteField>();
 	}
@@ -110,6 +130,8 @@ const textKey = (screen: Screen): string => {
 			return "year";
 		case "appointment":
 			return "appointment";
+		case "result":
+			return "result";
 		case "list":
 			return "";
 	}
@@ -125,6 +147,8 @@ const openerOf = (screen: Screen): string => {
 			return "year-start";
 		case "appointment":
 			return "appointment-edit";
+		case "result":
+			return "result-edit";
 		case "list":
 			return "list-heading";
 	}
@@ -331,6 +355,24 @@ export function createTaxesController(
 		moveFocus("form-heading");
 	};
 
+	const openResult = (): void => {
+		const year = responseOf()?.snapshot.year;
+		if (!mayEdit() || year === undefined) return;
+		const result = year.result;
+		batch(() => {
+			notice.value = undefined;
+			screen.value = {
+				kind: "result",
+				taxYear: year.taxYear,
+				resultKind: result?.kind ?? "",
+				amountText: result === undefined ? "" : centsInputText(result.cents),
+				hasResult: result !== undefined,
+				errors: {},
+			};
+		});
+		moveFocus("form-heading");
+	};
+
 	/** Drops the open screen's own request id and mistake: an edit is a new write, and a fixed box loses its message. */
 	const edited = (next: Screen, field: string | undefined): void => {
 		const before = screen.value;
@@ -387,6 +429,18 @@ export function createTaxesController(
 		const current = screen.value;
 		if (current.kind !== "year" && current.kind !== "appointment") return;
 		edited({ ...current, appointment: text }, "appointmentDate");
+	};
+
+	const setResultKind = (kind: string): void => {
+		const current = screen.value;
+		if (current.kind !== "result") return;
+		edited({ ...current, resultKind: kind }, "resultKind");
+	};
+
+	const setResultAmount = (text: string): void => {
+		const current = screen.value;
+		if (current.kind !== "result") return;
+		edited({ ...current, amountText: text }, "resultAmount");
 	};
 
 	const cancel = (): void => {
@@ -483,6 +537,32 @@ export function createTaxesController(
 		else await outOfDate(result);
 	};
 
+	/** Types the year's result, or (`clear`) clears it. A mistake sits on its own box. */
+	const saveResult = async (clear = false): Promise<void> => {
+		const current = screen.value;
+		if (current.kind !== "result" || working.value !== undefined || !mayEdit()) return;
+		const read = clear ? undefined : taxResultRead(current.resultKind, current.amountText);
+		if (read !== undefined && !read.ok) {
+			screen.value = { ...current, errors: read.errors };
+			moveFocus(`field:${read.first}`);
+			return;
+		}
+		const basis = responseOf()?.yearMeta?.basis;
+		if (basis === undefined) return basisProblem();
+		const result = await perform(clear ? "result-clear" : "result", (requestId) =>
+			source.saveTaxYearResult({
+				requestId,
+				taxYear: current.taxYear,
+				basis,
+				result: read?.ok === true ? read.result : null,
+			}),
+		);
+		if (result === undefined) return;
+		if (result.result === "saved") await saved(result, "result-edit");
+		else if (result.result === "refused") refusedOn(result);
+		else await outOfDate(result);
+	};
+
 	/** Moves a form one step. A move the server refuses (entering without numbers) is said in its words. */
 	const move = async (id: string, to: TaxItemStatus): Promise<void> => {
 		const basis = responseOf()?.items[id]?.basis;
@@ -539,6 +619,10 @@ export function createTaxesController(
 		openItem,
 		openYear,
 		openAppointment,
+		openResult,
+		setResultKind,
+		setResultAmount,
+		saveResult,
 		setValue,
 		setCode,
 		addCode,

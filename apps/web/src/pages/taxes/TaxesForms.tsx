@@ -1,6 +1,7 @@
-import { TAX_FORM_KINDS, TAX_FORM_WORDS, type TaxPerson } from "@home-budget/core";
+import { TAX_FORM_KINDS, TAX_FORM_WORDS, taxValuesWarning, type TaxPerson } from "@home-budget/core";
 import { Fragment } from "preact";
 import { useId } from "preact/hooks";
+import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { ErrorSummary } from "../../components/ErrorSummary.tsx";
@@ -21,6 +22,10 @@ export interface TaxesFormsUi {
 	readonly onRemoveCode: (index: number) => void;
 	readonly onItemField: <K extends keyof TaxItemFormInput>(field: K, value: TaxItemFormInput[K]) => void;
 	readonly onAppointment: (text: string) => void;
+	readonly onResultKind: (kind: string) => void;
+	readonly onResultAmount: (text: string) => void;
+	readonly onSaveResult: () => void;
+	readonly onClearResult: () => void;
 	readonly onSaveValues: () => void;
 	readonly onSaveItem: () => void;
 	readonly onSaveYear: () => void;
@@ -80,6 +85,17 @@ export function ValuesForm({
 			: own;
 	});
 	const busy = ui.working === `values:${screen.id}`;
+	// A childcare form with no provider tax ID can still be saved: core's sentence says what to know, and it is not a mistake.
+	const taxIdWarning =
+		screen.formKind === "childcare"
+			? taxValuesWarning({
+					kind: "childcare",
+					providerName: "",
+					providerTaxId: draft.texts["providerTaxId"] ?? "",
+					amountPaidCents: 0,
+					childLabel: "",
+				})
+			: "";
 	return (
 		<section class="card card--form taxes-form" aria-labelledby={labelledBy}>
 			<h2 id={titleId} tabIndex={-1} data-taxes-focus="form-heading">
@@ -117,6 +133,9 @@ export function ValuesForm({
 								}}
 							/>
 						</div>
+						{screen.formKind === "childcare" && field.key === "providerTaxId" && taxIdWarning !== "" && (
+							<Banner tone="caution" title={taxIdWarning} />
+						)}
 						{screen.formKind === "w2" && field.key === BOX12_AFTER && (
 							<Box12Lines screen={screen} ui={ui} id={idOf("box12")} />
 						)}
@@ -340,6 +359,86 @@ export function YearForm({
 					saveWords={starting ? W.startYearSave : W.saveAppointment}
 					busy={ui.working === (starting ? "year" : "appointment")}
 				/>
+			</form>
+		</section>
+	);
+}
+
+/** The year's result: refund or owed, and the dollars. Typed from the finished return; it can also be cleared. */
+export function ResultForm({
+	screen,
+	ui,
+}: {
+	screen: Extract<Screen, { kind: "result" }>;
+	ui: TaxesFormsUi;
+}) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const idOf = (name: string): string => `${titleId}-${name}`;
+	const { errors } = screen;
+	const summary = (["resultKind", "resultAmount"] as const).flatMap((field) => {
+		const message = errors[field];
+		return message === undefined ? [] : [{ key: field, fieldId: idOf(field), message }];
+	});
+	return (
+		<section class="card card--form taxes-form" aria-labelledby={labelledBy}>
+			<h2 id={titleId} tabIndex={-1} data-taxes-focus="form-heading">
+				{W.resultHeading}
+			</h2>
+			<p class="taxes-muted">{W.resultIntro}</p>
+			<form
+				class="taxes-fields"
+				noValidate
+				onSubmit={(event) => {
+					event.preventDefault();
+					ui.onSaveResult();
+				}}
+			>
+				<ErrorSummary
+					level={3}
+					items={summary}
+					onPick={ui.onGoToField}
+					focusAttrs={{ "data-taxes-focus": "summary" }}
+				/>
+				<div data-taxes-focus="field:resultKind">
+					<SelectField
+						id={idOf("resultKind")}
+						label={W.resultKindLabel}
+						value={screen.resultKind}
+						error={errors.resultKind}
+						options={[
+							{ value: "", label: W.resultKindChoose },
+							{ value: "refund", label: W.resultKindRefund },
+							{ value: "owed", label: W.resultKindOwed },
+						]}
+						onChange={ui.onResultKind}
+					/>
+				</div>
+				<div data-taxes-focus="field:resultAmount">
+					<TextField
+						id={idOf("resultAmount")}
+						label={W.resultAmountLabel}
+						hint={W.resultAmountHint}
+						value={screen.amountText}
+						inputMode="decimal"
+						maxLength={20}
+						error={errors.resultAmount}
+						onInput={ui.onResultAmount}
+					/>
+				</div>
+				<div class="taxes-actions">
+					<Button submit busy={ui.working === "result"}>
+						{W.saveResult}
+					</Button>
+					{screen.hasResult && (
+						<Button variant="secondary" busy={ui.working === "result-clear"} onPress={ui.onClearResult}>
+							{W.clearResult}
+						</Button>
+					)}
+					<Button variant="secondary" onPress={ui.onCancel}>
+						{W.cancel}
+					</Button>
+				</div>
 			</form>
 		</section>
 	);

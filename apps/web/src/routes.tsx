@@ -395,7 +395,7 @@ export function DebtsRoute({ load = getDataSource }: { load?: () => Promise<Data
 }
 
 /**
- * Taxes: both people read the household's forms (the Worker answers the role in `page.canEdit`), so it needs no role here. It is a
+ * Taxes: both people read the checklist and the result, the admin alone the numbers (the Worker answers the role in `page.canEdit` and strips a member's numbers), so it needs no role here. It is a
  * wide-screen page: below 56rem the "This screen is desktop only" card is shown and the page's data is never read.
  */
 export function TaxesRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {

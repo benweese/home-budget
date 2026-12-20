@@ -29,6 +29,9 @@ describe("the Taxes page's styles", () => {
 		expect(body(css, ".taxes-ws-row dt")).toContain("overflow-wrap: anywhere");
 		expect(body(css, ".taxes-ws-row dd")).toContain("overflow-wrap: anywhere");
 		expect(body(css, ".taxes-headline")).toContain("overflow-wrap: anywhere");
+		expect(body(css, ".taxes-result")).toContain("overflow-wrap: anywhere");
+		expect(body(css, ".taxes-ws-warning")).toContain("overflow-wrap: anywhere");
+		expect(body(css, ".taxes-ws-warning")).toContain("min-width: 0");
 	});
 
 	it("breakpoints are in rem, never px", () => {

@@ -1,11 +1,11 @@
 import { demoNow } from "@home-budget/mocks";
-import { TAX_FORM_KINDS } from "@home-budget/core";
+import { CHILDCARE_NO_TAX_ID_WARNING, parseIsoDate, TAX_FORM_KINDS, taxesPage } from "@home-budget/core";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DataSourceError, type DataSource, type Role } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
-import { TaxesPage } from "../../src/pages/taxes/TaxesPage.tsx";
+import { TaxesPage, TaxesView } from "../../src/pages/taxes/TaxesPage.tsx";
 import { TAXES_WORDS as W } from "../../src/pages/taxes/taxes-words.ts";
 import { TaxesRoute } from "../../src/routes.tsx";
 import { mount } from "./render.tsx";
@@ -169,12 +169,29 @@ test("the admin has the buttons; a Member reads the same list with none", async 
 	admin.root.remove();
 });
 
-test("a Member sees the forms, the reminders and the worksheet, and no button except Copy", async () => {
-	const { root } = await open({}, "member");
+test("a Member sees the forms, the reminders and the result, no numbers and no button at all", async () => {
+	const { root } = await open({ taxes: "owed" }, "member");
 	expect(root.textContent).toContain(W.memberNote);
 	const names = [...root.querySelectorAll("button")].map((b) => b.textContent);
-	expect(names.every((name) => name === W.worksheetCopy || name === W.showYear)).toBe(true);
-	await expect.element(page.getByRole("heading", { level: 2, name: W.worksheetHeading })).toBeVisible();
+	expect(names.every((name) => name === W.showYear)).toBe(true);
+	// No worksheet, no Enter the numbers, and not one figure off a form anywhere on the page.
+	await expect
+		.element(page.getByRole("heading", { level: 2, name: W.worksheetHeading }))
+		.not.toBeInTheDocument();
+	expect(root.querySelector(".taxes-ws-section")).toBeNull();
+	for (const figure of ["84,500", "84500", "6,200", "620000", "Example Works W-2 numbers"]) {
+		expect(root.textContent).not.toContain(figure);
+	}
+	expect(root.textContent).not.toContain(W.enterNumbers);
+	expect(root.textContent).not.toContain(W.changeNumbers);
+	// What a Member does read: the checklist (with "numbers saved" in words) and the year's result.
+	await seen(card("Sample IRA Trustee").first(), "Received, numbers saved");
+	expect(root.querySelector(".taxes-result")?.textContent).toBe("Owed: −minus $380.00");
+});
+
+test("a Member sees when the result isn't typed yet", async () => {
+	const { root } = await open({}, "member");
+	expect(root.querySelector(".taxes-result")?.textContent).toBe("Result of the return: not known yet.");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -591,6 +608,183 @@ test("changing and clearing the appointment", async () => {
 	await expect.poll(() => root.textContent).toContain("No appointment set.");
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+// The year's result
+
+test("the header says a refund in green and an amount owed in red with a minus, in words and money", async () => {
+	const refund = await open({ taxes: "done" }, "admin");
+	expect(refund.root.querySelector(".taxes-result")?.textContent).toBe("Refund: $1,425.00");
+	expect(refund.root.querySelector(".taxes-result .hb-money--in")).not.toBeNull();
+	refund.root.remove();
+	const owed = await open({ taxes: "owed" }, "admin");
+	// The drawn minus is hidden from a screen reader, which hears "minus" in its place (MR-160).
+	expect(owed.root.querySelector(".taxes-result")?.textContent).toBe("Owed: −minus $380.00");
+	expect(owed.root.querySelector(".taxes-result .hb-money--out")).not.toBeNull();
+	expect(owed.root.querySelector(".taxes-result")?.getAttribute("data-result")).toBe("owed");
+});
+
+test("the admin types the result, it shows in the header, and Change then Clear works", async () => {
+	const { root } = await open({}, "admin");
+	expect(root.querySelector(".taxes-result")?.textContent).toBe("Result of the return: not typed yet.");
+	await button(W.typeResult).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.resultHeading })).toBeVisible();
+	// Nothing is typed yet, so there is nothing to clear.
+	await expect.element(button(W.clearResult)).not.toBeInTheDocument();
+	await page.getByLabelText(W.resultKindLabel).selectOptions("owed");
+	await page.getByLabelText(W.resultAmountLabel).fill("380");
+	await button(W.saveResult).click();
+	await seen(status(), "Saved.");
+	await expect.poll(() => root.querySelector(".taxes-result")?.textContent).toBe("Owed: −minus $380.00");
+	await expect.poll(() => document.activeElement?.textContent).toBe(W.changeResult);
+	await button(W.changeResult).click();
+	await expect.element(page.getByLabelText(W.resultKindLabel)).toHaveValue("owed");
+	await expect.element(page.getByLabelText(W.resultAmountLabel)).toHaveValue("380.00");
+	await button(W.clearResult).click();
+	await expect
+		.poll(() => root.querySelector(".taxes-result")?.textContent)
+		.toBe("Result of the return: not typed yet.");
+});
+
+test("a result with no kind or a bad amount is said on its own box, with focus on the first", async () => {
+	await open({}, "admin");
+	await button(W.typeResult).click();
+	await page.getByLabelText(W.resultAmountLabel).fill("lots");
+	await button(W.saveResult).click();
+	await expect.element(page.getByText("Say whether it is a refund or an amount owed.").first()).toBeVisible();
+	await expect
+		.element(page.getByText("Enter an amount in dollars and cents, like 12.50.").first())
+		.toBeVisible();
+	await expect.poll(() => document.activeElement?.id).toContain("resultKind");
+	await page.getByLabelText(W.resultKindLabel).selectOptions("refund");
+	await page.getByLabelText(W.resultAmountLabel).fill("12.50");
+	await button(W.saveResult).click();
+	await seen(status(), "Saved.");
+});
+
+test("a Member has no button to type the result", async () => {
+	const { root } = await open({ taxes: "owed" }, "member");
+	expect([...root.querySelectorAll("button")].some((b) => /result/i.test(b.textContent))).toBe(false);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A childcare form with no provider tax ID
+
+test("a childcare form with no provider tax ID warns while it is blank, saves anyway and can be marked entered", async () => {
+	const { root } = await open({}, "admin");
+	await button(OPENERS.childcare).click();
+	// The warning is core's sentence, beside the box; typing the number takes it away.
+	await expect
+		.poll(() => root.querySelector(".taxes-form")?.textContent)
+		.toContain(CHILDCARE_NO_TAX_ID_WARNING);
+	await page.getByLabelText("Provider name", { exact: true }).fill("Sample Daycare");
+	await page.getByLabelText("Amount paid", { exact: true }).fill("2400");
+	await page.getByLabelText("Child", { exact: true }).fill("Wednesday");
+	await page.getByLabelText("Provider tax ID", { exact: true }).fill(["12", "3456789"].join("-"));
+	await expect
+		.poll(() => root.querySelector(".taxes-form")?.textContent)
+		.not.toContain(CHILDCARE_NO_TAX_ID_WARNING);
+	await page.getByLabelText("Provider tax ID", { exact: true }).fill("");
+	await expect
+		.poll(() => root.querySelector(".taxes-form")?.textContent)
+		.toContain(CHILDCARE_NO_TAX_ID_WARNING);
+	await userEvent.keyboard("{Enter}");
+	await seen(status(), "Saved.");
+	// The checklist row carries the warning, and the form can be marked received, then entered.
+	await seen(card("Sample Daycare").first(), CHILDCARE_NO_TAX_ID_WARNING);
+	await button("Mark received: Sample Daycare").click();
+	await seen(card("Sample Daycare").first(), "Received");
+	await button("Mark entered: Sample Daycare").click();
+	await seen(card("Sample Daycare").first(), "Entered");
+	// And the worksheet row for the tax ID says it too.
+	const row = [...root.querySelectorAll(".taxes-ws-row")].find(
+		(r) => r.querySelector("dt")?.textContent === "Provider tax ID",
+	);
+	expect(row?.querySelector(".taxes-ws-warning")?.textContent).toBe(CHILDCARE_NO_TAX_ID_WARNING);
+});
+
+test("a Member sees the warning on the childcare card and no worksheet", async () => {
+	await page.viewport(1280, 900);
+	const view = taxesPage(
+		{
+			years: [2025],
+			people: [{ id: "gomez", name: "Gomez" }],
+			year: {
+				taxYear: 2025,
+				items: [
+					{
+						id: "care-1",
+						formKind: "childcare",
+						label: "Sample Daycare",
+						holder: "household",
+						status: "entered",
+						whereItLives: "",
+						carriedFrom: false,
+						values: {
+							kind: "childcare",
+							providerName: "Sample Daycare",
+							providerTaxId: "",
+							amountPaidCents: 240_000,
+							childLabel: "Wednesday",
+						},
+					},
+				],
+			},
+		},
+		"member",
+		parseIsoDate("2026-12-03"),
+	);
+	const none = (): void => undefined;
+	const root = mount(
+		<TaxesView
+			state="ready"
+			message=""
+			view={view}
+			focus={{ id: "status", seq: 0 }}
+			onRetry={none}
+			ui={{
+				screen: { kind: "list" },
+				working: undefined,
+				people: [],
+				notice: undefined,
+				confirmingRemove: undefined,
+				stale: false,
+				onShowYear: none,
+				onAdd: none,
+				onEnterNumbers: none,
+				onEditItem: none,
+				onStartYear: none,
+				onChangeAppointment: none,
+				onChangeResult: none,
+				onMove: none,
+				onAskRemove: none,
+				onCancelRemove: none,
+				onRemove: none,
+				onCopy: none,
+				onRefresh: none,
+				onValue: none,
+				onCode: none,
+				onAddCode: none,
+				onRemoveCode: none,
+				onItemField: none,
+				onAppointment: none,
+				onResultKind: none,
+				onResultAmount: none,
+				onSaveResult: none,
+				onClearResult: none,
+				onSaveValues: none,
+				onSaveItem: none,
+				onSaveYear: none,
+				onSaveAppointment: none,
+				onCancel: none,
+				onGoToField: none,
+			}}
+		/>,
+	);
+	await seen(card("Sample Daycare").first(), CHILDCARE_NO_TAX_ID_WARNING);
+	expect(root.querySelector(".taxes-ws-section")).toBeNull();
+	expect(root.textContent).not.toContain("2,400");
+});
+
 test("another year is shown with its own forms when picked", async () => {
 	const { root } = await open({}, "member");
 	await page.getByRole("combobox", { name: W.yearLabel }).selectOptions("2024");
@@ -608,7 +802,7 @@ test("one year only: no year picker", async () => {
 // The worksheet
 
 test("the worksheet is in the tax program's order, says the order is unchecked, and lists forms not entered yet", async () => {
-	const { root } = await open();
+	const { root } = await open({}, "admin");
 	const sections = [...root.querySelectorAll(".taxes-ws-section h3")].map((h) => h.textContent);
 	expect(sections).toEqual([
 		"Wages (W-2)",
@@ -626,7 +820,7 @@ test("the worksheet is in the tax program's order, says the order is unchecked, 
 });
 
 test("each row is the program's own label, its box and the value as printed, in money drawn the app's way", async () => {
-	const { root } = await open();
+	const { root } = await open({}, "admin");
 	const wages = [...root.querySelectorAll(".taxes-ws-row")].find((r) =>
 		r.querySelector("dt")?.textContent.startsWith("Box 1: Wages"),
 	);
@@ -639,7 +833,7 @@ test("each row is the program's own label, its box and the value as printed, in 
 });
 
 test("Copy puts the value as typed (no dollar sign, no comma) on the clipboard and says so", async () => {
-	await open();
+	await open({}, "admin");
 	const copies: string[] = [];
 	const original = navigator.clipboard.writeText.bind(navigator.clipboard);
 	navigator.clipboard.writeText = (text: string) => {
@@ -656,7 +850,7 @@ test("Copy puts the value as typed (no dollar sign, no comma) on the clipboard a
 });
 
 test("a clipboard that says no tells the person to copy by hand", async () => {
-	await open();
+	await open({}, "admin");
 	const original = navigator.clipboard.writeText.bind(navigator.clipboard);
 	navigator.clipboard.writeText = () => Promise.reject(new Error("no"));
 	try {
@@ -668,13 +862,13 @@ test("a clipboard that says no tells the person to copy by hand", async () => {
 });
 
 test("two forms of one kind get a total of the same box, worded by core", async () => {
-	const { root } = await open({ taxes: "done" }, "member");
+	const { root } = await open({ taxes: "done" }, "admin");
 	expect(root.textContent).toContain("(total of 2 forms)");
 	expect(root.textContent).toContain(W.totalsHeading);
 });
 
 test("no forms entered: every section says what is missing, none shows numbers", async () => {
-	const { root } = await open({ taxes: "empty" }, "member");
+	const { root } = await open({ taxes: "empty" }, "admin");
 	expect(root.textContent).toContain("No forms on the checklist yet.");
 	expect(root.textContent).toContain("No W-2 on the checklist.");
 });
@@ -730,7 +924,7 @@ for (const width of [320, 402, 1280]) {
 }
 
 test("the page has one h1 and headings that nest: h2 sections, h3 cards, h4 worksheet forms", async () => {
-	const { root } = await open();
+	const { root } = await open({}, "admin");
 	expect(root.querySelectorAll("h1")).toHaveLength(1);
 	expect(root.querySelectorAll(".taxes-card h3").length).toBe(9);
 	expect(root.querySelectorAll(".taxes-ws-form h4").length).toBe(4);

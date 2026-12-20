@@ -127,7 +127,163 @@ describe("a Member can't open or save anything, whatever calls the controller", 
 		await ctrl.saveItem();
 		await ctrl.saveYear();
 		await ctrl.saveAppointment();
+		ctrl.openResult();
+		expect(ctrl.screen.value).toEqual({ kind: "list" });
+		await ctrl.saveResult();
+		await ctrl.saveResult(true);
 		expect(noticeOf(ctrl)).toBeUndefined();
+	});
+});
+
+describe("the year's result", () => {
+	it("opens blank when none is typed, and on the typed one (kind and dollars) when there is one", async () => {
+		const ctrl = await started();
+		ctrl.openResult();
+		expect(ctrl.screen.value).toEqual({
+			kind: "result",
+			taxYear: 2025,
+			resultKind: "",
+			amountText: "",
+			hasResult: false,
+			errors: {},
+		});
+		expect(focusOf(ctrl)).toBe("form-heading");
+		const owed = await started(as("admin", { taxes: "owed" }));
+		owed.openResult();
+		expect(owed.screen.value).toMatchObject({
+			kind: "result",
+			resultKind: "owed",
+			amountText: "380.00",
+			hasResult: true,
+		});
+	});
+
+	it("saves a typed result, goes back to the list, says Saved and puts focus on the result button", async () => {
+		const ctrl = await started();
+		ctrl.openResult();
+		ctrl.setResultKind("refund");
+		ctrl.setResultAmount("$1,425.50");
+		await ctrl.saveResult();
+		expect(ctrl.screen.value).toEqual({ kind: "list" });
+		expect(noticeOf(ctrl)).toMatchObject({ kind: "saved", title: "Saved." });
+		expect(focusOf(ctrl)).toBe("result-edit");
+		expect(ctrl.page()?.resultText).toBe("Refund: $1,425.50");
+	});
+
+	it("says a missing kind or a bad amount on its own box, sends nothing and moves focus to the first", async () => {
+		const sent: unknown[] = [];
+		const source = as("admin");
+		const ctrl = await started({
+			...source,
+			saveTaxYearResult: (body) => {
+				sent.push(body);
+				return source.saveTaxYearResult(body);
+			},
+		});
+		ctrl.openResult();
+		ctrl.setResultAmount("lots");
+		await ctrl.saveResult();
+		expect(sent).toHaveLength(0);
+		expect(ctrl.screen.value).toMatchObject({
+			errors: {
+				resultKind: "Say whether it is a refund or an amount owed.",
+				resultAmount: "Enter an amount in dollars and cents, like 12.50.",
+			},
+		});
+		expect(focusOf(ctrl)).toBe("field:resultKind");
+		ctrl.setResultKind("owed");
+		const screen = ctrl.screen.value;
+		const errors = screen.kind === "result" ? screen.errors : {};
+		expect(errors).not.toHaveProperty("resultKind");
+		expect(errors).toHaveProperty("resultAmount");
+		await ctrl.saveResult();
+		expect(focusOf(ctrl)).toBe("field:resultAmount");
+		ctrl.setResultAmount("");
+		await ctrl.saveResult();
+		expect(sent).toHaveLength(0);
+		expect(focusOf(ctrl)).toBe("field:resultAmount");
+	});
+
+	it("clears a typed result with a null result, and a repeat press after a failure keeps its request id", async () => {
+		const bodies: { requestId: string; result: unknown }[] = [];
+		const source = as("admin", { taxes: "owed" });
+		let fail = true;
+		const ctrl = await started({
+			...source,
+			saveTaxYearResult: (body) => {
+				bodies.push({ requestId: body.requestId, result: body.result });
+				if (fail) {
+					fail = false;
+					return Promise.reject(new DataSourceError("Down."));
+				}
+				return source.saveTaxYearResult(body);
+			},
+		});
+		ctrl.openResult();
+		await ctrl.saveResult(true);
+		expect(noticeOf(ctrl)).toMatchObject({ kind: "problem", title: "Down." });
+		await ctrl.saveResult(true);
+		expect(bodies.map((b) => b.result)).toEqual([null, null]);
+		expect(bodies.at(0)?.requestId).toBe(bodies.at(1)?.requestId);
+		expect(ctrl.page()?.result).toBeNull();
+	});
+
+	it("a refusal naming a box goes on that box; a stale year closes the form and reads again", async () => {
+		const source = as("admin");
+		const refused: TaxWriteResult = {
+			result: "refused",
+			message: "Some of what you entered needs another look.",
+			errors: { resultAmount: "Enter an amount from $0.00 to $10,000,000.00." },
+			first: "resultAmount",
+		};
+		const ctrl = await started({ ...source, saveTaxYearResult: () => Promise.resolve(refused) });
+		ctrl.openResult();
+		ctrl.setResultKind("refund");
+		ctrl.setResultAmount("5");
+		await ctrl.saveResult();
+		expect(ctrl.screen.value).toMatchObject({
+			errors: { resultAmount: "Enter an amount from $0.00 to $10,000,000.00." },
+		});
+		expect(noticeOf(ctrl)).toBeUndefined();
+		expect(focusOf(ctrl)).toBe("field:resultAmount");
+		const stale: TaxWriteResult = { result: "stale", message: "Changed." };
+		const other = await started({ ...as("admin"), saveTaxYearResult: () => Promise.resolve(stale) });
+		other.openResult();
+		other.setResultKind("owed");
+		other.setResultAmount("5");
+		await other.saveResult();
+		expect(other.screen.value).toEqual({ kind: "list" });
+		expect(noticeOf(other)).toMatchObject({ kind: "stale", title: "Changed." });
+	});
+
+	it("names the press that is working: typing and clearing are different ones", async () => {
+		const seenWorking: (string | undefined)[] = [];
+		const source = as("admin", { taxes: "owed" });
+		const holder: { ctrl?: TaxesController } = {};
+		const ctrl = await started({
+			...source,
+			saveTaxYearResult: (body) => {
+				seenWorking.push(holder.ctrl?.working.value);
+				return source.saveTaxYearResult(body);
+			},
+		});
+		holder.ctrl = ctrl;
+		ctrl.openResult();
+		await ctrl.saveResult(true);
+		ctrl.openResult();
+		ctrl.setResultKind("refund");
+		ctrl.setResultAmount("3");
+		await ctrl.saveResult();
+		expect(seenWorking).toEqual(["result-clear", "result"]);
+		expect(ctrl.working.value).toBeUndefined();
+	});
+
+	it("Cancel goes back to the result button", async () => {
+		const ctrl = await started();
+		ctrl.openResult();
+		ctrl.cancel();
+		expect(ctrl.screen.value).toEqual({ kind: "list" });
+		expect(focusOf(ctrl)).toBe("result-edit");
 	});
 });
 
