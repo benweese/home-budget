@@ -96,6 +96,19 @@ const startYear = (taxYear: number, extra: object = {}, id = requestId(), as: Wh
 const editYear = (taxYear: number, basis: string, appointmentDate: string, reqId = requestId()) =>
 	send("gomez", "PATCH", "/api/taxes/years", { requestId: reqId, taxYear, basis, appointmentDate });
 
+const saveResult = (
+	taxYear: number,
+	basis: string,
+	result: object | null,
+	reqId = requestId(),
+	as: Who = "gomez",
+) => send(as, "PATCH", "/api/taxes/years/result", { requestId: reqId, taxYear, basis, result });
+const yearBasis = async (year = 2025): Promise<string> => {
+	const meta = (await read("gomez", `?year=${String(year)}`)).yearMeta;
+	if (meta === null) throw new Error(`no year ${String(year)}`);
+	return meta.basis;
+};
+
 const added = async (item: object = input(`Plan ${String(made + 1)}`), taxYear = 2025): Promise<string> => {
 	const result = await answer(await addItem(item, taxYear));
 	if (result.result !== "saved" || result.itemId === undefined)
@@ -103,7 +116,7 @@ const added = async (item: object = input(`Plan ${String(made + 1)}`), taxYear =
 	return result.itemId;
 };
 
-describe("GET /api/taxes: everyone reads the household's years, forms and numbers", () => {
+describe("GET /api/taxes: everyone reads the checklist, only the admin reads the numbers", () => {
 	test("both people get the same years and forms in the wire schema's shape, and only the admin's page can edit", async () => {
 		const admin = await read("gomez");
 		const member = await read("morticia");
@@ -117,13 +130,58 @@ describe("GET /api/taxes: everyone reads the household's years, forms and number
 		expect(admin.yearMeta?.basis).toBeTruthy();
 	});
 
-	test("the numbers are the household's: a Member reads them too (intended), and the page says which are saved without them", async () => {
+	test("a Member's answer carries no box value anywhere: not in the snapshot, the items, the page or the worksheet", async () => {
+		const admin = await read("gomez");
 		const member = await read("morticia");
-		const entered = member.snapshot.year?.items.find((i) => i.id === "tax-item-201");
-		expect(entered?.values).toMatchObject({ kind: "w2", employerName: "Example Works" });
-		const row = member.page.items.find((i) => i.id === "tax-item-201");
-		expect(row?.hasValues).toBe(true);
-		expect(JSON.stringify(member.page.reminders)).not.toMatch(/\$|cents/i);
+		// The admin does read the numbers (the seed's W-2 and the rest).
+		const adminEntered = admin.snapshot.year?.items.find((i) => i.id === "tax-item-201");
+		expect(adminEntered?.values).toMatchObject({ kind: "w2", employerName: "Example Works" });
+		expect(admin.page.worksheet).not.toBeNull();
+		// The member's snapshot has no `values` key at all, on this year's items or the prior year's.
+		for (const item of [
+			...(member.snapshot.year?.items ?? []),
+			...(member.snapshot.year?.priorItems ?? []),
+		]) {
+			expect(Object.keys(item)).not.toContain("values");
+		}
+		expect(member.page.worksheet).toBeNull();
+		// The checklist is all there: the same rows, with "numbers saved" known without them.
+		expect(member.page.items).toEqual(admin.page.items);
+		expect(member.page.items.find((i) => i.id === "tax-item-201")?.hasValues).toBe(true);
+		// And no figure the admin reads is anywhere in the member's text, in any of the ways it prints.
+		const figures = new Set<number>();
+		const walk = (value: unknown, key = ""): void => {
+			if (typeof value === "number" && /cents$/iu.test(key) && value >= 1_000) figures.add(value);
+			else if (typeof value === "number" && key === "cents" && value >= 1_000) figures.add(value);
+			else if (Array.isArray(value)) for (const entry of value) walk(entry, key);
+			else if (typeof value === "object" && value !== null)
+				for (const [k, v] of Object.entries(value)) walk(v, k);
+		};
+		for (const item of [...(admin.snapshot.year?.items ?? []), ...(admin.snapshot.year?.priorItems ?? [])]) {
+			walk(item.values);
+		}
+		expect(figures.size).toBeGreaterThan(5);
+		const text = JSON.stringify(member);
+		for (const cents of figures) {
+			const dollars = (cents / 100).toFixed(2);
+			const withComma = (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
+			for (const form of [String(cents), dollars, withComma]) {
+				expect(text.includes(form), form).toBe(false);
+			}
+		}
+		for (const word of ["wagesCents", "employerName", "providerTaxId", "values"]) {
+			expect(text.includes(word), word).toBe(false);
+		}
+	});
+
+	test("a Member reads the checklist words and where each form lives", async () => {
+		const member = await read("morticia");
+		expect(member.page.items.map((i) => i.id)).toEqual((await read("gomez")).page.items.map((i) => i.id));
+		expect(member.snapshot.year?.items.find((i) => i.id === "tax-item-201")).toMatchObject({
+			label: "Example Works",
+			status: "entered",
+		});
+		expect(member.page.countText).toMatch(/forms: /u);
 	});
 
 	test("the people are the ones with a login, in the seed's order; the children are not", async () => {
@@ -153,6 +211,7 @@ describe("a Member cannot write anything (403 before the body is read)", () => {
 	test.each([
 		["POST", "/api/taxes/years"],
 		["PATCH", "/api/taxes/years"],
+		["PATCH", "/api/taxes/years/result"],
 		["POST", "/api/taxes/items"],
 		["PATCH", "/api/taxes/items/tax-item-201"],
 		["PATCH", "/api/taxes/items/tax-item-201/status"],
@@ -867,5 +926,133 @@ describe("writes are rate limited like every other write", () => {
 		expect(res.headers.get("Retry-After")).toBeTruthy();
 		const other = await call("/api/taxes/items", { as: "morticia", method: "POST", now, body: {} });
 		expect(other.status).toBe(403);
+	});
+});
+
+describe("the year's result (MR-454)", () => {
+	test("the seed's earlier year has a typed result and the current year has none, and both people read it", async () => {
+		for (const as of ["gomez", "morticia"] as const) {
+			const old = await read(as, "?year=2024");
+			expect(old.snapshot.year?.result).toEqual({ kind: "refund", cents: 96_000 });
+			expect(old.page.result).toMatchObject({ text: "Refund: $960.00", signedCents: 96_000 });
+			const current = await read(as, "?year=2025");
+			expect(current.snapshot.year?.result).toBeUndefined();
+			expect(current.page.resultText).toBe(
+				as === "gomez" ? "Result of the return: not typed yet." : "Result of the return: not known yet.",
+			);
+		}
+	});
+
+	test("the admin types owed, changes it to a refund and clears it; a member then reads each", async () => {
+		const typed = await answer(await saveResult(2025, await yearBasis(), { kind: "owed", cents: 38_000 }));
+		expect(typed).toMatchObject({ result: "saved", taxYear: 2025 });
+		for (const as of ["gomez", "morticia"] as const) {
+			const response = await read(as, "?year=2025");
+			expect(response.page.result).toMatchObject({
+				kind: "owed",
+				text: "Owed: $380.00",
+				signedCents: -38_000,
+			});
+			expect(response.snapshot.year?.result).toEqual({ kind: "owed", cents: 38_000 });
+		}
+		expect(await rows(`SELECT result_kind, result_cents FROM tax_years WHERE year = 2025`)).toEqual([
+			{ result_kind: "owed", result_cents: 38_000 },
+		]);
+		await answer(await saveResult(2025, await yearBasis(), { kind: "refund", cents: 0 }));
+		expect((await read("morticia", "?year=2025")).page.resultText).toBe("Refund: $0.00");
+		await answer(await saveResult(2025, await yearBasis(), null));
+		expect((await read("morticia", "?year=2025")).snapshot.year?.result).toBeUndefined();
+		expect(await rows(`SELECT result_kind, result_cents FROM tax_years WHERE year = 2025`)).toEqual([
+			{ result_kind: null, result_cents: null },
+		]);
+	});
+
+	test("a result that doesn't pass is refused in words on its own field and writes nothing", async () => {
+		const before = await count("audit_log");
+		const basis = await yearBasis();
+		expect(await answer(await saveResult(2025, basis, { kind: "bonus", cents: 100 }))).toMatchObject({
+			result: "refused",
+			first: "resultKind",
+		});
+		expect(await answer(await saveResult(2025, basis, { kind: "owed", cents: 1_000_000_001 }))).toMatchObject(
+			{
+				result: "refused",
+				first: "resultAmount",
+			},
+		);
+		expect(await count("audit_log")).toBe(before);
+		// A fraction or a negative never reaches core: the wire schema refuses it.
+		for (const cents of [1.5, "12"]) {
+			const res = await saveResult(2025, basis, { kind: "owed", cents });
+			expect(res.status).toBe(400);
+		}
+	});
+
+	test("a change since the page read is stale, a year that is not there is gone, and a repeat of one press writes once", async () => {
+		const basis = await yearBasis();
+		const reqId = requestId();
+		await answer(await saveResult(2025, basis, { kind: "owed", cents: 12_300 }, reqId));
+		expect(await answer(await saveResult(2025, basis, { kind: "owed", cents: 12_300 }))).toMatchObject({
+			result: "stale",
+		});
+		const lines = await count("audit_log", `after LIKE '%${reqId}%'`);
+		const replay = await answer(await saveResult(2025, basis, { kind: "owed", cents: 12_300 }, reqId));
+		expect(replay.result).toBe("saved");
+		expect(await count("audit_log", `after LIKE '%${reqId}%'`)).toBe(lines);
+		expect(await answer(await saveResult(2010, basis, null))).toMatchObject({ result: "gone" });
+		await answer(await saveResult(2025, await yearBasis(), null));
+	});
+
+	test("the audit line says a result is there and its kind, never the amount, and the history carries none", async () => {
+		const reqId = requestId();
+		await answer(await saveResult(2025, await yearBasis(), { kind: "owed", cents: 7_654_321 }, reqId));
+		const lines = await rows(
+			`SELECT * FROM audit_log WHERE table_name = 'tax_years' AND after LIKE '%${reqId}%'`,
+		);
+		expect(lines).toHaveLength(1);
+		const [line] = lines;
+		expect(jsonOf(line?.after)).toMatchObject({ taxYear: 2025, hasResult: true, resultKind: "owed" });
+		expect(jsonOf(line?.before)).toMatchObject({ taxYear: 2025, hasResult: false });
+		expect(mentions(JSON.stringify(line), [...SENTINEL_FORMS, "7,654,321"])).toBe(false);
+		expect(
+			mentions(await (await call("/api/reconcile/history", { as: "gomez" })).text(), SENTINEL_FORMS),
+		).toBe(false);
+		const clearId = requestId();
+		await answer(await saveResult(2025, await yearBasis(), null, clearId));
+		const [cleared] = await rows(
+			`SELECT * FROM audit_log WHERE table_name = 'tax_years' AND after LIKE '%${clearId}%'`,
+		);
+		expect(jsonOf(cleared?.before)).toMatchObject({ taxYear: 2025, hasResult: true });
+		expect(jsonOf(cleared?.after)).toMatchObject({ taxYear: 2025, hasResult: false, resultKind: null });
+	});
+
+	test("the same request id for another year or basis is a 409", async () => {
+		const reqId = requestId();
+		const typedAt = await yearBasis();
+		await answer(await saveResult(2025, typedAt, { kind: "owed", cents: 100 }, reqId));
+		const res = await saveResult(2024, await yearBasis(2024), { kind: "owed", cents: 100 }, reqId);
+		expect(res.status).toBe(409);
+		// Typing and clearing are not the same press, even for one year at one basis.
+		const clear = await saveResult(2025, typedAt, null, reqId);
+		expect(clear.status).toBe(409);
+		await answer(await saveResult(2025, await yearBasis(), null));
+	});
+
+	test("the SQL refuses a result that is only half there, another kind or a negative amount", async () => {
+		const attempts = [
+			`UPDATE tax_years SET result_kind = 'owed' WHERE year = 2025`,
+			`UPDATE tax_years SET result_cents = 5 WHERE year = 2025`,
+			`UPDATE tax_years SET result_kind = 'gift', result_cents = 5 WHERE year = 2025`,
+			`UPDATE tax_years SET result_kind = 'owed', result_cents = -1 WHERE year = 2025`,
+			`UPDATE tax_years SET result_kind = 'owed', result_cents = 1000000001 WHERE year = 2025`,
+			`UPDATE tax_years SET result_kind = 'owed', result_cents = 1.5 WHERE year = 2025`,
+		];
+		for (const sql of attempts) await expect(env.DB.prepare(sql).run(), sql).rejects.toThrow();
+		await env.DB.prepare(
+			`UPDATE tax_years SET result_kind = 'refund', result_cents = 0 WHERE year = 2025`,
+		).run();
+		await env.DB.prepare(
+			`UPDATE tax_years SET result_kind = NULL, result_cents = NULL WHERE year = 2025`,
+		).run();
 	});
 });

@@ -1,5 +1,5 @@
 /**
- * The writes behind the Taxes page (MR-446 to MR-453): start a year (copied from the newest earlier one), change its appointment, add,
+ * The writes behind the Taxes page (MR-446 to MR-454): start a year (copied from the newest earlier one), change its appointment, type its result, add,
  * change, move, fill in and remove a form. Admin only (the route calls `requireAdmin` first). Core decides everything a year, a form
  * and its numbers may be (`taxYearCheck`, `taxItemCheck`, `taxValuesCheck`, `moveTaxStatus`, `buildChecklist`, run again here on the
  * Worker's own words; the tables' CHECKs say the same); this file persists exactly that, in one `db.batch`, the way Debts does:
@@ -20,6 +20,7 @@ import {
 	moveTaxStatus,
 	parseIsoDate,
 	taxItemCheck,
+	taxResultCheck,
 	taxValuesCheck,
 	taxYearCheck,
 	TAX_ITEMS_MAX,
@@ -224,9 +225,9 @@ export async function createTaxYear(
 			},
 			requestUnseen(requestId),
 		),
-		// The columns are in the table's order.
+		// The columns are in the table's order (a new year has no result and is not archived).
 		db.insert(t.taxYears).select(
-			sql`SELECT ${id}, ${checked.taxYear}, ${checked.appointmentDate ?? null}, NULL, ${viewer.id}, ${at}, ${at}
+			sql`SELECT ${id}, ${checked.taxYear}, ${checked.appointmentDate ?? null}, NULL, NULL, NULL, ${viewer.id}, ${at}, ${at}
 				WHERE ${lineWritten("tax_years", id, requestId, at)}`,
 		),
 		db.insert(t.taxItems).select(
@@ -293,6 +294,74 @@ export async function editTaxYear(
 		db
 			.update(t.taxYears)
 			.set({ appointmentDate: day, updatedAt: at })
+			.where(
+				and(
+					eq(t.taxYears.id, row.id),
+					eq(t.taxYears.updatedAt, input.basis),
+					isNull(t.taxYears.archivedAt),
+					lineWritten("tax_years", row.id, requestId, at),
+				),
+			)
+			.returning({ id: t.taxYears.id }),
+	]);
+	if (isResult(done)) return done;
+	const changed = done.at(1);
+	return Array.isArray(changed) && changed.length > 0 ? answer : stale();
+}
+
+/**
+ * Types the year's result (what the return came to) or clears it (`result: null`). A change since the page read the year is `stale`.
+ * The audit line says that a result is there and whether it is a refund or owed, never the amount, and the request's fingerprint
+ * leaves the amount out too.
+ */
+export async function saveTaxYearResult(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	requestId: string,
+	input: {
+		readonly taxYear: number;
+		readonly basis: string;
+		readonly result: { readonly kind: string; readonly cents: number } | null;
+	},
+): Promise<TaxWriteResult> {
+	const hash = await sha256(
+		JSON.stringify(["year-result", input.taxYear, input.basis, input.result === null ? "clear" : "set"]),
+	);
+	const first = await replayOf(db, requestId, viewer, hash);
+	if (first !== undefined) return first;
+	const row = (await loadTaxYearRows(db)).find((r) => r.year === input.taxYear && r.archivedAt === null);
+	if (row === undefined) return yearGone();
+	if (row.updatedAt !== input.basis) return stale();
+	const checked = input.result === null ? undefined : taxResultCheck(input.result);
+	if (checked !== undefined && !checked.ok) return refused(checked.errors, checked.first);
+	const result = checked?.ok === true ? checked.result : null;
+	const at = clock.now.toISOString();
+	const answer: TaxWriteResult = { result: "saved", message: SAVED, taxYear: row.year };
+	const done = await runBatch({ db, clock, viewer, requestId }, hash, [
+		auditWhen(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: "update",
+				table: "tax_years",
+				recordId: row.id,
+				before: { taxYear: row.year, hasResult: row.resultKind !== null },
+				after: {
+					taxYear: row.year,
+					hasResult: result !== null,
+					resultKind: result?.kind ?? null,
+					requestId,
+					request: hash,
+					answer,
+				},
+			},
+			sql`EXISTS (SELECT 1 FROM tax_years WHERE id = ${row.id} AND updated_at = ${input.basis} AND archived_at IS NULL) AND ${requestUnseen(requestId)}`,
+		),
+		db
+			.update(t.taxYears)
+			.set({ resultKind: result?.kind ?? null, resultCents: result?.cents ?? null, updatedAt: at })
 			.where(
 				and(
 					eq(t.taxYears.id, row.id),

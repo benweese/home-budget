@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	CHILDCARE_NO_TAX_ID_WARNING,
 	parseIsoDate,
 	taxesPage,
 	type TaxesSnapshot,
@@ -140,7 +141,8 @@ describe("taxesPage (MR-452)", () => {
 	});
 
 	it("gives the reminders and the worksheet", () => {
-		const page = taxesPage(base, "member", today);
+		const page = taxesPage(base, "admin", today);
+		expect(taxesPage(base, "member", today).reminders).toEqual(page.reminders);
 		expect(page.reminders.map((r) => [r.id, r.state])).toEqual([
 			["missing_docs", "overdue"],
 			["appointment", "upcoming"],
@@ -149,15 +151,26 @@ describe("taxesPage (MR-452)", () => {
 		expect(page.worksheet?.missingCount).toBe(3);
 	});
 
-	it("lets both people read the same page and only the admin change it", () => {
+	it("lets both people read the checklist, and only the admin see the numbers or change it", () => {
 		const admin = taxesPage(base, "admin", today);
 		const member = taxesPage(base, "member", today);
 		expect(admin.canEdit).toBe(true);
 		expect(member.canEdit).toBe(false);
-		expect({ ...member, canEdit: true, emptyText: "", startYear: undefined }).toEqual({
+		expect(member.worksheet).toBeNull();
+		expect(admin.worksheet).not.toBeNull();
+		expect({
+			...member,
+			canEdit: true,
+			emptyText: "",
+			startYear: undefined,
+			resultText: "",
+			worksheet: null,
+		}).toEqual({
 			...admin,
 			emptyText: "",
 			startYear: undefined,
+			resultText: "",
+			worksheet: null,
 		});
 		expect(member.startYear).toBeUndefined();
 	});
@@ -205,7 +218,8 @@ describe("taxesPage (MR-452)", () => {
 			emptyText: "Nothing on this year's list yet. Add the forms you expect.",
 		});
 		expect(taxesPage(empty, "member", today).emptyText).toBe("Nothing is on this year's list yet.");
-		expect(taxesPage(empty, "member", today).worksheet?.summary).toBe("No forms on the checklist yet.");
+		expect(taxesPage(empty, "admin", today).worksheet?.summary).toBe("No forms on the checklist yet.");
+		expect(taxesPage(empty, "member", today).worksheet).toBeNull();
 	});
 
 	it("lists two forms with the same name by their id", () => {
@@ -227,5 +241,47 @@ describe("taxesPage (MR-452)", () => {
 		const { worksheet, ...rest } = page;
 		expect(JSON.stringify(rest)).not.toMatch(/\$|1\.00/);
 		expect(worksheet).not.toBeNull();
+	});
+});
+
+describe("the childcare warning on the checklist row", () => {
+	const care = (providerTaxId: string): TaxValues => ({
+		kind: "childcare",
+		providerName: "Sample Daycare",
+		providerTaxId,
+		amountPaidCents: 100,
+		childLabel: "Pugsley",
+	});
+	const snap = (values: TaxValues | undefined): TaxesSnapshot => ({
+		years: [2025],
+		people,
+		year: {
+			taxYear: 2025,
+			items: [
+				item("Sample Daycare", {
+					formKind: "childcare",
+					status: values === undefined ? "received" : "entered",
+					values,
+				}),
+			],
+		},
+	});
+	it("warns on the row of a childcare form saved with no tax ID, and the form can be marked entered", () => {
+		const received: TaxesSnapshot = {
+			...snap(care("")),
+			year: {
+				taxYear: 2025,
+				items: [item("Sample Daycare", { formKind: "childcare", status: "received", values: care("") })],
+			},
+		};
+		const row = taxesPage(received, "admin", today).items.at(0);
+		expect(row?.warning).toBe(CHILDCARE_NO_TAX_ID_WARNING);
+		expect(row?.forward).toEqual({ to: "entered", label: "Mark entered", blockedText: "" });
+	});
+
+	it("says nothing with a tax ID or with no numbers saved, and tells a member too", () => {
+		expect(taxesPage(snap(care("12-3456789")), "admin", today).items.at(0)?.warning).toBe("");
+		expect(taxesPage(snap(undefined), "admin", today).items.at(0)?.warning).toBe("");
+		expect(taxesPage(snap(care("")), "member", today).items.at(0)?.warning).toBe(CHILDCARE_NO_TAX_ID_WARNING);
 	});
 });

@@ -20,19 +20,25 @@ const SENTINEL = 7_654_321;
 const nest = { kind: "nest-529" as const, accountOwnerLabel: "Test Owner", amountCents: 50_000 };
 
 describe("the mock's Taxes (the Worker's own core checks, in memory)", () => {
-	it("both people read the same forms, the numbers too, and only the admin's page can edit", async () => {
+	it("both people read the same forms, only the admin gets the numbers, and only the admin's page can edit", async () => {
 		const [a, m] = await Promise.all([admin().taxes(), member().taxes()]);
 		expect(a.page.canEdit).toBe(true);
 		expect(m.page.canEdit).toBe(false);
 		expect(m.snapshot.year?.items.map((i) => i.id)).toEqual(a.snapshot.year?.items.map((i) => i.id));
-		expect(m.snapshot.year?.items.find((i) => i.id === "tax-item-201")?.values).toBeDefined();
+		expect(a.snapshot.year?.items.find((i) => i.id === "tax-item-201")?.values).toBeDefined();
+		expect(m.snapshot.year?.items.find((i) => i.id === "tax-item-201")).not.toHaveProperty("values");
+		expect(m.snapshot.year?.priorItems?.some((i) => i.values !== undefined)).toBe(false);
+		expect(m.page.worksheet).toBeNull();
+		expect(a.page.worksheet).not.toBeNull();
+		expect(JSON.stringify(m)).not.toMatch(/wagesCents|"values"|84,500|84500/u);
+		expect(m.page.items).toEqual(a.page.items);
 		expect(a.snapshot.years).toEqual([2025, 2024]);
 		expect(a.snapshot.year?.taxYear).toBe(2025);
 		expect(a.snapshot.year?.priorItems).toHaveLength(8);
 	});
 
 	it("every scenario reads, and the switch's values are the ones the web task uses", async () => {
-		expect(MOCK_TAXES_STARTS).toEqual(["list", "none", "empty", "done"]);
+		expect(MOCK_TAXES_STARTS).toEqual(["list", "none", "empty", "done", "owed"]);
 		const none = await member({ taxes: "none" }).taxes();
 		expect(none.snapshot.years).toEqual([]);
 		expect(none.page.empty).toBe(true);
@@ -45,6 +51,66 @@ describe("the mock's Taxes (the Worker's own core checks, in memory)", () => {
 		expect(done.snapshot.years).toEqual([2025]);
 		expect(done.snapshot.year?.priorItems).toHaveLength(8);
 		expect(done.snapshot.year?.appointmentDate).toBeUndefined();
+	});
+
+	it("the admin types the result, a member reads it, and the scenarios start with one or without", async () => {
+		const source = admin();
+		const first = await source.taxes();
+		expect(first.snapshot.year?.result).toBeUndefined();
+		const saved = await source.saveTaxYearResult({
+			requestId: rid(),
+			taxYear: 2025,
+			basis: first.yearMeta?.basis ?? "",
+			result: { kind: "refund", cents: 142_500 },
+		});
+		expect(saved.result).toBe("saved");
+		const after = await source.taxes();
+		expect(after.page.resultText).toBe("Refund: $1,425.00");
+		expect(source.taxAudit().at(-1)).toBe("update tax-year-2025 result");
+		// A save moves the year's basis on: the press that read the old one is stale, and typing is not clearing under one request id.
+		const oldBasis = first.yearMeta?.basis ?? "";
+		expect(after.yearMeta?.basis).not.toBe(oldBasis);
+		const late = await source.saveTaxYearResult({
+			requestId: rid(),
+			taxYear: 2025,
+			basis: oldBasis,
+			result: null,
+		});
+		expect(late.result).toBe("stale");
+		const same = rid();
+		const typedAgain = after.yearMeta?.basis ?? "";
+		await source.saveTaxYearResult({
+			requestId: same,
+			taxYear: 2025,
+			basis: typedAgain,
+			result: { kind: "refund", cents: 5 },
+		});
+		const clash = await source
+			.saveTaxYearResult({ requestId: same, taxYear: 2025, basis: typedAgain, result: null })
+			.then(
+				() => undefined,
+				(e: unknown) => e,
+			);
+		expect(clash instanceof DataSourceError && clash.status).toBe(409);
+		expect(JSON.stringify(source.taxAudit())).not.toMatch(/1425|142500|142_500/u);
+		expect((await member({ taxes: "owed" }).taxes()).page.result).toMatchObject({
+			kind: "owed",
+			cents: 38_000,
+		});
+		expect((await member({ taxes: "done" }).taxes()).page.resultText).toBe("Refund: $1,425.00");
+		expect((await member().taxes()).page.resultText).toBe("Result of the return: not known yet.");
+		const error = await member()
+			.saveTaxYearResult({
+				requestId: rid(),
+				taxYear: 2025,
+				basis: "y1",
+				result: { kind: "owed", cents: 1 },
+			})
+			.then(
+				() => undefined,
+				(e: unknown) => e,
+			);
+		expect(error instanceof DataSourceError && error.status).toBe(403);
 	});
 
 	it("the address switch picks a scenario, and anything else is ignored", () => {

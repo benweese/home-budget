@@ -2,14 +2,17 @@
  * What the Taxes page reads (MR-446 to MR-453): the tax years, one year's forms as saved, the one before it (for "new this year"),
  * and the page for the caller's role. The rules and the words are core's (`taxesPage`); this file only reads rows.
  *
- * Both people read every form and every number: a tax form is the household's, so a Member sees the values too (that is intended).
- * Only the admin writes (`tax-writes.ts`). The numbers are the household's own tax data: they leave only in this answer, never in
- * an audit line or a log.
+ * Both people read the checklist (forms, status, where each lives, reminders) and the year's typed result (MR-454). **Only the admin
+ * gets the numbers copied off the forms** (MR-453): a Member's answer is stripped of every box value here, on the server
+ * (`taxesSnapshotFor`; the page's worksheet is admin only), not just hidden by the web page. Only the admin writes (`tax-writes.ts`).
+ * The numbers are the household's own tax data: they leave only in an admin's answer, never in an audit line or a log.
  */
 
 import {
 	parseIsoDate,
 	taxesPage,
+	taxesSnapshotFor,
+	taxResultCheck,
 	type TaxItem,
 	type TaxPerson,
 	type TaxesSnapshot,
@@ -76,6 +79,13 @@ function safeJson(text: string): unknown {
 	}
 }
 
+/** A year's typed result, when it has one and the row still passes core's check (a row that doesn't shows no result, never a guess). */
+function resultOfRow(row: YearRow): Pick<TaxYearData, "result"> {
+	if (row.resultKind === null || row.resultCents === null) return {};
+	const checked = taxResultCheck({ kind: row.resultKind, cents: row.resultCents });
+	return checked.ok ? { result: checked.result } : {};
+}
+
 /** What the page needs to write one row back. */
 export const taxMetaOf = (row: Pick<YearRow | ItemRow, "updatedAt">): TaxMeta => ({ basis: row.updatedAt });
 
@@ -114,6 +124,7 @@ export async function loadTaxesResponse(
 			: {
 					taxYear: shown.year,
 					...(shown.appointmentDate === null ? {} : { appointmentDate: parseIsoDate(shown.appointmentDate) }),
+					...resultOfRow(shown),
 					items: itemsOf(shown).map(taxItemOfRow),
 					...(prior === undefined ? {} : { priorItems: itemsOf(prior).map(taxItemOfRow) }),
 				};
@@ -122,9 +133,12 @@ export async function loadTaxesResponse(
 		...(yearData === undefined ? {} : { year: yearData }),
 		people,
 	};
+	const role = viewer.role === "admin" ? "admin" : "member";
 	return {
-		snapshot,
-		page: taxesPage(snapshot, viewer.role === "admin" ? "admin" : "member", clock.today),
+		// The page is worked out from the whole snapshot (it holds no box value itself); a member's snapshot is then stripped of
+		// every box value, here, before it can leave.
+		snapshot: taxesSnapshotFor(snapshot, role),
+		page: taxesPage(snapshot, role, clock.today),
 		items: Object.fromEntries(
 			(shown === undefined ? [] : itemsOf(shown)).map((row) => [row.id, taxMetaOf(row)]),
 		),

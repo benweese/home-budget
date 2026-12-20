@@ -24,7 +24,7 @@ export const ADMIN_ACTIONS = {
 	fundMoney:
 		"change a fund's money: money back from savings, giving money back, or correcting what it has left",
 	debts: "add or change a debt, or mark one paid off",
-	taxes: "start a tax year or add, change, move, fill in or remove a tax form",
+	taxes: "start a tax year, type its result, or add, change, move, fill in or remove a tax form",
 } as const;
 
 export type AdminAction = keyof typeof ADMIN_ACTIONS;
@@ -196,6 +196,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/taxes", access: "any" },
 	{ method: "POST", path: "/api/taxes/years", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/years", access: "admin", action: "taxes" },
+	{ method: "PATCH", path: "/api/taxes/years/result", access: "admin", action: "taxes" },
 	{ method: "POST", path: "/api/taxes/items", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/items/:id", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/items/:id/status", access: "admin", action: "taxes" },

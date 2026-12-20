@@ -10,6 +10,7 @@ import {
 	type IsoDate,
 	type TaxesSnapshot,
 	type TaxItem,
+	type TaxResult,
 	type TaxPerson,
 	type TaxYearData,
 } from "@home-budget/core";
@@ -280,8 +281,8 @@ export function taxPeople(): readonly TaxPerson[] {
 		.map((person) => ({ id: person.id, name: person.name }));
 }
 
-/** Which household the demo's Taxes page starts with (`?taxes=...`): the usual year, none started, an empty year, or every form entered. */
-export type TaxesScenario = "list" | "none" | "empty" | "done";
+/** Which household the demo's Taxes page starts with (`?taxes=...`): the usual year, none started, an empty year, every form entered (with a refund typed), or the usual year with an amount owed typed. */
+export type TaxesScenario = "list" | "none" | "empty" | "done" | "owed";
 
 /** The page's snapshot for one scenario. Each call builds a fresh copy. */
 export function taxesSnapshot(scenario: TaxesScenario = "list"): TaxesSnapshot {
@@ -307,8 +308,14 @@ export function taxesSnapshot(scenario: TaxesScenario = "list"): TaxesSnapshot {
 				id: `tax-item-3${String(index + 1).padStart(2, "0")}`,
 				carriedFrom: true,
 			}));
-			return { years: [2025], year: year({ items, appointmentDate: undefined }), people };
+			return {
+				years: [2025],
+				year: year({ items, appointmentDate: undefined, result: { kind: "refund", cents: 142_500 } }),
+				people,
+			};
 		}
+		case "owed":
+			return { years: [...taxYears], year: year({ result: { kind: "owed", cents: 38_000 } }), people };
 	}
 }
 
@@ -317,6 +324,8 @@ export interface TaxYearFixture {
 	readonly id: string;
 	readonly taxYear: number;
 	readonly appointmentDate?: IsoDate | undefined;
+	/** What the year's return came to, when it has been typed. */
+	readonly result?: TaxResult | undefined;
 }
 
 /** A form as the Worker's `tax_items` table holds it: the item, the year it is on and its place in that year's list. */
@@ -332,7 +341,7 @@ export const taxYearId = (taxYear: number): string => `tax-year-${String(taxYear
 /** The tax years the seed holds, oldest first (the order the table's rows were made in). */
 export function taxYearFixtures(): readonly TaxYearFixture[] {
 	return [
-		{ id: taxYearId(2024), taxYear: 2024 },
+		{ id: taxYearId(2024), taxYear: 2024, result: { kind: "refund", cents: 96_000 } },
 		{ id: taxYearId(2025), taxYear: 2025, appointmentDate: taxAppointment2025 },
 	];
 }

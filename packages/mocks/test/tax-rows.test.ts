@@ -10,9 +10,9 @@ import {
 } from "../src/index.ts";
 
 describe("the tax rows the Worker's seed loads", () => {
-	it("holds the two years oldest first, each with its own id, and the appointment only on 2025", () => {
+	it("holds the two years oldest first, each with its own id, the appointment only on 2025 and the result only on 2024", () => {
 		expect(taxYearFixtures()).toEqual([
-			{ id: "tax-year-2024", taxYear: 2024 },
+			{ id: "tax-year-2024", taxYear: 2024, result: { kind: "refund", cents: 96_000 } },
 			{ id: "tax-year-2025", taxYear: 2025, appointmentDate: "2026-12-12" },
 		]);
 		expect(taxYearFixtures().map((y) => y.taxYear)).toEqual([...taxYears].reverse());

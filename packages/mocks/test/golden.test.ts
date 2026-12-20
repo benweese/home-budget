@@ -27,6 +27,9 @@ import {
 	remindersFor,
 	taxItemCheck,
 	taxValuesCheck,
+	taxValuesWarning,
+	taxResultCheck,
+	taxesSnapshotFor,
 	taxYearCheck,
 	taxesPage,
 	whereItLivesCheck,
@@ -5002,7 +5005,7 @@ describe("Debts (MR-420 to MR-425)", () => {
 	);
 });
 
-describe("Taxes (MR-444 to MR-453)", () => {
+describe("Taxes (MR-444 to MR-454)", () => {
 	// Built from parts: no Social Security shaped run sits in the source.
 	const ssn = ["123", "45", "6789"].join("-");
 	const ein = ["12", "3456789"].join("-");
@@ -5100,6 +5103,19 @@ describe("Taxes (MR-444 to MR-453)", () => {
 				childLabel: "Pugsley",
 			}),
 		).toMatchObject({ ok: false, first: "providerTaxId" });
+		// A blank provider tax ID is a warning, not a mistake: it saves, and the words say what to do.
+		const noId: TaxValues = {
+			kind: "childcare",
+			providerName: "Sample Daycare",
+			providerTaxId: "",
+			amountPaidCents: 100,
+			childLabel: "Pugsley",
+		};
+		expect(taxValuesCheck(noId)).toEqual({ ok: true, values: noId });
+		expect(taxValuesWarning(noId)).toBe(
+			"No provider tax ID is saved. The filing program will ask for it. If the provider is a person, their number isn't stored here: keep it where it already lives.",
+		);
+		expect(taxValuesWarning({ ...noId, providerTaxId: ein })).toBe("");
 	});
 
 	rule(
@@ -5270,9 +5286,42 @@ describe("Taxes (MR-444 to MR-453)", () => {
 		expect(admin.canEdit).toBe(true);
 		expect(member.canEdit).toBe(false);
 		expect(member.items).toEqual(admin.items);
-		expect(member.worksheet).toEqual(admin.worksheet);
+		expect(admin.worksheet).not.toBeNull();
+		expect(member.worksheet).toBeNull();
 		expect(member.startYear).toBeUndefined();
 	});
+
+	rule(
+		"MR-454",
+		"the year's result is a refund or an amount owed typed by the admin, and a member sees it but no numbers off a form",
+		() => {
+			expect(taxResultCheck({ kind: "refund", cents: 142_500 })).toEqual({
+				ok: true,
+				result: { kind: "refund", cents: 142_500 },
+			});
+			expect(taxResultCheck({ kind: "owed", cents: 1_000_000_001 })).toMatchObject({
+				ok: false,
+				first: "resultAmount",
+			});
+			expect(taxResultCheck({ kind: "bonus", cents: 100 })).toMatchObject({ ok: false, first: "resultKind" });
+			const refund = taxesSnapshot("done");
+			const owed = taxesSnapshot("owed");
+			for (const viewer of ["admin", "member"] as const) {
+				expect(taxesPage(refund, viewer, demoToday).resultText).toBe("Refund: $1,425.00");
+				expect(taxesPage(owed, viewer, demoToday).result).toMatchObject({
+					text: "Owed: $380.00",
+					signedCents: -38_000,
+				});
+			}
+			expect(taxesPage(taxesSnapshot("list"), "member", demoToday).resultText).toBe(
+				"Result of the return: not known yet.",
+			);
+			const memberSnapshot = taxesSnapshotFor(owed, "member");
+			expect(JSON.stringify(memberSnapshot)).not.toContain("wagesCents");
+			expect(memberSnapshot.year?.result).toEqual({ kind: "owed", cents: 38_000 });
+			expect(JSON.stringify(taxesPage(owed, "member", demoToday))).not.toContain("84500");
+		},
+	);
 });
 
 describe("the monthly recap (MR-410 to MR-416)", () => {

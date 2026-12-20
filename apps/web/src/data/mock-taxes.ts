@@ -4,8 +4,7 @@
  * `taxValuesCheck` and `moveTaxStatus`, a new year is copied from the newest earlier one by `buildChecklist`, and the page is built by
  * `taxesPage` from the years as they stand. A write is applied the way the Worker applies it: ids come from the request id, the same
  * request id answers the same and writes once, the same id for something else rejects with a 409, a form changed since the page read
- * it is `stale`, a removed one is `gone`. Everyone reads the household's forms and numbers; only the admin writes (a Member's write
- * rejects 403). The starting household comes from `?taxes=list|none|empty|done`.
+ * it is `stale`, a removed one is `gone`. The starting household comes from `?taxes=list|none|empty|done`.
  *
  * Like the Worker's audit, the audit here holds ids and words only: never a number, a name or a note.
  */
@@ -16,7 +15,10 @@ import {
 	moveTaxStatus,
 	parseIsoDate,
 	taxesPage,
+	taxesSnapshotFor,
 	taxItemCheck,
+	taxResultCheck,
+	type TaxResult,
 	taxValuesCheck,
 	taxYearCheck,
 	valuesFitItem,
@@ -40,6 +42,7 @@ import {
 	type TaxWriteResult,
 	type TaxYearCreateBody,
 	type TaxYearEditBody,
+	type TaxYearResultBody,
 } from "@home-budget/core/wire";
 import { shiftDay, taxesSnapshot, type TaxesScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
@@ -48,6 +51,7 @@ export interface MockTaxes {
 	taxes(taxYear?: number): Promise<TaxesResponse>;
 	startTaxYear(body: TaxYearCreateBody): Promise<TaxWriteResult>;
 	editTaxYear(body: TaxYearEditBody): Promise<TaxWriteResult>;
+	saveTaxYearResult(body: TaxYearResultBody): Promise<TaxWriteResult>;
 	addTaxItem(body: TaxItemCreateBody): Promise<TaxWriteResult>;
 	editTaxItem(id: string, body: TaxItemEditBody): Promise<TaxWriteResult>;
 	moveTaxItem(id: string, body: TaxItemStatusBody): Promise<TaxWriteResult>;
@@ -71,6 +75,8 @@ interface HeldItem {
 interface HeldYear {
 	readonly taxYear: number;
 	readonly appointmentDate: string | undefined;
+	/** What the return came to, once the admin has typed it. */
+	readonly result: TaxResult | undefined;
 	readonly version: number;
 	/** False for a year only kept so "new this year" has something to compare with (the `done` household). */
 	readonly listed: boolean;
@@ -93,6 +99,7 @@ function startYears(snapshot: TaxesSnapshot, days: number): HeldYear[] {
 		years.push({
 			taxYear,
 			appointmentDate: own?.appointmentDate === undefined ? undefined : shiftDay(own.appointmentDate, days),
+			result: own?.result,
 			version: 1,
 			listed: true,
 			items: heldOf(own?.items ?? (prior ? (shown.priorItems ?? []) : [])),
@@ -102,6 +109,7 @@ function startYears(snapshot: TaxesSnapshot, days: number): HeldYear[] {
 		years.push({
 			taxYear: shown.taxYear - 1,
 			appointmentDate: undefined,
+			result: undefined,
 			version: 1,
 			listed: false,
 			items: heldOf(shown.priorItems),
@@ -210,6 +218,7 @@ export function createMockTaxes(options: {
 								...(shown.appointmentDate === undefined
 									? {}
 									: { appointmentDate: parseIsoDate(shown.appointmentDate) }),
+								...(shown.result === undefined ? {} : { result: shown.result }),
 								items: liveItems(shown),
 								...(prior === undefined ? {} : { priorItems: liveItems(prior) }),
 							},
@@ -217,7 +226,8 @@ export function createMockTaxes(options: {
 				people,
 			};
 			return Promise.resolve({
-				snapshot,
+				// The page is worked out from the whole snapshot; a member's snapshot is then stripped of every box value, as the Worker does.
+				snapshot: taxesSnapshotFor(snapshot, role),
 				page: taxesPage(snapshot, role, today),
 				items: Object.fromEntries(
 					(shown?.items ?? []).filter((h) => !h.removed).map((h) => [h.item.id, { basis: itemBasis(h) }]),
@@ -245,6 +255,7 @@ export function createMockTaxes(options: {
 					{
 						taxYear: checked.taxYear,
 						appointmentDate: checked.appointmentDate,
+						result: undefined,
 						version: 1,
 						listed: true,
 						items: carried.map((draft, n) => ({
@@ -283,6 +294,28 @@ export function createMockTaxes(options: {
 					version: y.version + 1,
 				}));
 				audit.push(`update tax-year-${String(body.taxYear)}`);
+				return remember(body.requestId, request, { result: "saved", message: SAVED, taxYear: body.taxYear });
+			}),
+
+		saveTaxYearResult: (body) =>
+			guard() ??
+			write(() => {
+				const request = JSON.stringify([
+					"year-result",
+					body.taxYear,
+					body.basis,
+					body.result === null ? "clear" : "set",
+				]);
+				const again = replay(body.requestId, request);
+				if (again !== undefined) return again;
+				const held = years.find((y) => y.taxYear === body.taxYear && y.listed);
+				if (held === undefined) return yearGone();
+				if (yearBasis(held) !== body.basis) return stale();
+				const checked = body.result === null ? undefined : taxResultCheck(body.result);
+				if (checked !== undefined && !checked.ok) return refused(checked.errors, checked.first);
+				const result = checked?.ok === true ? checked.result : undefined;
+				replaceYear(body.taxYear, (y) => ({ ...y, result, version: y.version + 1 }));
+				audit.push(`update tax-year-${String(body.taxYear)} result`);
 				return remember(body.requestId, request, { result: "saved", message: SAVED, taxYear: body.taxYear });
 			}),
 

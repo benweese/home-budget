@@ -42,6 +42,7 @@ import {
 	SHIFTS,
 	TAX_FORM_KINDS,
 	TAX_ITEM_STATUSES,
+	TAX_RESULT_KINDS,
 } from "./enums.ts";
 import type {
 	ActorKind,
@@ -539,6 +540,9 @@ export const taxYears = sqliteTable(
 		id: text("id").primaryKey(),
 		year: integer("year").notNull(),
 		appointmentDate: text("appointment_date"),
+		/** What the finished return came to (MR-454): `refund` or `owed`, with whole cents. Both NULL until the admin types it. */
+		resultKind: text("result_kind"),
+		resultCents: integer("result_cents"),
 		archivedAt: text("archived_at"),
 		createdBy: text("created_by")
 			.notNull()
@@ -549,6 +553,10 @@ export const taxYears = sqliteTable(
 	(t) => [
 		check("tax_years_year", sql`typeof(${t.year}) = 'integer' AND ${t.year} BETWEEN 2000 AND 2100`),
 		check("tax_years_appointment", sql`${isoDate(t.appointmentDate)}`),
+		check(
+			"tax_years_result",
+			sql`(${t.resultKind} IS NULL AND ${t.resultCents} IS NULL) OR (${t.resultKind} IS NOT NULL AND ${oneOf(t.resultKind, TAX_RESULT_KINDS)} AND typeof(${t.resultCents}) = 'integer' AND ${t.resultCents} BETWEEN 0 AND 1000000000)`,
+		),
 		check("tax_years_archived_at", isoTimestamp(t.archivedAt)),
 		check("tax_years_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
 		check("tax_years_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
