@@ -89,10 +89,10 @@ function resultOfRow(row: YearRow): Pick<TaxYearData, "result"> {
 /** What the page needs to write one row back. */
 export const taxMetaOf = (row: Pick<YearRow | ItemRow, "updatedAt">): TaxMeta => ({ basis: row.updatedAt });
 
-/** The newest year that is before `taxYear` (the one a new year copies and "new this year" compares with). */
+/** The newest year that is before `taxYear`, set aside or not (the one a new year copies and "new this year" compares with). */
 export const earlierYearOf = (years: readonly YearRow[], taxYear: number): YearRow | undefined =>
 	years
-		.filter((row) => row.archivedAt === null && row.year < taxYear)
+		.filter((row) => row.year < taxYear)
 		.reduce<YearRow | undefined>(
 			(best, row) => (best === undefined || row.year > best.year ? row : best),
 			undefined,
@@ -107,12 +107,14 @@ export async function loadTaxesResponse(
 ): Promise<TaxesResponse> {
 	const [allYears, people] = await Promise.all([loadTaxYearRows(db), loadTaxPeople(db)]);
 	const years = allYears.filter((row) => row.archivedAt === null);
+	const archivedYears = allYears.filter((row) => row.archivedAt !== null);
 	const newest = years.reduce<YearRow | undefined>(
 		(best, row) => (best === undefined || row.year > best.year ? row : best),
 		undefined,
 	);
-	const shown = taxYear === undefined ? newest : years.find((row) => row.year === taxYear);
-	const prior = shown === undefined ? undefined : earlierYearOf(years, shown.year);
+	// The newest live year is shown when none is asked for; a year that is set aside is shown only when it is asked for.
+	const shown = taxYear === undefined ? newest : allYears.find((row) => row.year === taxYear);
+	const prior = shown === undefined ? undefined : earlierYearOf(allYears, shown.year);
 	const itemRows = await loadTaxItemRows(
 		db,
 		[shown?.id, prior?.id].filter((id): id is string => id !== undefined),
@@ -123,6 +125,7 @@ export async function loadTaxesResponse(
 			? undefined
 			: {
 					taxYear: shown.year,
+					...(shown.archivedAt === null ? {} : { archived: true }),
 					...(shown.appointmentDate === null ? {} : { appointmentDate: parseIsoDate(shown.appointmentDate) }),
 					...resultOfRow(shown),
 					items: itemsOf(shown).map(taxItemOfRow),
@@ -130,6 +133,7 @@ export async function loadTaxesResponse(
 				};
 	const snapshot: TaxesSnapshot = {
 		years: years.map((row) => row.year),
+		...(archivedYears.length === 0 ? {} : { archivedYears: archivedYears.map((row) => row.year) }),
 		...(yearData === undefined ? {} : { year: yearData }),
 		people,
 	};

@@ -22,8 +22,11 @@ import {
 	taxItemCheck,
 	taxResultCheck,
 	taxValuesCheck,
+	taxYearAsideCheck,
 	taxYearCheck,
+	taxYearDeleteCheck,
 	TAX_ITEMS_MAX,
+	TAX_YEAR_ASIDE_WORDS,
 	valuesFitItem,
 	type TaxItemInput,
 	type TaxItemStatus,
@@ -38,7 +41,7 @@ import {
 	type TaxWriteField,
 	type TaxWriteResult,
 } from "@home-budget/core/wire";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
@@ -60,6 +63,7 @@ const SAVED = "Saved.";
 const TABLES = "('tax_years', 'tax_items')";
 
 type ItemRow = typeof t.taxItems.$inferSelect;
+type YearRow = typeof t.taxYears.$inferSelect;
 
 async function sha256(text: string): Promise<string> {
 	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -98,6 +102,10 @@ async function replayOf(
 	if (!result.success) throw used;
 	return result.data;
 }
+
+/** The year is not set aside (checked inside the write, so a year set aside meanwhile stops it). */
+const yearOpen = (yearId: string) =>
+	sql`NOT EXISTS (SELECT 1 FROM tax_years WHERE id = ${yearId} AND archived_at IS NOT NULL)`;
 
 const requestUnseen = (requestId: string) =>
 	sql`NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name IN ${sql.raw(TABLES)} AND json_extract(after, '$.requestId') = ${requestId})`;
@@ -154,8 +162,30 @@ const refused = (
 ): TaxWriteResult => ({ result: "refused", message: TAX_REFUSED_WORDS, errors, first });
 
 const stale = (): TaxWriteResult => ({ result: "stale", message: TAX_STALE_WORDS });
+/** A change aimed at a year that is set aside: nothing is written, and the words say how to change it. */
+const setAside = (): TaxWriteResult => ({
+	result: "refused",
+	message: TAX_YEAR_ASIDE_WORDS,
+	errors: {},
+	first: null,
+});
 const itemGone = (): TaxWriteResult => ({ result: "gone", message: TAX_GONE_WORDS });
 const yearGone = (): TaxWriteResult => ({ result: "gone", message: TAX_YEAR_GONE_WORDS });
+
+/** The year's row, set aside or not (undefined when that tax year was never started or has been deleted). */
+async function yearRow(db: Db, taxYear: number): Promise<YearRow | undefined> {
+	return (await loadTaxYearRows(db)).find((r) => r.year === taxYear);
+}
+
+/** True when this year is set aside, so none of its forms may change. */
+async function yearIsAside(db: Db, yearId: string): Promise<boolean> {
+	const row = await db
+		.select({ archivedAt: t.taxYears.archivedAt })
+		.from(t.taxYears)
+		.where(eq(t.taxYears.id, yearId))
+		.get();
+	return row !== undefined && row.archivedAt !== null;
+}
 
 /** The live item with this id, as saved (undefined when it is not there or was removed). */
 async function liveItem(db: Db, id: string): Promise<ItemRow | undefined> {
@@ -265,8 +295,9 @@ export async function editTaxYear(
 	const hash = await sha256(JSON.stringify(["year-edit", input.taxYear, input.basis, input.appointmentDate]));
 	const first = await replayOf(db, requestId, viewer, hash);
 	if (first !== undefined) return first;
-	const row = (await loadTaxYearRows(db)).find((r) => r.year === input.taxYear && r.archivedAt === null);
+	const row = await yearRow(db, input.taxYear);
 	if (row === undefined) return yearGone();
+	if (row.archivedAt !== null) return setAside();
 	if (row.updatedAt !== input.basis) return stale();
 	const checked = taxYearCheck(
 		{ taxYear: input.taxYear, appointmentDate: input.appointmentDate },
@@ -330,8 +361,9 @@ export async function saveTaxYearResult(
 	);
 	const first = await replayOf(db, requestId, viewer, hash);
 	if (first !== undefined) return first;
-	const row = (await loadTaxYearRows(db)).find((r) => r.year === input.taxYear && r.archivedAt === null);
+	const row = await yearRow(db, input.taxYear);
 	if (row === undefined) return yearGone();
+	if (row.archivedAt !== null) return setAside();
 	if (row.updatedAt !== input.basis) return stale();
 	const checked = input.result === null ? undefined : taxResultCheck(input.result);
 	if (checked !== undefined && !checked.ok) return refused(checked.errors, checked.first);
@@ -377,6 +409,118 @@ export async function saveTaxYearResult(
 	return Array.isArray(changed) && changed.length > 0 ? answer : stale();
 }
 
+/**
+ * Sets a whole year aside, or brings it back (MR-455). The year's row gets (or loses) `archived_at`; its forms are untouched. The
+ * audit line is `archive` or `restore` with the year number and nothing else. A year set aside is read-only: every other write
+ * refuses it until it is brought back.
+ */
+export async function setTaxYearAside(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	requestId: string,
+	kind: "set-aside" | "bring-back",
+	input: { readonly taxYear: number; readonly basis: string },
+): Promise<TaxWriteResult> {
+	const hash = await sha256(JSON.stringify([`year-${kind}`, input.taxYear, input.basis]));
+	const first = await replayOf(db, requestId, viewer, hash);
+	if (first !== undefined) return first;
+	const row = await yearRow(db, input.taxYear);
+	if (row === undefined) return yearGone();
+	if (row.updatedAt !== input.basis) return stale();
+	const checked = taxYearAsideCheck(kind, row.archivedAt !== null);
+	if (!checked.ok) return refused({ taxYear: checked.message }, "taxYear");
+	const setting = kind === "set-aside";
+	const at = clock.now.toISOString();
+	const answer: TaxWriteResult = { result: "saved", message: SAVED, taxYear: row.year };
+	const wasAside = setting ? sql`archived_at IS NULL` : sql`archived_at IS NOT NULL`;
+	const done = await runBatch({ db, clock, viewer, requestId }, hash, [
+		auditWhen(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: setting ? "archive" : "restore",
+				table: "tax_years",
+				recordId: row.id,
+				before: { taxYear: row.year, archivedAt: setting ? null : "set" },
+				after: { taxYear: row.year, archivedAt: setting ? at : null, requestId, request: hash, answer },
+			},
+			sql`EXISTS (SELECT 1 FROM tax_years WHERE id = ${row.id} AND updated_at = ${input.basis} AND ${wasAside}) AND ${requestUnseen(requestId)}`,
+		),
+		db
+			.update(t.taxYears)
+			.set({ archivedAt: setting ? at : null, updatedAt: at })
+			.where(
+				and(
+					eq(t.taxYears.id, row.id),
+					eq(t.taxYears.updatedAt, input.basis),
+					setting ? isNull(t.taxYears.archivedAt) : isNotNull(t.taxYears.archivedAt),
+					lineWritten("tax_years", row.id, requestId, at),
+				),
+			)
+			.returning({ id: t.taxYears.id }),
+	]);
+	if (isResult(done)) return done;
+	const changed = done.at(1);
+	return Array.isArray(changed) && changed.length > 0 ? answer : stale();
+}
+
+/**
+ * Deletes a tax year for good (MR-456): only a year that is set aside and more than 4 tax years old by `clock.today` (core's
+ * `taxYearDeleteCheck`). The one batch is: the tombstone audit line first (who, when, the year number and the request's ids, never a
+ * form, label, note or figure), then the year's forms (set-aside ones too), then the year. The tables' triggers allow those two deletes
+ * only while the year is set aside and that tombstone exists, so no other path can delete. The answer is "saved" only after the rows
+ * are read back and are really gone (the plan's "verified delete"); a year changed since the page read it writes nothing (`stale`).
+ */
+export async function deleteTaxYear(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	requestId: string,
+	input: { readonly taxYear: number; readonly basis: string },
+): Promise<TaxWriteResult> {
+	const hash = await sha256(JSON.stringify(["year-delete", input.taxYear, input.basis]));
+	const first = await replayOf(db, requestId, viewer, hash);
+	if (first !== undefined) return first;
+	const row = await yearRow(db, input.taxYear);
+	if (row === undefined) return yearGone();
+	if (row.updatedAt !== input.basis) return stale();
+	const checked = taxYearDeleteCheck(row.year, row.archivedAt !== null, clock.today);
+	if (!checked.ok) return refused({ taxYear: checked.message }, "taxYear");
+	const at = clock.now.toISOString();
+	const answer: TaxWriteResult = { result: "saved", message: SAVED, taxYear: row.year };
+	const tombstone = sql`EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'tax_years' AND record_id = ${row.id} AND action = 'delete' AND at = ${at} AND json_extract(after, '$.requestId') = ${requestId})`;
+	const done = await runBatch({ db, clock, viewer, requestId }, hash, [
+		auditWhen(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: "delete",
+				table: "tax_years",
+				recordId: row.id,
+				before: null,
+				after: { taxYear: row.year, requestId, request: hash, answer },
+			},
+			sql`EXISTS (SELECT 1 FROM tax_years WHERE id = ${row.id} AND updated_at = ${input.basis} AND archived_at IS NOT NULL) AND ${requestUnseen(requestId)}`,
+		),
+		db.delete(t.taxItems).where(and(eq(t.taxItems.yearId, row.id), tombstone)),
+		db.delete(t.taxYears).where(and(eq(t.taxYears.id, row.id), tombstone)),
+	]);
+	if (isResult(done)) return done;
+	// Verified: read it back. The year row and every one of its forms must be gone before this says it is done.
+	const left = await db.select({ id: t.taxYears.id }).from(t.taxYears).where(eq(t.taxYears.id, row.id)).get();
+	const forms = await db
+		.select({ id: t.taxItems.id })
+		.from(t.taxItems)
+		.where(eq(t.taxItems.yearId, row.id))
+		.get();
+	if (left === undefined && forms === undefined) return answer;
+	// Nothing was written (the year changed, or was brought back, since the check).
+	return stale();
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // A form
 // ---------------------------------------------------------------------------------------------------------------
@@ -393,8 +537,9 @@ export async function addTaxItem(
 	const hash = await sha256(JSON.stringify(["item-add", taxYear, input.formKind, input.holder]));
 	const first = await replayOf(db, requestId, viewer, hash);
 	if (first !== undefined) return first;
-	const year = (await loadTaxYearRows(db)).find((r) => r.year === taxYear && r.archivedAt === null);
+	const year = await yearRow(db, taxYear);
 	if (year === undefined) return yearGone();
+	if (year.archivedAt !== null) return setAside();
 	const [rows, people] = await Promise.all([loadTaxItemRows(db, [year.id]), loadTaxPeople(db)]);
 	const checked = taxItemCheck(input, {
 		peopleIds: people.map((p) => p.id),
@@ -440,7 +585,8 @@ export async function addTaxItem(
 	if (saved !== undefined) return answer;
 	// Nothing was written: the year was archived, or filled up, since the check.
 	const again = (await loadTaxYearRows(db)).find((r) => r.id === year.id);
-	if (again === undefined || again.archivedAt !== null) return yearGone();
+	if (again === undefined) return yearGone();
+	if (again.archivedAt !== null) return setAside();
 	return refused({ formKind: `A year holds at most ${String(TAX_ITEMS_MAX)} forms.` }, "formKind");
 }
 
@@ -459,6 +605,7 @@ export async function editTaxItem(
 	if (first !== undefined) return first;
 	const row = await liveItem(db, itemId);
 	if (row === undefined) return itemGone();
+	if (await yearIsAside(db, row.yearId)) return setAside();
 	if (row.updatedAt !== basis) return stale();
 	if (input.formKind !== row.formKind) {
 		return refused(
@@ -497,7 +644,7 @@ export async function editTaxItem(
 					answer,
 				},
 			},
-			sql`EXISTS (SELECT 1 FROM tax_items WHERE id = ${itemId} AND updated_at = ${basis} AND archived_at IS NULL) AND ${requestUnseen(requestId)}`,
+			sql`EXISTS (SELECT 1 FROM tax_items WHERE id = ${itemId} AND updated_at = ${basis} AND archived_at IS NULL) AND ${yearOpen(row.yearId)} AND ${requestUnseen(requestId)}`,
 		),
 		db
 			.update(t.taxItems)
@@ -532,6 +679,7 @@ export async function moveTaxItem(
 	if (first !== undefined) return first;
 	const row = await liveItem(db, itemId);
 	if (row === undefined) return itemGone();
+	if (await yearIsAside(db, row.yearId)) return setAside();
 	if (row.updatedAt !== basis) return stale();
 	const moved = moveTaxStatus(taxItemOfRow(row), to);
 	if (!moved.ok) return refused({ status: moved.message }, "status");
@@ -549,7 +697,7 @@ export async function moveTaxItem(
 				before: { formKind: row.formKind, status: row.status },
 				after: { formKind: row.formKind, status: moved.status, requestId, request: hash, answer },
 			},
-			sql`EXISTS (SELECT 1 FROM tax_items WHERE id = ${itemId} AND updated_at = ${basis} AND status = ${row.status} AND archived_at IS NULL) AND ${requestUnseen(requestId)}`,
+			sql`EXISTS (SELECT 1 FROM tax_items WHERE id = ${itemId} AND updated_at = ${basis} AND status = ${row.status} AND archived_at IS NULL) AND ${yearOpen(row.yearId)} AND ${requestUnseen(requestId)}`,
 		),
 		db
 			.update(t.taxItems)
@@ -585,6 +733,7 @@ export async function saveTaxValues(
 	if (first !== undefined) return first;
 	const row = await liveItem(db, itemId);
 	if (row === undefined) return itemGone();
+	if (await yearIsAside(db, row.yearId)) return setAside();
 	if (row.updatedAt !== basis) return stale();
 	if (!valuesFitItem({ formKind: row.formKind }, values)) {
 		return refused({ formKind: "These numbers are for another kind of form." }, "formKind");
@@ -612,7 +761,7 @@ export async function saveTaxValues(
 					answer,
 				},
 			},
-			sql`EXISTS (SELECT 1 FROM tax_items WHERE id = ${itemId} AND updated_at = ${basis} AND archived_at IS NULL) AND ${requestUnseen(requestId)}`,
+			sql`EXISTS (SELECT 1 FROM tax_items WHERE id = ${itemId} AND updated_at = ${basis} AND archived_at IS NULL) AND ${yearOpen(row.yearId)} AND ${requestUnseen(requestId)}`,
 		),
 		db
 			.update(t.taxItems)
@@ -646,6 +795,7 @@ export async function archiveTaxItem(
 	if (first !== undefined) return first;
 	const row = await liveItem(db, itemId);
 	if (row === undefined) return itemGone();
+	if (await yearIsAside(db, row.yearId)) return setAside();
 	if (row.updatedAt !== basis) return stale();
 	const at = clock.now.toISOString();
 	const answer: TaxWriteResult = { result: "saved", message: SAVED, itemId };
@@ -661,7 +811,7 @@ export async function archiveTaxItem(
 				before: { formKind: row.formKind, status: row.status, archivedAt: null },
 				after: { formKind: row.formKind, archivedAt: at, requestId, request: hash, answer },
 			},
-			sql`EXISTS (SELECT 1 FROM tax_items WHERE id = ${itemId} AND updated_at = ${basis} AND archived_at IS NULL) AND ${requestUnseen(requestId)}`,
+			sql`EXISTS (SELECT 1 FROM tax_items WHERE id = ${itemId} AND updated_at = ${basis} AND archived_at IS NULL) AND ${yearOpen(row.yearId)} AND ${requestUnseen(requestId)}`,
 		),
 		db
 			.update(t.taxItems)
