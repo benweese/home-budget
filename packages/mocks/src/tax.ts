@@ -280,7 +280,10 @@ export function taxPeople(): readonly TaxPerson[] {
 }
 
 /** Which household the demo's Taxes page starts with (`?taxes=...`): the usual year, none started, an empty year, every form entered (with a refund typed), or the usual year with an amount owed typed. */
-export type TaxesScenario = "list" | "none" | "empty" | "done" | "owed";
+/** The years set aside in the demo: 2024 (too young to delete) and 2019 (old enough). */
+export const taxArchivedYears: readonly number[] = [2024, 2019];
+
+export type TaxesScenario = "list" | "none" | "empty" | "done" | "owed" | "aside" | "old";
 
 /** The page's snapshot for one scenario. Each call builds a fresh copy. */
 export function taxesSnapshot(scenario: TaxesScenario = "list"): TaxesSnapshot {
@@ -312,6 +315,28 @@ export function taxesSnapshot(scenario: TaxesScenario = "list"): TaxesSnapshot {
 				people,
 			};
 		}
+		case "aside":
+			// 2024 is shown, set aside: read-only, with its forms.
+			return {
+				years: [2025],
+				archivedYears: [...taxArchivedYears],
+				year: { taxYear: 2024, archived: true, items: taxItems2024() },
+				people,
+			};
+		case "old":
+			// 2019 is shown, set aside and more than 4 tax years old: it can be deleted.
+			return {
+				years: [2025],
+				archivedYears: [...taxArchivedYears],
+				year: {
+					taxYear: 2019,
+					archived: true,
+					items: taxItems2024()
+						.slice(0, 3)
+						.map((item, index) => ({ ...item, id: `tax-item-4${String(index + 1).padStart(2, "0")}` })),
+				},
+				people,
+			};
 		case "owed":
 			return { years: [...taxYears], year: year({ result: { kind: "owed", cents: 38_000 } }), people };
 	}

@@ -147,8 +147,9 @@ describe("taxesPage (MR-452)", () => {
 			["missing_docs", "overdue"],
 			["appointment", "upcoming"],
 		]);
-		expect(page.worksheet?.enteredCount).toBe(1);
-		expect(page.worksheet?.missingCount).toBe(3);
+		// The W-2s are photo forms (not worksheet rows): only the childcare and vehicle forms count, and neither is entered.
+		expect(page.worksheet?.enteredCount).toBe(0);
+		expect(page.worksheet?.missingCount).toBe(2);
 	});
 
 	it("lets both people read the checklist, and only the admin see the numbers or change it", () => {
@@ -165,12 +166,14 @@ describe("taxesPage (MR-452)", () => {
 			startYear: undefined,
 			resultText: "",
 			worksheet: null,
+			yearActions: undefined,
 		}).toEqual({
 			...admin,
 			emptyText: "",
 			startYear: undefined,
 			resultText: "",
 			worksheet: null,
+			yearActions: undefined,
 		});
 		expect(member.startYear).toBeUndefined();
 	});
