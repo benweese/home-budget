@@ -112,6 +112,15 @@ describe("remindersFor (MR-450)", () => {
 		]);
 	});
 
+	it("sorts two reminders in the same state by their day, not their name", () => {
+		// Both due on Jan 6: the kickoff's day is Jan 2, the appointment's is Jan 5 (appointment Jan 12).
+		expect(on("2026-01-06", items, "2026-01-12").map((r) => [r.id, r.state])).toEqual([
+			["kickoff", "due"],
+			["appointment", "due"],
+			["missing_docs", "upcoming"],
+		]);
+	});
+
 	it("never holds a number from a form", () => {
 		const withValues: TaxItem = {
 			...item("a", "received", "Example Works"),
