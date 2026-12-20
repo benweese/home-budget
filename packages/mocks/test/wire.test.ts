@@ -1779,7 +1779,7 @@ describe("the monthly recap on the wire", () => {
 	});
 });
 
-describe("the Reminders page on the wire (MR-450 to MR-453)", () => {
+describe("the Reminders page on the wire (MR-454 to MR-457)", () => {
 	const reminders = reminderFixtures("list");
 
 	it("the page's data survives JSON unchanged", () => {

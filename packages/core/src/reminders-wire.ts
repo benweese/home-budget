@@ -1,5 +1,5 @@
 /**
- * The Reminders page on the wire (MR-450): the list, the write requests (save, tick, remove) and what they answer. A refused save
+ * The Reminders page on the wire (MR-454): the list, the write requests (save, tick, remove) and what they answer. A refused save
  * carries the same per-field words as `reminderFormCheck`, because the Worker runs the same check on its own rows; a refusal, a stale
  * page and a row that is gone are answers, not errors.
  */

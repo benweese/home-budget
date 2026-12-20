@@ -1,12 +1,12 @@
 /**
- * The writes behind the Reminders page (MR-450 to MR-453): a new reminder, a change to one, a tick (or un-tick) and a remove. Like
+ * The writes behind the Reminders page (MR-454 to MR-457): a new reminder, a change to one, a tick (or un-tick) and a remove. Like
  * `planned-writes.ts`: core decides (`reminderSaveCheck`, `reminderDoneCheck`, `reminderRemoveCheck`), this file persists exactly that in
  * one `db.batch`, with an audit line that also keeps the request id, what was asked and the answer, so a repeat of the same request gets
  * the first answer back and writes nothing. Nothing is deleted: a remove sets `archived_at`.
  *
  * A write goes through only while the row is still as core checked it (`rowIs`, not removed) and no audit line has this request id; the
  * UPDATE only when that line exists. A new row's id is made from the request id, so two copies of one press can only insert once. A change
- * of the day clears `notified_at`, so Bob pings again on the new day (MR-453).
+ * of the day clears `notified_at`, so Bob pings again on the new day (MR-457).
  */
 
 import { REMINDER_MAX_ACTIVE, type ReminderFields } from "@home-budget/core";

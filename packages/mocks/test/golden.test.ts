@@ -7558,13 +7558,13 @@ describe("planned costs (MR-430 to MR-435)", () => {
 	});
 });
 
-describe("free-form reminders (MR-450 to MR-453)", () => {
+describe("free-form reminders (MR-454 to MR-457)", () => {
 	const list = reminderFixtures("list");
 	const today = d("2026-12-03");
 	const pings = list.map((r) => ({ ...r, notified: false }));
 
 	rule(
-		"MR-450",
+		"MR-454",
 		"a reminder is tidied text of at most 200 characters and a real day from today to two years ahead",
 		() => {
 			expect(reminderFormCheck({ text: "  Call   the insurance guy ", date: "2026-12-04" }, today)).toEqual({
@@ -7596,7 +7596,7 @@ describe("free-form reminders (MR-450 to MR-453)", () => {
 	);
 
 	rule(
-		"MR-451",
+		"MR-455",
 		"open reminders are due on their day and overdue after it, oldest first; done ones are listed apart",
 		() => {
 			const page = remindersPage(list, today);
@@ -7614,7 +7614,7 @@ describe("free-form reminders (MR-450 to MR-453)", () => {
 	);
 
 	rule(
-		"MR-452",
+		"MR-456",
 		"anyone signed in may change any reminder; a tick is idempotent and a stale page is refused",
 		() => {
 			const trial = list.at(0) ?? fail();
@@ -7631,7 +7631,7 @@ describe("free-form reminders (MR-450 to MR-453)", () => {
 		},
 	);
 
-	rule("MR-453", "Bob pings once for each open reminder that is due, in one message", () => {
+	rule("MR-457", "Bob pings once for each open reminder that is due, in one message", () => {
 		const due = remindersToPing(pings, today);
 		expect(due.map((r) => r.id)).toEqual(["reminder-trial", "reminder-insurance"]);
 		expect(reminderPingText(due, today)).toBe(

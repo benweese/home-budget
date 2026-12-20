@@ -190,7 +190,7 @@ dispatcher's table (no hour in Settings, no `JobKind`): it is a slot of its own,
 ## The reminders ping
 
 The same tick, after the monthly recap, posts the free-form reminders that came due (`apps/worker/src/jobs/reminders.ts`, the rule is
-[MR-453](./money-rules#free-form-reminders)). Like the brief it is not a job in the dispatcher's table and has **no cron of its own**.
+[MR-457](./money-rules#free-form-reminders)). Like the brief it is not a job in the dispatcher's table and has **no cron of its own**.
 
 - **On only when** the `DISCORD_WEBHOOK_URL` secret is set; with none, nothing is read or sent.
 - **When:** at each tick from 07:00 up to, not including, 21:00 household time. It asks for the open reminders whose day is today or earlier

@@ -2988,7 +2988,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
-		describe("the Reminders page: the household shares one list (MR-450 to MR-453)", () => {
+		describe("the Reminders page: the household shares one list (MR-454 to MR-457)", () => {
 			let n = 0;
 			const requestId = (): string => `contract-reminder-${unique("r")}-${String(++n)}`;
 			const day = (iso: string) => parseIsoDate(iso);

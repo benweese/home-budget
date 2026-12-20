@@ -1,5 +1,5 @@
 /**
- * The reminders' Discord ping (MR-453): at most ONE message per tick, listing the open reminders that came due (their day is today or
+ * The reminders' Discord ping (MR-457): at most ONE message per tick, listing the open reminders that came due (their day is today or
  * has gone by) and that Bob hasn't pinged for yet. From the hourly tick, only when the webhook secret is set, and only between
  * {@link ALERT_FIRST_HOUR}:00 and {@link ALERT_LAST_HOUR}:00 household time, so it never wakes anyone.
  *

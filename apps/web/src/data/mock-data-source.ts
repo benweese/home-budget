@@ -473,7 +473,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		};
 	};
 
-	/** The free-form reminders (MR-450 to MR-453): a shared list, none until `?reminders=list`. */
+	/** The free-form reminders (MR-454 to MR-457): a shared list, none until `?reminders=list`. */
 	const reminders = createMockReminders({
 		personId,
 		start: options.reminders,

@@ -132,7 +132,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 
 ## Reminders (`api/reminder-writes.ts`, `api/reminders-data.ts`, `api/routes/reminders.ts`, `jobs/reminders.ts`)
 
-- **Reminders** (migration 0050, table `reminders`, MR-450 to MR-453): `GET /api/reminders` (`{ today, reminders }`, today from the request's clock), `POST /api/reminders` (new or change), `POST /api/reminders/:id/done` (tick or put back) and `POST /api/reminders/:id/remove` (archive), all access "any": the list is shared, so there is no who-may check. Same shape as Planned costs: core decides, one `db.batch` writes the guarded audit line (ids and the request, never the words as a field) and then the change only while that line exists, idempotent on `requestId`. A tick writes `done_at`; a changed day clears `notified_at`. Tests: `test/api/reminders.test.ts`, `reminders-full.test.ts`, `test/db/reminders-constraints.test.ts`.
+- **Reminders** (migration 0050, table `reminders`, MR-454 to MR-457): `GET /api/reminders` (`{ today, reminders }`, today from the request's clock), `POST /api/reminders` (new or change), `POST /api/reminders/:id/done` (tick or put back) and `POST /api/reminders/:id/remove` (archive), all access "any": the list is shared, so there is no who-may check. Same shape as Planned costs: core decides, one `db.batch` writes the guarded audit line (ids and the request, never the words as a field) and then the change only while that line exists, idempotent on `requestId`. A tick writes `done_at`; a changed day clears `notified_at`. Tests: `test/api/reminders.test.ts`, `reminders-full.test.ts`, `test/db/reminders-constraints.test.ts`.
 
 ## Planned costs (`api/planned-writes.ts`, `api/planned-data.ts`, `api/routes/planned-costs.ts`)
 

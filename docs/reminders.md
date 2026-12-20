@@ -22,8 +22,8 @@ anyone signed in can add, change, tick off, put back or remove any reminder.
 
 ## Rules
 
-[MR-450 to MR-453](./money-rules#free-form-reminders) have the rules and worked examples: what a reminder is and what a form accepts
-(MR-450), due, overdue and done and what the page shows (MR-451), who may change a reminder (MR-452) and the Discord ping (MR-453).
+[MR-454 to MR-457](./money-rules#free-form-reminders) have the rules and worked examples: what a reminder is and what a form accepts
+(MR-454), due, overdue and done and what the page shows (MR-455), who may change a reminder (MR-456) and the Discord ping (MR-457).
 No money is involved.
 
 ## Where it lives
