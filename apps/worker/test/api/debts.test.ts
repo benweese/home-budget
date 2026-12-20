@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { parseIsoDate } from "@home-budget/core";
 import { debtsSnapshot } from "@home-budget/mocks";
 import {
+	dashboardSnapshotSchema,
 	debtsResponseSchema,
 	debtWriteResultSchema,
 	recurringSaveResultSchema,
@@ -134,7 +135,10 @@ describe("GET /api/debts", () => {
 		const { snapshot } = await read();
 		const mock = debtsSnapshot();
 		const seeded = snapshot.debts.filter((d) => d.id.startsWith("debt-00"));
-		expect(seeded).toEqual(mock.debts);
+		// The family loan is live, so it reads "as of" today; everything else is as the demo has it.
+		expect(seeded).toEqual(
+			mock.debts.map((d) => (d.tracksFamilyLoan === true ? { ...d, balanceAsOf: parseIsoDate(TODAY) } : d)),
+		);
 		expect(snapshot.paychecksLeft["debt-003"]).toBe(mock.paychecksLeft["debt-003"]);
 	});
 
@@ -710,5 +714,143 @@ describe("POST /api/debts/:id/paid-off", () => {
 		const before = await count("debts");
 		await added();
 		expect(await count("debts")).toBe(before + 1);
+	});
+});
+
+describe("the family loan debt (MR-137)", () => {
+	// The seed's "Fester loan" money movement reads money in as borrowed and money out as paid back; the loan debt (debt-005) is $13,000.00 as of 2026-12-01.
+	let entries = 0;
+	const entry = async (date: string, cents: number, note = "Fester loan", status = "charged") => {
+		entries += 1;
+		await env.DB.prepare(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, 'typed', 0, ?, 'gomez', 'gomez', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+		)
+			.bind(`loan-entry-${String(entries)}`, date, cents, status, note)
+			.run();
+	};
+	const dashboard = async () => {
+		const res = await call("/api/snapshot/dashboard", { as: "gomez" });
+		expect(res.status).toBe(200);
+		return dashboardSnapshotSchema.parse(await res.json());
+	};
+
+	test("is typed once, then moves with the tagged money in and out after its day, up to today", async () => {
+		expect((await debtOf("debt-005")).balanceCents).toBe(1_300_000);
+		await entry("2026-12-02", -25_000); // paid back
+		await entry("2026-12-02", 10_000); // borrowed again
+		await entry("2026-12-01", -50_000); // on the day it was typed: already in that number
+		await entry("2026-12-10", -99_000); // after today: waits
+		await entry("2026-12-02", -77_000, "Fester loan", "planned"); // not happened yet
+		await entry("2026-12-02", -33_000, "groceries"); // not a family loan line
+		const debt = await debtOf("debt-005");
+		expect(debt.balanceCents).toBe(1_285_000);
+		// A live balance reads "as of" today; the page, the member's page and the saved row agree on it.
+		expect(debt.balanceAsOf).toBe(TODAY);
+		expect((await read("morticia")).page.active.find((r) => r.id === "debt-005")).toMatchObject({
+			balanceText: "$12,850.00",
+			tracksFamilyLoan: true,
+		});
+		expect(
+			(await rows("SELECT balance_cents, balance_as_of FROM debts WHERE id = 'debt-005'")).at(0),
+		).toEqual({
+			balance_cents: 1_300_000,
+			balance_as_of: "2026-12-01",
+		});
+	});
+
+	test("the dashboard's Owed card reads the debt: its typed balance and day, its name, and the moves", async () => {
+		const snapshot = await dashboard();
+		expect(snapshot.familyLoanOwed).toEqual([{ from: "2026-12-01", cents: 1_300_000 }]);
+		expect(snapshot.familyLenderName).toBe("Uncle Fester");
+		expect(snapshot.familyLoanMoves).toHaveLength(4);
+	});
+
+	test("more paid back than was owed: the page holds the debt at $0.00, it never shows below zero", async () => {
+		await entry("2026-12-03", -2_000_000);
+		expect((await debtOf("debt-005")).balanceCents).toBe(0);
+	});
+
+	test("saving it again rebases it: what is typed is the balance from today on", async () => {
+		const basis = await basisOf("debt-005");
+		const loan = {
+			name: "Uncle Fester",
+			kind: "informal",
+			balanceCents: 400_000,
+			minimumCents: 0,
+			tracksFamilyLoan: true,
+		};
+		expect(await answer(await edit("debt-005", basis, loan))).toMatchObject({ result: "saved" });
+		expect(
+			(await rows("SELECT balance_cents, balance_as_of FROM debts WHERE id = 'debt-005'")).at(0),
+		).toEqual({
+			balance_cents: 400_000,
+			balance_as_of: TODAY,
+		});
+		// Moves up to today are in the number typed; the one dated after today still counts when it comes.
+		expect((await debtOf("debt-005")).balanceCents).toBe(400_000);
+	});
+
+	test("only one active debt can be the family loan: a second is refused with the words, and nothing is written", async () => {
+		const before = { debts: await count("debts"), audit: await count("audit_log") };
+		const second = await answer(
+			await add({
+				name: "Aunt Hester",
+				kind: "informal",
+				balanceCents: 10_000,
+				minimumCents: 0,
+				tracksFamilyLoan: true,
+			}),
+		);
+		expect(second).toMatchObject({ result: "refused", first: "familyLoan" });
+		if (second.result === "refused") expect(second.errors.familyLoan).toContain("already the family loan");
+		const other = await added({
+			name: "Aunt Hester",
+			kind: "informal",
+			balanceCents: 10_000,
+			minimumCents: 0,
+		});
+		const basis = await basisOf(other);
+		const taken = await answer(
+			await edit(other, basis, {
+				name: "Aunt Hester",
+				kind: "informal",
+				balanceCents: 10_000,
+				minimumCents: 0,
+				tracksFamilyLoan: true,
+			}),
+		);
+		expect(taken).toMatchObject({ result: "refused", first: "familyLoan" });
+		expect(await count("debts")).toBe(before.debts + 1);
+		expect(await count("audit_log")).toBe(before.audit + 1);
+		// Only money owed to a person can be it (core's check, and the table's CHECK says the same).
+		expect(await answer(await add({ ...CARD, tracksFamilyLoan: true }))).toMatchObject({
+			result: "refused",
+			first: "familyLoan",
+		});
+		await expect(
+			env.DB.prepare("UPDATE debts SET tracks_family_loan = 1 WHERE id = 'debt-001'").run(),
+		).rejects.toThrow();
+		await expect(
+			env.DB.prepare("UPDATE debts SET tracks_family_loan = 1 WHERE id = ?").bind(other).run(),
+		).rejects.toThrow();
+	});
+
+	test("marking it paid off ends it: the card stops reading it, and another debt can be the family loan", async () => {
+		await answer(await payOff("debt-005", await basisOf("debt-005")));
+		const snapshot = await dashboard();
+		expect(snapshot.familyLoanOwed).toEqual([]);
+		expect(snapshot.familyLenderName).toBeUndefined();
+		const next = await answer(
+			await add({
+				name: "Cousin Itt",
+				kind: "informal",
+				balanceCents: 20_000,
+				minimumCents: 0,
+				tracksFamilyLoan: true,
+			}),
+		);
+		expect(next).toMatchObject({ result: "saved" });
+		expect((await dashboard()).familyLenderName).toBe("Cousin Itt");
 	});
 });

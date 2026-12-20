@@ -113,7 +113,7 @@ test("each active debt says the day its balance was last typed in, in plain word
 	await expect.element(asOf("Sample Auto Loan")).toHaveTextContent("Balance as of Nov 20, 2026");
 	await expect.element(asOf("Sample Furniture Deal")).toHaveTextContent("Balance as of Dec 3, 2026");
 	await expect.element(asOf("Sample Roof Plan")).toHaveTextContent("Balance as of Oct 28, 2026");
-	await expect.element(asOf("Uncle Fester")).toHaveTextContent("Balance as of Nov 9, 2026");
+	await expect.element(asOf("Uncle Fester")).toHaveTextContent("Balance as of Dec 1, 2026");
 	expect(root.textContent.match(/Balance as of /g)).toHaveLength(5);
 	expect(root.textContent).not.toMatch(/out of date|stale|old balance/i);
 });
@@ -164,9 +164,9 @@ test("each kind of debt shows only what it has: a rate on a card, a deadline on 
 test("what is owed and what is paid are money out: red with a minus, and a screen reader hears it", async () => {
 	const { root } = await open();
 	const glance = root.querySelector(".debts-glance");
-	expect(glance?.textContent).toContain("$21,610.00");
+	expect(glance?.textContent).toContain("$34,110.00");
 	expect(glance?.querySelectorAll(".hb-money--out").length).toBeGreaterThanOrEqual(2);
-	expect(spokenText(glance ?? root)).toContain("minus $21,610.00");
+	expect(spokenText(glance ?? root)).toContain("minus $34,110.00");
 	const owed = [...root.querySelectorAll(".debts-card")]
 		.find((c) => c.querySelector("h3")?.textContent === "Example Card")
 		?.querySelector(".hb-money--out");
@@ -661,4 +661,90 @@ test("the page makes no animation and no fixed box at the bottom of the screen",
 		expect(style.animationName, el.className).toBe("none");
 	}
 	await userEvent.keyboard("{Tab}");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The family loan
+const familyLoanBox = () => page.getByRole("checkbox", { name: W.familyLoan });
+
+test("the family loan's card says so, and no other card does", async () => {
+	await open({}, "member");
+	await expect.element(card("Uncle Fester")).toBeVisible();
+	expect(card("Uncle Fester").element().textContent).toContain("the family loan");
+	expect(card("Example Card").element().textContent).not.toContain("the family loan");
+});
+
+test("the family-loan box is only on money owed to a person, with its words, and the kind clears it", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	const kind = page.getByRole("combobox", { name: W.kind });
+	expect(root.textContent).not.toContain(W.familyLoan);
+	await kind.selectOptions("informal");
+	await expect.element(familyLoanBox()).toBeVisible();
+	expect(root.textContent).toContain("Only one debt can be the family loan.");
+	await familyLoanBox().click();
+	await expect.element(familyLoanBox()).toBeChecked();
+	// Another kind has no box, and what was ticked is not carried over when it comes back.
+	await kind.selectOptions("revolving");
+	expect(root.textContent).not.toContain(W.familyLoan);
+	await kind.selectOptions("informal");
+	await expect.element(familyLoanBox()).not.toBeChecked();
+});
+
+test("a ticked box is sent, and an unticked one is not", async () => {
+	const bodies: unknown[] = [];
+	await open({ debts: "empty" }, "admin", 402, (s) => ({
+		...s,
+		addDebt: (body) => {
+			bodies.push(body.debt);
+			return s.addDebt(body);
+		},
+	}));
+	await addButton().click();
+	await nameField().fill("Aunt Hester");
+	await page.getByRole("combobox", { name: W.kind }).selectOptions("informal");
+	await balanceField().fill("100");
+	await familyLoanBox().click();
+	await saveButton().click();
+	await expect.element(card("Aunt Hester")).toBeVisible();
+	expect(card("Aunt Hester").element().textContent).toContain("the family loan");
+	expect(bodies).toEqual([
+		{ name: "Aunt Hester", kind: "informal", balanceCents: 10_000, minimumCents: 0, tracksFamilyLoan: true },
+	]);
+});
+
+test("a second family loan is refused in the server's words, on the box", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	await nameField().fill("Aunt Hester");
+	await page.getByRole("combobox", { name: W.kind }).selectOptions("informal");
+	await balanceField().fill("100");
+	await familyLoanBox().click();
+	await saveButton().click();
+	await expect
+		.element(page.getByText("Another debt is already the family loan. Only one debt can be.").first())
+		.toBeVisible();
+	expect(root.querySelector(".debts-form")).not.toBeNull();
+	await expect.element(card("Aunt Hester")).not.toBeInTheDocument();
+});
+
+test("Change on the family loan starts with the box ticked", async () => {
+	await open({}, "admin");
+	await page.getByRole("button", { name: "Change Uncle Fester" }).click();
+	await expect.element(familyLoanBox()).toBeChecked();
+});
+
+test("once the family loan is paid off, another debt can be marked as it", async () => {
+	await open({}, "admin");
+	await page.getByRole("button", { name: "Mark paid off: Uncle Fester" }).click();
+	await page.getByRole("button", { name: W.paidOffYes("Uncle Fester") }).click();
+	await expect.element(page.getByText("Marked paid off.")).toBeVisible();
+	await addButton().click();
+	await nameField().fill("Aunt Hester");
+	await page.getByRole("combobox", { name: W.kind }).selectOptions("informal");
+	await balanceField().fill("100");
+	await familyLoanBox().click();
+	await saveButton().click();
+	await expect.element(page.getByText("Saved.")).toBeVisible();
+	await expect.element(card("Aunt Hester")).toBeVisible();
 });

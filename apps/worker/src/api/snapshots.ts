@@ -253,13 +253,14 @@ export function dashboardSnapshotOf(input: SnapshotInput, options: SnapshotOptio
 		...(savings?.balanceCents == null || savedAt === undefined
 			? {}
 			: { savings: { cents: savings.balanceCents, asOfAt: savedAt } }),
-		familyLoanOwed: settingCentsHistory(household.settingRows, SETTING_KEYS.familyLoanOwed),
+		familyLoanOwed:
+			household.familyLoanDebt === undefined
+				? []
+				: [{ from: household.familyLoanDebt.balanceAsOf, cents: household.familyLoanDebt.balanceCents }],
 		...(input.viewer.role !== "admin" || input.settings.backupFundTargetCents === undefined
 			? {}
 			: { backupFundTargetCents: input.settings.backupFundTargetCents }),
-		...(input.settings.familyLenderName === undefined
-			? {}
-			: { familyLenderName: input.settings.familyLenderName }),
+		...(household.familyLoanDebt === undefined ? {} : { familyLenderName: household.familyLoanDebt.name }),
 		...(familyLoanMoves.length === 0 ? {} : { familyLoanMoves }),
 		...(problems.length === 0 ? {} : { settingsProblems: problems }),
 		...(order.length === 0 ? {} : { dashboardOrder: order }),

@@ -71,7 +71,6 @@ const household: HouseholdFacts = {
 	people: [],
 	timeZone: "America/New_York",
 	virtualCardOwner: "household",
-	familyLoanOwedCents: 0,
 	mortgageWords: ["mortgage"],
 	paycheckWords: ["payroll"],
 	bankLineWords: {

@@ -10,7 +10,7 @@ import {
 	buildForecast,
 	entryMovement,
 	familyLoanMove,
-	familyLoanOwed,
+	familyLoanDebtOwed,
 	isLockedDay,
 	mortgageNoteKind,
 	recordBalanceOnDay,
@@ -63,10 +63,9 @@ export function familyLoanMovesOf(household: Household): FamilyLoanMove[] {
 	});
 }
 
-/** What is owed to the family on `today`: the Settings amount, then the family loan entries after it (MR-137). */
-export function owedToFamilyCents(household: Household, today: IsoDate, fallbackCents: number): number {
-	const history = settingCentsHistory(household.settingRows, SETTING_KEYS.familyLoanOwed);
-	return familyLoanOwed(history, familyLoanMovesOf(household), today) ?? fallbackCents;
+/** What is owed to the family on `today`: the family loan debt's balance, then the family loan entries after its day (MR-137); 0 when there is none. */
+export function owedToFamilyCents(household: Household, today: IsoDate): number {
+	return familyLoanDebtOwed(household.familyLoanDebt, familyLoanMovesOf(household), today) ?? 0;
 }
 
 /** The bank's posted checking balance, or a 409 when it hasn't been reported yet. */

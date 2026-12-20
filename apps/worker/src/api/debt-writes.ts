@@ -141,6 +141,28 @@ const fieldsOf = (row: typeof t.debts.$inferSelect) => ({
 	status: row.status,
 	endedAt: row.endedAt,
 	recurringId: row.recurringId,
+	tracksFamilyLoan: row.tracksFamilyLoan,
+});
+
+const FAMILY_LOAN_TAKEN = "Another debt is already the family loan. Only one debt can be.";
+
+/** True when an active debt other than `debtId` is already the family loan. */
+async function familyLoanTaken(db: Db, debtId: string): Promise<boolean> {
+	const other = await db
+		.select({ id: t.debts.id })
+		.from(t.debts)
+		.where(
+			and(eq(t.debts.tracksFamilyLoan, true), eq(t.debts.status, "active"), sql`${t.debts.id} <> ${debtId}`),
+		)
+		.get();
+	return other !== undefined;
+}
+
+const refusedFamilyLoan = (): DebtWriteResult => ({
+	result: "refused",
+	message: "Some of what you entered needs another look.",
+	errors: { familyLoan: FAMILY_LOAN_TAKEN },
+	first: "familyLoan",
 });
 
 /** The link as asked, checked against the recurring items now (a bill, active, and not another debt's). */
@@ -213,6 +235,7 @@ export async function addDebt(
 	const checked = debtCheck(input);
 	if (!checked.ok) return refusedFrom(checked);
 	const id = debtIdFor(requestId);
+	if (checked.debt.tracksFamilyLoan === true && (await familyLoanTaken(db, id))) return refusedFamilyLoan();
 	if (recurringId !== null) {
 		const problem = await linkProblem(db, clock, recurringId);
 		if (problem !== undefined) return refusedLink(problem);
@@ -237,6 +260,7 @@ export async function addDebt(
 					endDate: d.endDate ?? null,
 					promoDeadline: d.promoDeadline ?? null,
 					deferredInterestCents: d.deferredInterestCents,
+					tracksFamilyLoan: d.tracksFamilyLoan === true,
 					recurringId,
 					requestId,
 					request: hash,
@@ -248,7 +272,7 @@ export async function addDebt(
 		// The columns are in the table's order.
 		db.insert(t.debts).select(
 			sql`SELECT ${id}, ${d.name}, ${d.kind}, ${d.balanceCents}, ${clock.today}, ${d.aprBp}, ${d.minimumCents}, ${d.endDate ?? null},
-				${d.promoDeadline ?? null}, ${d.deferredInterestCents}, 'active', NULL, ${recurringId}, ${viewer.id}, ${at}, ${at}
+				${d.promoDeadline ?? null}, ${d.deferredInterestCents}, 'active', NULL, ${recurringId}, ${d.tracksFamilyLoan === true ? 1 : 0}, ${viewer.id}, ${at}, ${at}
 				WHERE ${lineWritten(id, requestId, at)}`,
 		),
 	]);
@@ -282,6 +306,8 @@ export async function editDebt(
 	if (row.updatedAt !== basis) return { result: "stale", message: DEBT_STALE_WORDS };
 	const checked = debtCheck(input);
 	if (!checked.ok) return refusedFrom(checked);
+	if (checked.debt.tracksFamilyLoan === true && (await familyLoanTaken(db, debtId)))
+		return refusedFamilyLoan();
 	const link = recurringId === undefined ? row.recurringId : recurringId;
 	const linkIsNew = link !== null && link !== row.recurringId;
 	if (link !== null && linkIsNew) {
@@ -312,6 +338,7 @@ export async function editDebt(
 					endDate: d.endDate ?? null,
 					promoDeadline: d.promoDeadline ?? null,
 					deferredInterestCents: d.deferredInterestCents,
+					tracksFamilyLoan: d.tracksFamilyLoan === true,
 					recurringId: link,
 					requestId,
 					request: hash,
@@ -333,6 +360,7 @@ export async function editDebt(
 				endDate: d.endDate ?? null,
 				promoDeadline: d.promoDeadline ?? null,
 				deferredInterestCents: d.deferredInterestCents,
+				tracksFamilyLoan: d.tracksFamilyLoan === true,
 				recurringId: link,
 				updatedAt: at,
 			})

@@ -489,3 +489,37 @@ describe("the day each balance was last typed in", () => {
 		expect(page.paidOff.at(0)?.asOfText).toBe("");
 	});
 });
+
+describe("debtsPage: the family loan", () => {
+	const loan = (over: Partial<Debt> = {}): Debt =>
+		debt({
+			id: "loan",
+			name: "Uncle Fester",
+			kind: "informal",
+			balanceCents: 1_300_000,
+			minimumCents: 0,
+			...over,
+		});
+
+	it("marks the row of the family loan and says so in its summary", () => {
+		const row = debtsPage(snap([loan({ tracksFamilyLoan: true })]), "admin").active.at(0);
+		expect(row?.tracksFamilyLoan).toBe(true);
+		expect(row?.summary).toBe("Owed to a person, the family loan");
+	});
+
+	it("leaves an ordinary debt, and a paid-off family loan, unmarked", () => {
+		const page = debtsPage(
+			snap([
+				loan({ id: "other", name: "Aunt Hester" }),
+				loan({ tracksFamilyLoan: true, status: "paid_off", balanceCents: 0, endedAt: d("2026-12-02") }),
+			]),
+			"member",
+		);
+		expect(page.active.map((r) => [r.name, r.tracksFamilyLoan, r.summary])).toEqual([
+			["Aunt Hester", false, "Owed to a person"],
+		]);
+		expect(page.paidOff.map((r) => [r.tracksFamilyLoan, r.summary])).toEqual([
+			[false, "Paid off on Dec 2, 2026"],
+		]);
+	});
+});

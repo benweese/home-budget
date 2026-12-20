@@ -246,6 +246,13 @@
       "when": 1797551839902,
       "tag": "0048_debts",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1797705579096,
+      "tag": "0049_family_loan_in_debts",
+      "breakpoints": true
     }
   ]
 }

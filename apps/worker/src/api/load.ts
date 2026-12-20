@@ -4,7 +4,7 @@
  * request; the data is household-sized, so the routes filter in memory.
  */
 
-import { isIsoDate } from "@home-budget/core";
+import { isIsoDate, parseIsoDate, type Debt } from "@home-budget/core";
 import type {
 	AccountRole,
 	AliasRow,
@@ -14,7 +14,7 @@ import type {
 	OccurrenceOverride,
 	PlannedCost,
 } from "@home-budget/core";
-import { and, asc, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import {
@@ -67,6 +67,8 @@ export interface Household {
 	readonly occurrenceOverrides: readonly OccurrenceOverride[];
 	/** The planned costs that aren't removed (MR-430): the needs with a day go into the forecast. */
 	readonly plannedCosts: readonly PlannedCost[];
+	/** The active debt marked as the family loan (MR-137), as saved; none when no debt is. Its balance is the typed one: `owedToFamilyCents` adds the tagged moves. */
+	readonly familyLoanDebt?: Debt;
 }
 
 /** Groups rows by a key, keeping their order. */
@@ -121,6 +123,7 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 		aliasRows,
 		changeRows,
 		plannedRows,
+		familyLoanRows,
 	] = await db.batch([
 		db.select().from(t.people).where(isNull(t.people.archivedAt)).orderBy(asc(t.people.id)),
 		db.select(t.settingColumns).from(t.settings),
@@ -165,7 +168,13 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 			)
 			.orderBy(asc(t.occurrenceChanges.id)),
 		db.select().from(t.plannedCosts).where(isNull(t.plannedCosts.archivedAt)).orderBy(asc(t.plannedCosts.id)),
+		db
+			.select()
+			.from(t.debts)
+			.where(and(eq(t.debts.tracksFamilyLoan, true), eq(t.debts.status, "active")))
+			.limit(1),
 	]);
+	const familyLoanRow = familyLoanRows.at(0);
 	const partsByEntry = groupBy(partRows, (p) => p.entryId);
 	// The day each rolled entry started rolling from: an unposted charge keeps counting in the week it was spent in.
 	const originByEntry = new Map(
@@ -201,12 +210,32 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 		aliases: aliasRows.map(aliasFromRow),
 		occurrenceOverrides: changeRows.flatMap((row) => occurrenceOverrideFromRow(row) ?? []),
 		plannedCosts: plannedRows.map(plannedCostFromRow),
+		...(familyLoanRow === undefined ? {} : { familyLoanDebt: debtOfRow(familyLoanRow) }),
 		accounts: accountRows.map((a) => ({
 			role: a.role,
 			balanceCents: a.balanceCents,
 			availableCents: a.availableCents,
 			asOf: a.balanceAsOf,
 		})),
+	};
+}
+
+/** The debt a row holds. */
+export function debtOfRow(row: typeof t.debts.$inferSelect): Debt {
+	return {
+		id: row.id,
+		name: row.name,
+		kind: row.kind,
+		balanceCents: row.balanceCents,
+		balanceAsOf: parseIsoDate(row.balanceAsOf),
+		aprBp: row.aprBp,
+		minimumCents: row.minimumCents,
+		deferredInterestCents: row.deferredInterestCents,
+		status: row.status,
+		...(row.endDate === null ? {} : { endDate: parseIsoDate(row.endDate) }),
+		...(row.promoDeadline === null ? {} : { promoDeadline: parseIsoDate(row.promoDeadline) }),
+		...(row.endedAt === null ? {} : { endedAt: parseIsoDate(row.endedAt) }),
+		...(row.tracksFamilyLoan ? { tracksFamilyLoan: true } : {}),
 	};
 }
 

@@ -796,7 +796,13 @@ export {
 	type VerdictIcon,
 	type VerdictTone,
 } from "./dashboard.ts";
-export { familyLoanMove, familyLoanOwed, type FamilyLoanEntry, type FamilyLoanMove } from "./family-loan.ts";
+export {
+	familyLoanDebtOwed,
+	familyLoanMove,
+	familyLoanOwed,
+	type FamilyLoanEntry,
+	type FamilyLoanMove,
+} from "./family-loan.ts";
 export {
 	addWidget,
 	ARRANGE_WORDS,

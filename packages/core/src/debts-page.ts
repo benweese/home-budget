@@ -89,6 +89,8 @@ export interface DebtRow {
 	readonly daysToDeadline?: number;
 	/** An active store deal whose deadline is within the first reminder (60 days) or already past. */
 	readonly promoNear: boolean;
+	/** This is the family loan: tagged money in and out change its balance (MR-137). */
+	readonly tracksFamilyLoan: boolean;
 }
 
 export interface DebtTotals {
@@ -171,7 +173,7 @@ function rowOf(debt: Debt, today: IsoDate): DebtRow {
 		facts.push({ id: "last_payment", term: "Last payment", text: dayWords(debt.endDate) });
 	let daysToDeadline: number | undefined;
 	let promoText = "";
-	let summary = words.label;
+	let summary = debt.tracksFamilyLoan === true ? `${words.label}, the family loan` : words.label;
 	if (debt.promoDeadline !== undefined) {
 		daysToDeadline = daysBetween(today, debt.promoDeadline);
 		facts.push({ id: "deadline", term: "Deadline", text: dayWords(debt.promoDeadline) });
@@ -209,6 +211,7 @@ function rowOf(debt: Debt, today: IsoDate): DebtRow {
 		promoText,
 		...(daysToDeadline === undefined ? {} : { daysToDeadline }),
 		promoNear: !paidOff && daysToDeadline !== undefined && daysToDeadline <= PROMO_FIRST_REMINDER_DAYS,
+		tracksFamilyLoan: !paidOff && debt.tracksFamilyLoan === true,
 	};
 }
 

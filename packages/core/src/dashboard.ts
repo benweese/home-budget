@@ -107,14 +107,14 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	readonly escrow: readonly DatedAmount[];
 	/** The household savings balance; none = not connected yet. */
 	readonly savings?: SavingsFacts;
-	/** The `family_loan_owed` setting (typed by hand), effective-dated. */
+	/** The family loan debt's typed balance, from the day it was typed (the Debts page). */
 	readonly familyLoanOwed: readonly DatedAmount[];
 	/**
 	 * The optional `backup_fund_target` setting, in cents (MR-400): the admin's Savings card shows progress against it. Only the
 	 * admin's snapshot carries it; a Member's leaves it out. None = no target, and the card shows nothing about it.
 	 */
 	readonly backupFundTargetCents?: number;
-	/** The optional `family_lender_name` setting: who the family loan is owed to. None = "family". Never in the code. */
+	/** The family loan debt's name: who it is owed to. None = "family". Never in the code. */
 	readonly familyLenderName?: string;
 	/** Entries a money movement row reads as family loan in / payback: they add to and take from the amount (MR-137). */
 	readonly familyLoanMoves?: readonly FamilyLoanMove[];
@@ -771,8 +771,7 @@ export interface SavingsWidget {
 export interface OwedToFamilyWidget {
 	readonly status: "ok" | "not set up";
 	/**
-	 * The card's heading. Owed (above zero) or even: "Owed to family", or "Owed to <name>" when the `family_lender_name`
-	 * setting is filled in. More paid back than was owed (below zero): "<name> owes the household" ("Family owes the
+	 * The card's heading. Owed (above zero) or even: "Owed to family", or "Owed to <name>" when the family loan debt has a name. More paid back than was owed (below zero): "<name> owes the household" ("Family owes the
 	 * household" with no name), so a credit never reads as a debt (MR-137, MR-160).
 	 */
 	readonly title: string;

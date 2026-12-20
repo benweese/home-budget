@@ -51,6 +51,7 @@ export const debtSchema: z.ZodType<Debt> = z.object({
 	deferredInterestCents: cents,
 	status: z.enum(["active", "paid_off"]),
 	endedAt: opt(day),
+	tracksFamilyLoan: opt(z.boolean()),
 });
 
 /** What the form sends. The length of the name and the kind's own rules are `debtCheck`'s, so only the shape is checked here (and a key it does not know is refused, never dropped). */
@@ -64,6 +65,7 @@ export const debtInputSchema: z.ZodType<DebtInput> = z
 		endDate: opt(z.string().max(32)),
 		promoDeadline: opt(z.string().max(32)),
 		deferredInterestCents: opt(z.number().int()),
+		tracksFamilyLoan: opt(z.boolean()),
 	})
 	.strict();
 

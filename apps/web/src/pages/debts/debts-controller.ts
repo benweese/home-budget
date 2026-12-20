@@ -78,6 +78,7 @@ const FORM_FIELDS: ReadonlySet<DebtWriteField> = new Set([
 	"endDate",
 	"promoDeadline",
 	"deferredInterest",
+	"familyLoan",
 	"recurring",
 ]);
 
@@ -91,6 +92,7 @@ const KEY_OF = {
 	promoDeadline: "promoDeadline",
 	deferredText: "deferredInterest",
 	recurringId: "recurring",
+	tracksFamilyLoan: "familyLoan",
 } as const satisfies Record<keyof DebtFormInput, DebtWriteField>;
 
 /** Whether the form has a control for `field` with this kind (and this list of payments), so focus can land on it. */
@@ -109,6 +111,8 @@ function isShown(
 			return shows.promoDeadline;
 		case "deferredInterest":
 			return shows.deferred;
+		case "familyLoan":
+			return shows.familyLoan;
 		case "recurring":
 			return Array.isArray(links);
 		default:
@@ -288,6 +292,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 				endDate: shows.endDate === "none" ? "" : input.endDate,
 				promoDeadline: shows.promoDeadline ? input.promoDeadline : "",
 				deferredText: shows.deferred ? input.deferredText : "",
+				tracksFamilyLoan: shows.familyLoan && input.tracksFamilyLoan,
 			};
 		}
 		const key = KEY_OF[field];

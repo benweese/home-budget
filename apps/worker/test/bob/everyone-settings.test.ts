@@ -18,15 +18,13 @@ const morticia: BobAsker = { id: "morticia", name: "Morticia", role: "member" };
 const household: BobAsker = { id: "discord-household", name: "Household", role: "member" };
 
 // Made-up values, each one searchable. (The cushion is not here: the dashboard and the morning brief already show it to a Member.)
-const SETTING_VALUES = ["$7,421.00", "$8,833.00", "$6,299.00", "Lender Fester Ltd"];
+const SETTING_VALUES = ["$7,421.00", "$8,833.00"];
 
 beforeAll(async () => {
 	await sql(
 		`INSERT OR REPLACE INTO settings (key, effective_from, value, label, notes) VALUES
 			('add_sanity_cap', '2026-12-01', '742100', 'Sanity cap', ''),
-			('escrow', '2026-12-01', '883300', 'Escrow', ''),
-			('family_loan_owed', '2026-12-01', '629900', 'Family loan', ''),
-			('family_lender_name', '2026-12-01', 'Lender Fester Ltd', 'Lender', '')`,
+			('escrow', '2026-12-01', '883300', 'Escrow', '')`,
 	);
 	// Morticia's private FUND, with money spent from it, and a closed one of hers: another person sees amounts and never a name.
 	await sql(

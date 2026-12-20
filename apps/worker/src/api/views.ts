@@ -326,12 +326,7 @@ export interface BalancesResponse {
 	readonly owedToFamilyCents: number;
 }
 
-export function balancesResponse(
-	household: Household,
-	clock: Clock,
-	viewer: Viewer,
-	settings: HouseholdSettings,
-): BalancesResponse {
+export function balancesResponse(household: Household, clock: Clock, viewer: Viewer): BalancesResponse {
 	return {
 		today: clock.today,
 		accounts: household.accounts
@@ -342,7 +337,7 @@ export function balancesResponse(
 				availableCents: a.availableCents,
 				asOf: a.asOf,
 			})),
-		owedToFamilyCents: owedToFamilyCents(household, clock.today, settings.familyLoanOwedCents),
+		owedToFamilyCents: owedToFamilyCents(household, clock.today),
 	};
 }
 

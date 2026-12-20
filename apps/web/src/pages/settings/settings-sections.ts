@@ -25,8 +25,6 @@ export const SECTION_ORDER: readonly SectionId[] = [
 const SECTION_OF_KEY: Readonly<Record<string, SectionId>> = {
 	cushion: "money",
 	escrow: "money",
-	family_loan_owed: "money",
-	family_lender_name: "money",
 	backup_fund_target: "money",
 	add_sanity_cap: "money",
 	sales_tax_place: "money",

@@ -25,6 +25,7 @@ const filled = (kind: DebtKind): DebtFormInput => ({
 	promoDeadline: "2027-06-30",
 	deferredText: "5",
 	recurringId: "",
+	tracksFamilyLoan: false,
 });
 
 describe("the form shows exactly the fields core's check accepts for each kind", () => {
@@ -142,6 +143,7 @@ describe("debtFormOf", () => {
 			promoDeadline: "2027-01-31",
 			deferredText: "124.00",
 			recurringId: "recurring-1",
+			tracksFamilyLoan: false,
 		});
 		expect(debtFormRead(form)).toEqual({
 			ok: true,
@@ -163,5 +165,33 @@ describe("debtFormOf", () => {
 			null,
 		);
 		expect(form).toMatchObject({ aprText: "", minimumText: "", deferredText: "", recurringId: "" });
+	});
+
+	it("reads the family-loan box only for money owed to a person, and starts it from what is saved", () => {
+		const loan: Debt = {
+			id: "debt-9",
+			name: "Uncle Fester",
+			kind: "informal",
+			balanceCents: 1_300_000,
+			balanceAsOf: parseIsoDate("2026-12-01"),
+			aprBp: 0,
+			minimumCents: 0,
+			deferredInterestCents: 0,
+			status: "active",
+			tracksFamilyLoan: true,
+		};
+		const form = debtFormOf(loan, null);
+		expect(form.tracksFamilyLoan).toBe(true);
+		const read = debtFormRead(form);
+		expect(read.ok && read.input.tracksFamilyLoan).toBe(true);
+		const unticked = debtFormRead({ ...form, tracksFamilyLoan: false });
+		expect(unticked.ok && unticked.input).not.toHaveProperty("tracksFamilyLoan");
+		// A kind that isn't money owed to a person never sends it, even if the box was ticked before the kind changed.
+		const card = debtFormRead({ ...filled("revolving"), tracksFamilyLoan: true });
+		expect(card.ok).toBe(true);
+		expect(card.ok && card.input).not.toHaveProperty("tracksFamilyLoan");
+		expect(DEBT_FORM_FIELDS.informal.familyLoan).toBe(true);
+		for (const kind of ["fixed_term", "installment", "revolving", "promo_purchase", "managed_plan"] as const)
+			expect(DEBT_FORM_FIELDS[kind].familyLoan).toBe(false);
 	});
 });

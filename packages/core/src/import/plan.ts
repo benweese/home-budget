@@ -69,7 +69,6 @@ export interface HouseholdFacts {
 	readonly people: readonly (PersonRef & { readonly role?: Role })[];
 	readonly ownerNames?: OwnerNames;
 	readonly virtualCardOwner?: string;
-	readonly familyLoanOwedCents?: number;
 	readonly mortgageWords?: readonly string[];
 	readonly paycheckWords?: readonly string[];
 	readonly bankLineWords?: BankLineWords;
@@ -267,7 +266,6 @@ export const REQUIRED_SETTINGS = [
 	"time_zone",
 	"cushion",
 	"escrow",
-	"family_loan_owed",
 	"mortgage_words",
 	"paycheck_words",
 	"virtual_card_owner",
@@ -918,10 +916,6 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	};
 	fileSetting("time_zone", household.timeZone);
 	fileSetting("virtual_card_owner", household.virtualCardOwner);
-	fileSetting(
-		"family_loan_owed",
-		household.familyLoanOwedCents === undefined ? undefined : String(household.familyLoanOwedCents),
-	);
 	fileSetting(
 		"mortgage_words",
 		household.mortgageWords === undefined ? undefined : JSON.stringify(household.mortgageWords),

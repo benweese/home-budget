@@ -30,6 +30,8 @@ export interface DebtFormInput {
 	readonly deferredText: string;
 	/** The recurring item that pays it, or "" for none. */
 	readonly recurringId: string;
+	/** This is the family loan (only for money owed to a person): tagged money in and out change its balance. */
+	readonly tracksFamilyLoan: boolean;
 }
 
 export type DebtFormErrors = Readonly<Partial<Record<DebtField, string>>>;
@@ -42,6 +44,8 @@ export interface KindFields {
 	readonly deferred: boolean;
 	/** A payment of more than $0.00 is required (money owed to a person may have none). */
 	readonly paymentRequired: boolean;
+	/** The "This is the family loan" box (money owed to a person only). */
+	readonly familyLoan: boolean;
 }
 
 /** The fields each kind's form shows: exactly the ones core's `debtCheck` accepts for that kind (a test checks it). */
@@ -52,6 +56,7 @@ export const DEBT_FORM_FIELDS: Readonly<Record<DebtKind, KindFields>> = {
 		promoDeadline: false,
 		deferred: false,
 		paymentRequired: true,
+		familyLoan: false,
 	},
 	installment: {
 		apr: "required",
@@ -59,6 +64,7 @@ export const DEBT_FORM_FIELDS: Readonly<Record<DebtKind, KindFields>> = {
 		promoDeadline: false,
 		deferred: false,
 		paymentRequired: true,
+		familyLoan: false,
 	},
 	revolving: {
 		apr: "required",
@@ -66,6 +72,7 @@ export const DEBT_FORM_FIELDS: Readonly<Record<DebtKind, KindFields>> = {
 		promoDeadline: false,
 		deferred: false,
 		paymentRequired: true,
+		familyLoan: false,
 	},
 	promo_purchase: {
 		apr: "required",
@@ -73,6 +80,7 @@ export const DEBT_FORM_FIELDS: Readonly<Record<DebtKind, KindFields>> = {
 		promoDeadline: true,
 		deferred: true,
 		paymentRequired: true,
+		familyLoan: false,
 	},
 	managed_plan: {
 		apr: "optional",
@@ -80,8 +88,16 @@ export const DEBT_FORM_FIELDS: Readonly<Record<DebtKind, KindFields>> = {
 		promoDeadline: false,
 		deferred: false,
 		paymentRequired: true,
+		familyLoan: false,
 	},
-	informal: { apr: "none", endDate: "none", promoDeadline: false, deferred: false, paymentRequired: false },
+	informal: {
+		apr: "none",
+		endDate: "none",
+		promoDeadline: false,
+		deferred: false,
+		paymentRequired: false,
+		familyLoan: true,
+	},
 };
 
 export const DEBT_FORM_ORDER: readonly DebtField[] = [
@@ -93,6 +109,7 @@ export const DEBT_FORM_ORDER: readonly DebtField[] = [
 	"endDate",
 	"promoDeadline",
 	"deferredInterest",
+	"familyLoan",
 ];
 
 export const blankDebtForm = (): DebtFormInput => ({
@@ -105,6 +122,7 @@ export const blankDebtForm = (): DebtFormInput => ({
 	promoDeadline: "",
 	deferredText: "",
 	recurringId: "",
+	tracksFamilyLoan: false,
 });
 
 /** The form for a saved debt (what a person edits starts from what is saved). */
@@ -119,6 +137,7 @@ export function debtFormOf(debt: Debt, recurringId: string | null): DebtFormInpu
 		promoDeadline: debt.promoDeadline ?? "",
 		deferredText: debt.deferredInterestCents === 0 ? "" : centsInputText(debt.deferredInterestCents),
 		recurringId: recurringId ?? "",
+		tracksFamilyLoan: debt.tracksFamilyLoan === true,
 	};
 }
 
@@ -166,6 +185,7 @@ export function debtFormRead(form: DebtFormInput): DebtFormRead {
 		...(shows.endDate === "none" || form.endDate === "" ? {} : { endDate: form.endDate }),
 		...(!shows.promoDeadline || form.promoDeadline === "" ? {} : { promoDeadline: form.promoDeadline }),
 		...(deferredInterestCents === undefined ? {} : { deferredInterestCents }),
+		...(shows.familyLoan && form.tracksFamilyLoan ? { tracksFamilyLoan: true } : {}),
 	};
 	const checked = debtCheck(input);
 	// A typed problem is shown, and core's words for the other fields with it.

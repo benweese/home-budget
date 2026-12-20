@@ -23,8 +23,11 @@ the arithmetic. The pure maths and the page's words are in `packages/core`, the 
   paycheck left.
 - **Both people** see every debt; only the admin adds or changes one, or marks it paid off. Nothing is deleted: a paid-off debt
   keeps its row, with the day it was paid.
-- **Not here:** the family loan keeps computing itself from its tags and is not copied into this list. A store or Apple card is a
-  debt entered by hand and never a ledger line.
+- **The family loan is here** (MR-137): a debt of the kind "Owed to a person" with "This is the family loan" ticked. Its balance is live:
+  what was typed, plus the Ledger's family-loan lines (borrowed adds, paid back takes off) after that day, up to today, held at
+  $0.00 on this page if more was paid back than was owed (the dashboard's Owed card says who owes whom). Saving it again with a
+  balance starts it over from today. Only one active debt can be the family loan. A store or Apple card is a debt entered by hand
+  and never a ledger line.
 
 ## How the plan works
 
@@ -125,3 +128,4 @@ Debts live in the `debts` table (migration 0048). All routes sit under `/api/deb
 - The balance is typed by the owner (there is no bank link for it); the plan runs on the balance as entered.
 - Marking a debt paid off ends its recurring item first, then writes the debt. If the debt write then loses a race (the debt changed in between), the bill stays ended and the debt stays active; a retry finds the bill already ended and finishes the debt.
 - A debt's link to a bill is checked when it is made or changed. Once saved, a bill later removed on the Recurring page does not block edits to the debt; paying the debt off finds nothing to end.
+- **Family loan:** a move dated on the day the balance was typed counts as already in that number, so a loan line added later for that same day isn't counted (also true after saving the debt again, which retypes the balance as of today). Saving from a stale form keeps the number it showed. An overpaid loan shows $0.00 here and is saved as $0.00 if the debt is edited. Two admins marking a family loan at once: the table's unique index holds, but the loser sees an error, not the words.

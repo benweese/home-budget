@@ -6375,10 +6375,11 @@ describe("showing money (MR-160)", () => {
 		expect(owedTitle(undefined)).toBe("Owed to family");
 		// A figure sent in parts reads, as text, the same as the page shows it.
 		expect(partsText([{ cents: -2_000 }, " over"])).toBe("\u2212$20.00 over");
-		// The Settings editor lists the optional lender key.
+		// The family loan is a debt now: the Settings editor has neither of the keys it used to.
 		const page = settingsPage(settingsSnapshot());
 		const keys = page.featured.concat(...page.groups.map((g) => g.rows)).map((r) => r.key);
-		expect(keys).toContain("family_lender_name");
+		expect(keys).not.toContain("family_lender_name");
+		expect(keys).not.toContain("family_loan_owed");
 	});
 });
 

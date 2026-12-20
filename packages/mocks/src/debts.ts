@@ -5,7 +5,7 @@
  */
 
 import { addDays, parseIsoDate, type Debt, type DebtsSnapshot } from "@home-budget/core";
-import { demoToday } from "./addams.ts";
+import { demoToday, settings } from "./addams.ts";
 
 const d = parseIsoDate;
 
@@ -61,14 +61,15 @@ export function debtFixtures(): readonly Debt[] {
 		},
 		{
 			id: "debt-005",
-			name: "Uncle Fester",
+			name: settings.familyLenderName,
 			kind: "informal",
-			balanceCents: 50_000,
-			balanceAsOf: d("2026-11-09"),
+			balanceCents: settings.familyLoanOwedCents,
+			balanceAsOf: d("2026-12-01"),
 			aprBp: 0,
 			minimumCents: 0,
 			deferredInterestCents: 0,
 			status: "active",
+			tracksFamilyLoan: true,
 		},
 		{
 			id: "debt-006",
