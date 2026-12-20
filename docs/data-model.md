@@ -106,6 +106,7 @@ page shows only connected or not connected, and a disconnect sets the column bac
 | `money_movements` | Words that mean a kind of money movement (the kinds themselves are fixed in code).                                                   |
 | `cards`           | A card's last four digits and whose it is, with dates.                                                                               |
 | `tags`            | The defined tag list: a name, a label and a note for each, and when it was archived.                                                 |
+| `reminders`       | Free-form reminders: text, a day, when it was ticked off, when Bob pinged Discord, who added it, and when it was removed (archived). |
 | `planned_costs`   | Costs the household plans for: a name, an amount, a day or an event, need or want, who added it, and when it was removed (archived). |
 | `sale_events`     | A one-off sale: name, word, first and last day (both included) and budget in cents.                                                  |
 | `accounts`        | Which bank account is checking, savings or the trust, and the bank's last balances.                                                  |

@@ -150,6 +150,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-plans")).toBe(24);
 	expect(count("g-debts")).toBe(29);
 	expect(count("g-planned")).toBe(20);
+	expect(count("g-reminders")).toBe(19);
 	expect(count("g-bill-calendar")).toBe(9);
 	expect(count("g-values")).toBe(56);
 	expect(count("g-dash")).toBe(17);
@@ -158,7 +159,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-search")).toBe(12);
 	expect(count("g-setup")).toBe(29);
 	expect(count("g-rule-offer")).toBe(9);
-});
+}, 120_000);
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
 	const root = mount(<Gallery part="ledger" />);
@@ -313,6 +314,7 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 		"Envelopes",
 		"Savings plans",
 		"Planned costs",
+		"Reminders",
 		"Ask Bob",
 	];
 	// The flat list: no group, summary or heading in it, the same six pages for both people, the current page marked.

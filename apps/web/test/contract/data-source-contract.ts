@@ -25,6 +25,8 @@ import {
 	PLAN_GONE_WORDS,
 	type DebtInput,
 	plannedBasis,
+	reminderBasis,
+	type Reminder,
 	type PlannedCost,
 	type PlanFields,
 	NO_FILTERS,
@@ -33,7 +35,7 @@ import {
 	movableOrder,
 	WEEKLY_LOCKED,
 } from "@home-budget/core";
-import type { PlannedSaveBody } from "@home-budget/core/wire";
+import type { PlannedSaveBody, ReminderSaveBody } from "@home-budget/core/wire";
 import {
 	dashboardSnapshotSchema,
 	debtsResponseSchema,
@@ -2983,6 +2985,128 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(
 					await source.removePlannedCost(mine.id, { requestId: requestId(), basis: plannedBasis(mine) }),
 				).toMatchObject({ kind: "gone" });
+			});
+		});
+
+		describe("the Reminders page: the household shares one list (MR-450 to MR-453)", () => {
+			let n = 0;
+			const requestId = (): string => `contract-reminder-${unique("r")}-${String(++n)}`;
+			const day = (iso: string) => parseIsoDate(iso);
+			const save = (source: DataSource, over: Partial<ReminderSaveBody> = {}) =>
+				source.saveReminder({
+					requestId: requestId(),
+					text: unique("Cancel the trial "),
+					date: day("2026-12-20"),
+					...over,
+				});
+			const added = async (source: DataSource, over: Partial<ReminderSaveBody> = {}): Promise<Reminder> => {
+				const answer = await save(source, over);
+				if (answer.kind !== "saved") throw new Error(`not saved: ${JSON.stringify(answer)}`);
+				const found = (await source.reminders()).reminders.find((r) => r.id === answer.id);
+				if (found === undefined) throw new Error("not listed");
+				return found;
+			};
+
+			it("reads the household's day and the list, with who added each", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const mine = await added(source, { text: unique("Shared ") });
+					const read = await source.reminders();
+					expect(read.today).toBe(dateInZone(source.now(), "America/New_York"));
+					expect(read.reminders.find((r) => r.id === mine.id)).toEqual(mine);
+					expect(mine).toMatchObject({ done: false, createdBy: who });
+				}
+			});
+
+			it("refuses a mistake with core's words, and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.reminders()).reminders.length;
+				expect(await save(source, { text: "  ", date: day("2020-01-01") })).toMatchObject({
+					kind: "refused",
+					first: "text",
+					errors: { date: "Pick today or a later day." },
+				});
+				expect((await source.reminders()).reminders.length).toBe(before);
+			});
+
+			it("a person changes a reminder; a stale page, a gone row and an unchanged save are answers", async () => {
+				const gomez = await world.open("gomez");
+				const row = await added(gomez);
+				const body = (r: Reminder, over: Partial<ReminderSaveBody> = {}): ReminderSaveBody => ({
+					requestId: requestId(),
+					id: r.id,
+					basis: reminderBasis(r),
+					text: r.text,
+					date: r.date,
+					...over,
+				});
+				expect(await gomez.saveReminder(body(row, { text: unique("Reworded ") }))).toMatchObject({
+					kind: "saved",
+					change: "edited",
+				});
+				expect(await gomez.saveReminder(body(row, { date: day("2026-12-22") }))).toMatchObject({
+					kind: "stale",
+				});
+				expect(await gomez.saveReminder(body(row, { id: "reminder-never-there" }))).toMatchObject({
+					kind: "gone",
+				});
+				const now = (await gomez.reminders()).reminders.find((r) => r.id === row.id);
+				if (now === undefined) throw new Error("not listed");
+				expect(await gomez.saveReminder(body(now))).toMatchObject({ kind: "saved", change: "same" });
+			});
+
+			it("a repeat of one press writes once; the same id for another request is a 409", async () => {
+				const source = await world.open("gomez");
+				const body: ReminderSaveBody = {
+					requestId: requestId(),
+					text: unique("Press once "),
+					date: day("2026-12-21"),
+				};
+				const a = await source.saveReminder(body);
+				expect(await source.saveReminder(body)).toEqual(a);
+				expect((await source.reminders()).reminders.filter((r) => r.text === body.text).length).toBe(1);
+				await expect(source.saveReminder({ ...body, text: unique("Other ") })).rejects.toMatchObject({
+					status: 409,
+				});
+			});
+
+			it("ticks a reminder off and puts it back; ticking what is ticked changes nothing; a repeat writes once", async () => {
+				const source = await world.open("morticia");
+				const row = await added(source);
+				const press = { requestId: requestId(), done: true };
+				const a = await source.setReminderDone(row.id, press);
+				expect(a).toEqual({ kind: "done", done: true, changed: true });
+				expect(await source.setReminderDone(row.id, press)).toEqual(a);
+				expect((await source.reminders()).reminders.find((r) => r.id === row.id)?.done).toBe(true);
+				expect(await source.setReminderDone(row.id, { requestId: requestId(), done: true })).toEqual({
+					kind: "done",
+					done: true,
+					changed: false,
+				});
+				expect(await source.setReminderDone(row.id, { requestId: requestId(), done: false })).toEqual({
+					kind: "done",
+					done: false,
+					changed: true,
+				});
+				expect((await source.reminders()).reminders.find((r) => r.id === row.id)?.done).toBe(false);
+				expect(
+					await source.setReminderDone("reminder-never-there", { requestId: requestId(), done: true }),
+				).toMatchObject({
+					kind: "gone",
+				});
+			});
+
+			it("remove takes a reminder off the list; a second remove is gone; a repeat writes once", async () => {
+				const source = await world.open("gomez");
+				const row = await added(source);
+				const press = { requestId: requestId() };
+				const a = await source.removeReminder(row.id, press);
+				expect(a).toEqual({ kind: "removed" });
+				expect(await source.removeReminder(row.id, press)).toEqual(a);
+				expect((await source.reminders()).reminders.some((r) => r.id === row.id)).toBe(false);
+				expect(await source.removeReminder(row.id, { requestId: requestId() })).toMatchObject({
+					kind: "gone",
+				});
 			});
 		});
 

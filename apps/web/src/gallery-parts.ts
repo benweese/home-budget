@@ -49,6 +49,7 @@ export const GALLERY_PARTS = {
 	plans: { title: "Savings plans", sections: ["g-plans"] },
 	debts: { title: "Debts", sections: ["g-debts"] },
 	planned: { title: "Planned costs", sections: ["g-planned"] },
+	reminders: { title: "Reminders", sections: ["g-reminders"] },
 	whatif: { title: "What if", sections: ["g-what-if"] },
 	yearReview: { title: "Year in review", sections: ["g-year-review"] },
 	recap: { title: "Monthly recap", sections: ["g-recap"] },

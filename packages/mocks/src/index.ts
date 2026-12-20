@@ -18,6 +18,7 @@ export * from "./movements.ts";
 export * from "./flags.ts";
 export * from "./plans.ts";
 export * from "./planned.ts";
+export * from "./reminders.ts";
 export * from "./insights.ts";
 export * from "./avatar-pictures.ts";
 export * from "./cleanup-wizard.ts";

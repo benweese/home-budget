@@ -31,6 +31,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Money movements page](./money-movements-page): the admin's list of words that mean a transfer, a loan or an allowance, what a new Match would catch, and Try a bank line.
 - [The Household setup wizard](./setup-wizard): the admin's first run, step by step: people, bank, paydays, envelopes and settings, saved through the pages' own routes, and the note that asks to finish.
 - [Planned costs](./planned-costs): costs the household knows are coming: needs feed the forecast on their day, and a want gets a "Can we afford it?" answer.
+- [Reminders](./reminders): free-form reminders (text and a day) the household shares; due and overdue ones show in the app, and Bob pings Discord once on the day.
 - [Savings plans](./savings-plans): the planner: how long to save for something and what to set aside, goals on envelopes, private plans, and the one way a plan is written.
 - [What if](./what-if): try a raise, a job loss, a skipped bill or a new expense without saving anything, see the balance line move, and how long the money would last if income stopped.
 - [Debts](./debts): what the household owes, when each debt is paid off, the plan that clears store deals before their deadlines, and what to set aside from each paycheck.

@@ -53,6 +53,13 @@ import {
 	saleEventsPageSchema,
 	tagsSnapshotSchema,
 	plannedCostsDataSchema,
+	remindersDataSchema,
+	reminderSaveBodySchema,
+	reminderSaveResultSchema,
+	reminderDoneBodySchema,
+	reminderDoneResultSchema,
+	reminderRemoveBodySchema,
+	reminderRemoveResultSchema,
 	plannedRemoveBodySchema,
 	plannedRemoveResultSchema,
 	plannedSaveBodySchema,
@@ -144,6 +151,7 @@ import {
 	cleanupWizardLines,
 	cleanupWizardRead,
 	plannedCostFixtures,
+	reminderFixtures,
 	recapInput,
 } from "../src/index.ts";
 
@@ -1768,5 +1776,61 @@ describe("the monthly recap on the wire", () => {
 		expect(
 			refused((v) => (v.sentences = [{ kind: "mystery", text: "x", namesPerson: false, facts: {} }])),
 		).toBe(false);
+	});
+});
+
+describe("the Reminders page on the wire (MR-450 to MR-453)", () => {
+	const reminders = reminderFixtures("list");
+
+	it("the page's data survives JSON unchanged", () => {
+		const data = { today: parseIsoDate("2026-12-03"), reminders };
+		expect(remindersDataSchema.parse(overTheWire(data))).toEqual(data);
+		expect(remindersDataSchema.parse(overTheWire({ ...data, reminders: [] })).reminders).toEqual([]);
+	});
+
+	it("refuses a reminder that isn't one", () => {
+		const today = "2026-12-03";
+		const bad = (reminder: object) => remindersDataSchema.safeParse({ today, reminders: [reminder] }).success;
+		const good = reminders.at(0);
+		expect(bad({ ...good })).toBe(true);
+		expect(bad({ ...good, text: "" })).toBe(false);
+		expect(bad({ ...good, date: "2026-02-30" })).toBe(false);
+		expect(bad({ ...good, done: "yes" })).toBe(false);
+		expect(remindersDataSchema.safeParse({ today: "soon", reminders: [] }).success).toBe(false);
+	});
+
+	it("takes a save, a tick and a remove with the press's id and nothing extra", () => {
+		const save = { requestId: "r1", text: "Call the insurance guy", date: "2026-12-04" };
+		expect(reminderSaveBodySchema.safeParse(save).success).toBe(true);
+		expect(reminderSaveBodySchema.safeParse({ ...save, id: "a", basis: "b" }).success).toBe(true);
+		expect(reminderSaveBodySchema.safeParse({ ...save, createdBy: "gomez" }).success).toBe(false);
+		expect(reminderSaveBodySchema.safeParse({ ...save, date: "2026-02-30" }).success).toBe(false);
+		expect(reminderSaveBodySchema.safeParse({ ...save, requestId: "" }).success).toBe(false);
+		expect(reminderDoneBodySchema.safeParse({ requestId: "r1", done: true }).success).toBe(true);
+		expect(reminderDoneBodySchema.safeParse({ requestId: "r1" }).success).toBe(false);
+		expect(reminderRemoveBodySchema.safeParse({ requestId: "r1" }).success).toBe(true);
+		expect(reminderRemoveBodySchema.safeParse({ requestId: "r1", id: "x" }).success).toBe(false);
+	});
+
+	it("reads each answer back", () => {
+		const saved = [
+			{ kind: "saved", id: "a", change: "created" },
+			{ kind: "refused", errors: { text: "No." }, first: "text" },
+			{ kind: "stale", message: "m" },
+			{ kind: "gone", message: "m" },
+			{ kind: "full", message: "m" },
+		];
+		for (const answer of saved) expect(reminderSaveResultSchema.parse(overTheWire(answer))).toEqual(answer);
+		expect(reminderSaveResultSchema.safeParse({ kind: "saved", id: "a", change: "moved" }).success).toBe(
+			false,
+		);
+		for (const answer of [
+			{ kind: "done", done: true, changed: false },
+			{ kind: "gone", message: "m" },
+		])
+			expect(reminderDoneResultSchema.parse(overTheWire(answer))).toEqual(answer);
+		for (const answer of [{ kind: "removed" }, { kind: "gone", message: "m" }])
+			expect(reminderRemoveResultSchema.parse(overTheWire(answer))).toEqual(answer);
+		expect(reminderRemoveResultSchema.safeParse({ kind: "stale", message: "m" }).success).toBe(false);
 	});
 });

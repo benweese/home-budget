@@ -187,6 +187,18 @@ dispatcher's table (no hour in Settings, no `JobKind`): it is a slot of its own,
   hasn't reported yet, a database that won't answer) nothing says so: it is tried again each hour until noon, then that day has none.
 - It does not touch `lastRuns`: `daily-brief@…` is not a job's `<job>@<slot>` line. The health check's "first job line" can be any line in the table, as before.
 
+## The reminders ping
+
+The same tick, after the monthly recap, posts the free-form reminders that came due (`apps/worker/src/jobs/reminders.ts`, the rule is
+[MR-453](./money-rules#free-form-reminders)). Like the brief it is not a job in the dispatcher's table and has **no cron of its own**.
+
+- **On only when** the `DISCORD_WEBHOOK_URL` secret is set; with none, nothing is read or sent.
+- **When:** at each tick from 07:00 up to, not including, 21:00 household time. It asks for the open reminders whose day is today or earlier
+  and that have not been pinged, and posts **one message** listing them (five at most, the rest counted).
+- **Once each:** the reminder's own `notified_at` is the memory. It is written only after Discord took the post (tried twice), so a failed
+  post is tried again at the next tick and a reminder never pings twice. Changing a reminder's day clears it.
+- **Never throws, never logs, never changes what the tick did.**
+
 ## The low-balance alert
 
 The same tick also checks, after the brief, whether the forecast dips under the household's cushion (`apps/worker/src/jobs/low-balance.ts`, words in
