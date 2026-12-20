@@ -13,7 +13,7 @@ export interface DismissStore {
 }
 
 /** This device's storage; with none (a private window) the notice just comes back on the next page. */
-export const tabDismissStore = (): DismissStore => ({
+export const deviceDismissStore = (): DismissStore => ({
 	read: () => {
 		try {
 			return localStorage.getItem(STORAGE_KEY);

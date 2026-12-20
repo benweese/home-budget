@@ -8,7 +8,7 @@ import { PATHS } from "../../paths.ts";
 import {
 	bannerDismissed,
 	dismissBanner,
-	tabDismissStore,
+	deviceDismissStore,
 	type DismissStore,
 } from "./setup-banner-dismiss.ts";
 import { SETUP_WORDS as W } from "./setup-words.ts";
@@ -36,19 +36,16 @@ export function SetupBannerView({ title, body, onDismiss }: SetupBannerProps & {
 	);
 }
 
+/** One store for every notice (one object, so the effect keyed on it never restarts). */
+const deviceStore = deviceDismissStore();
+
 /**
  * "Finish setting up", for the admin only, on Can I spend this? and the dashboard while a payday or the weekly amounts are missing.
  * It reads only the paychecks and the envelopes (each on its own, so one failed read never hides what the other found) after the
  * page has its own data, and says nothing when nothing is missing or nothing could be read: a notice must never get in the way
  * of the page. "Not now" puts it away on this device until something different is missing. A Member's session never reads the admin's snapshots.
  */
-export function SetupBanner({
-	source,
-	store = tabDismissStore(),
-}: {
-	source: DataSource;
-	store?: DismissStore;
-}) {
+export function SetupBanner({ source, store = deviceStore }: { source: DataSource; store?: DismissStore }) {
 	const [words, setWords] = useState<SetupBannerProps | undefined>(undefined);
 	const [away, setAway] = useState(false);
 	useEffect(() => {

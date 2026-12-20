@@ -272,7 +272,9 @@ export function setupProgress(facts: SetupFacts): SetupProgress {
 			state: envelopesDone ? "done" : "todo",
 			summary:
 				facts.weekly.length === 0
-					? `${plural(facts.customEnvelopes, "custom envelope", "custom envelopes")}.`
+					? facts.customEnvelopes === 0 && facts.customEver
+						? "No open custom envelopes (earlier ones are closed)."
+						: `${plural(facts.customEnvelopes, "custom envelope", "custom envelopes")}.`
 					: unset.length === 0
 						? `All ${String(facts.weekly.length)} weekly envelopes have an amount.`
 						: `${String(facts.weekly.length - unset.length)} of ${String(facts.weekly.length)} weekly envelopes have an amount.`,

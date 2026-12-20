@@ -478,7 +478,9 @@ describe("the Finish setting up notice", () => {
 		expect(setupBannerWords({ recurring: withPay, envelopes: closed })).toBeUndefined();
 		const f = facts({ envelopes: closed });
 		expect(f.customEnvelopes).toBe(0);
-		expect(setupProgress(f).steps.find((s) => s.id === "envelopes")?.state).toBe("done");
+		const step = setupProgress(f).steps.find((s) => s.id === "envelopes");
+		expect(step?.state).toBe("done");
+		expect(step?.summary).toBe("No open custom envelopes (earlier ones are closed).");
 		const hidden = envelopes([custom({ hidden: true, name: null })]);
 		expect(setupBannerWords({ recurring: withPay, envelopes: hidden })?.body).toContain("envelopes");
 		// Only custom and fund envelopes count: not a built-in one, and not a made one of another cadence.
