@@ -110,8 +110,6 @@ export function remindersFor(
 			"Not entered yet",
 		);
 	}
-	const rank: Record<TaxReminderState, number> = { overdue: 0, due: 1, upcoming: 2 };
-	return out.sort(
-		(a, b) => rank[a.state] - rank[b.state] || a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
-	);
+	// A reminder's state follows its day (overdue, then due, then upcoming), so the day is the whole order.
+	return out.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 }

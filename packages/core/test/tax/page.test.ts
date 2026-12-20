@@ -180,6 +180,7 @@ describe("taxesPage (MR-452)", () => {
 		expect(admin).toMatchObject({
 			empty: true,
 			title: "Taxes",
+			counts: { expected: 0, received: 0, entered: 0, total: 0 },
 			countText: "No tax year has been started.",
 			emptyText: "No tax year yet. Start one to list the forms you expect.",
 			worksheet: null,
@@ -205,6 +206,15 @@ describe("taxesPage (MR-452)", () => {
 		});
 		expect(taxesPage(empty, "member", today).emptyText).toBe("Nothing is on this year's list yet.");
 		expect(taxesPage(empty, "member", today).worksheet?.summary).toBe("No forms on the checklist yet.");
+	});
+
+	it("lists two forms with the same name by their id", () => {
+		const twins: TaxesSnapshot = {
+			years: [2025],
+			people,
+			year: { taxYear: 2025, items: [item("b", { label: "Same" }), item("a", { label: "Same" })] },
+		};
+		expect(taxesPage(twins, "admin", today).items.map((r) => r.id)).toEqual(["a", "b"]);
 	});
 
 	it("counts one form in the singular", () => {

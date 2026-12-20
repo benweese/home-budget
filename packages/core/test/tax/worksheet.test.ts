@@ -121,6 +121,14 @@ describe("worksheetFor (MR-451)", () => {
 		expect(sheet.summary).toBe("0 of 3 forms are entered; 3 not entered yet.");
 	});
 
+	it("lists two forms with the same name by their id", () => {
+		const sheet = worksheetFor(
+			[item("b", { label: "Same", status: "expected" }), item("a", { label: "Same", status: "expected" })],
+			people,
+		);
+		expect(sheet.sections.at(0)?.missing.map((m) => m.itemId)).toEqual(["a", "b"]);
+	});
+
 	it("never enters a form whose saved numbers belong to another form", () => {
 		const sheet = worksheetFor(
 			[item("Odd", { values: { kind: "nest-529", accountOwnerLabel: "Gomez", amountCents: 5 } })],
