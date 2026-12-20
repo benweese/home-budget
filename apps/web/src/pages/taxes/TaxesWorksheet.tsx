@@ -99,7 +99,7 @@ function SectionView({ section, onCopy }: { section: WorksheetSection; onCopy: O
 	);
 }
 
-/** The entry worksheet: the numbers off every form marked entered, section by section in the tax program's (best-guess) order, with a Copy button on each line. */
+/** The entry worksheet: the numbers off every form marked entered, section by section in H&R Block's (unverified, best-guess) order; only what a photo can't carry, with a Copy button on each line. */
 export function WorksheetView({ worksheet, onCopy }: { worksheet: Worksheet; onCopy: OnCopy }) {
 	const headingId = useId();
 	const labelledBy = useLabelledBy(headingId);

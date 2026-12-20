@@ -2279,14 +2279,30 @@ interactions.push(
 		name: "taxes: the admin's list, the reminders and the worksheet",
 		path: TAXES,
 		forced: true,
-		run: onTaxes((p) =>
-			p.getByRole("heading", { name: "Worksheet for the tax program", level: 2 }).waitFor(),
-		),
+		run: onTaxes((p) => p.getByRole("heading", { name: "Worksheet for H&R Block", level: 2 }).waitFor()),
 	},
 	{
 		name: "taxes: every form entered",
 		path: "taxes?as=admin&taxes=done",
-		run: onTaxes((p) => p.getByText("(total of 2 forms)").first().waitFor({ timeout: 5_000 })),
+		run: onTaxes((p) =>
+			p.getByRole("heading", { name: "Worksheet for H&R Block", level: 2 }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: a year that is set aside (read only, with Bring it back)",
+		path: "taxes?as=admin&taxes=aside",
+		forced: true,
+		run: onTaxes(press("Read tax year 2024"), (p) =>
+			p.getByRole("button", { name: "Bring it back" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: deleting a year asks first, in the page",
+		path: "taxes?as=admin&taxes=old",
+		forced: true,
+		run: onTaxes(press("Read tax year 2019"), press("Delete this year for good"), (p) =>
+			p.getByText("Delete this tax year for good?").waitFor({ timeout: 5_000 }),
+		),
 	},
 	{
 		name: "taxes: no tax year yet",

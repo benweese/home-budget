@@ -113,6 +113,7 @@ import type {
 	DebtWriteResult,
 	TaxesResponse,
 	TaxItemArchiveBody,
+	TaxYearAsideBody,
 	TaxItemCreateBody,
 	TaxItemEditBody,
 	TaxItemStatusBody,
@@ -927,6 +928,18 @@ export interface DataSource {
 	saveTaxValues(id: string, body: TaxItemValuesBody): Promise<TaxWriteResult>;
 	/** Removes a form from its year's list (admin only): the row stays on the server, so nothing is lost for good. */
 	removeTaxItem(id: string, body: TaxItemArchiveBody): Promise<TaxWriteResult>;
+	/**
+	 * Sets a whole tax year aside (admin only; MR-455): it leaves the year list, shows in the "Set aside" group and is read-only until
+	 * it is brought back. `basis` is the page's `yearMeta.basis`. Comes back `saved`, `stale`, `gone` or `refused` (already set aside).
+	 */
+	setTaxYearAside(body: TaxYearAsideBody): Promise<TaxWriteResult>;
+	/** Brings a year that is set aside back onto the year list (admin only; MR-455). */
+	bringTaxYearBack(body: TaxYearAsideBody): Promise<TaxWriteResult>;
+	/**
+	 * Deletes a tax year for good (admin only; MR-456): only a year that is set aside and more than 4 tax years old, otherwise
+	 * `refused` in words. Its forms go with it and only a tombstone (who, when, the year number) is kept. `stale` and `gone` as the rest.
+	 */
+	deleteTaxYear(body: TaxYearAsideBody): Promise<TaxWriteResult>;
 	/**
 	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
 	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and

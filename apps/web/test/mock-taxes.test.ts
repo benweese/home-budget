@@ -38,7 +38,7 @@ describe("the mock's Taxes (the Worker's own core checks, in memory)", () => {
 	});
 
 	it("every scenario reads, and the switch's values are the ones the web task uses", async () => {
-		expect(MOCK_TAXES_STARTS).toEqual(["list", "none", "empty", "done", "owed"]);
+		expect(MOCK_TAXES_STARTS).toEqual(["list", "none", "empty", "done", "owed", "aside", "old"]);
 		const none = await member({ taxes: "none" }).taxes();
 		expect(none.snapshot.years).toEqual([]);
 		expect(none.page.empty).toBe(true);
@@ -272,5 +272,117 @@ describe("the mock's Taxes (the Worker's own core checks, in memory)", () => {
 		const add = await source.addTaxItem({ requestId: rid(), taxYear: 2024, item: plan("Hidden") });
 		expect(add.result).toBe("gone");
 		expect((await source.taxes()).snapshot.years).toEqual([2025]);
+	});
+});
+
+describe("the mock sets a year aside, brings it back and deletes it like the Worker (MR-455, MR-456)", () => {
+	const basisOf = async (source: ReturnType<typeof admin>, year: number): Promise<string> => {
+		const response = await source.taxes(year);
+		const basis = response.yearMeta?.basis;
+		if (basis === undefined) throw new Error("no basis");
+		return basis;
+	};
+
+	it("a set-aside year is read-only, is listed apart, and a form write on it is refused with the aside words", async () => {
+		const source = admin({ taxes: "aside" });
+		const shown = await source.taxes(2024);
+		expect(shown.snapshot.archivedYears).toContain(2024);
+		expect(shown.snapshot.years).not.toContain(2024);
+		const refused = await source.addTaxItem({
+			requestId: rid(),
+			taxYear: 2024,
+			item: plan("Aside plan"),
+		});
+		expect(refused.result).toBe("refused");
+		expect(source.taxAudit()).toEqual([]);
+	});
+
+	it("every write on a set-aside year's form is refused with the aside words, and nothing is written", async () => {
+		const source = admin({ taxes: "aside" });
+		const shown = await source.taxes(2024);
+		const item = shown.snapshot.year?.items.find((i) => i.formKind === "nest-529");
+		if (item === undefined) throw new Error("no 529 form in the set-aside year");
+		const basis = shown.items[item.id]?.basis ?? "x";
+		const yearBasis = shown.yearMeta?.basis ?? "x";
+		const answers = [
+			await source.editTaxItem(item.id, { requestId: rid(), basis, item: plan("Changed") }),
+			await source.moveTaxItem(item.id, { requestId: rid(), basis, to: "received" }),
+			await source.saveTaxValues(item.id, { requestId: rid(), basis, values: nest }),
+			await source.removeTaxItem(item.id, { requestId: rid(), basis }),
+			await source.editTaxYear({
+				requestId: rid(),
+				taxYear: 2024,
+				basis: yearBasis,
+				appointmentDate: "2025-02-05",
+			}),
+			await source.saveTaxYearResult({
+				requestId: rid(),
+				taxYear: 2024,
+				basis: yearBasis,
+				result: null,
+			}),
+		];
+		for (const answer of answers) expect(answer.result).toBe("refused");
+		expect(source.taxAudit()).toEqual([]);
+	});
+
+	it("setting aside and bringing back move the year between the lists and write one content-free line each", async () => {
+		const source = admin();
+		const basis = await basisOf(source, 2025);
+		const away = await source.setTaxYearAside({ requestId: rid(), taxYear: 2025, basis });
+		expect(away.result).toBe("saved");
+		const list = await source.taxes();
+		expect(list.snapshot.archivedYears).toContain(2025);
+		const back = await source.bringTaxYearBack({
+			requestId: rid(),
+			taxYear: 2025,
+			basis: await basisOf(source, 2025),
+		});
+		expect(back.result).toBe("saved");
+		expect((await source.taxes()).snapshot.years).toContain(2025);
+		expect(source.taxAudit()).toEqual(["archive tax-year-2025", "restore tax-year-2025"]);
+	});
+
+	it("a stale basis is answered stale and nothing is written", async () => {
+		const source = admin({ taxes: "aside" });
+		const result = await source.bringTaxYearBack({ requestId: rid(), taxYear: 2024, basis: "old" });
+		expect(result.result).toBe("stale");
+		expect(source.taxAudit()).toEqual([]);
+	});
+
+	it("only a set-aside year more than 4 tax years old can be deleted, and the delete leaves a tombstone with no figures", async () => {
+		const young = admin({ taxes: "aside" });
+		const tooYoung = await young.deleteTaxYear({
+			requestId: rid(),
+			taxYear: 2024,
+			basis: await basisOf(young, 2024),
+		});
+		expect(tooYoung.result).toBe("refused");
+		expect((await young.taxes(2024)).snapshot.archivedYears).toContain(2024);
+
+		const old = admin({ taxes: "old" });
+		const gone = await old.deleteTaxYear({
+			requestId: rid(),
+			taxYear: 2019,
+			basis: await basisOf(old, 2019),
+		});
+		expect(gone.result).toBe("saved");
+		expect((await old.taxes()).snapshot.archivedYears).not.toContain(2019);
+		expect(old.taxAudit()).toEqual(["delete tax-year-2019"]);
+	});
+
+	it("a live year can't be deleted, and a Member can't do any of the three", async () => {
+		const source = admin();
+		const live = await source.deleteTaxYear({
+			requestId: rid(),
+			taxYear: 2025,
+			basis: await basisOf(source, 2025),
+		});
+		expect(live.result).toBe("refused");
+		const m = member({ taxes: "old" });
+		const body = { requestId: rid(), taxYear: 2019, basis: "x" };
+		await expect(m.setTaxYearAside(body)).rejects.toBeInstanceOf(DataSourceError);
+		await expect(m.bringTaxYearBack(body)).rejects.toBeInstanceOf(DataSourceError);
+		await expect(m.deleteTaxYear(body)).rejects.toBeInstanceOf(DataSourceError);
 	});
 });

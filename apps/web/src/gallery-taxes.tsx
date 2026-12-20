@@ -111,13 +111,28 @@ function items(): readonly TaxItem[] {
 	];
 }
 
-type Scenario = "list" | "none" | "empty" | "done" | "refund" | "owed" | "care";
+type Scenario = "list" | "none" | "empty" | "done" | "refund" | "owed" | "care" | "aside" | "old";
 
 function pageOf(scenario: Scenario, role: "admin" | "member", today: IsoDate = d("2026-02-20")): TaxesPage {
 	const all = items();
 	switch (scenario) {
 		case "none":
 			return taxesPage({ years: [], people: PEOPLE }, role, today);
+		case "aside":
+		case "old": {
+			// A year that is set aside: 2024 is too young to delete; 2019 is more than four tax years old.
+			const taxYear = scenario === "old" ? 2019 : 2024;
+			return taxesPage(
+				{
+					years: [2025],
+					archivedYears: [2024, 2019],
+					year: { taxYear, archived: true, items: all.slice(0, 4) },
+					people: PEOPLE,
+				},
+				role,
+				today,
+			);
+		}
 		case "empty":
 			return taxesPage({ years: [2025], year: { taxYear: 2025, items: [] }, people: PEOPLE }, role, today);
 		case "done":
@@ -189,6 +204,7 @@ const ui = (over: Partial<TaxesUi> = {}): TaxesUi => ({
 	people: PEOPLE,
 	notice: undefined,
 	confirmingRemove: undefined,
+	confirmingDelete: false,
 	stale: false,
 	onShowYear: none,
 	onAdd: none,
@@ -201,6 +217,11 @@ const ui = (over: Partial<TaxesUi> = {}): TaxesUi => ({
 	onAskRemove: none,
 	onCancelRemove: none,
 	onRemove: none,
+	onSetAside: none,
+	onBringBack: none,
+	onAskDelete: none,
+	onCancelDelete: none,
+	onDeleteYear: none,
 	onCopy: none,
 	onRefresh: none,
 	onValue: none,
@@ -271,6 +292,22 @@ export function taxesStates(): readonly { readonly title: string; readonly node:
 		{ title: "Taxes: a year with no forms, a Member", node: show(pageOf("empty", "member")) },
 		{ title: "Taxes: the admin's list (reminders, every status, the worksheet)", node: show(admin) },
 		{ title: "Taxes: a Member's list (read only: no numbers, no worksheet)", node: show(member) },
+		{
+			title: "Taxes: a year set aside, the admin (read only; bring it back, delete blocked as too young)",
+			node: show(pageOf("aside", "admin")),
+		},
+		{
+			title: "Taxes: a year set aside, a Member (read only, no buttons)",
+			node: show(pageOf("aside", "member")),
+		},
+		{
+			title: "Taxes: a year set aside and old enough to delete, the admin",
+			node: show(pageOf("old", "admin")),
+		},
+		{
+			title: "Taxes: deleting a year asks first (plain words)",
+			node: show(pageOf("old", "admin"), { confirmingDelete: true }),
+		},
 		{ title: "Taxes: a refund typed, the admin", node: show(pageOf("refund", "admin")) },
 		{ title: "Taxes: a refund typed, a Member", node: show(pageOf("refund", "member")) },
 		{ title: "Taxes: an amount owed typed, the admin", node: show(pageOf("owed", "admin")) },

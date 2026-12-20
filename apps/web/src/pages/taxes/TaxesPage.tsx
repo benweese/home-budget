@@ -24,6 +24,7 @@ export interface TaxesUi extends TaxesFormsUi {
 	readonly screen: Screen;
 	readonly notice: Notice | undefined;
 	readonly confirmingRemove: string | undefined;
+	readonly confirmingDelete: boolean;
 	readonly stale: boolean;
 	readonly onShowYear: (year: number) => void;
 	readonly onAdd: () => void;
@@ -36,6 +37,11 @@ export interface TaxesUi extends TaxesFormsUi {
 	readonly onAskRemove: (id: string) => void;
 	readonly onCancelRemove: (id: string) => void;
 	readonly onRemove: (id: string) => void;
+	readonly onSetAside: () => void;
+	readonly onBringBack: () => void;
+	readonly onAskDelete: () => void;
+	readonly onCancelDelete: () => void;
+	readonly onDeleteYear: () => void;
 	readonly onCopy: (text: string, label: string) => void;
 	readonly onRefresh: () => void;
 }
@@ -220,7 +226,10 @@ function MoveButton({
 }
 
 function YearPicker({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
-	const [picked, setPicked] = useState(String(view.taxYear ?? ""));
+	// A year that is set aside is not on the picker's list: it starts on the newest year that is.
+	const [picked, setPicked] = useState(
+		String(view.archived ? (view.years.at(0) ?? "") : (view.taxYear ?? "")),
+	);
 	if (view.years.length < 2) return null;
 	return (
 		<div class="taxes-year-picker">
@@ -247,7 +256,12 @@ function Glance({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
 	const labelledBy = useLabelledBy(headingId);
 	return (
 		<section class="card taxes-glance" aria-labelledby={labelledBy}>
-			<h2 id={headingId}>{view.title}</h2>
+			<h2 id={headingId} tabIndex={-1} data-taxes-focus="glance-heading">
+				{view.title}
+			</h2>
+			{view.archived && view.taxYear !== undefined && (
+				<Banner tone="caution" title={W.asideBanner(view.taxYear)} />
+			)}
 			<p class="taxes-headline">{view.countText}</p>
 			<p>{view.appointmentText}</p>
 			<p class="taxes-result" data-result={view.result?.kind ?? "none"}>
@@ -275,7 +289,106 @@ function Glance({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
 					</span>
 				)}
 			</div>
+			<YearActions view={view} ui={ui} />
 			<YearPicker view={view} ui={ui} />
+		</section>
+	);
+}
+
+/** The admin's year buttons: set this year aside, or (on a year set aside) bring it back and delete it after a confirm step. */
+function YearActions({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
+	const askId = useId();
+	const actions = view.yearActions;
+	if (actions === undefined || view.taxYear === undefined) return null;
+	const busy = ui.working?.startsWith("year-") === true;
+	if (actions.delete !== undefined && ui.confirmingDelete) {
+		return (
+			<div class="taxes-confirm" role="group" aria-labelledby={askId}>
+				<p>
+					<strong id={askId}>{W.asideDeleteHeading}</strong> {actions.delete.confirmText}
+				</p>
+				<div class="taxes-actions">
+					<span data-taxes-focus="keep-year">
+						<Button variant="secondary" onPress={ui.onCancelDelete}>
+							{W.asideKeep}
+						</Button>
+					</span>
+					<Button variant="danger" busy={ui.working === "year-delete"} onPress={ui.onDeleteYear}>
+						{W.asideYes(view.taxYear)}
+					</Button>
+				</div>
+			</div>
+		);
+	}
+	return (
+		<div class="taxes-year-actions">
+			<div class="taxes-actions">
+				{actions.setAside !== undefined && (
+					<Button variant="secondary" busy={busy} onPress={ui.onSetAside}>
+						{actions.setAside.label}
+					</Button>
+				)}
+				{actions.bringBack !== undefined && (
+					<Button variant="secondary" busy={busy} onPress={ui.onBringBack}>
+						{actions.bringBack.label}
+					</Button>
+				)}
+				{actions.delete !== undefined && (
+					<span data-taxes-focus="year-delete">
+						<Button
+							variant="secondary"
+							busy={busy}
+							{...(actions.delete.blockedText === ""
+								? {}
+								: { unavailableReason: actions.delete.blockedText })}
+							onPress={ui.onAskDelete}
+						>
+							{actions.delete.label}
+						</Button>
+					</span>
+				)}
+			</div>
+			<p class="taxes-muted">{(actions.setAside ?? actions.bringBack)?.text}</p>
+			{actions.delete !== undefined && <p class="taxes-muted">{actions.delete.text}</p>}
+		</div>
+	);
+}
+
+/** The years that are set aside: each can be read, and the admin brings one back from its page. */
+function AsideYears({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
+	const headingId = useId();
+	const labelledBy = useLabelledBy(headingId);
+	const newest = view.years.at(0);
+	if (view.archivedYears.length === 0) return null;
+	return (
+		<section class="taxes-section" aria-labelledby={labelledBy}>
+			<h2 id={headingId}>{W.asideHeading}</h2>
+			<p class="taxes-muted">{W.asideIntro}</p>
+			<ul class="taxes-list">
+				{view.archivedYears.map((year) => (
+					<li key={year} class="card taxes-card">
+						<p class="taxes-name">{String(year)}</p>
+						<Button
+							variant="secondary"
+							onPress={() => {
+								ui.onShowYear(year);
+							}}
+						>
+							{W.asideShow(year)}
+						</Button>
+					</li>
+				))}
+			</ul>
+			{view.archived && newest !== undefined && (
+				<Button
+					variant="secondary"
+					onPress={() => {
+						ui.onShowYear(newest);
+					}}
+				>
+					{W.asideBack(newest)}
+				</Button>
+			)}
 		</section>
 	);
 }
@@ -306,7 +419,7 @@ function Checklist({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
 					<Button onPress={ui.onAdd}>{W.add}</Button>
 				</div>
 			) : (
-				<p class="taxes-muted">{W.memberNote}</p>
+				<p class="taxes-muted">{view.archived ? W.asideNote : W.memberNote}</p>
 			)}
 			{view.items.length === 0 ? (
 				<div class="card taxes-empty">
@@ -387,6 +500,7 @@ export function TaxesView({ state, message, view, ui, focus, onRetry }: TaxesVie
 								<h2>{W.noYearTitle}</h2>
 								<p>{view.emptyText}</p>
 								<StartYear view={view} ui={ui} />
+								<AsideYears view={view} ui={ui} />
 							</section>
 						) : (
 							<>
@@ -395,6 +509,7 @@ export function TaxesView({ state, message, view, ui, focus, onRetry }: TaxesVie
 								<StartYear view={view} ui={ui} />
 								<Checklist view={view} ui={ui} />
 								{view.worksheet !== null && <WorksheetView worksheet={view.worksheet} onCopy={ui.onCopy} />}
+								<AsideYears view={view} ui={ui} />
 							</>
 						)}
 					</div>
@@ -420,6 +535,7 @@ export function TaxesBody({ ctrl }: { ctrl: TaxesController }) {
 				people: ready?.snapshot.people ?? [],
 				notice: ctrl.notice.value,
 				confirmingRemove: ctrl.confirmingRemove.value,
+				confirmingDelete: ctrl.confirmingDelete.value,
 				stale: ctrl.staleList.value,
 				onShowYear: (year) => {
 					void ctrl.start(year);
@@ -441,6 +557,17 @@ export function TaxesBody({ ctrl }: { ctrl: TaxesController }) {
 				onCancelRemove: ctrl.cancelRemove,
 				onRemove: (id) => {
 					void ctrl.remove(id);
+				},
+				onSetAside: () => {
+					void ctrl.setAside();
+				},
+				onBringBack: () => {
+					void ctrl.bringBack();
+				},
+				onAskDelete: ctrl.askDelete,
+				onCancelDelete: ctrl.cancelDelete,
+				onDeleteYear: () => {
+					void ctrl.deleteYear();
 				},
 				onCopy: (text, label) => {
 					void ctrl.copy(text, label);

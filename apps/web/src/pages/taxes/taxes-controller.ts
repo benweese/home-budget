@@ -1,8 +1,9 @@
 /**
  * Everything the Taxes page does, as signals: loading a tax year, the screens a press opens (the numbers off one form, a form's
- * details, starting a year, the appointment), saving, moving a form one step, removing a form after a confirm step and copying a
+ * details, starting a year, the appointment), saving, moving a form one step, removing a form after a confirm step, setting a year aside,
+ * bringing it back, deleting it after a confirm step and copying a
  * worksheet line. It reads and writes only through a {@link DataSource} (`taxes`, `startTaxYear`, `editTaxYear`, `saveTaxYearResult`, `addTaxItem`,
- * `editTaxItem`, `moveTaxItem`, `saveTaxValues`, `removeTaxItem`) and hands every rule to `@home-budget/core`: the page, its reminders
+ * `editTaxItem`, `moveTaxItem`, `saveTaxValues`, `removeTaxItem`, `setTaxYearAside`, `bringTaxYearBack`, `deleteTaxYear`) and hands every rule to `@home-budget/core`: the page, its reminders
  * and its worksheet arrive already worded in the response, and `taxValuesCheck` / `taxItemCheck` read the forms. Nothing here works
  * out a tax or adds up a number. The components only show these signals, so this is also what the tests drive.
  */
@@ -164,6 +165,8 @@ export function createTaxesController(
 	const working = signal<string | undefined>(undefined);
 	const notice = signal<Notice | undefined>(undefined);
 	const confirmingRemove = signal<string | undefined>(undefined);
+	/** The delete-this-year question is open (the confirm step). */
+	const confirmingDelete = signal(false);
 	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
 	const staleList = signal(false);
 	/** The year on screen: undefined until the person picks one (the page then shows the newest). */
@@ -179,6 +182,8 @@ export function createTaxesController(
 	const page = (): TaxesPage | undefined => responseOf()?.page;
 	/** Only the admin changes anything: a member (or an unread page) can't open, save or confirm, whatever calls these. */
 	const mayEdit = (): boolean => page()?.canEdit === true;
+	/** The admin's year buttons (set aside, bring back, delete) work on a year that is set aside too, where nothing else is editable. */
+	const mayManageYear = (): boolean => page()?.yearActions !== undefined;
 	const itemOf = (id: string): TaxItem | undefined =>
 		responseOf()?.snapshot.year?.items.find((item) => item.id === id);
 
@@ -228,8 +233,9 @@ export function createTaxesController(
 	const perform = async (
 		key: string,
 		send: (requestId: string) => Promise<TaxWriteResult>,
+		yearWrite = false,
 	): Promise<TaxWriteResult | undefined> => {
-		if (working.value !== undefined || !mayEdit()) return undefined;
+		if (working.value !== undefined || !(yearWrite ? mayManageYear() : mayEdit())) return undefined;
 		working.value = key;
 		notice.value = { kind: "working", title: W.working, lines: [] };
 		try {
@@ -253,6 +259,7 @@ export function createTaxesController(
 		batch(() => {
 			screen.value = { kind: "list" };
 			confirmingRemove.value = undefined;
+			confirmingDelete.value = false;
 			notice.value = { kind: "saved", title: result.message, lines: [] };
 		});
 		await refresh();
@@ -264,6 +271,7 @@ export function createTaxesController(
 		batch(() => {
 			screen.value = { kind: "list" };
 			confirmingRemove.value = undefined;
+			confirmingDelete.value = false;
 			notice.value = { kind: result.result, title: result.message, lines: [] };
 		});
 		await refresh();
@@ -290,6 +298,7 @@ export function createTaxesController(
 		batch(() => {
 			screen.value = { kind: "list" };
 			confirmingRemove.value = undefined;
+			confirmingDelete.value = false;
 			notice.value = { kind: "stale", title: W.basisMissing, lines: [] };
 		});
 		await refresh();
@@ -594,6 +603,68 @@ export function createTaxesController(
 		} else await outOfDate(result);
 	};
 
+	/** The three year buttons share one shape: a write, then the page is read again and the words are said. */
+	const yearWrite = async (
+		key: string,
+		send: (requestId: string, taxYear: number, basis: string) => Promise<TaxWriteResult>,
+		afterSaved: () => void,
+	): Promise<void> => {
+		const year = responseOf()?.snapshot.year;
+		if (!mayManageYear() || year === undefined) return;
+		const basis = responseOf()?.yearMeta?.basis;
+		if (basis === undefined) return basisProblem();
+		const result = await perform(key, (requestId) => send(requestId, year.taxYear, basis), true);
+		if (result === undefined) return;
+		if (result.result === "saved") {
+			afterSaved();
+			await saved(result, "glance-heading");
+		} else if (result.result === "refused") {
+			batch(() => {
+				confirmingDelete.value = false;
+				notice.value = { kind: "refused", title: result.message, lines: Object.values(result.errors) };
+			});
+			moveFocus("status");
+		} else await outOfDate(result);
+	};
+
+	const setAside = (): Promise<void> =>
+		yearWrite(
+			"year-set-aside",
+			(requestId, taxYear, basis) => source.setTaxYearAside({ requestId, taxYear, basis }),
+			() => undefined,
+		);
+
+	const bringBack = (): Promise<void> =>
+		yearWrite(
+			"year-bring-back",
+			(requestId, taxYear, basis) => source.bringTaxYearBack({ requestId, taxYear, basis }),
+			() => undefined,
+		);
+
+	const askDelete = (): void => {
+		if (!mayManageYear()) return;
+		batch(() => {
+			confirmingDelete.value = true;
+			notice.value = undefined;
+		});
+		moveFocus("keep-year");
+	};
+
+	const cancelDelete = (): void => {
+		confirmingDelete.value = false;
+		moveFocus("year-delete");
+	};
+
+	/** Deletes the year on screen once the confirm step was answered yes; the page then shows the newest year left. */
+	const deleteYear = (): Promise<void> =>
+		yearWrite(
+			"year-delete",
+			(requestId, taxYear, basis) => source.deleteTaxYear({ requestId, taxYear, basis }),
+			() => {
+				shownYear = undefined;
+			},
+		);
+
 	const copy = async (text: string, label: string): Promise<void> => {
 		try {
 			await copyToClipboard(text);
@@ -609,6 +680,7 @@ export function createTaxesController(
 		working,
 		notice,
 		confirmingRemove,
+		confirmingDelete,
 		focusTarget,
 		staleList,
 		page,
@@ -636,6 +708,11 @@ export function createTaxesController(
 		saveAppointment,
 		move,
 		remove,
+		setAside,
+		bringBack,
+		askDelete,
+		cancelDelete,
+		deleteYear,
 		copy,
 		goToField: (field: string): void => {
 			moveFocus(`field:${field}`);

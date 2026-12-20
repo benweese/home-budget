@@ -969,3 +969,97 @@ describe("survivors of the first mutation sweep", () => {
 		]);
 	});
 });
+
+describe("setting a year aside, bringing it back, deleting it (MR-455, MR-456)", () => {
+	it("a Member and a page with no year buttons do nothing, whatever calls the controller", async () => {
+		const ctrl = await started(as("member"));
+		expect(ctrl.page()?.yearActions).toBeUndefined();
+		await ctrl.setAside();
+		await ctrl.bringBack();
+		ctrl.askDelete();
+		await ctrl.deleteYear();
+		expect(ctrl.confirmingDelete.value).toBe(false);
+		expect(noticeOf(ctrl)).toBeUndefined();
+	});
+
+	it("setting the year aside says so, and the page shows the newest year that is still open", async () => {
+		const ctrl = await started(as("admin", { taxes: "list" }));
+		const before = ctrl.page()?.title;
+		await ctrl.setAside();
+		expect(noticeOf(ctrl)?.kind).toBe("saved");
+		expect(focusOf(ctrl)).toBe("glance-heading");
+		expect(ctrl.page()?.archivedYears.length).toBeGreaterThan(0);
+		expect(ctrl.page()?.title).not.toBe(before);
+	});
+
+	it("a set-aside year is read, then brought back and open again", async () => {
+		const ctrl = await started(as("admin", { taxes: "aside" }));
+		await ctrl.start(2024);
+		expect(ctrl.page()?.archived).toBe(true);
+		expect(ctrl.page()?.canEdit).toBe(false);
+		await ctrl.bringBack();
+		expect(noticeOf(ctrl)?.kind).toBe("saved");
+		await ctrl.start(2024);
+		expect(ctrl.page()?.archived).toBe(false);
+		expect(ctrl.page()?.canEdit).toBe(true);
+	});
+
+	it("the delete asks first: the question opens, cancelling closes it and puts focus back on the button", async () => {
+		const ctrl = await started(as("admin", { taxes: "old" }));
+		await ctrl.start(2019);
+		ctrl.askDelete();
+		expect(ctrl.confirmingDelete.value).toBe(true);
+		expect(focusOf(ctrl)).toBe("keep-year");
+		ctrl.cancelDelete();
+		expect(ctrl.confirmingDelete.value).toBe(false);
+		expect(focusOf(ctrl)).toBe("year-delete");
+		expect(ctrl.page()?.archived).toBe(true);
+	});
+
+	it("a confirmed delete removes the year and shows the newest year left", async () => {
+		const ctrl = await started(as("admin", { taxes: "old" }));
+		await ctrl.start(2019);
+		ctrl.askDelete();
+		await ctrl.deleteYear();
+		expect(noticeOf(ctrl)?.kind).toBe("saved");
+		expect(ctrl.confirmingDelete.value).toBe(false);
+		expect(ctrl.page()?.archivedYears.includes(2019)).toBe(false);
+		expect(ctrl.page()?.title).not.toBe("Taxes 2019");
+	});
+
+	it("a year too young to delete is refused with its words and the question closes", async () => {
+		const ctrl = await started(as("admin", { taxes: "aside" }));
+		await ctrl.start(2024);
+		ctrl.askDelete();
+		await ctrl.deleteYear();
+		expect(noticeOf(ctrl)?.kind).toBe("refused");
+		expect(ctrl.confirmingDelete.value).toBe(false);
+		expect(focusOf(ctrl)).toBe("status");
+	});
+
+	it("an answer that says stale closes the question and reads the page again", async () => {
+		const source = as("admin", { taxes: "old" });
+		const ctrl = await started({
+			...source,
+			deleteTaxYear: () => Promise.resolve({ result: "stale", message: "Changed." }),
+		});
+		await ctrl.start(2019);
+		ctrl.askDelete();
+		await ctrl.deleteYear();
+		expect(noticeOf(ctrl)).toEqual({ kind: "stale", title: "Changed.", lines: [] });
+		expect(ctrl.confirmingDelete.value).toBe(false);
+	});
+
+	it("a failed send says so and keeps the question open for a retry", async () => {
+		const source = as("admin", { taxes: "old" });
+		const ctrl = await started({
+			...source,
+			deleteTaxYear: () => Promise.reject(new DataSourceError("No connection.")),
+		});
+		await ctrl.start(2019);
+		ctrl.askDelete();
+		await ctrl.deleteYear();
+		expect(noticeOf(ctrl)?.kind).toBe("problem");
+		expect(ctrl.confirmingDelete.value).toBe(true);
+	});
+});

@@ -118,6 +118,7 @@ import type {
 	DebtWriteResult,
 	TaxesResponse,
 	TaxItemArchiveBody,
+	TaxYearAsideBody,
 	TaxItemCreateBody,
 	TaxItemEditBody,
 	TaxItemStatusBody,
@@ -1339,7 +1340,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
-		// The Taxes routes: one read (the year in the query) and seven admin writes. A refusal, a stale form and a gone one are 200
+		// The Taxes routes: one read (the year in the query) and ten admin writes. A refusal, a stale form and a gone one are 200
 		// answers; a Member's write is a 403 the Worker gives before it reads the body.
 		taxes: (taxYear?: number): Promise<TaxesResponse> =>
 			call(async () =>
@@ -1398,6 +1399,19 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					taxWriteResultSchema,
 				),
 			),
+
+		setTaxYearAside: (body: TaxYearAsideBody): Promise<TaxWriteResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/taxes/years/set-aside`, body), taxWriteResultSchema),
+			),
+
+		bringTaxYearBack: (body: TaxYearAsideBody): Promise<TaxWriteResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/taxes/years/bring-back`, body), taxWriteResultSchema),
+			),
+
+		deleteTaxYear: (body: TaxYearAsideBody): Promise<TaxWriteResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/taxes/years/delete`, body), taxWriteResultSchema)),
 
 		// The Envelopes routes, the same way (by path, the id URL-encoded by hand).
 		envelopesEditorSnapshot: (): Promise<EnvelopesSnapshot> =>

@@ -375,7 +375,8 @@ test("filling in a form, saving, then marking it entered works from the keyboard
 	await seen(card("Sample Bakery").first(), "Received, numbers saved");
 	await button("Mark entered: Sample Bakery").click();
 	await seen(card("Sample Bakery").first(), "Entered");
-	expect(root.textContent).toContain("$19,000.00");
+	// A W-2 is read from a photo by H&R Block: the page tracks it as entered but it is not a worksheet row.
+	expect(root.textContent).not.toContain("$19,000.00");
 });
 
 test("a box that isn't money is said on that box, with focus there, and the summary names two or more", async () => {
@@ -747,6 +748,7 @@ test("a Member sees the warning on the childcare card and no worksheet", async (
 				people: [],
 				notice: undefined,
 				confirmingRemove: undefined,
+				confirmingDelete: false,
 				stale: false,
 				onShowYear: none,
 				onAdd: none,
@@ -759,6 +761,11 @@ test("a Member sees the warning on the childcare card and no worksheet", async (
 				onAskRemove: none,
 				onCancelRemove: none,
 				onRemove: none,
+				onSetAside: none,
+				onBringBack: none,
+				onAskDelete: none,
+				onCancelDelete: none,
+				onDeleteYear: none,
 				onCopy: none,
 				onRefresh: none,
 				onValue: none,
@@ -801,35 +808,31 @@ test("one year only: no year picker", async () => {
 // ---------------------------------------------------------------------------------------------------------------
 // The worksheet
 
-test("the worksheet is in the tax program's order, says the order is unchecked, and lists forms not entered yet", async () => {
+test("the worksheet holds only what a photo can't carry, in the best-guess order, says the order is unverified, and lists forms not entered yet", async () => {
 	const { root } = await open({}, "admin");
 	const sections = [...root.querySelectorAll(".taxes-ws-section h3")].map((h) => h.textContent);
 	expect(sections).toEqual([
-		"Wages (W-2)",
-		"Interest (1099-INT)",
-		"Retirement distributions (1099-R) and IRA contributions (5498)",
-		"Mortgage interest (1098)",
-		"Childcare",
-		"Nebraska: 529 (NEST) and motor vehicle tax",
+		"Child and dependent care",
+		"Taxes paid: Nebraska motor vehicle tax",
+		"Nebraska: 529 (NEST) contributions",
 	]);
 	expect(root.textContent).toContain(
-		"The order of these sections is our best guess at the tax program's screens. It hasn't been checked against the program yet.",
+		"This list holds only what H&R Block can't read from a photo. The order of these sections is unverified: it is our best guess at H&R Block's screens and hasn't been checked against them yet.",
 	);
-	expect(root.textContent).toContain("W-2: Sample Bakery (Morticia): not entered yet");
 	expect(root.textContent).toContain("Childcare: Sample Daycare (Household): not entered yet");
+	// The photo forms are not worksheet rows, entered or not.
+	expect(root.textContent).not.toContain("W-2: Sample Bakery (Morticia): not entered yet");
+	expect(root.querySelectorAll(".taxes-ws-form h4").length).toBe(1);
+	expect(root.textContent).not.toContain("$84,500.00");
 });
 
-test("each row is the program's own label, its box and the value as printed, in money drawn the app's way", async () => {
+test("each row is the label, its value as printed and in money drawn the app's way", async () => {
 	const { root } = await open({}, "admin");
-	const wages = [...root.querySelectorAll(".taxes-ws-row")].find((r) =>
-		r.querySelector("dt")?.textContent.startsWith("Box 1: Wages"),
-	);
-	expect(wages?.querySelector(".taxes-ws-value")?.textContent).toBe("$84,500.00");
-	expect(wages?.querySelector(".hb-money--plain")).not.toBeNull();
-	const name = [...root.querySelectorAll(".taxes-ws-row")].find(
-		(r) => r.querySelector("dt")?.textContent === "Employer name",
-	);
-	expect(name?.querySelector(".taxes-ws-value")?.textContent).toBe("Example Works");
+	const row = (name: string) =>
+		[...root.querySelectorAll(".taxes-ws-row")].find((r) => r.querySelector("dt")?.textContent === name);
+	expect(row("Contributions")?.querySelector(".taxes-ws-value")?.textContent).toBe("$2,750.00");
+	expect(row("Contributions")?.querySelector(".hb-money--plain")).not.toBeNull();
+	expect(row("Account owner")?.querySelector(".taxes-ws-value")?.textContent).toBe("Morticia");
 });
 
 test("Copy puts the value as typed (no dollar sign, no comma) on the clipboard and says so", async () => {
@@ -841,9 +844,9 @@ test("Copy puts the value as typed (no dollar sign, no comma) on the clipboard a
 		return Promise.resolve();
 	};
 	try {
-		await button(/^Copy Box 1: Wages, tips, other compensation, W-2: Example Works/).click();
-		await seen(status(), "Copied Box 1: Wages, tips, other compensation, W-2: Example Works (Gomez).");
-		expect(copies).toEqual(["84500.00"]);
+		await button(/^Copy Contributions, NEST 529: NEST 529 Wednesday/).click();
+		await seen(status(), "Copied Contributions, NEST 529: NEST 529 Wednesday (Household).");
+		expect(copies).toEqual(["2750.00"]);
 	} finally {
 		navigator.clipboard.writeText = original;
 	}
@@ -854,7 +857,7 @@ test("a clipboard that says no tells the person to copy by hand", async () => {
 	const original = navigator.clipboard.writeText.bind(navigator.clipboard);
 	navigator.clipboard.writeText = () => Promise.reject(new Error("no"));
 	try {
-		await button(/^Copy Box 1: Wages/).click();
+		await button(/^Copy Contributions/).click();
 		await seen(status(), W.copyFailed);
 	} finally {
 		navigator.clipboard.writeText = original;
@@ -862,7 +865,26 @@ test("a clipboard that says no tells the person to copy by hand", async () => {
 });
 
 test("two forms of one kind get a total of the same box, worded by core", async () => {
-	const { root } = await open({ taxes: "done" }, "admin");
+	await page.viewport(1280, 900);
+	const mock = createMockDataSource({ taxes: "done", as: "admin", now: demoNow });
+	const before = await mock.taxes();
+	const added = await mock.addTaxItem({
+		requestId: "second-529",
+		taxYear: 2025,
+		item: { formKind: "nest-529", label: "Second 529", holder: "household", whereItLives: "" },
+	});
+	const id = added.result === "saved" ? (added.itemId ?? "") : "";
+	const read = async (): Promise<string> => (await mock.taxes()).items[id]?.basis ?? "";
+	await mock.saveTaxValues(id, {
+		requestId: "values-529",
+		basis: await read(),
+		values: { kind: "nest-529", accountOwnerLabel: "Gomez", amountCents: 50_000 },
+	});
+	await mock.moveTaxItem(id, { requestId: "to-received", basis: await read(), to: "received" });
+	await mock.moveTaxItem(id, { requestId: "to-entered", basis: await read(), to: "entered" });
+	expect(before.page.worksheet?.sections.at(2)?.totals).toEqual([]);
+	const root = mount(<TaxesPage source={mock} />);
+	await expect.element(page.getByRole("heading", { level: 2, name: W.listHeading })).toBeVisible();
 	expect(root.textContent).toContain("(total of 2 forms)");
 	expect(root.textContent).toContain(W.totalsHeading);
 });
@@ -870,7 +892,9 @@ test("two forms of one kind get a total of the same box, worded by core", async 
 test("no forms entered: every section says what is missing, none shows numbers", async () => {
 	const { root } = await open({ taxes: "empty" }, "admin");
 	expect(root.textContent).toContain("No forms on the checklist yet.");
-	expect(root.textContent).toContain("No W-2 on the checklist.");
+	expect(root.textContent).toContain("No childcare statement on the checklist.");
+	expect(root.textContent).toContain("No motor vehicle tax form on the checklist.");
+	expect(root.textContent).toContain("No NEST 529 form on the checklist.");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -927,5 +951,59 @@ test("the page has one h1 and headings that nest: h2 sections, h3 cards, h4 work
 	const { root } = await open({}, "admin");
 	expect(root.querySelectorAll("h1")).toHaveLength(1);
 	expect(root.querySelectorAll(".taxes-card h3").length).toBe(9);
-	expect(root.querySelectorAll(".taxes-ws-form h4").length).toBe(4);
+	expect(root.querySelectorAll(".taxes-ws-form h4").length).toBe(1);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Setting a year aside, bringing it back, deleting it (MR-455, MR-456)
+
+test("a live year offers 'Set this year aside' to the admin only", async () => {
+	await open({}, "admin");
+	await expect.element(button("Set this year aside")).toBeVisible();
+	await expect.element(button("Delete this year for good")).not.toBeInTheDocument();
+});
+
+test("a Member is offered no year buttons", async () => {
+	const { root } = await open({}, "member");
+	expect(root.textContent).not.toContain("Set this year aside");
+});
+
+test("a set-aside year: banner, read only, 'Bring it back', and it is listed under Set aside", async () => {
+	const { root } = await open({ taxes: "aside" }, "admin");
+	await expect.element(page.getByRole("heading", { level: 2, name: W.asideHeading })).toBeVisible();
+	await button(W.asideShow(2024)).click();
+	await expect.element(page.getByText(W.asideBanner(2024))).toBeVisible();
+	await expect.element(button(W.add)).not.toBeInTheDocument();
+	await expect.element(button("Bring it back")).toBeVisible();
+	expect(root.textContent).toContain(W.asideNote);
+	await button("Bring it back").click();
+	await expect.element(button("Set this year aside")).toBeVisible();
+	await expect.element(button(W.asideShow(2024))).not.toBeInTheDocument();
+});
+
+test("a Member sees a set-aside year in the list with no year buttons", async () => {
+	const { root } = await open({ taxes: "aside" }, "member");
+	await button(W.asideShow(2024)).click();
+	await expect.element(page.getByText(W.asideBanner(2024))).toBeVisible();
+	expect(root.textContent).not.toContain("Bring it back");
+	expect(root.textContent).not.toContain("Delete this year for good");
+});
+
+test("the delete asks in plain words first; keeping it closes the question, yes deletes the year", async () => {
+	await open({ taxes: "old" }, "admin");
+	await button(W.asideShow(2019)).click();
+	await button("Delete this year for good").click();
+	await expect.element(page.getByText(W.asideDeleteHeading)).toBeVisible();
+	await button(W.asideKeep).click();
+	await expect.element(page.getByText(W.asideDeleteHeading)).not.toBeInTheDocument();
+	await button("Delete this year for good").click();
+	await button(W.asideYes(2019)).click();
+	await expect.element(page.getByText(W.asideBanner(2019))).not.toBeInTheDocument();
+	await expect.element(page.getByRole("status")).toBeVisible();
+});
+
+test("a set-aside year too young to delete says when it can be, and does not delete", async () => {
+	const { root } = await open({ taxes: "aside" }, "admin");
+	await button(W.asideShow(2024)).click();
+	expect(root.textContent).toContain("A tax year is kept until it is more than 4 tax years old.");
 });

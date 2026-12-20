@@ -1,5 +1,5 @@
 /* The Taxes page (both people read it, the admin changes it): reminders first, then the year at a glance, the forms to collect, and the
-   worksheet to type into the tax program. Desktop first (a phone shows the "desktop only" card), but nothing scrolls sideways at 320px
+   worksheet to type into H&R Block. Desktop first (a phone shows the "desktop only" card), but nothing scrolls sideways at 320px
    or 402px or at large text: every grid track can shrink, long names wrap, and breakpoints are in rem. Every status has words; a
    reminder's state is a border and words, never colour alone. Colours, sizes and spacing come from the tokens; no animation; no inline
    styles (the CSP). */
@@ -218,7 +218,7 @@
 	}
 }
 
-/* The worksheet: one card for each section of the tax program, a row for each box with its Copy button. */
+/* The worksheet: one card for each section of the worksheet, a row for each box with its Copy button. */
 .taxes-ws-section {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -277,4 +277,11 @@
 	padding-inline-start: 1.25rem;
 	display: grid;
 	gap: var(--hb-space-1);
+}
+
+/* The year's own buttons (set aside, bring back, delete) sit under the glance, spaced like the other action rows. */
+.taxes-year-actions {
+	display: grid;
+	gap: var(--hb-space-2);
+	margin-block-start: var(--hb-space-3);
 }
