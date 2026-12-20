@@ -37,8 +37,8 @@ bounces the message back to whoever sent it.
   Tests assert that a megabyte of unclosed tags finishes in well under a second.
 - **Never guess:** the parser (MR-340) reads only an amount that follows a "pay this" label, ignores offers and money already
   paid, and returns nothing when two amounts or two dates disagree, when an amount is negative or in brackets or marked `CR` or "credit"
-  (a credit, never owed), and when a numeric date could be read two ways (`03/04/2026`: both parts 12 or less): no date, so a
-  person is asked. A bill is matched to one recurring item by its name (or
+  (a credit, never owed), and when a date is not a real date. A slash date is read month/day (US household; amended after a real utility
+  bill, `01/06/2027`, was left with no date); the 10-day check against the item's day still stops a wrong month being written. A bill is matched to one recurring item by its name (or
   merchant and alias words) appearing as whole words; anything but exactly one candidate is left alone.
 - **A threshold before a write:** a result that is more than 50% and more than $100.00 from the item's last actual (or whose
   due date is far from the item's day, or that has no date) is not written: Discord gets "Check this bill" and a person sets it.

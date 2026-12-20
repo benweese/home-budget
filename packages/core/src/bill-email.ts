@@ -193,11 +193,6 @@ function validDue(month: number, day: number, year: number | undefined): BillDue
 	return isIsoDate(iso) ? { month, day, year } : undefined;
 }
 
-/** "03/04": both parts could be the month, so the day is unknown (US or not). Equal parts ("03/03") are the same either way. */
-function isAmbiguousSlash(a: number, b: number): boolean {
-	return a <= 12 && b <= 12 && a !== b;
-}
-
 function dueFrom(m: RegExpExecArray): BillDue | undefined {
 	if (m[1] !== undefined) return validDue(Number(m[2]), Number(m[3]), Number(m[1]));
 	if (m[4] !== undefined) {
@@ -220,8 +215,7 @@ const dueKey = (d: BillDue): string => `${String(d.year ?? "")}-${String(d.month
 function findDue(text: string): BillDue | undefined {
 	const found = new Map<string, BillDue>();
 	for (const m of text.matchAll(DATED)) {
-		// A date that could be read two ways poisons the lot: no date, so a person is asked.
-		if (m[4] !== undefined && isAmbiguousSlash(Number(m[4]), Number(m[5]))) return undefined;
+		// A slash date is month/day (the household is in the US): "01/06/2027" is January 6; "13/03/2026" is no date.
 		const due = dueFrom(m);
 		if (due !== undefined) found.set(dueKey(due), due);
 	}

@@ -36,7 +36,7 @@ import type { Bindings } from "../api/env.ts";
 import { createDb, type Db } from "../db/index.ts";
 import { scheduleFromRow } from "../db/map.ts";
 import * as t from "../db/schema.ts";
-import { sendText, type SendResult } from "../notify/discord.ts";
+import { sendTextWhy, type FailWhy, type SendResult } from "../notify/discord.ts";
 import type { Fetch } from "../simplefin/client.ts";
 import {
 	alreadyHandled,
@@ -153,14 +153,18 @@ export async function readCapped(
 	return bytes;
 }
 
-async function say(env: Bindings, text: string, send: Fetch | undefined): Promise<SendResult> {
+async function say(
+	env: Bindings,
+	text: string,
+	send: Fetch | undefined,
+): Promise<{ readonly result: SendResult; readonly why?: FailWhy }> {
 	try {
 		return await (send === undefined
-			? sendText(env.DISCORD_WEBHOOK_URL, text)
-			: sendText(env.DISCORD_WEBHOOK_URL, text, send));
+			? sendTextWhy(env.DISCORD_WEBHOOK_URL, text)
+			: sendTextWhy(env.DISCORD_WEBHOOK_URL, text, send));
 	} catch {
-		// `sendText` never throws; this keeps that promise here too.
-		return "failed";
+		// `sendTextWhy` never throws; this keeps that promise here too.
+		return { result: "failed", why: "network" };
 	}
 }
 
@@ -229,8 +233,15 @@ export async function handleBillEmail(
 			// Post first, then write the line with Discord's answer: the audit log is append-only (a trigger refuses an UPDATE), and
 			// the line may not be added to afterwards. A message past the cap writes no line at all, so it posts nothing either.
 			if (await auditFull(conn, at)) return;
-			const post: PostResult = (await mayPost(conn, at)) ? await say(env, line, deps.send) : "capped";
-			await auditBillEmail(conn, at, ref, outcome, { ...detail, post });
+			const said = (await mayPost(conn, at))
+				? await say(env, line, deps.send)
+				: ({ result: "capped" } as const);
+			const post: PostResult = said.result;
+			await auditBillEmail(conn, at, ref, outcome, {
+				...detail,
+				post,
+				...(said.result === "failed" && said.why !== undefined ? { postWhy: said.why } : {}),
+			});
 		};
 		const settingRows = await db.select(t.settingColumns).from(t.settings);
 		const clock = clockAt(now, false, settingRows);

@@ -89,10 +89,21 @@ export function sendText(
 	);
 }
 
+/** Why a post was not sent, in one word that holds no value: `timeout`, `network` (or a refused redirect), or `http-<status>` (429 = rate limit, 404 = the webhook is gone). */
+export type FailWhy = string;
+
 async function post(webhookUrl: string | undefined, content: string, send: Fetch): Promise<SendResult> {
-	if (webhookUrl === undefined || webhookUrl.trim() === "") return "off";
+	return (await postWhy(webhookUrl, content, send)).result;
+}
+
+async function postWhy(
+	webhookUrl: string | undefined,
+	content: string,
+	send: Fetch,
+): Promise<{ readonly result: SendResult; readonly why?: FailWhy }> {
+	if (webhookUrl === undefined || webhookUrl.trim() === "") return { result: "off" };
 	const url = parseWebhook(webhookUrl);
-	if (url === undefined) return "bad-url";
+	if (url === undefined) return { result: "bad-url" };
 	try {
 		const res = await send(url, {
 			method: "POST",
@@ -104,10 +115,27 @@ async function post(webhookUrl: string | undefined, content: string, send: Fetch
 		});
 		// A body we didn't ask for is never read; drop it so the connection is freed.
 		await res.body?.cancel();
-		return res.ok ? "sent" : "failed";
-	} catch {
-		return "failed";
+		return res.ok ? { result: "sent" } : { result: "failed", why: `http-${String(res.status)}` };
+	} catch (error) {
+		return {
+			result: "failed",
+			why: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network",
+		};
 	}
+}
+
+/** {@link sendText}, plus the reason when it fails (see {@link FailWhy}); the same rules hold. */
+export function sendTextWhy(
+	webhookUrl: string | undefined,
+	text: string,
+	send: Fetch = (input, init) => fetch(input, init),
+): Promise<{ readonly result: SendResult; readonly why?: FailWhy }> {
+	const words = text.trim();
+	return postWhy(
+		webhookUrl,
+		words.length > MAX_NOTICE_CHARS ? `${words.slice(0, MAX_NOTICE_CHARS - 1)}…` : words,
+		send,
+	);
 }
 
 /**
