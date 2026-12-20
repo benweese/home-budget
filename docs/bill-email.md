@@ -29,9 +29,11 @@ The rules are MR-340 in [Money rules](./money-rules#forwarded-bills); the safety
    - **Can't read it or can't tell which bill:** one line saying so (for a bill it can't place, it says what it looked for and how
      many of your bills it compared with, never the email's own words); nothing changes. See [Troubleshooting](#troubleshooting).
 
-> **Today:** setting one month from an email is not switched on: the per-occurrence writer records a signed-in person (`changed_by` and the request row are NOT NULL keys to people, with no system person) and keys on the schedule's own date, which an email does not have (ADR 0050). Until it is, Bob reads the bill, records
-> what it would have set, and says "Found ... Setting one month from an email isn't switched on yet, so nothing was changed."
-> Everything else (the allowlist, the checks, the Check lines) works now.
+> **How it writes:** a normal bill sets **that month's planned date only**, the same way "Edit this one" does on the Lynx Ledger
+> (so "Put it back to the schedule" there undoes it). The change is recorded as a reserved person, "Bob (from email)" (created the first time it
+> is needed: no login, archived, never in a list). If that month's date is not open (it has passed, a transaction stands for it, or it was
+> skipped), more than one of the item's dates falls in the month, or the Ledger already has that amount, nothing is written and the
+> Discord line says which.
 
 Nothing from the email is kept: no body, subject or address. The audit log holds the outcome, the bill's id, the month, the
 amount, what Discord answered and a short hash of the message id. Sending the same message twice sets it once (two copies arriving at the same instant
@@ -41,14 +43,12 @@ mail than that in an hour is ignored until the hour has passed.
 ## What deploying does by itself
 
 Deploying this change does **nothing visible**. The Worker gains an `email` handler, but no mail reaches it until a routing rule
-sends an address to the Worker, and the handler reads nothing until the `BILL_EMAIL_ALLOWLIST` secret exists. There is no
-migration, no new binding and no change to the Worker's config or the deploy workflow: an `email()` export needs no
+sends an address to the Worker, and the handler reads nothing until the `BILL_EMAIL_ALLOWLIST` secret exists. There is no migration, no new binding and no change to the Worker's config or the deploy workflow: an `email()` export needs no
 `wrangler` setting, and a deploy leaves secrets and routing rules alone.
 
 Once both exist, for each email the Worker: checks the sender against the allowlist (otherwise drops it silently), reads the
 amount and date, finds the one recurring bill, and posts one line to Discord ("Found ...", "Check this bill ...", or "couldn't
-read it"). Today it **never changes an amount**: the per-month writer is a stub (see the note above), so a normal bill gets
-"Found ... nothing was changed".
+read it"). A normal bill then sets that one month (see "How it writes" above).
 
 ## Setup, click by click (once)
 

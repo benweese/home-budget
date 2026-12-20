@@ -144,9 +144,11 @@ export async function occurrenceWrite(
 	kind: "edit" | "skip" | "restore",
 	ref: { readonly itemId: string; readonly scheduled: string },
 	check: (snapshot: ReturnType<typeof ledgerSnapshotOf>, now: Date) => ReturnType<typeof occurrenceSkipCheck>,
+	/** Who the change is recorded as, when it is not the viewer whose snapshot is checked (a forwarded bill: the reserved email person). */
+	actor: Viewer = viewer,
 ): Promise<OccurrenceAnswer> {
 	const replay = () =>
-		replayLedger(db, requestId, `occurrence-${kind}`, viewer, clock, occurrenceAnswerSchema);
+		replayLedger(db, requestId, `occurrence-${kind}`, actor, clock, occurrenceAnswerSchema);
 	const first = await replay();
 	if (first !== undefined) return first;
 	if (await usedElsewhere(db, requestId)) throw USED;
@@ -156,7 +158,7 @@ export async function occurrenceWrite(
 	const { plan } = checked;
 	const answer: OccurrenceAnswer = { ok: true, kind: plan.kind, confirmation: plan.confirmation };
 	const newest = await newestOccurrenceChange(db, ref.itemId, ref.scheduled);
-	const done = await persistOccurrence(db, { requestId, viewer, clock, plan, newest, answer }).catch(
+	const done = await persistOccurrence(db, { requestId, viewer: actor, clock, plan, newest, answer }).catch(
 		async (error: unknown) => {
 			// The same request id arriving twice at once: the second insert is refused, and it gets the first's answer.
 			if ((await replay()) !== undefined) return true;

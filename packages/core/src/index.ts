@@ -1836,6 +1836,8 @@ export {
 } from "./occurrence-overrides.ts";
 export {
 	applyOccurrencePlan,
+	billOccurrenceInMonth,
+	type BillInMonthResult,
 	occurrenceEditCheck,
 	occurrenceForm,
 	occurrenceRestoreCheck,
