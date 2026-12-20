@@ -4390,6 +4390,20 @@
           "notNull": false,
           "autoincrement": false
         },
+        "result_kind": {
+          "name": "result_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "result_cents": {
+          "name": "result_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "archived_at": {
           "name": "archived_at",
           "type": "text",
@@ -4453,6 +4467,10 @@
         "tax_years_appointment": {
           "name": "tax_years_appointment",
           "value": "(\"tax_years\".\"appointment_date\" IS NULL OR (\"tax_years\".\"appointment_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"tax_years\".\"appointment_date\") IS \"tax_years\".\"appointment_date\"))"
+        },
+        "tax_years_result": {
+          "name": "tax_years_result",
+          "value": "(\"tax_years\".\"result_kind\" IS NULL AND \"tax_years\".\"result_cents\" IS NULL) OR (\"tax_years\".\"result_kind\" IS NOT NULL AND \"tax_years\".\"result_kind\" IN ('refund', 'owed') AND typeof(\"tax_years\".\"result_cents\") = 'integer' AND \"tax_years\".\"result_cents\" BETWEEN 0 AND 1000000000)"
         },
         "tax_years_archived_at": {
           "name": "tax_years_archived_at",

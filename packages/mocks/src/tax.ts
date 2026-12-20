@@ -10,6 +10,7 @@ import {
 	type IsoDate,
 	type TaxesSnapshot,
 	type TaxItem,
+	type TaxResult,
 	type TaxPerson,
 	type TaxYearData,
 } from "@home-budget/core";
@@ -323,6 +324,8 @@ export interface TaxYearFixture {
 	readonly id: string;
 	readonly taxYear: number;
 	readonly appointmentDate?: IsoDate | undefined;
+	/** What the year's return came to, when it has been typed. */
+	readonly result?: TaxResult | undefined;
 }
 
 /** A form as the Worker's `tax_items` table holds it: the item, the year it is on and its place in that year's list. */
@@ -338,7 +341,7 @@ export const taxYearId = (taxYear: number): string => `tax-year-${String(taxYear
 /** The tax years the seed holds, oldest first (the order the table's rows were made in). */
 export function taxYearFixtures(): readonly TaxYearFixture[] {
 	return [
-		{ id: taxYearId(2024), taxYear: 2024 },
+		{ id: taxYearId(2024), taxYear: 2024, result: { kind: "refund", cents: 96_000 } },
 		{ id: taxYearId(2025), taxYear: 2025, appointmentDate: taxAppointment2025 },
 	];
 }

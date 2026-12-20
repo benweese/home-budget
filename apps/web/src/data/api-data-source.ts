@@ -125,6 +125,7 @@ import type {
 	TaxWriteResult,
 	TaxYearCreateBody,
 	TaxYearEditBody,
+	TaxYearResultBody,
 	PlanWriteResult,
 	AliasApplyPreviewBody,
 	AliasCleanupBody,
@@ -1356,6 +1357,11 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		editTaxYear: (body: TaxYearEditBody): Promise<TaxWriteResult> =>
 			call(async () =>
 				parsed(await sendJson(`${base}/api/taxes/years`, body, "PATCH"), taxWriteResultSchema),
+			),
+
+		saveTaxYearResult: (body: TaxYearResultBody): Promise<TaxWriteResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/taxes/years/result`, body, "PATCH"), taxWriteResultSchema),
 			),
 
 		addTaxItem: (body: TaxItemCreateBody): Promise<TaxWriteResult> =>

@@ -269,6 +269,8 @@ export function addamsSeedRows(): SeedRows {
 			id: year.id,
 			year: year.taxYear,
 			appointmentDate: year.appointmentDate ?? null,
+			resultKind: year.result?.kind ?? null,
+			resultCents: year.result?.cents ?? null,
 			createdBy: "gomez",
 			createdAt: `2026-12-${String(i + 1).padStart(2, "0")}T15:00:00.000Z`,
 			updatedAt: `2026-12-${String(i + 1).padStart(2, "0")}T15:00:00.000Z`,

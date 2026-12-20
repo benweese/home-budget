@@ -1,8 +1,9 @@
 /**
- * The Taxes page's routes (MR-446 to MR-453): everyone signed in reads the household's tax years, forms and numbers; starting a year and
- * every change to a form are the admin's (a member gets 403 before the body is read). The rules are core's (`taxesPage`, `taxYearCheck`,
- * `taxItemCheck`, `taxValuesCheck`, `moveTaxStatus`, `buildChecklist`); the writes are `tax-writes.ts`. A check that doesn't pass is 200
- * data (`refused`, `stale`, `gone`) and writes nothing. The numbers are never logged.
+ * The Taxes page's routes (MR-446 to MR-454): everyone signed in reads the household's tax years, checklist and result; only the
+ * admin gets the numbers (a member's answer is stripped of every box value here, not just hidden by the page). Starting a year, typing
+ * the result and every change to a form are the admin's (a member gets 403 before the body is read). The rules are core's (`taxesPage`,
+ * `taxYearCheck`, `taxItemCheck`, `taxValuesCheck`, `taxResultCheck`, `moveTaxStatus`, `buildChecklist`); the writes are
+ * `tax-writes.ts`. A check that doesn't pass is 200 data (`refused`, `stale`, `gone`) and writes nothing. The numbers are never logged.
  */
 
 import {
@@ -15,6 +16,7 @@ import {
 	taxItemValuesBodySchema,
 	taxYearCreateBodySchema,
 	taxYearEditBodySchema,
+	taxYearResultBodySchema,
 } from "@home-budget/core/wire";
 import { Hono } from "hono";
 import { requireAdmin } from "../auth.ts";
@@ -29,6 +31,7 @@ import {
 	editTaxYear,
 	moveTaxItem,
 	saveTaxValues,
+	saveTaxYearResult,
 } from "../tax-writes.ts";
 import { smallBody } from "./pages.ts";
 
@@ -67,6 +70,22 @@ export const taxRoutes = new Hono<AppEnv>()
 					taxYear,
 					basis,
 					appointmentDate,
+				}),
+			);
+		},
+	)
+	.patch(
+		"/taxes/years/result",
+		requireAdmin("taxes"),
+		smallBody,
+		validate("json", taxYearResultBodySchema),
+		async (c) => {
+			const { requestId, taxYear, basis, result } = c.req.valid("json");
+			return c.json(
+				await saveTaxYearResult(c.get("db"), c.get("clock"), c.get("viewer"), requestId, {
+					taxYear,
+					basis,
+					result,
 				}),
 			);
 		},

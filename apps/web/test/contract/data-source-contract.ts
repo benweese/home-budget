@@ -2860,7 +2860,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
-		describe("the Taxes page: everyone reads the household's forms and numbers, only the admin writes", () => {
+		describe("the Taxes page: everyone reads the checklist and the result, only the admin gets the numbers and writes", () => {
 			const form = (label: string, over: Record<string, unknown> = {}) => ({
 				formKind: "nest-529" as const,
 				label,
@@ -2895,7 +2895,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					(e: unknown) => e,
 				);
 
-			it("both people read the same years and forms with the wire schema's shape, numbers included, and only the admin's page can edit", async () => {
+			it("both people read the same years and forms with the wire schema's shape, only the admin gets the numbers, and only the admin's page can edit", async () => {
 				const admin = taxesResponseSchema.parse(await read2025(await world.open("gomez")));
 				const member = taxesResponseSchema.parse(await read2025(await world.open("morticia")));
 				expect(admin.page.canEdit).toBe(true);
@@ -2906,8 +2906,71 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				);
 				expect(Object.keys(admin.items).sort()).toEqual(admin.snapshot.year?.items.map((i) => i.id).sort());
 				expect(admin.yearMeta?.basis).toBeTruthy();
-				expect(member.snapshot.year?.items.some((i) => i.values !== undefined)).toBe(true);
+				expect(admin.snapshot.year?.items.some((i) => i.values !== undefined)).toBe(true);
+				expect(admin.page.worksheet).not.toBeNull();
+				// A member's answer holds no box value anywhere: no `values`, no worksheet, no figure from a form.
+				expect(member.snapshot.year?.items.some((i) => i.values !== undefined)).toBe(false);
+				expect(member.snapshot.year?.priorItems?.some((i) => i.values !== undefined) ?? false).toBe(false);
+				expect(member.page.worksheet).toBeNull();
+				expect(member.page.items).toEqual(admin.page.items);
+				expect(JSON.stringify(member)).not.toMatch(/wagesCents|employerName|amountPaidCents|"values"/u);
 				expect(admin.snapshot.people.map((p) => p.id)).toEqual(["gomez", "morticia"]);
+			});
+
+			it("the admin types the year's result and clears it; both people read it in words, and a bad one is refused", async () => {
+				const source = await world.open("gomez");
+				const year = async () => (await source.taxes(2025)).yearMeta?.basis ?? "";
+				const typed = await source.saveTaxYearResult({
+					requestId: requestId(),
+					taxYear: 2025,
+					basis: await year(),
+					result: { kind: "owed", cents: 38_000 },
+				});
+				expect(typed).toMatchObject({ result: "saved", taxYear: 2025 });
+				const readers = world.shared === true ? [source, await world.open("morticia")] : [source];
+				for (const reader of readers) {
+					const response = await reader.taxes(2025);
+					expect(response.snapshot.year?.result).toEqual({ kind: "owed", cents: 38_000 });
+					expect(response.page.result).toMatchObject({ text: "Owed: $380.00", signedCents: -38_000 });
+					expect(response.page.resultText).toBe("Owed: $380.00");
+				}
+				const bad = await source.saveTaxYearResult({
+					requestId: requestId(),
+					taxYear: 2025,
+					basis: await year(),
+					result: { kind: "gift", cents: 100 },
+				});
+				expect(bad).toMatchObject({ result: "refused", first: "resultKind" });
+				const big = await source.saveTaxYearResult({
+					requestId: requestId(),
+					taxYear: 2025,
+					basis: await year(),
+					result: { kind: "refund", cents: 1_000_000_001 },
+				});
+				expect(big).toMatchObject({ result: "refused", first: "resultAmount" });
+				expect((await source.taxes(2025)).snapshot.year?.result).toEqual({ kind: "owed", cents: 38_000 });
+				const stale = await source.saveTaxYearResult({
+					requestId: requestId(),
+					taxYear: 2025,
+					basis: `${await year()}-old`,
+					result: null,
+				});
+				expect(stale.result).toBe("stale");
+				const gone = await source.saveTaxYearResult({
+					requestId: requestId(),
+					taxYear: 2002,
+					basis: "none",
+					result: null,
+				});
+				expect(gone.result).toBe("gone");
+				const cleared = await source.saveTaxYearResult({
+					requestId: requestId(),
+					taxYear: 2025,
+					basis: await year(),
+					result: null,
+				});
+				expect(cleared.result).toBe("saved");
+				expect((await source.taxes(2025)).snapshot.year?.result).toBeUndefined();
 			});
 
 			it("a year that was never started shows no year, and the newest year is shown when none is asked for", async () => {
@@ -3111,6 +3174,13 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 							taxYear: 2025,
 							basis: before.yearMeta?.basis ?? "",
 							appointmentDate: "",
+						}),
+					() =>
+						member.saveTaxYearResult({
+							requestId: requestId(),
+							taxYear: 2025,
+							basis: before.yearMeta?.basis ?? "",
+							result: { kind: "refund", cents: 1 },
 						}),
 					() => member.addTaxItem({ requestId: requestId(), taxYear: 2025, item: form("Contract Sneaky") }),
 					() => member.editTaxItem(id, { requestId: requestId(), basis, item: form("Contract Sneaky") }),

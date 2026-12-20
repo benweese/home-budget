@@ -1,6 +1,7 @@
--- Taxes (MR-446 to MR-453): each year's checklist of tax forms and the numbers copied off them. Additive only: two new tables, no other table
--- is touched. A year and a form are edited in place and NEVER deleted (Remove sets `archived_at`, once). The CHECKs mirror core's
--- `taxYearCheck`, `taxItemCheck` and the form kinds; `values_json` holds the numbers (never in any audit line or log), its kind is the
+-- Taxes (MR-446 to MR-454): each year's checklist of tax forms and the numbers copied off them, and the year's typed result (refund or
+-- owed: `result_kind` + `result_cents`; no amount ever goes in an audit line). Additive only: two new tables, no other table is touched.
+-- A year and a form are edited in place and NEVER deleted (Remove sets `archived_at`, once). The CHECKs mirror core's `taxYearCheck`,
+-- `taxItemCheck`, `taxResultCheck` and the form kinds; `values_json` holds the numbers (never in any audit line or log), its kind is the
 -- form's kind, and a form can be `entered` only with numbers saved. No column holds a Social Security number.
 CREATE TABLE `tax_items` (
 	`id` text PRIMARY KEY NOT NULL,
@@ -53,6 +54,8 @@ CREATE TABLE `tax_years` (
 	`id` text PRIMARY KEY NOT NULL,
 	`year` integer NOT NULL,
 	`appointment_date` text,
+	`result_kind` text,
+	`result_cents` integer,
 	`archived_at` text,
 	`created_by` text NOT NULL,
 	`created_at` text NOT NULL,
@@ -60,6 +63,7 @@ CREATE TABLE `tax_years` (
 	FOREIGN KEY (`created_by`) REFERENCES `people`(`id`) ON UPDATE no action ON DELETE no action,
 	CONSTRAINT "tax_years_year" CHECK(typeof("tax_years"."year") = 'integer' AND "tax_years"."year" BETWEEN 2000 AND 2100),
 	CONSTRAINT "tax_years_appointment" CHECK(("tax_years"."appointment_date" IS NULL OR ("tax_years"."appointment_date" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date("tax_years"."appointment_date") IS "tax_years"."appointment_date"))),
+	CONSTRAINT "tax_years_result" CHECK(("tax_years"."result_kind" IS NULL AND "tax_years"."result_cents" IS NULL) OR ("tax_years"."result_kind" IS NOT NULL AND "tax_years"."result_kind" IN ('refund', 'owed') AND typeof("tax_years"."result_cents") = 'integer' AND "tax_years"."result_cents" BETWEEN 0 AND 1000000000)),
 	CONSTRAINT "tax_years_archived_at" CHECK(("tax_years"."archived_at" IS NULL OR (substr("tax_years"."archived_at", 11, 1) = 'T'
 		AND substr("tax_years"."archived_at", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr("tax_years"."archived_at", 1, 10)) IS substr("tax_years"."archived_at", 1, 10)
 		AND substr("tax_years"."archived_at", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr("tax_years"."archived_at", 12, 8)) IS substr("tax_years"."archived_at", 12, 8)

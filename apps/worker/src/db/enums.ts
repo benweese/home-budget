@@ -14,7 +14,13 @@ import type {
 	Shift,
 	Cadence,
 } from "@home-budget/core";
-import { DEBT_KINDS, MOVEMENT_KINDS, TAX_FORM_KINDS, TAX_ITEM_STATUSES } from "@home-budget/core";
+import {
+	DEBT_KINDS,
+	MOVEMENT_KINDS,
+	TAX_FORM_KINDS,
+	TAX_ITEM_STATUSES,
+	TAX_RESULT_KINDS,
+} from "@home-budget/core";
 
 /** Returns the list unchanged, but only compiles when it names every member of `T`. */
 export function allOf<T extends string>(): <const L extends readonly T[]>(
@@ -109,3 +115,6 @@ export { TAX_FORM_KINDS };
 
 /** Where a tax form stands (`tax_items.status`, MR-446): fixed in core, the table's CHECK spells out the same words. */
 export { TAX_ITEM_STATUSES };
+
+/** What a tax year's return came to (`tax_years.result_kind`, MR-454): fixed in core, the table's CHECK spells out the same words. */
+export { TAX_RESULT_KINDS };
