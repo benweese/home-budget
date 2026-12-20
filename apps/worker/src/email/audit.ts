@@ -38,7 +38,7 @@ export interface AuditDetail {
 	/** Whether the Discord line went out, and if not, why (the line is written after the post, so it can hold the answer). */
 	readonly post?: PostResult;
 	/** Only when `post` is `failed`: `timeout`, `network` or `http-<status>` (429 rate limit, 404 the webhook is gone). */
-	readonly postWhy?: "timeout" | "network" | `http-${number}`;
+	readonly postWhy?: "timeout" | "network" | `http-${string}`;
 }
 
 /** A short, stable, non-reversible reference for a message: the first 16 hex digits of the SHA-256 of its id. */
