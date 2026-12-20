@@ -18,6 +18,7 @@ import {
 	parseIsoDate,
 	planBorrow,
 	plannedNeedsOf,
+	taxesPage,
 } from "@home-budget/core";
 import {
 	addChargeResultSchema,
@@ -115,6 +116,21 @@ import {
 	debtsSnapshotSchema,
 	payoffResultSchema,
 	promoReminderSchema,
+	taxItemArchiveBodySchema,
+	taxItemCreateBodySchema,
+	taxItemEditBodySchema,
+	taxItemSchema,
+	taxItemStatusBodySchema,
+	taxItemValuesBodySchema,
+	taxValuesSchema,
+	taxWriteResultSchema,
+	taxYearAsideBodySchema,
+	taxYearCreateBodySchema,
+	taxYearEditBodySchema,
+	taxesQuerySchema,
+	taxesResponseSchema,
+	taxesSnapshotSchema,
+	worksheetSchema,
 } from "@home-budget/core/wire";
 import {
 	aliases,
@@ -145,6 +161,8 @@ import {
 	cleanupWizardRead,
 	plannedCostFixtures,
 	recapInput,
+	taxItems2025,
+	taxesSnapshot,
 } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
@@ -1657,6 +1675,114 @@ describe("debts on the wire (MR-420 to MR-425)", () => {
 		expect(payoffResultSchema.safeParse({ ...plainObject(overTheWire(result)), snowball: 1 }).success).toBe(
 			false,
 		);
+	});
+});
+
+describe("taxes on the wire (MR-444 to MR-453)", () => {
+	const snapshots = (["list", "none", "empty", "done", "aside", "old"] as const).map((scenario) =>
+		taxesSnapshot(scenario),
+	);
+
+	it("every scenario's snapshot, page and worksheet survive JSON unchanged", () => {
+		for (const snapshot of snapshots) {
+			expect(taxesSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+			for (const role of ["admin", "member"] as const) {
+				const page = taxesPage(snapshot, role, demoToday);
+				const items = Object.fromEntries(
+					(snapshot.year?.items ?? []).map((item) => [item.id, { basis: "v1" }]),
+				);
+				const response = {
+					snapshot,
+					page,
+					items,
+					yearMeta: snapshot.year === undefined ? null : { basis: "v1" },
+				};
+				expect(taxesResponseSchema.parse(overTheWire(response))).toEqual(response);
+				if (page.worksheet !== null)
+					expect(worksheetSchema.parse(overTheWire(page.worksheet))).toEqual(page.worksheet);
+			}
+		}
+	});
+
+	it("every item and every kind of values survive JSON, and a key a form does not have is refused", () => {
+		for (const item of taxItems2025()) {
+			expect(taxItemSchema.parse(overTheWire(item))).toEqual(item);
+			if (item.values !== undefined) {
+				expect(taxValuesSchema.parse(overTheWire(item.values))).toEqual(item.values);
+				expect(taxValuesSchema.safeParse({ ...item.values, ssn: "no" }).success).toBe(false);
+			}
+		}
+		expect(taxValuesSchema.safeParse({ kind: "w2" }).success).toBe(false);
+		expect(taxValuesSchema.safeParse({ kind: "1040", amountCents: 1 }).success).toBe(false);
+		expect(
+			taxItemSchema.safeParse({ ...plainObject(overTheWire(taxItems2025().at(0))), status: "done" }).success,
+		).toBe(false);
+		expect(
+			taxItemSchema.safeParse({ ...plainObject(overTheWire(taxItems2025().at(0))), formKind: "1040" })
+				.success,
+		).toBe(false);
+	});
+
+	it("the query takes a four-digit year and nothing else", () => {
+		expect(taxesQuerySchema.parse({ year: "2025" })).toEqual({ year: 2025 });
+		expect(taxesQuerySchema.parse({})).toEqual({});
+		for (const bad of [
+			{ year: "25" },
+			{ year: "2025x" },
+			{ year: "1900" },
+			{ year: "2101" },
+			{ year: "2025", extra: "1" },
+		]) {
+			expect(taxesQuerySchema.safeParse(bad).success).toBe(false);
+		}
+	});
+
+	it("the bodies take what the page sends and refuse a key they don't know", () => {
+		const values = taxItems2025().at(0)?.values;
+		const item = { formKind: "w2", label: "Example Works", holder: "gomez", whereItLives: "Filen" };
+		const ok: [{ safeParse: (v: unknown) => { success: boolean } }, unknown][] = [
+			[taxYearCreateBodySchema, { requestId: "r1", taxYear: 2026 }],
+			[taxYearCreateBodySchema, { requestId: "r1", taxYear: 2026, appointmentDate: "2027-03-01" }],
+			[taxYearEditBodySchema, { requestId: "r1", taxYear: 2026, basis: "b", appointmentDate: "" }],
+			[taxItemCreateBodySchema, { requestId: "r1", taxYear: 2025, item }],
+			[taxItemEditBodySchema, { requestId: "r1", basis: "b", item }],
+			[taxItemStatusBodySchema, { requestId: "r1", basis: "b", to: "received" }],
+			[taxItemValuesBodySchema, { requestId: "r1", basis: "b", values }],
+			[taxItemArchiveBodySchema, { requestId: "r1", basis: "b" }],
+			[taxYearAsideBodySchema, { requestId: "r1", taxYear: 2024, basis: "b" }],
+		];
+		for (const [schema, body] of ok) {
+			expect(schema.safeParse(body).success).toBe(true);
+			expect(schema.safeParse({ ...plainObject(body), surprise: 1 }).success).toBe(false);
+			expect(schema.safeParse({ ...plainObject(body), requestId: "" }).success).toBe(false);
+		}
+		expect(taxItemStatusBodySchema.safeParse({ requestId: "r1", basis: "b", to: "done" }).success).toBe(
+			false,
+		);
+		expect(
+			taxItemCreateBodySchema.safeParse({
+				requestId: "r1",
+				taxYear: 2025,
+				item: { ...item, formKind: "1040" },
+			}).success,
+		).toBe(false);
+	});
+
+	it("a write's answer is saved, refused, stale or gone", () => {
+		const answers = [
+			{ result: "saved", message: "Saved.", itemId: "tax-item-201", taxYear: 2025 },
+			{ result: "saved", message: "Saved." },
+			{ result: "refused", message: "Fix the form.", errors: { box1: "Enter an amount." }, first: "box1" },
+			{ result: "refused", message: "No.", errors: {}, first: null },
+			{ result: "stale", message: "Reload." },
+			{ result: "gone", message: "Gone." },
+		];
+		for (const answer of answers) expect(taxWriteResultSchema.parse(overTheWire(answer))).toEqual(answer);
+		expect(
+			taxWriteResultSchema.safeParse({ result: "refused", message: "x", errors: { ssn: "no" }, first: null })
+				.success,
+		).toBe(false);
+		expect(taxWriteResultSchema.safeParse({ result: "maybe", message: "x" }).success).toBe(false);
 	});
 });
 

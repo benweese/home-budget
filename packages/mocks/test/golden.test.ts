@@ -19,6 +19,25 @@ import {
 	recapMonthFromWords,
 	type RecapInput,
 	type RecapView,
+	buildChecklist,
+	einCheck,
+	isNewThisYear,
+	looksLikeSsn,
+	moveTaxStatus,
+	remindersFor,
+	taxItemCheck,
+	taxValuesCheck,
+	taxValuesWarning,
+	taxResultCheck,
+	taxesSnapshotFor,
+	taxYearActionsFor,
+	taxYearAsideCheck,
+	taxYearDeleteCheck,
+	taxYearCheck,
+	taxesPage,
+	whereItLivesCheck,
+	worksheetFor,
+	type TaxValues,
 } from "@home-budget/core";
 import { flagsView, insightsView } from "./bob-views.ts";
 import {
@@ -372,6 +391,11 @@ import {
 	cleanupWizardRead,
 	cleanupMortgageWords,
 	demoMarks,
+	taxAppointment2025,
+	taxItems2024,
+	taxItems2025,
+	taxPeople,
+	taxesSnapshot,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -4982,6 +5006,350 @@ describe("Debts (MR-420 to MR-425)", () => {
 			expect(on("2027-02-04").at(0)).toMatchObject({ stage: "past_due", daysLeft: -3 });
 		},
 	);
+});
+
+describe("Taxes (MR-444 to MR-456)", () => {
+	// Built from parts: no Social Security shaped run sits in the source.
+	const ssn = ["123", "45", "6789"].join("-");
+	const ein = ["12", "3456789"].join("-");
+	const w2Of = (over: Partial<Extract<TaxValues, { kind: "w2" }>> = {}): TaxValues => ({
+		kind: "w2",
+		employerName: "Example Works",
+		employerEin: ein,
+		wagesCents: 8_450_000,
+		federalWithheldCents: 845_000,
+		ssWagesCents: 8_450_000,
+		ssWithheldCents: 523_900,
+		medicareWagesCents: 8_450_000,
+		medicareWithheldCents: 122_500,
+		box12: [{ code: "D", cents: 620_000 }],
+		stateWagesCents: 8_450_000,
+		stateWithheldCents: 320_000,
+		...over,
+	});
+	const people = taxPeople();
+
+	rule(
+		"MR-444",
+		"a form holds whole cents and plain words, and anything shaped like a Social Security number is refused",
+		() => {
+			expect(taxValuesCheck(w2Of())).toMatchObject({ ok: true, values: { wagesCents: 8_450_000 } });
+			expect(taxValuesCheck(w2Of({ employerName: `Example Works ${ssn}` }))).toMatchObject({
+				ok: false,
+				first: "employerName",
+				errors: {
+					employerName:
+						"That looks like a Social Security number. Never type one here: leave it out and keep it where it already lives.",
+				},
+			});
+			for (const text of [
+				ssn,
+				ssn.replaceAll("-", ""),
+				ssn.replaceAll("-", " "),
+				`note ${ssn.replaceAll("-", "")} note`,
+			]) {
+				expect(looksLikeSsn(text)).toBe(true);
+			}
+			expect(looksLikeSsn("Filen, Taxes 2025 folder")).toBe(false);
+			expect(taxValuesCheck(w2Of({ wagesCents: 1_000_000_001 }))).toMatchObject({ ok: false, first: "box1" });
+			expect(taxValuesCheck(w2Of({ wagesCents: 10.5 }))).toMatchObject({ ok: false, first: "box1" });
+			expect(
+				taxValuesCheck(
+					w2Of({
+						box12: [
+							{ code: "D", cents: 1 },
+							{ code: "D", cents: 2 },
+						],
+					}),
+				),
+			).toMatchObject({
+				ok: false,
+				first: "box12",
+			});
+			expect(
+				taxValuesCheck({
+					kind: "1099-r",
+					payerName: "Sample Retirement Plan",
+					grossCents: 300_000,
+					taxableCents: 300_000,
+					federalWithheldCents: 30_000,
+					distributionCode: "7",
+				}).ok,
+			).toBe(true);
+			expect(
+				taxValuesCheck({ kind: "ne-vehicle-tax", totalPaidCents: 184_000, taxPortionCents: 61_000 }).ok,
+			).toBe(true);
+			expect(
+				taxValuesCheck({ kind: "ne-vehicle-tax", totalPaidCents: 184_000, taxPortionCents: 184_001 }),
+			).toMatchObject({
+				ok: false,
+				first: "taxPortion",
+			});
+		},
+	);
+
+	rule("MR-445", "an employer or provider number is NN-NNNNNNN or blank, and never a person's number", () => {
+		expect(einCheck(ein)).toEqual({ ok: true, text: ein });
+		expect(einCheck("")).toEqual({ ok: true, text: "" });
+		expect(einCheck(ssn).ok).toBe(false);
+		expect(einCheck(ssn.replaceAll("-", "")).ok).toBe(false);
+		expect(einCheck("12-34")).toEqual({
+			ok: false,
+			error: "Type the 9-digit employer number like 12-3456789, or leave it blank.",
+		});
+		expect(
+			taxValuesCheck({
+				kind: "childcare",
+				providerName: "Sample Daycare",
+				providerTaxId: ssn,
+				amountPaidCents: 100,
+				childLabel: "Pugsley",
+			}),
+		).toMatchObject({ ok: false, first: "providerTaxId" });
+		// A blank provider tax ID is a warning, not a mistake: it saves, and the words say what to do.
+		const noId: TaxValues = {
+			kind: "childcare",
+			providerName: "Sample Daycare",
+			providerTaxId: "",
+			amountPaidCents: 100,
+			childLabel: "Pugsley",
+		};
+		expect(taxValuesCheck(noId)).toEqual({ ok: true, values: noId });
+		expect(taxValuesWarning(noId)).toBe(
+			"No provider tax ID is saved. H&R Block will ask for it. If the provider is a person, their number isn't stored here: keep it where it already lives.",
+		);
+		expect(taxValuesWarning({ ...noId, providerTaxId: ein })).toBe("");
+	});
+
+	rule(
+		"MR-446",
+		"a year is not in the future, its appointment is in the filing year, and an item's note keeps no secrets",
+		() => {
+			expect(taxYearCheck({ taxYear: 2025, appointmentDate: "2026-12-12" }, [], demoToday)).toEqual({
+				ok: true,
+				taxYear: 2025,
+				appointmentDate: "2026-12-12",
+			});
+			expect(taxYearCheck({ taxYear: 2025, appointmentDate: "2025-12-12" }, [], demoToday).ok).toBe(false);
+			expect(taxYearCheck({ taxYear: 2027 }, [], demoToday).ok).toBe(false);
+			expect(taxYearCheck({ taxYear: 2025 }, [2025], demoToday).ok).toBe(false);
+			expect(whereItLivesCheck("Filen, Taxes 2025 folder").ok).toBe(true);
+			expect(whereItLivesCheck("https://files.example/a?token=x").ok).toBe(false);
+			expect(whereItLivesCheck("x".repeat(201)).ok).toBe(false);
+			const ctx = { peopleIds: people.map((p) => p.id), existing: taxItems2025() };
+			expect(
+				taxItemCheck({ formKind: "w2", label: "example works", holder: "gomez", whereItLives: "" }, ctx),
+			).toMatchObject({
+				ok: false,
+				first: "label",
+			});
+			expect(
+				taxItemCheck({ formKind: "w2", label: "Third Works", holder: "household", whereItLives: "" }, ctx).ok,
+			).toBe(true);
+		},
+	);
+
+	rule("MR-447", "a form moves one step at a time and is entered only with its numbers saved", () => {
+		const byId = (id: string) => {
+			const found = taxItems2025().find((i) => i.id === id);
+			if (found === undefined) throw new Error(`no ${id}`);
+			return found;
+		};
+		expect(moveTaxStatus(byId("tax-item-208"), "received")).toEqual({ ok: true, status: "received" });
+		expect(moveTaxStatus(byId("tax-item-208"), "entered").ok).toBe(false);
+		expect(moveTaxStatus(byId("tax-item-202"), "entered")).toEqual({
+			ok: false,
+			message: "Save the numbers from the form before marking it entered.",
+		});
+		expect(moveTaxStatus(byId("tax-item-206"), "entered")).toEqual({ ok: true, status: "entered" });
+		expect(moveTaxStatus(byId("tax-item-201"), "received")).toEqual({ ok: true, status: "received" });
+	});
+
+	rule("MR-448", "a new year carries the forms forward as expected, with their notes and no numbers", () => {
+		const carried = buildChecklist(taxItems2025());
+		expect(carried).toHaveLength(9);
+		expect(carried.map((c) => [c.status, c.carriedFrom])).toEqual(
+			Array.from({ length: 9 }, () => ["expected", true]),
+		);
+		expect(carried.at(0)).toEqual({
+			formKind: "w2",
+			label: "Example Works",
+			holder: "gomez",
+			whereItLives: "Filen, Taxes 2025 folder",
+			status: "expected",
+			carriedFrom: true,
+		});
+		expect(JSON.stringify(carried)).not.toContain("wagesCents");
+	});
+
+	rule("MR-449", "an item is new this year when last year's list had no such form and label", () => {
+		const prior = taxItems2024();
+		const items = taxItems2025();
+		expect(items.filter((i) => isNewThisYear(i, prior)).map((i) => i.label)).toEqual(["Sample Daycare"]);
+		expect(isNewThisYear({ formKind: "w2", label: "  EXAMPLE works", carriedFrom: false }, prior)).toBe(
+			false,
+		);
+		expect(isNewThisYear({ formKind: "w2", label: "Third Works", carriedFrom: false }, undefined)).toBe(
+			false,
+		);
+	});
+
+	rule(
+		"MR-450",
+		"reminders: Jan 2, Feb 15 and a week before the appointment, upcoming, due or overdue",
+		() => {
+			const reminders = remindersFor(2025, demoToday, taxItems2025(), taxAppointment2025);
+			expect(reminders.map((r) => [r.id, r.state, r.date])).toEqual([
+				["missing_docs", "overdue", "2026-02-15"],
+				["appointment", "upcoming", "2026-12-05"],
+			]);
+			expect(reminders.at(0)?.text).toBe(
+				"Overdue since Sun, Feb 15. Time to chase the missing forms. Still expected (3 forms): Sample Retirement Plan, Sample County Notice, Sample Daycare.",
+			);
+			expect(reminders.at(1)?.text).toBe(
+				"Coming up Sat, Dec 5. The appointment is Sat, Dec 12. Not entered yet (5 forms): Sample Bakery, Sample Retirement Plan, Sample IRA Trustee, Sample County Notice, Sample Daycare.",
+			);
+			const state = (today: string) =>
+				remindersFor(2025, d(today), taxItems2025()).map((r) => `${r.id}:${r.state}`);
+			expect(state("2026-01-01")).toEqual(["kickoff:upcoming", "missing_docs:upcoming"]);
+			expect(state("2026-01-02")).toEqual(["kickoff:due", "missing_docs:upcoming"]);
+			expect(state("2026-01-09")).toEqual(["kickoff:overdue", "missing_docs:upcoming"]);
+			expect(state("2026-02-15")).toEqual(["missing_docs:due"]);
+			expect(state("2027-01-01")).toEqual([]);
+		},
+	);
+
+	rule(
+		"MR-451",
+		"the worksheet holds only what H&R Block can't read from a photo, in its best-guess order, and totals a box across forms",
+		() => {
+			const sheet = worksheetFor(taxItems2025(), people);
+			expect(sheet.sections.map((s) => s.id)).toEqual(["childcare", "vehicle-tax", "nebraska-529"]);
+			// Nine forms on the list, five of them photo forms (W-2, 1099-INT, 1098, 1099-R, 5498 are not worksheet rows).
+			expect(sheet.summary).toBe("1 of 3 forms are entered; 2 not entered yet.");
+			expect(sheet.note).toContain("unverified");
+			expect(sheet.note).toContain("H&R Block");
+			expect(JSON.stringify(sheet)).not.toContain("84500.00");
+			expect(sheet.sections.at(0)?.missing.map((m) => m.text)).toEqual([
+				"Childcare: Sample Daycare (Household): not entered yet",
+			]);
+			expect(sheet.sections.at(1)?.missing.map((m) => m.text)).toEqual([
+				"Vehicle tax: Sample County Notice (Household): not entered yet",
+			]);
+			const nest = sheet.sections.at(2)?.forms.at(0)?.rows.at(1);
+			expect(nest?.label).toBe("Contributions");
+			expect(nest?.copyText).toMatch(/^\d+\.\d\d$/u);
+			const second = {
+				...(taxItems2025().find((i) => i.formKind === "nest-529") ?? fail()),
+				id: "extra",
+				label: "Second 529",
+			};
+			expect(
+				worksheetFor([...taxItems2025(), second], people)
+					.sections.at(2)
+					?.totals.at(0)?.text,
+			).toMatch(/^Contributions: \$[\d,]+\.\d\d \(total of 2 forms\)$/u);
+		},
+	);
+
+	rule(
+		"MR-452",
+		"the page words the year: counts, rows with their steps, new this year, reminders and the worksheet",
+		() => {
+			const page = taxesPage(taxesSnapshot("list"), "admin", demoToday);
+			expect(page.countText).toBe("9 forms: 3 expected, 2 received, 4 entered.");
+			expect(page.appointmentText).toBe("Appointment: Sat, Dec 12, 2026.");
+			expect(page.items.filter((r) => r.newThisYear).map((r) => r.label)).toEqual(["Sample Daycare"]);
+			expect(page.items.find((r) => r.label === "Sample IRA Trustee")).toMatchObject({
+				statusText: "Received, numbers saved",
+				forward: { to: "entered", blockedText: "" },
+			});
+			expect(page.startYear).toEqual({
+				taxYear: 2026,
+				copyFromYear: 2025,
+				text: "Start tax year 2026 with last year's forms carried forward.",
+			});
+			expect(taxesPage(taxesSnapshot("none"), "admin", demoToday)).toMatchObject({
+				empty: true,
+				startYear: { taxYear: 2025 },
+			});
+		},
+	);
+
+	rule("MR-453", "both people read the same page and only the admin may change it", () => {
+		const admin = taxesPage(taxesSnapshot("list"), "admin", demoToday);
+		const member = taxesPage(taxesSnapshot("list"), "member", demoToday);
+		expect(admin.canEdit).toBe(true);
+		expect(member.canEdit).toBe(false);
+		expect(member.items).toEqual(admin.items);
+		expect(admin.worksheet).not.toBeNull();
+		expect(member.worksheet).toBeNull();
+		expect(member.startYear).toBeUndefined();
+	});
+
+	rule(
+		"MR-454",
+		"the year's result is a refund or an amount owed typed by the admin, and a member sees it but no numbers off a form",
+		() => {
+			expect(taxResultCheck({ kind: "refund", cents: 142_500 })).toEqual({
+				ok: true,
+				result: { kind: "refund", cents: 142_500 },
+			});
+			expect(taxResultCheck({ kind: "owed", cents: 1_000_000_001 })).toMatchObject({
+				ok: false,
+				first: "resultAmount",
+			});
+			expect(taxResultCheck({ kind: "bonus", cents: 100 })).toMatchObject({ ok: false, first: "resultKind" });
+			const refund = taxesSnapshot("done");
+			const owed = taxesSnapshot("owed");
+			for (const viewer of ["admin", "member"] as const) {
+				expect(taxesPage(refund, viewer, demoToday).resultText).toBe("Refund: $1,425.00");
+				expect(taxesPage(owed, viewer, demoToday).result).toMatchObject({
+					text: "Owed: $380.00",
+					signedCents: -38_000,
+				});
+			}
+			expect(taxesPage(taxesSnapshot("list"), "member", demoToday).resultText).toBe(
+				"Result of the return: not known yet.",
+			);
+			const memberSnapshot = taxesSnapshotFor(owed, "member");
+			expect(JSON.stringify(memberSnapshot)).not.toContain("wagesCents");
+			expect(memberSnapshot.year?.result).toEqual({ kind: "owed", cents: 38_000 });
+			expect(JSON.stringify(taxesPage(owed, "member", demoToday))).not.toContain("84500");
+		},
+	);
+
+	rule(
+		"MR-455",
+		"a tax year can be set aside (read-only, in its own group) and brought back, by the admin only",
+		() => {
+			expect(taxYearAsideCheck("set-aside", false).ok).toBe(true);
+			expect(taxYearAsideCheck("set-aside", true).ok).toBe(false);
+			expect(taxYearAsideCheck("bring-back", true).ok).toBe(true);
+			expect(taxYearAsideCheck("bring-back", false).ok).toBe(false);
+			const aside = { ...taxesSnapshot("list"), years: [2025], archivedYears: [2024] };
+			const page = taxesPage(
+				{ ...aside, year: { ...(aside.year ?? fail()), taxYear: 2024, archived: true } },
+				"admin",
+				demoToday,
+			);
+			expect(page).toMatchObject({ years: [2025], archivedYears: [2024], archived: true, canEdit: false });
+			expect(page.reminders).toEqual([]);
+			expect(page.yearActions?.bringBack?.label).toBe("Bring it back");
+			expect(taxYearActionsFor(2025, false, demoToday).setAside?.label).toBe("Set this year aside");
+		},
+	);
+
+	rule("MR-456", "a tax year can be deleted only when it is set aside and more than 4 tax years old", () => {
+		const today = d("2030-03-01");
+		expect(taxYearDeleteCheck(2026, true, today).ok).toBe(false); // exactly 4 years old
+		expect(taxYearDeleteCheck(2025, true, today).ok).toBe(true); // 5 years old
+		expect(taxYearDeleteCheck(2020, false, today)).toMatchObject({
+			ok: false,
+			message: "Set tax year 2020 aside first. Only a year that is set aside can be deleted.",
+		});
+		expect(taxYearActionsFor(2026, true, today).delete?.blockedText).toContain("can be deleted from 2031 on");
+	});
 });
 
 describe("the monthly recap (MR-410 to MR-416)", () => {
