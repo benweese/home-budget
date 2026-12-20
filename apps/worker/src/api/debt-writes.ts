@@ -3,7 +3,8 @@
  * calls `requireAdmin` first). Core decides what a debt may be (`debtCheck`, run again here on the Worker's own words, and the table's
  * CHECKs say the same); this file persists exactly that, in one `db.batch`, with an audit line that holds the row before and after, the
  * request id, a hash of what was asked and the answer. So a repeat of the same press (same request id) gets the first answer back and
- * writes nothing; the same id for something else, or from someone else, is a 409.
+ * writes nothing; the same id for something else, or from someone else, is a 409. A debt may also be put in the debt management plan
+ * (`planId`, MR-480 to MR-483, ADR 0039); the plan's own writes are in `debt-plan-writes.ts`.
  *
  * A change goes through only while the row is still as the page read it: the audit line is written only when the row's `updated_at`
  * is the `basis` the page sent and no line has this request id, and the UPDATE only when that line exists. A page that went stale
@@ -23,6 +24,7 @@
 
 import {
 	debtCheck,
+	planBillWords,
 	recurringBasis,
 	recurringEndCheck,
 	recurringRemoveCheck,
@@ -54,17 +56,19 @@ export const debtIdFor = (requestId: string): string => `debt-${requestId}`;
 /** The request id the recurring writers get when a debt's payment is ended (theirs must differ from the debt's own audit line's). */
 const endRequestIdFor = (requestId: string): string => `debt-end-${requestId}`;
 
-const USED = "That request id was already used for something else. Make a new request.";
+export const USED = "That request id was already used for something else. Make a new request.";
 const SAVED = "Saved.";
 const LINK_WORDS = {
 	gone: "That payment is not on the Recurring items list any more.",
 	income: "A paycheck or other money in can't be the payment on a debt. Pick a bill, or leave this blank.",
 	taken: "Another debt already uses that payment.",
+	/** The bill already pays the debt management plan. */
+	plan: "The debt management plan already uses that payment.",
 	/** For a lost race where the row can't say whether the item was removed or taken meanwhile. */
 	unusable: "That payment can't be used any more.",
 } as const;
 
-async function sha256(text: string): Promise<string> {
+export async function sha256(text: string): Promise<string> {
 	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
 	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -117,15 +121,22 @@ const refusedLink = (message: string): DebtWriteResult => ({
 });
 
 /** A "create" audit line (no row before it: `before` is SQL NULL, like the other create lines), written only when `when` holds. */
-const auditCreate = (
+export const auditCreate = (
 	db: Db,
-	line: { readonly at: string; readonly actorId: string; readonly recordId: string; readonly after: unknown },
+	line: {
+		readonly at: string;
+		readonly actorId: string;
+		readonly recordId: string;
+		readonly after: unknown;
+		/** The table the line is about (default `debts`). */
+		readonly table?: "debts" | "debt_plans";
+	},
 	when: ReturnType<typeof sql>,
 ): BatchItem<"sqlite"> =>
 	db
 		.insert(t.auditLog)
 		.select(
-			sql`SELECT NULL, ${line.at}, 'person', ${line.actorId}, 'create', 'debts', ${line.recordId}, NULL, ${JSON.stringify(line.after)}, NULL WHERE ${when}`,
+			sql`SELECT NULL, ${line.at}, 'person', ${line.actorId}, 'create', ${line.table ?? "debts"}, ${line.recordId}, NULL, ${JSON.stringify(line.after)}, NULL WHERE ${when}`,
 		);
 
 /** The debt's own fields as the audit line keeps them. */
@@ -142,6 +153,7 @@ const fieldsOf = (row: typeof t.debts.$inferSelect) => ({
 	endedAt: row.endedAt,
 	recurringId: row.recurringId,
 	tracksFamilyLoan: row.tracksFamilyLoan,
+	planId: row.planId,
 });
 
 const FAMILY_LOAN_TAKEN = "Another debt is already the family loan. Only one debt can be.";
@@ -165,6 +177,35 @@ const refusedFamilyLoan = (): DebtWriteResult => ({
 	first: "familyLoan",
 });
 
+const PLAN_WORDS = {
+	gone: "That plan is not there any more.",
+	ended: "That plan has ended, so no debt can be put in it.",
+} as const;
+
+const refusedPlan = (message: string, field: "plan" | "recurring" = "plan"): DebtWriteResult => ({
+	result: "refused",
+	message: "Some of what you entered needs another look.",
+	errors: { [field]: message },
+	first: field,
+});
+
+/** The plan as asked for a debt, checked now: it exists and is active. */
+async function planProblem(db: Db, planId: string): Promise<string | undefined> {
+	const plan = await db
+		.select({ status: t.debtPlans.status })
+		.from(t.debtPlans)
+		.where(eq(t.debtPlans.id, planId))
+		.get();
+	if (plan === undefined) return PLAN_WORDS.gone;
+	return plan.status === "active" ? undefined : PLAN_WORDS.ended;
+}
+
+/** The SQL twin: the plan is still active when the batch runs (only for a plan the debt is newly put in). */
+const planStillActive = (planId: string | null, isNew: boolean) =>
+	planId === null || !isNew
+		? sql`1`
+		: sql`EXISTS (SELECT 1 FROM debt_plans WHERE id = ${planId} AND status = 'active')`;
+
 /** The link as asked, checked against the recurring items now (a bill, active, and not another debt's). */
 async function linkProblem(db: Db, clock: Clock, recurringId: string): Promise<string | undefined> {
 	const item = (await loadRecurringSnapshot(db, clock)).items.find((i) => i.id === recurringId);
@@ -176,6 +217,12 @@ async function linkProblem(db: Db, clock: Clock, recurringId: string): Promise<s
 		.where(eq(t.debts.recurringId, recurringId))
 		.get();
 	if (other !== undefined) return LINK_WORDS.taken;
+	const plan = await db
+		.select({ id: t.debtPlans.id })
+		.from(t.debtPlans)
+		.where(eq(t.debtPlans.recurringId, recurringId))
+		.get();
+	if (plan !== undefined) return LINK_WORDS.plan;
 	return undefined;
 }
 
@@ -187,7 +234,8 @@ const linkStillOk = (recurringId: string | null, debtId: string, isNew: boolean)
 	recurringId === null || !isNew
 		? sql`1`
 		: sql`EXISTS (SELECT 1 FROM recurring WHERE id = ${recurringId} AND archived_at IS NULL)
-			AND NOT EXISTS (SELECT 1 FROM debts WHERE recurring_id = ${recurringId} AND id <> ${debtId})`;
+			AND NOT EXISTS (SELECT 1 FROM debts WHERE recurring_id = ${recurringId} AND id <> ${debtId})
+			AND NOT EXISTS (SELECT 1 FROM debt_plans WHERE recurring_id = ${recurringId})`;
 
 /** This request's audit line for the debt, written at this moment. */
 const lineWritten = (id: string, requestId: string, at: string) =>
@@ -196,7 +244,7 @@ const lineWritten = (id: string, requestId: string, at: string) =>
 const requestUnseen = (requestId: string) =>
 	sql`NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'debts' AND json_extract(after, '$.requestId') = ${requestId})`;
 
-interface Common {
+export interface Common {
 	readonly db: Db;
 	readonly clock: Clock;
 	readonly viewer: Viewer;
@@ -228,13 +276,20 @@ export async function addDebt(
 	requestId: string,
 	input: DebtInput,
 	recurringId: string | null,
+	planId: string | null = null,
 ): Promise<DebtWriteResult> {
-	const hash = await sha256(JSON.stringify(["add", input, recurringId]));
+	const hash = await sha256(JSON.stringify(["add", input, recurringId, planId]));
 	const first = await replayOf(db, requestId, viewer, hash);
 	if (first !== undefined) return first;
-	const checked = debtCheck(input);
+	const checked = debtCheck({ ...input, inPlan: planId !== null });
 	if (!checked.ok) return refusedFrom(checked);
 	const id = debtIdFor(requestId);
+	const ownBill = planBillWords(planId !== null, recurringId !== null);
+	if (ownBill !== undefined) return refusedPlan(ownBill, "recurring");
+	if (planId !== null) {
+		const problem = await planProblem(db, planId);
+		if (problem !== undefined) return refusedPlan(problem);
+	}
 	if (checked.debt.tracksFamilyLoan === true && (await familyLoanTaken(db, id))) return refusedFamilyLoan();
 	if (recurringId !== null) {
 		const problem = await linkProblem(db, clock, recurringId);
@@ -262,17 +317,18 @@ export async function addDebt(
 					deferredInterestCents: d.deferredInterestCents,
 					tracksFamilyLoan: d.tracksFamilyLoan === true,
 					recurringId,
+					planId,
 					requestId,
 					request: hash,
 					answer,
 				},
 			},
-			sql`${requestUnseen(requestId)} AND ${linkStillOk(recurringId, id, true)}`,
+			sql`${requestUnseen(requestId)} AND ${linkStillOk(recurringId, id, true)} AND ${planStillActive(planId, true)}`,
 		),
 		// The columns are in the table's order.
 		db.insert(t.debts).select(
 			sql`SELECT ${id}, ${d.name}, ${d.kind}, ${d.balanceCents}, ${clock.today}, ${d.aprBp}, ${d.minimumCents}, ${d.endDate ?? null},
-				${d.promoDeadline ?? null}, ${d.deferredInterestCents}, 'active', NULL, ${recurringId}, ${d.tracksFamilyLoan === true ? 1 : 0}, ${viewer.id}, ${at}, ${at}
+				${d.promoDeadline ?? null}, ${d.deferredInterestCents}, 'active', NULL, ${recurringId}, ${d.tracksFamilyLoan === true ? 1 : 0}, ${planId}, ${viewer.id}, ${at}, ${at}
 				WHERE ${lineWritten(id, requestId, at)}`,
 		),
 	]);
@@ -294,8 +350,18 @@ export async function editDebt(
 	basis: string,
 	input: DebtInput,
 	recurringId: string | null | undefined,
+	planId?: string | null,
 ): Promise<DebtWriteResult> {
-	const hash = await sha256(JSON.stringify(["edit", debtId, basis, input, recurringId ?? "keep"]));
+	const hash = await sha256(
+		JSON.stringify([
+			"edit",
+			debtId,
+			basis,
+			input,
+			recurringId ?? "keep",
+			planId === undefined ? "keep" : planId,
+		]),
+	);
 	const first = await replayOf(db, requestId, viewer, hash);
 	if (first !== undefined) return first;
 	const row = (await loadDebtRows(db)).find((r) => r.id === debtId);
@@ -304,11 +370,19 @@ export async function editDebt(
 		return { result: "refused", message: DEBT_PAID_OFF_WORDS, errors: {}, first: null };
 	}
 	if (row.updatedAt !== basis) return { result: "stale", message: DEBT_STALE_WORDS };
-	const checked = debtCheck(input);
+	const plan = planId === undefined ? row.planId : planId;
+	const checked = debtCheck({ ...input, inPlan: plan !== null });
 	if (!checked.ok) return refusedFrom(checked);
 	if (checked.debt.tracksFamilyLoan === true && (await familyLoanTaken(db, debtId)))
 		return refusedFamilyLoan();
 	const link = recurringId === undefined ? row.recurringId : recurringId;
+	const ownBill = planBillWords(plan !== null, link !== null);
+	if (ownBill !== undefined) return refusedPlan(ownBill, "recurring");
+	const planIsNew = plan !== null && plan !== row.planId;
+	if (plan !== null && planIsNew) {
+		const problem = await planProblem(db, plan);
+		if (problem !== undefined) return refusedPlan(problem);
+	}
 	const linkIsNew = link !== null && link !== row.recurringId;
 	if (link !== null && linkIsNew) {
 		const problem = await linkProblem(db, clock, link);
@@ -340,12 +414,13 @@ export async function editDebt(
 					deferredInterestCents: d.deferredInterestCents,
 					tracksFamilyLoan: d.tracksFamilyLoan === true,
 					recurringId: link,
+					planId: plan,
 					requestId,
 					request: hash,
 					answer,
 				},
 			},
-			sql`${stillSo} AND ${requestUnseen(requestId)} AND ${linkStillOk(link, debtId, linkIsNew)}`,
+			sql`${stillSo} AND ${requestUnseen(requestId)} AND ${linkStillOk(link, debtId, linkIsNew)} AND ${planStillActive(plan, planIsNew)}`,
 		),
 		db
 			.update(t.debts)
@@ -362,6 +437,7 @@ export async function editDebt(
 				deferredInterestCents: d.deferredInterestCents,
 				tracksFamilyLoan: d.tracksFamilyLoan === true,
 				recurringId: link,
+				planId: plan,
 				updatedAt: at,
 			})
 			.where(
@@ -386,7 +462,7 @@ export async function editDebt(
  * payment that cleared the debt may fall today), or the item is removed (archived) when it has not started yet. An item that already
  * ends on or before today is left alone. Returns whether an item was changed, or `"changed"` when it was edited under us.
  */
-async function endPayment(c: Common, item: RecurringRecord): Promise<"ended" | "already" | "changed"> {
+export async function endPayment(c: Common, item: RecurringRecord): Promise<"ended" | "already" | "changed"> {
 	const { db, clock, viewer, requestId } = c;
 	const today: IsoDate = clock.today;
 	if (item.schedule.end !== undefined && item.schedule.end <= today) return "already";

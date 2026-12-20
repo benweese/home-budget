@@ -32,4 +32,5 @@ SELECT 'flag_dismissals' AS table_name, count(*) AS row_count FROM flag_dismissa
 SELECT 'flag_asks' AS table_name, count(*) AS row_count FROM flag_asks;
 SELECT 'entry_flag_marks' AS table_name, count(*) AS row_count FROM entry_flag_marks;
 SELECT 'occurrence_changes' AS table_name, count(*) AS row_count FROM occurrence_changes;
+SELECT 'debt_plans' AS table_name, count(*) AS row_count FROM debt_plans;
 SELECT 'debts' AS table_name, count(*) AS row_count FROM debts;

@@ -126,6 +126,7 @@ describe("the migrations", () => {
 			"plan_deposits",
 			"bob_proposals",
 			"debts",
+			"debt_plans",
 			"entries",
 			"aliases",
 			"money_movements",
@@ -144,6 +145,7 @@ describe("the migrations", () => {
 			"bob_proposals_payload_fixed",
 			"bob_proposals_decided_final",
 			"debts_paid_off_final",
+			"debt_plans_ended_final",
 			"flag_dismissals_no_update",
 			"reconcile_undos_no_update",
 			"reconcile_changes_fixed",
@@ -166,6 +168,6 @@ describe("the migrations", () => {
 			"sale_events_created_fixed",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(30);
+		expect(history).toHaveLength(31);
 	});
 });

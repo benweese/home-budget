@@ -8,11 +8,15 @@ import {
 	debtCreateBodySchema,
 	debtEditBodySchema,
 	debtPaidOffBodySchema,
+	debtPlanCreateBodySchema,
+	debtPlanEditBodySchema,
+	debtPlanEndBodySchema,
 	debtsQuerySchema,
 	debtsResponseSchema,
 } from "@home-budget/core/wire";
 import { Hono } from "hono";
 import { requireAdmin } from "../auth.ts";
+import { createPlan, editPlan, endPlan } from "../debt-plan-writes.ts";
 import { addDebt, editDebt, markPaidOff } from "../debt-writes.ts";
 import { loadDebtsResponse } from "../debts-data.ts";
 import type { AppEnv } from "../env.ts";
@@ -28,9 +32,17 @@ export const debtRoutes = new Hono<AppEnv>()
 		return c.json(debtsResponseSchema.parse(response));
 	})
 	.post("/debts", requireAdmin("debts"), smallBody, validate("json", debtCreateBodySchema), async (c) => {
-		const { requestId, debt, recurringId } = c.req.valid("json");
+		const { requestId, debt, recurringId, planId } = c.req.valid("json");
 		return c.json(
-			await addDebt(c.get("db"), c.get("clock"), c.get("viewer"), requestId, debt, recurringId ?? null),
+			await addDebt(
+				c.get("db"),
+				c.get("clock"),
+				c.get("viewer"),
+				requestId,
+				debt,
+				recurringId ?? null,
+				planId ?? null,
+			),
 		);
 	})
 	.patch(
@@ -41,9 +53,19 @@ export const debtRoutes = new Hono<AppEnv>()
 		validate("json", debtEditBodySchema),
 		async (c) => {
 			const { id } = c.req.valid("param");
-			const { requestId, basis, debt, recurringId } = c.req.valid("json");
+			const { requestId, basis, debt, recurringId, planId } = c.req.valid("json");
 			return c.json(
-				await editDebt(c.get("db"), c.get("clock"), c.get("viewer"), requestId, id, basis, debt, recurringId),
+				await editDebt(
+					c.get("db"),
+					c.get("clock"),
+					c.get("viewer"),
+					requestId,
+					id,
+					basis,
+					debt,
+					recurringId,
+					planId,
+				),
 			);
 		},
 	)
@@ -57,5 +79,44 @@ export const debtRoutes = new Hono<AppEnv>()
 			const { id } = c.req.valid("param");
 			const { requestId, basis } = c.req.valid("json");
 			return c.json(await markPaidOff(c.get("db"), c.get("clock"), c.get("viewer"), requestId, id, basis));
+		},
+	)
+	// The debt management plan (MR-480 to MR-483): set it up, change it, end it. Admin only, like every Debts write.
+	.post(
+		"/debts/plan",
+		requireAdmin("debts"),
+		smallBody,
+		validate("json", debtPlanCreateBodySchema),
+		async (c) => {
+			const { requestId, name, recurringId } = c.req.valid("json");
+			return c.json(
+				await createPlan(c.get("db"), c.get("clock"), c.get("viewer"), requestId, name, recurringId ?? null),
+			);
+		},
+	)
+	.patch(
+		"/debts/plan/:id",
+		requireAdmin("debts"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", debtPlanEditBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis, name, recurringId } = c.req.valid("json");
+			return c.json(
+				await editPlan(c.get("db"), c.get("clock"), c.get("viewer"), requestId, id, basis, name, recurringId),
+			);
+		},
+	)
+	.post(
+		"/debts/plan/:id/end",
+		requireAdmin("debts"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", debtPlanEndBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis } = c.req.valid("json");
+			return c.json(await endPlan(c.get("db"), c.get("clock"), c.get("viewer"), requestId, id, basis));
 		},
 	);

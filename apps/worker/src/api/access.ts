@@ -23,7 +23,7 @@ export const ADMIN_ACTIONS = {
 	weeklyAmounts: "see or change weekly envelope amounts",
 	fundMoney:
 		"change a fund's money: money back from savings, giving money back, or correcting what it has left",
-	debts: "add or change a debt, or mark one paid off",
+	debts: "add or change a debt, mark one paid off, or set up, change or end a debt management plan",
 } as const;
 
 export type AdminAction = keyof typeof ADMIN_ACTIONS;
@@ -190,6 +190,10 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/debts", access: "admin", action: "debts" },
 	{ method: "PATCH", path: "/api/debts/:id", access: "admin", action: "debts" },
 	{ method: "POST", path: "/api/debts/:id/paid-off", access: "admin", action: "debts" },
+	// The debt management plan (MR-480 to MR-483): set it up, change it, end it. Reading it is part of GET /api/debts.
+	{ method: "POST", path: "/api/debts/plan", access: "admin", action: "debts" },
+	{ method: "PATCH", path: "/api/debts/plan/:id", access: "admin", action: "debts" },
+	{ method: "POST", path: "/api/debts/plan/:id/end", access: "admin", action: "debts" },
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },

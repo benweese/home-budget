@@ -236,6 +236,7 @@ export function debtOfRow(row: typeof t.debts.$inferSelect): Debt {
 		...(row.promoDeadline === null ? {} : { promoDeadline: parseIsoDate(row.promoDeadline) }),
 		...(row.endedAt === null ? {} : { endedAt: parseIsoDate(row.endedAt) }),
 		...(row.tracksFamilyLoan ? { tracksFamilyLoan: true } : {}),
+		...(row.planId === null ? {} : { planId: row.planId }),
 	};
 }
 

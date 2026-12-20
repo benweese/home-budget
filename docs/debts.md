@@ -29,6 +29,24 @@ the arithmetic. The pure maths and the page's words are in `packages/core`, the 
   balance starts it over from today. Only one active debt can be the family loan. A store or Apple card is a debt entered by hand
   and never a ledger line.
 
+## A debt management plan
+
+A debt management plan is one monthly payment to an agency, which splits it across the cards and loans in the plan at lowered rates
+([MR-480 to MR-483](./money-rules), [ADR 0039](./adr/0039-debt-management-plan)). The household still has debts outside it.
+
+- **Set up** (admin): "Set up a debt management plan" asks for a name (up to 60 characters) and, if you like, the one bill on the Recurring items list that
+  sends the payment. The page never makes a bill. There is at most one active plan; end it before setting up another.
+- **Put a debt in the plan** by ticking "In the &lt;plan name&gt; plan" when adding or changing a credit card or a loan with an end day. The rate and
+  monthly payment you type then are the plan's ("Rate in the plan (%)", "Monthly amount in the plan"; a rate of 0 is fine), and a bill link of the
+  debt's own is not offered. Unticking only takes the debt out of the plan.
+- **The plan's payment** is the sum of its open debts' monthly amounts. The plan section shows it, the date the plan is debt free, the interest inside the plan
+  and each debt's rate, amount and payoff.
+- **The plan and the rest:** debts in the plan are never the target of extra money. When one of them is paid off, its amount rolls to the other open debts in the
+  plan (highest plan rate first, then the smaller balance), never to the debts outside it. A household with no plan gets the same dates it did before.
+- **End plan** (admin) is available once every debt in the plan is paid off; it asks first, on the page, then ends the plan's bill. An ended plan stays on record
+  and can't be changed. Marking a plan debt paid off touches no bill.
+- Everyone reads the plan; only the admin changes it.
+
 ## How the plan works
 
 | Kind             | Plain name           | Rate               | Ends             | Takes extra money    |
@@ -57,7 +75,8 @@ the arithmetic. The pure maths and the page's words are in `packages/core`, the 
 - `packages/core/src/debts-payoff.ts`: `simulatePayoff` and the plan it returns.
 - `packages/core/src/debts-page.ts`: `debtsPage`, the page's view model, for an admin or a member.
 - Tests: `packages/core/test/debts*.test.ts`, and the golden fixtures for MR-420 to MR-425 in `packages/mocks/test/golden.test.ts`.
-- Decision: [ADR 0038](./adr/0038-debts-and-the-payoff-plan-in-core).
+- `packages/core/src/debt-plans.ts`: `debtPlanCheck`, `planSummary`, `planBillWords`.
+- Decisions: [ADR 0038](./adr/0038-debts-and-the-payoff-plan-in-core), [ADR 0039](./adr/0039-debt-management-plan).
 
 ## Using the Debts page
 
@@ -90,7 +109,7 @@ buttons that add or change a debt.
   `g-debts` states and the component tests draw), `debts-form.ts` (the typed text into cents and basis points, then core's `debtCheck`; which fields each kind
   shows is `DEBT_FORM_FIELDS`, and a test holds it to what `debtCheck` accepts) and `debts-words.ts`.
 - The data source has `debts(extraCents)`, `addDebt`, `editDebt` and `markDebtPaidOff`. The mock (`data/mock-debts.ts`) uses the same core checks as the
-  Worker and `?debts=list|empty|promo|never|kinds` picks a household. The shared contract test runs the same cases against the mock and the Worker.
+  Worker and `?debts=list|empty|promo|never|kinds|plan` picks a household (`plan` has an active plan with three debts in it). The shared contract test runs the same cases against the mock and the Worker.
 - The extra money is typed on the page, and `debtsPage` runs again on the snapshot the Worker returned, so the plan moves without a request; the next read
   asks the server with the amount typed.
 - The form's list of payments to link comes from the Recurring items read (admin only), minus the ones another debt uses and any paycheck. If that read
@@ -102,12 +121,15 @@ buttons that add or change a debt.
 Debts live in the `debts` table (migration 0048). All routes sit under `/api/debts`; the shapes are the schemas in
 `packages/core/src/debts-api-wire.ts`, imported from `@home-budget/core/wire`.
 
-| Route                          | Who              | Body                                           | Answer                  |
-| ------------------------------ | ---------------- | ---------------------------------------------- | ----------------------- |
-| `GET /api/debts?extra=<cents>` | everyone         |                                                | `debtsResponseSchema`   |
-| `POST /api/debts`              | admin (403 else) | `debtCreateBodySchema`                         | `debtWriteResultSchema` |
-| `PATCH /api/debts/:id`         | admin            | `debtEditBodySchema` (with the debt's `basis`) | `debtWriteResultSchema` |
-| `POST /api/debts/:id/paid-off` | admin            | `debtPaidOffBodySchema` (with `basis`)         | `debtWriteResultSchema` |
+| Route                          | Who              | Body                                           | Answer                      |
+| ------------------------------ | ---------------- | ---------------------------------------------- | --------------------------- |
+| `GET /api/debts?extra=<cents>` | everyone         |                                                | `debtsResponseSchema`       |
+| `POST /api/debts`              | admin (403 else) | `debtCreateBodySchema`                         | `debtWriteResultSchema`     |
+| `PATCH /api/debts/:id`         | admin            | `debtEditBodySchema` (with the debt's `basis`) | `debtWriteResultSchema`     |
+| `POST /api/debts/:id/paid-off` | admin            | `debtPaidOffBodySchema` (with `basis`)         | `debtWriteResultSchema`     |
+| `POST /api/debts/plan`         | admin            | `debtPlanCreateBodySchema`                     | `debtPlanWriteResultSchema` |
+| `PATCH /api/debts/plan/:id`    | admin            | `debtPlanEditBodySchema` (with `basis`)        | `debtPlanWriteResultSchema` |
+| `POST /api/debts/plan/:id/end` | admin            | `debtPlanEndBodySchema` (with `basis`)         | `debtPlanWriteResultSchema` |
 
 - `GET` answers `{ snapshot, page, meta }`: the snapshot the maths ran on (today, every debt, `extraCents`, the paychecks left before each store
   deal's deadline), core's `debtsPage` for the caller's role (`page.canEdit`, the rows, totals, the payoff plan and `page.reminders`), and `meta` by debt id
@@ -119,7 +141,14 @@ Debts live in the `debts` table (migration 0048). All routes sit under `/api/deb
 - **Linking a payment:** a debt may point at an existing bill on the Recurring items page (not a paycheck, and not another debt's). Nothing here makes a
   recurring rule.
 
+- **The plan** is in `page.plan` (null when there is none) and `planMeta` (`basis`, the bill's id) beside `meta`. A debt's create and change bodies take `planId`
+  (the plan must be active). Ending is refused until every debt in the plan is paid off.
+
 ### Known limits
+
+- **Debt management plan:** the agency's fee is not modelled; the plan rate and amount are typed, not verified against the agency; the rollover rule (a freed amount goes
+  to the other open debts in the plan, highest plan rate first) is an assumption; there is one active plan at a time; interest is estimated at the typed rates; no note
+  is made when the plan's bill amount differs from the sum of its debts.
 
 - A debt does not create its payment rule: it has no payment day, so adding a rule stays on the Recurring items page and the debt only links to it.
 - The 60 and 30 day reminders are in `page.reminders` for the Debts page. They are not yet raised as a warning flag or in the Alerts feed.
