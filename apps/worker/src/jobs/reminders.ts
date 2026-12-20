@@ -13,7 +13,7 @@
  */
 
 import { momentInZone, reminderPingText, remindersToPing } from "@home-budget/core";
-import { and, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
 import { pingCandidatesOf } from "../api/reminders-data.ts";
 import type { Db } from "../db/index.ts";
@@ -37,25 +37,39 @@ export type ReminderPingOutcome =
 /** D1 binds at most 100 values to a statement: ids are marked 90 at a time. */
 const CHUNK = 90;
 
-/** Marks the reminders as pinged, trying once more when a write fails. Never throws. */
-async function remember(db: Db, ids: readonly string[], at: string): Promise<void> {
-	for (let from = 0; from < ids.length; from += CHUNK) {
-		const chunk = ids.slice(from, from + CHUNK);
-		for (let attempt = 0; attempt < 2; attempt++) {
-			try {
-				await db
-					.update(t.reminders)
-					.set({ notifiedAt: at })
-					.where(
-						and(
-							inArray(t.reminders.id, chunk),
-							isNull(t.reminders.notifiedAt),
-							isNull(t.reminders.archivedAt),
-						),
-					);
-				break;
-			} catch {
-				// Try again once; after that the next tick posts them again.
+/** What was posted for one reminder: its id and the day it was posted for. */
+interface Posted {
+	readonly id: string;
+	readonly date: string;
+}
+
+/**
+ * Marks the reminders as pinged, trying once more when a write fails. Never throws. A reminder is marked only while it still has the
+ * day it was posted for: if someone moved it during the post, the new day pings on its own (MR-474).
+ */
+async function remember(db: Db, posted: readonly Posted[], at: string): Promise<void> {
+	const byDay = new Map<string, string[]>();
+	for (const r of posted) byDay.set(r.date, [...(byDay.get(r.date) ?? []), r.id]);
+	for (const [date, ids] of byDay) {
+		for (let from = 0; from < ids.length; from += CHUNK) {
+			const chunk = ids.slice(from, from + CHUNK);
+			for (let attempt = 0; attempt < 2; attempt++) {
+				try {
+					await db
+						.update(t.reminders)
+						.set({ notifiedAt: at })
+						.where(
+							and(
+								inArray(t.reminders.id, chunk),
+								eq(t.reminders.dueOn, date),
+								isNull(t.reminders.notifiedAt),
+								isNull(t.reminders.archivedAt),
+							),
+						);
+					break;
+				} catch {
+					// Try again once; after that the next tick posts them again.
+				}
 			}
 		}
 	}
@@ -82,7 +96,7 @@ export async function postDueReminders(
 		if (sent !== "sent") return "failed";
 		await remember(
 			db,
-			due.map((r) => r.id),
+			due.map((r) => ({ id: r.id, date: r.date })),
 			now.toISOString(),
 		);
 		return "sent";

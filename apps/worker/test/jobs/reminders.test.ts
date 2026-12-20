@@ -121,6 +121,24 @@ describe("the reminders' Discord ping", () => {
 		expect(await notified("rem-gone")).toBeNull();
 	});
 
+	test("a reminder moved to another day while its ping was posting is not marked, so it pings on its new day", async () => {
+		await insert("rem-moved", "Moved one", "2026-12-11");
+		let moved = false;
+		const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+			if (!moved && typeof init?.body === "string" && init.body.includes("Moved one")) {
+				moved = true;
+				await env.DB.prepare("UPDATE reminders SET due_on = '2026-12-12' WHERE id = 'rem-moved'").run();
+			}
+			return new Response(null, { status: 204 });
+		});
+		await tick("2026-12-11T12:00:00Z");
+		expect(pings(spy)).toHaveLength(1);
+		expect(await notified("rem-moved")).toBeNull();
+		await env.DB.prepare(
+			"UPDATE reminders SET archived_at = '2026-12-11T13:00:00.000Z' WHERE id = 'rem-moved'",
+		).run();
+	});
+
 	test("several reminders go in one message, and a mention in the text mentions no one", async () => {
 		await insert("rem-m1", "@everyone look", "2026-12-14");
 		await insert("rem-m2", "Second", "2026-12-14");
@@ -133,7 +151,11 @@ describe("the reminders' Discord ping", () => {
 	});
 
 	test("a database that won't answer never throws", async () => {
-		const outcome = await postDueReminders(brokenDb(), HOOK, new Date("2026-12-15T12:00:00Z"));
+		const outcome = await postDueReminders(
+			createDb(brokenDb("boom").DB ?? env.DB),
+			HOOK,
+			new Date("2026-12-15T12:00:00Z"),
+		);
 		expect(outcome).toBe("failed");
 	});
 
