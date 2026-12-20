@@ -90,7 +90,7 @@ export function sendText(
 }
 
 /** Why a post was not sent, in one word that holds no value: `timeout`, `network` (or a refused redirect), or `http-<status>` (429 = rate limit, 404 = the webhook is gone). */
-export type FailWhy = string;
+export type FailWhy = "timeout" | "network" | `http-${number}`;
 
 async function post(webhookUrl: string | undefined, content: string, send: Fetch): Promise<SendResult> {
 	return (await postWhy(webhookUrl, content, send)).result;
@@ -115,7 +115,7 @@ async function postWhy(
 		});
 		// A body we didn't ask for is never read; drop it so the connection is freed.
 		await res.body?.cancel();
-		return res.ok ? { result: "sent" } : { result: "failed", why: `http-${String(res.status)}` };
+		return res.ok ? { result: "sent" } : { result: "failed", why: `http-${res.status}` as const };
 	} catch (error) {
 		return {
 			result: "failed",
