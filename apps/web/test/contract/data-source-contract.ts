@@ -2859,6 +2859,108 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("the Debts page: the debt management plan (MR-480 to MR-483)", () => {
+			it("a plan is set up, a debt enrolled, the plan read by both, a second plan refused, and it ends only once the debt is paid off", async () => {
+				const admin = await world.open("gomez");
+				const member = await world.open("morticia");
+				const name = unique("Contract Plan ");
+				const requestId = `contract-plan-${unique("r")}`;
+				const made = await admin.addDebtPlan({ requestId, name });
+				expect(made.result).toBe("saved");
+				const planId = made.result === "saved" ? made.planId : "";
+				// The same request id again is the same answer, not a second plan.
+				expect(await admin.addDebtPlan({ requestId, name })).toEqual(made);
+				const second = await admin.addDebtPlan({
+					requestId: `contract-plan-${unique("s")}`,
+					name: "Another plan",
+				});
+				expect(second.result).toBe("refused");
+				const blank = await admin.addDebtPlan({ requestId: `contract-plan-${unique("b")}`, name: "   " });
+				expect(blank).toMatchObject({ result: "refused", first: "name" });
+
+				const added = await admin.addDebt({
+					requestId: `contract-plan-${unique("d")}`,
+					planId,
+					debt: {
+						name: unique("Contract In Plan "),
+						kind: "revolving",
+						balanceCents: 90_000,
+						aprBp: 0,
+						minimumCents: 4_000,
+						inPlan: true,
+					},
+				});
+				expect(added.result).toBe("saved");
+				const debtId = added.result === "saved" ? added.debtId : "";
+				for (const source of world.shared === true ? [admin, member] : [admin]) {
+					const read = await source.debts(0);
+					expect(read.page.plan).toMatchObject({ id: planId, name, paymentCents: 4_000 });
+					expect(read.snapshot.debts.find((d) => d.id === debtId)?.planId).toBe(planId);
+				}
+				const adminRead = await admin.debts(0);
+				if (world.shared === true) expect((await member.debts(0)).page.plan?.id).toBe(planId);
+
+				const basis = adminRead.planMeta?.basis ?? "";
+				const renamed = await admin.editDebtPlan(planId, {
+					requestId: `contract-plan-${unique("e")}`,
+					basis,
+					name: `${name} renamed`,
+				});
+				expect(renamed.result).toBe("saved");
+				const stale = await admin.editDebtPlan(planId, {
+					requestId: `contract-plan-${unique("e")}`,
+					basis: "never-the-plans",
+					name: "Lost",
+				});
+				expect(stale.result).toBe("stale");
+
+				const refusedEnd = await admin.endDebtPlan(planId, {
+					requestId: `contract-plan-${unique("x")}`,
+					basis: (await admin.debts(0)).planMeta?.basis ?? "",
+				});
+				expect(refusedEnd.result).toBe("refused");
+
+				const debtBasis = (await admin.debts(0)).meta[debtId]?.basis ?? "";
+				expect(
+					(
+						await admin.markDebtPaidOff(debtId, {
+							requestId: `contract-plan-${unique("p")}`,
+							basis: debtBasis,
+						})
+					).result,
+				).toBe("saved");
+				const ended = await admin.endDebtPlan(planId, {
+					requestId: `contract-plan-${unique("y")}`,
+					basis: (await admin.debts(0)).planMeta?.basis ?? "",
+				});
+				expect(ended.result).toBe("saved");
+				expect((await admin.debts(0)).page.plan).toBeNull();
+			});
+
+			it("a Member can't set up, change or end a plan: a 403", async () => {
+				const member = await world.open("morticia");
+				const writes = [
+					() => member.addDebtPlan({ requestId: `contract-plan-${unique("m")}`, name: "Sneaky" }),
+					() =>
+						member.editDebtPlan("debt-plan-none", {
+							requestId: `contract-plan-${unique("m")}`,
+							basis: "x",
+							name: "S",
+						}),
+					() =>
+						member.endDebtPlan("debt-plan-none", { requestId: `contract-plan-${unique("m")}`, basis: "x" }),
+				];
+				for (const write of writes) {
+					const error = await write().then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error).toBeInstanceOf(DataSourceError);
+					expect(error instanceof DataSourceError && error.status).toBe(403);
+				}
+			});
+		});
+
 		describe("the Planned costs page: a person adds, changes and removes their own (MR-430 to MR-435)", () => {
 			let n = 0;
 			const requestId = (): string => `contract-planned-${unique("p")}-${String(++n)}`;

@@ -33,7 +33,7 @@ describe("the mock's Debts (the Worker's own core checks, in memory)", () => {
 	});
 
 	it("every scenario reads", async () => {
-		for (const debts of ["list", "empty", "promo", "never", "kinds"] as const) {
+		for (const debts of ["list", "empty", "promo", "never", "kinds", "plan"] as const) {
 			const response = await member({ debts }).debts(0);
 			expect(response.page.empty, debts).toBe(debts === "empty");
 		}
@@ -229,5 +229,159 @@ describe("the mock's Debts (the Worker's own core checks, in memory)", () => {
 		expect(await add("r-income")).toMatchObject({ result: "refused", first: "recurring" });
 		expect(await add("r-paycheck")).toMatchObject({ result: "refused", first: "recurring" });
 		expect(await add("r-bill")).toMatchObject({ result: "saved" });
+	});
+});
+
+describe("the mock's debt management plan (MR-480 to MR-483)", () => {
+	const loan = {
+		name: "Plan Loan",
+		kind: "installment",
+		balanceCents: 90_000,
+		aprBp: 0,
+		minimumCents: 5_000,
+		endDate: "2028-01-01",
+	} as const;
+
+	it("the plan scenario starts with a plan beside debts outside it, and the others have none", async () => {
+		const { page, planMeta, snapshot } = await member({ debts: "plan" }).debts(0);
+		expect(page.plan?.name).toBe("Example Credit Counseling");
+		expect(page.plan?.debts).toHaveLength(3);
+		expect(planMeta).toEqual({ basis: "p1", recurringId: null });
+		expect(snapshot.debts.some((d) => d.planId === undefined && d.status === "active")).toBe(true);
+		for (const debts of ["list", "empty", "promo", "never", "kinds"] as const) {
+			const response = await member({ debts }).debts(0);
+			expect(response.page.plan).toBeNull();
+			expect(response.planMeta).toBeNull();
+		}
+	});
+
+	it("sets up, changes and ends a plan; a Member's call is a 403; a repeat writes once", async () => {
+		const source = admin({ debts: "empty" });
+		const body = { requestId: rid(), name: " Example Plan " };
+		const first = await source.addDebtPlan(body);
+		expect(first.result).toBe("saved");
+		expect(await source.addDebtPlan(body)).toEqual(first);
+		expect(source.debtAudit()).toHaveLength(1);
+		await expect(source.addDebtPlan({ ...body, name: "Other" })).rejects.toMatchObject({ status: 409 });
+		const read = await source.debts(0);
+		expect(read.page.plan?.name).toBe("Example Plan");
+		const planId = read.snapshot.plan?.id ?? "";
+		expect(await source.addDebtPlan({ requestId: rid(), name: "Another" })).toMatchObject({
+			result: "refused",
+			message: "There is already a debt management plan. End it before setting up another.",
+		});
+		const renamed = await source.editDebtPlan(planId, {
+			requestId: rid(),
+			basis: read.planMeta?.basis ?? "",
+			name: "Renamed",
+		});
+		expect(renamed.result).toBe("saved");
+		expect(
+			await source.editDebtPlan(planId, {
+				requestId: rid(),
+				basis: read.planMeta?.basis ?? "",
+				name: "Late",
+			}),
+		).toMatchObject({ result: "stale" });
+		const again = await source.debts(0);
+		expect(
+			await source.endDebtPlan(planId, { requestId: rid(), basis: again.planMeta?.basis ?? "" }),
+		).toMatchObject({ result: "saved", billEnded: false });
+		expect((await source.debts(0)).page.plan).toBeNull();
+		expect(await source.editDebtPlan(planId, { requestId: rid(), basis: "x", name: "Nope" })).toMatchObject({
+			result: "refused",
+		});
+		expect(await source.editDebtPlan("nope", { requestId: rid(), basis: "x", name: "Nope" })).toMatchObject({
+			result: "gone",
+		});
+		const error = await member({ debts: "plan" })
+			.addDebtPlan({ requestId: rid(), name: "X" })
+			.then(
+				() => undefined,
+				(e: unknown) => e,
+			);
+		expect(error instanceof DataSourceError && error.status).toBe(403);
+	});
+
+	it("refuses a blank name and a bill that is a paycheck or not there", async () => {
+		const source = admin({ debts: "empty" });
+		expect(await source.addDebtPlan({ requestId: rid(), name: " " })).toMatchObject({
+			result: "refused",
+			first: "name",
+		});
+		expect(
+			await source.addDebtPlan({ requestId: rid(), name: "P", recurringId: "recurring-nope" }),
+		).toMatchObject({ result: "refused", first: "recurring" });
+		expect(
+			await source.addDebtPlan({ requestId: rid(), name: "P", recurringId: "recurring-001" }),
+		).toMatchObject({ result: "refused", first: "recurring" });
+	});
+
+	it("enrols a card or a loan with the plan's rate and amount, refuses another kind and an own bill, and keeps or clears the plan on an edit", async () => {
+		const source = admin({ debts: "plan" });
+		const planId = (await source.debts(0)).snapshot.plan?.id ?? "";
+		const made = await source.addDebt({ requestId: rid(), debt: loan, planId });
+		expect(made.result).toBe("saved");
+		const id = made.result === "saved" ? made.debtId : "";
+		expect((await source.debts(0)).snapshot.debts.find((d) => d.id === id)).toMatchObject({
+			planId,
+			aprBp: 0,
+		});
+		const deal = {
+			name: "Deal",
+			kind: "promo_purchase",
+			balanceCents: 1_000,
+			aprBp: 0,
+			minimumCents: 100,
+			promoDeadline: "2027-06-01",
+		} as const;
+		expect(await source.addDebt({ requestId: rid(), debt: deal, planId })).toMatchObject({
+			result: "refused",
+			first: "plan",
+		});
+		expect(
+			await source.addDebt({ requestId: rid(), debt: loan, planId, recurringId: "recurring-004" }),
+		).toMatchObject({ result: "refused", first: "recurring" });
+		expect(await source.addDebt({ requestId: rid(), debt: loan, planId: "nope" })).toMatchObject({
+			result: "refused",
+			first: "plan",
+		});
+		const basis = (await source.debts(0)).meta[id]?.basis ?? "";
+		const kept = await source.editDebt(id, {
+			requestId: rid(),
+			basis,
+			debt: { ...loan, minimumCents: 6_000 },
+		});
+		expect(kept.result).toBe("saved");
+		expect((await source.debts(0)).snapshot.debts.find((d) => d.id === id)).toMatchObject({
+			planId,
+			minimumCents: 6_000,
+		});
+		const basis2 = (await source.debts(0)).meta[id]?.basis ?? "";
+		await source.editDebt(id, { requestId: rid(), basis: basis2, debt: loan, planId: null });
+		expect((await source.debts(0)).snapshot.debts.find((d) => d.id === id)?.planId).toBeUndefined();
+	});
+
+	it("can't end the plan while a debt in it is open; paying every one off lets it end", async () => {
+		const source = admin({ debts: "plan" });
+		const read = await source.debts(0);
+		const planId = read.snapshot.plan?.id ?? "";
+		const refused = await source.endDebtPlan(planId, { requestId: rid(), basis: read.planMeta?.basis ?? "" });
+		expect(refused).toMatchObject({
+			result: "refused",
+			message: "To end the plan, mark every debt in it paid off first.",
+		});
+		for (const debt of read.snapshot.debts.filter((d) => d.planId === planId)) {
+			const basis = (await source.debts(0)).meta[debt.id]?.basis ?? "";
+			expect(await source.markDebtPaidOff(debt.id, { requestId: rid(), basis })).toMatchObject({
+				result: "saved",
+				recurringEnded: false,
+			});
+		}
+		const after = await source.debts(0);
+		expect(after.page.plan?.canEnd).toBe(true);
+		expect(
+			await source.endDebtPlan(planId, { requestId: rid(), basis: after.planMeta?.basis ?? "" }),
+		).toMatchObject({ result: "saved" });
 	});
 });

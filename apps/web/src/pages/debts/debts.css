@@ -67,6 +67,7 @@
 }
 
 .debts-glance,
+.debts-plan,
 .debts-payoff {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -74,6 +75,7 @@
 	max-width: 56rem;
 }
 .debts-glance > *,
+.debts-plan > *,
 .debts-payoff > * {
 	margin: 0;
 	min-width: 0;
@@ -82,6 +84,29 @@
 	font-size: var(--hb-text-lg);
 	font-weight: 600;
 	overflow-wrap: anywhere;
+}
+/* The debt management plan: its own debts sit in the same card grid as the debt cards, and the line "In the plan" on a card is plain
+   words in a heavier weight (no colour), so it reads in forced colours too. */
+.debts-plan-debts {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+}
+.debts-plan-debts > * {
+	margin: 0;
+	min-width: 0;
+}
+.debts-plan-debt {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+}
+.debts-plan-debt > * {
+	margin: 0;
+	min-width: 0;
+}
+.debts-in-plan {
+	font-weight: 600;
 }
 .debts-warnings ul {
 	margin: 0;

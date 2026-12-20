@@ -7,7 +7,9 @@
 import {
 	aprText,
 	centsInputText,
+	DEBT_KINDS,
 	debtCheck,
+	isPlanKind,
 	parseAmountText,
 	parseRateText,
 	type Debt,
@@ -32,6 +34,8 @@ export interface DebtFormInput {
 	readonly recurringId: string;
 	/** This is the family loan (only for money owed to a person): tagged money in and out change its balance. */
 	readonly tracksFamilyLoan: boolean;
+	/** In the household's debt management plan (a credit card or a loan only): the rate and payment are then the plan's. */
+	readonly inPlan: boolean;
 }
 
 export type DebtFormErrors = Readonly<Partial<Record<DebtField, string>>>;
@@ -103,6 +107,7 @@ export const DEBT_FORM_FIELDS: Readonly<Record<DebtKind, KindFields>> = {
 export const DEBT_FORM_ORDER: readonly DebtField[] = [
 	"name",
 	"kind",
+	"plan",
 	"balance",
 	"apr",
 	"minimum",
@@ -123,7 +128,12 @@ export const blankDebtForm = (): DebtFormInput => ({
 	deferredText: "",
 	recurringId: "",
 	tracksFamilyLoan: false,
+	inPlan: false,
 });
+
+/** The kinds the form offers: all of them, or only a credit card and a loan once the debt is in the plan. */
+export const kindsFor = (inPlan: boolean): readonly DebtKind[] =>
+	DEBT_KINDS.filter((kind) => !inPlan || isPlanKind(kind));
 
 /** The form for a saved debt (what a person edits starts from what is saved). */
 export function debtFormOf(debt: Debt, recurringId: string | null): DebtFormInput {
@@ -131,18 +141,32 @@ export function debtFormOf(debt: Debt, recurringId: string | null): DebtFormInpu
 		name: debt.name,
 		kind: debt.kind,
 		balanceText: centsInputText(debt.balanceCents),
-		aprText: debt.kind === "informal" || debt.aprBp === 0 ? "" : aprText(debt.aprBp).replace("%", ""),
+		// A rate of 0 in the plan is a rate (the agency waived it), so it reads "0"; elsewhere a blank rate means none.
+		aprText:
+			debt.kind === "informal"
+				? ""
+				: debt.aprBp === 0
+					? debt.planId === undefined
+						? ""
+						: "0"
+					: aprText(debt.aprBp).replace("%", ""),
 		minimumText: debt.minimumCents === 0 ? "" : centsInputText(debt.minimumCents),
 		endDate: debt.endDate ?? "",
 		promoDeadline: debt.promoDeadline ?? "",
 		deferredText: debt.deferredInterestCents === 0 ? "" : centsInputText(debt.deferredInterestCents),
 		recurringId: recurringId ?? "",
 		tracksFamilyLoan: debt.tracksFamilyLoan === true,
+		inPlan: debt.planId !== undefined,
 	};
 }
 
 export type DebtFormRead =
-	| { readonly ok: true; readonly input: DebtInput }
+	| {
+			readonly ok: true;
+			/** What is sent as the debt (the plan is sent beside it as `planId`). */
+			readonly input: DebtInput;
+			readonly inPlan: boolean;
+	  }
 	| { readonly ok: false; readonly errors: DebtFormErrors; readonly first: DebtField };
 
 /** Reads the form: the typed text into numbers (only the fields the kind shows), then core's check. */
@@ -187,10 +211,11 @@ export function debtFormRead(form: DebtFormInput): DebtFormRead {
 		...(deferredInterestCents === undefined ? {} : { deferredInterestCents }),
 		...(shows.familyLoan && form.tracksFamilyLoan ? { tracksFamilyLoan: true } : {}),
 	};
-	const checked = debtCheck(input);
+	const inPlan = form.inPlan;
+	const checked = debtCheck({ ...input, inPlan });
 	// A typed problem is shown, and core's words for the other fields with it.
 	const merged: Partial<Record<DebtField, string>> = { ...(checked.ok ? {} : checked.errors), ...errors };
 	const first = DEBT_FORM_ORDER.find((field) => Object.hasOwn(merged, field));
 	if (first !== undefined) return { ok: false, errors: merged, first };
-	return { ok: true, input };
+	return { ok: true, input, inPlan };
 }

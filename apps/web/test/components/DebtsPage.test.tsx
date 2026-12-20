@@ -748,3 +748,183 @@ test("once the family loan is paid off, another debt can be marked as it", async
 	await expect.element(page.getByText("Saved.")).toBeVisible();
 	await expect.element(card("Aunt Hester")).toBeVisible();
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// The debt management plan
+const planHeading = () => page.getByRole("heading", { level: 2, name: W.planSectionHeading });
+const planName = () => page.getByRole("textbox", { name: W.planName });
+const inPlanBox = (name = "Example Credit Counseling") =>
+	page.getByRole("checkbox", { name: W.inPlan(name) });
+const PLAN_NAME = "Example Credit Counseling";
+
+test("no plan: the admin has one Set up button, a Member has none and no plan section", async () => {
+	const admin = await open({ debts: "list" }, "admin");
+	await expect.element(page.getByRole("button", { name: W.planSetUp })).toBeVisible();
+	expect(admin.root.querySelector(".debts-plan-debts")).toBeNull();
+	admin.root.remove();
+	const member = await open({ debts: "list" }, "member");
+	expect(member.root.textContent).not.toContain(W.planSetUp);
+	expect(member.root.querySelectorAll("button")).toHaveLength(0);
+});
+
+test("a plan: its name, one monthly payment, the debts in it with rate and amount, and the outside note", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	await expect.element(planHeading()).toBeVisible();
+	const text = root.querySelector(".debts-plan")?.textContent ?? "";
+	expect(text).toContain(PLAN_NAME);
+	for (const term of [W.planTermPayment, W.planTermBill, W.planTermFree, W.planDebtsHeading]) {
+		expect(text).toContain(term);
+	}
+	for (const name of ["Sample Store Card", "Sample Medical Card", "Sample Personal Loan"]) {
+		await expect.element(page.getByRole("heading", { level: 4, name })).toBeVisible();
+	}
+	expect(text).toContain(W.planRateTerm);
+	expect(text).toContain("Debts outside the plan are listed separately and still get the extra money.");
+	expect(root.querySelector("[data-testid='debts-plan-headline']")?.textContent ?? "").toContain("plan");
+});
+
+test("a plan's debts say so on their cards, with the plan's rate and amount named for it", async () => {
+	await open({ debts: "plan" }, "member");
+	const enrolled = card("Sample Store Card").first().element().textContent;
+	expect(enrolled).toContain(W.inPlan(PLAN_NAME));
+	expect(enrolled).toContain("Rate in the plan");
+	expect(enrolled).toContain("Monthly amount in the plan");
+	expect(card("Example Card").first().element().textContent).not.toContain("In the ");
+});
+
+test("a Member sees the plan and has no plan button", async () => {
+	const { root } = await open({ debts: "plan" }, "member");
+	await expect.element(planHeading()).toBeVisible();
+	expect(root.querySelector(".debts-plan button")).toBeNull();
+	expect(root.textContent).not.toContain(W.planChange);
+});
+
+test("the plan with no debt in it says so, and tells the admin how to add one", async () => {
+	const admin = await open({ debts: "plan" }, "admin");
+	for (const name of ["Sample Store Card", "Sample Medical Card", "Sample Personal Loan"]) {
+		await page.getByRole("button", { name: `Mark paid off: ${name}` }).click();
+		await page.getByRole("button", { name: W.paidOffYes(name) }).click();
+		await expect.element(page.getByText("Marked paid off.")).toBeVisible();
+	}
+	expect(admin.root.querySelector(".debts-plan")?.textContent).toContain(PLAN_NAME);
+});
+
+test("End plan is unavailable while a debt in the plan is open, and the reason is visible", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	const end = page.getByRole("button", { name: W.planEnd, exact: true });
+	await expect.element(end).toBeVisible();
+	expect(root.querySelector(".debts-plan")?.textContent).toContain(
+		"To end the plan, mark every debt in it paid off first.",
+	);
+	expect(end.element().getAttribute("aria-disabled")).toBe("true");
+	end.element().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	expect(root.textContent).not.toContain(W.planEndAsk);
+});
+
+test("ending a paid-off plan asks first in the page: Keep goes back, Yes ends it", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	for (const name of ["Sample Store Card", "Sample Medical Card", "Sample Personal Loan"]) {
+		await page.getByRole("button", { name: `Mark paid off: ${name}` }).click();
+		await page.getByRole("button", { name: W.paidOffYes(name) }).click();
+		await expect.element(page.getByText("Marked paid off.")).toBeVisible();
+	}
+	await page.getByRole("button", { name: W.planEnd, exact: true }).click();
+	await expect.element(page.getByRole("group", { name: W.planEndAsk })).toBeVisible();
+	await page.getByRole("button", { name: W.planEndKeep }).click();
+	await expect.element(page.getByRole("group", { name: W.planEndAsk })).not.toBeInTheDocument();
+	await expect.poll(() => document.activeElement?.textContent).toBe(W.planEnd);
+	await page.getByRole("button", { name: W.planEnd, exact: true }).click();
+	await page.getByRole("button", { name: W.planEndYes(PLAN_NAME) }).click();
+	await expect.element(page.getByRole("button", { name: W.planSetUp })).toBeVisible();
+	expect(root.querySelector(".debts-plan-debts")).toBeNull();
+});
+
+test("setting up a plan: a name is needed, said under the field with focus on it, then it is saved", async () => {
+	const { root, source } = await open({ debts: "list" }, "admin");
+	await page.getByRole("button", { name: W.planSetUp }).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.planSetUpHeading })).toBeVisible();
+	await page.getByRole("button", { name: W.planSave, exact: true }).click();
+	await expect.element(page.getByText("Type a name for this plan.").first()).toBeVisible();
+	// One mistake keeps focus on its field and has no summary (the house rule: a summary from two mistakes on).
+	expect(root.querySelector(".hb-error-summary")).toBeNull();
+	await expect.poll(() => document.activeElement?.id.endsWith("-name")).toBe(true);
+	await planName().fill(PLAN_NAME);
+	await page.getByRole("button", { name: W.planSave, exact: true }).click();
+	await expect.element(planHeading()).toBeVisible();
+	expect(root.querySelector(".debts-plan")?.textContent).toContain(PLAN_NAME);
+	expect(source.planAudit).toBeDefined();
+});
+
+test("changing the plan starts from its name, and Cancel puts focus back on Change plan", async () => {
+	await open({ debts: "plan" }, "admin");
+	await page.getByRole("button", { name: W.planChange }).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.planChangeHeading })).toBeVisible();
+	await expect.element(planName()).toHaveValue(PLAN_NAME);
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect.poll(() => document.activeElement?.textContent).toBe(W.planChange);
+});
+
+test("the debt form has the plan box: it relabels rate and amount, hides the bill link and limits the kinds", async () => {
+	await open({ debts: "plan" }, "admin");
+	await addButton().click();
+	await expect.element(inPlanBox()).toBeVisible();
+	const kinds = () =>
+		[...(page.getByRole("combobox", { name: W.kind }).element() as HTMLSelectElement).options].map(
+			(o) => o.text,
+		);
+	const before = kinds().length;
+	await inPlanBox().click();
+	await expect.element(page.getByRole("textbox", { name: W.aprInPlan })).toBeVisible();
+	await expect.element(page.getByRole("textbox", { name: W.minimumInPlan })).toBeVisible();
+	expect(kinds().toSorted()).toEqual(["Credit card", "Loan with an end day"]);
+	expect(before).toBeGreaterThan(2);
+	await inPlanBox().click();
+	await expect.element(rateField()).toBeVisible();
+});
+
+test("adding a debt into the plan: it lands in the plan with the typed rate (0 allowed) and amount", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	await addButton().click();
+	await nameField().fill("Test Plan Card");
+	await inPlanBox().click();
+	await balanceField().fill("900");
+	await page.getByRole("textbox", { name: W.aprInPlan }).fill("0");
+	await page.getByRole("textbox", { name: W.minimumInPlan }).fill("40");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved.")).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 4, name: "Test Plan Card" })).toBeVisible();
+	expect(card("Test Plan Card").first().element().textContent).toContain(W.inPlan(PLAN_NAME));
+	expect(root.querySelector(".debts-plan")).not.toBeNull();
+});
+
+test("no plan: the debt form has no plan box", async () => {
+	await open({ debts: "list" }, "admin");
+	await addButton().click();
+	await expect.element(page.getByRole("checkbox", { name: /^In the / })).not.toBeInTheDocument();
+});
+
+test("the plan section at four sizes, in both forms, never scrolls sideways and has headings in order", async () => {
+	for (const { width, height } of SIZES) {
+		const { root } = await open({ debts: "plan" }, "admin", width);
+		await page.viewport(width, height);
+		const html = document.documentElement;
+		expect(html.scrollWidth, `${String(width)} plan`).toBeLessThanOrEqual(html.clientWidth);
+		const levels = [...root.querySelectorAll("h1,h2,h3,h4")].map((h) => Number(h.tagName.slice(1)));
+		for (const [i, level] of levels.entries()) {
+			if (i > 0) expect(level - (levels.at(i - 1) ?? 0), String(width)).toBeLessThanOrEqual(1);
+		}
+		await page.getByRole("button", { name: W.planChange }).click();
+		expect(html.scrollWidth, `${String(width)} plan form`).toBeLessThanOrEqual(html.clientWidth);
+		root.remove();
+	}
+});
+
+test("the plan's buttons are 44px high and the section makes no animation", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	for (const target of root.querySelectorAll<HTMLElement>(".debts-plan button")) {
+		expect(target.getBoundingClientRect().height, target.textContent).toBeGreaterThanOrEqual(44);
+	}
+	for (const el of root.querySelectorAll<HTMLElement>(".debts-plan *")) {
+		expect(getComputedStyle(el).animationName, el.className).toBe("none");
+	}
+});

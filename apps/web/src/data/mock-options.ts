@@ -81,7 +81,7 @@ export interface MockOptions {
 	readonly envelopes?: EnvelopesScenario;
 	/** Which plans the Savings plans page starts with (`?plans=list|empty|lean`); none = the usual household. */
 	readonly plans?: PlansScenario;
-	/** Which debts the Debts page starts with (`?debts=list|empty|promo|never|kinds`); none = the usual household. */
+	/** Which debts the Debts page starts with (`?debts=list|empty|promo|never|kinds|plan`); none = the usual household. */
 	readonly debts?: DebtsScenario;
 	/** Which planned costs the Planned costs page starts with (`?planned=list|empty`); none = nothing planned, so every other page reads the ordinary household. */
 	readonly planned?: PlannedScenario;
@@ -165,6 +165,7 @@ export const MOCK_DEBTS_STARTS = [
 	"promo",
 	"never",
 	"kinds",
+	"plan",
 ] as const satisfies readonly DebtsScenario[];
 
 /** The households the mock Savings plans page can start with (`?plans=...`). */

@@ -109,6 +109,10 @@ import type {
 	DebtCreateBody,
 	DebtEditBody,
 	DebtPaidOffBody,
+	DebtPlanCreateBody,
+	DebtPlanEditBody,
+	DebtPlanEndBody,
+	DebtPlanWriteResult,
 	DebtsResponse,
 	DebtWriteResult,
 	FundCorrectionBody,
@@ -889,6 +893,14 @@ export interface DataSource {
 	editDebt(id: string, body: DebtEditBody): Promise<DebtWriteResult>;
 	/** Marks a debt paid off (admin only): its row stays, with the day, and the payment it is linked to ends. */
 	markDebtPaidOff(id: string, body: DebtPaidOffBody): Promise<DebtWriteResult>;
+	/**
+	 * The debt management plan (MR-480 to MR-483; admin only, a Member's call rejects with status 403): set it up with a name and
+	 * optionally the one bill that pays it, change it (`basis` is `planMeta.basis` as read), or end it (refused until every debt
+	 * enrolled in it is paid off). Each answers `saved`, `refused`, `stale` or `gone`; a repeat of one press writes once.
+	 */
+	addDebtPlan(body: DebtPlanCreateBody): Promise<DebtPlanWriteResult>;
+	editDebtPlan(id: string, body: DebtPlanEditBody): Promise<DebtPlanWriteResult>;
+	endDebtPlan(id: string, body: DebtPlanEndBody): Promise<DebtPlanWriteResult>;
 	/**
 	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
 	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and
