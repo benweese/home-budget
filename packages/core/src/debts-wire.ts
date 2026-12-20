@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { DEBT_PLAN_NAME_MAX, type DebtPlan } from "./debt-plans.ts";
 import {
 	DEBT_KINDS,
 	DEBT_MAX_APR_BP,
@@ -52,6 +53,16 @@ export const debtSchema: z.ZodType<Debt> = z.object({
 	status: z.enum(["active", "paid_off"]),
 	endedAt: opt(day),
 	tracksFamilyLoan: opt(z.boolean()),
+	planId: opt(id),
+});
+
+/** A debt management plan as the snapshot carries it (MR-480). */
+export const debtPlanSchema: z.ZodType<DebtPlan> = z.object({
+	id,
+	name: z.string().min(1).max(DEBT_PLAN_NAME_MAX),
+	status: z.enum(["active", "ended"]),
+	endedAt: opt(day),
+	billLinked: z.boolean(),
 });
 
 /** What the form sends. The length of the name and the kind's own rules are `debtCheck`'s, so only the shape is checked here (and a key it does not know is refused, never dropped). */
@@ -66,6 +77,7 @@ export const debtInputSchema: z.ZodType<DebtInput> = z
 		promoDeadline: opt(z.string().max(32)),
 		deferredInterestCents: opt(z.number().int()),
 		tracksFamilyLoan: opt(z.boolean()),
+		inPlan: opt(z.boolean()),
 	})
 	.strict();
 
@@ -74,6 +86,7 @@ export const debtsSnapshotSchema: z.ZodType<DebtsSnapshot> = z.object({
 	debts: z.array(debtSchema),
 	extraCents: cents,
 	paychecksLeft: z.record(id, z.number().int().min(0)),
+	plan: opt(debtPlanSchema),
 });
 
 export const promoReminderSchema: z.ZodType<PromoReminder> = z.object({

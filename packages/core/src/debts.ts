@@ -57,7 +57,15 @@ export interface Debt {
 	 * "family loan payback" takes from it (MR-137), and the dashboard's Owed card reads it. At most one active debt is.
 	 */
 	readonly tracksFamilyLoan?: boolean | undefined;
+	/**
+	 * The debt management plan this debt is enrolled in (MR-480), or none. An enrolled debt's `aprBp` is its lowered rate in the plan and
+	 * `minimumCents` is the monthly amount the agency applies to it. It is never a payoff target: extra money does not reach it (MR-481).
+	 */
+	readonly planId?: string | undefined;
 }
+
+/** The kinds that may be enrolled in a debt management plan (MR-480): the ones an agency takes in. */
+export const isPlanKind = (kind: DebtKind): boolean => kind === "revolving" || kind === "installment";
 
 /** Which kinds take extra money (everything else is paid its minimum and no more). */
 export const isPayoffTarget = (kind: DebtKind): boolean =>
@@ -93,7 +101,8 @@ export type DebtField =
 	| "endDate"
 	| "promoDeadline"
 	| "deferredInterest"
-	| "familyLoan";
+	| "familyLoan"
+	| "plan";
 
 /** What the form sends, already read into numbers (the page parses the typed text). */
 export interface DebtInput {
@@ -106,6 +115,8 @@ export interface DebtInput {
 	readonly promoDeadline?: string | undefined;
 	readonly deferredInterestCents?: number | undefined;
 	readonly tracksFamilyLoan?: boolean | undefined;
+	/** The debt is to be enrolled in the active debt management plan (the plan's id travels beside it, not in it). */
+	readonly inPlan?: boolean | undefined;
 }
 
 /** The debt as it would be saved. */
@@ -120,6 +131,8 @@ export interface DebtDraft {
 	readonly deferredInterestCents: number;
 	/** Only ever `true` (a debt that isn't the family loan carries nothing). */
 	readonly tracksFamilyLoan?: true;
+	/** Only ever `true` (a debt outside a plan carries nothing). */
+	readonly inPlan?: true;
 }
 
 export type DebtCheck =
@@ -134,6 +147,7 @@ export type DebtCheck =
 const FIELD_ORDER: readonly DebtField[] = [
 	"name",
 	"kind",
+	"plan",
 	"balance",
 	"apr",
 	"minimum",
@@ -142,6 +156,10 @@ const FIELD_ORDER: readonly DebtField[] = [
 	"deferredInterest",
 	"familyLoan",
 ];
+
+/** Said when a debt that is not a credit card or a loan is put in a plan. */
+export const PLAN_KIND_WORDS =
+	"Only a credit card or a loan with an end day can be in a debt management plan.";
 
 const isCents = (n: number): boolean => Number.isSafeInteger(n) && n >= 0 && n <= DEBT_MAX_CENTS;
 
@@ -153,7 +171,9 @@ const isCents = (n: number): boolean => Number.isSafeInteger(n) && n >= 0 && n <
  * - a promo purchase needs a rate (what is charged back if the deadline is missed), a deadline and a payment of more than $0.00; the interest so far is optional;
  * - a payment plan needs a payment of more than $0.00 and may have a rate and an end day;
  * - money owed to a person has no rate (blank or 0 is fine, anything else is refused), no end day and no deadline, and may have no set payment;
- *   only that kind may be marked as the family loan (`tracksFamilyLoan`).
+ *   only that kind may be marked as the family loan (`tracksFamilyLoan`);
+ * - a debt in a debt management plan (`inPlan`) is a credit card or a loan with an end day only (MR-480); its rate is the plan's (0 is fine) and its payment
+ *   the monthly amount the agency applies to it, so the rules above hold for it as they do for the kind.
  * A field that does not apply to the kind is refused rather than dropped, so nothing is saved that the page did not show.
  */
 export function debtCheck(input: DebtInput): DebtCheck {
@@ -214,6 +234,10 @@ export function debtCheck(input: DebtInput): DebtCheck {
 		errors.familyLoan = "Only money owed to a person can be the family loan.";
 	}
 
+	if (input.inPlan === true && !isPlanKind(kind)) {
+		errors.plan = PLAN_KIND_WORDS;
+	}
+
 	const first = FIELD_ORDER.find((field) => Object.hasOwn(errors, field));
 	if (first !== undefined) return { ok: false, errors, first };
 	const debt: DebtDraft = {
@@ -226,6 +250,7 @@ export function debtCheck(input: DebtInput): DebtCheck {
 		...(endDate === undefined ? {} : { endDate }),
 		...(promoDeadline === undefined ? {} : { promoDeadline }),
 		...(input.tracksFamilyLoan === true ? { tracksFamilyLoan: true as const } : {}),
+		...(input.inPlan === true ? { inPlan: true as const } : {}),
 	};
 	return { ok: true, debt };
 }

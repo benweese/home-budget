@@ -466,3 +466,132 @@ describe("monthsText", () => {
 		expect(monthsText(24)).toBe("2 years");
 	});
 });
+
+describe("simulatePayoff: debts in a debt management plan (MR-481)", () => {
+	const inPlan = (
+		id: string,
+		kind: "revolving" | "installment",
+		balance: number,
+		apr: number,
+		minimum: number,
+	) => debt({ id, kind, balanceCents: balance, aprBp: apr, minimumCents: minimum, planId: "plan-1" });
+
+	// Plan debts: A $300.00 at 12% for $200.00 a month, B $40.00 at 0% for $100.00 a month. Outside: O $500.00 at 24%, $50.00 a month.
+	// Month 1: A 30,000 + 300 interest, paid 20,000, leaves 10,300. B paid 4,000 (all it owes) and frees 6,000, which goes to A: 4,300.
+	// Month 2: A 4,300 + 43 interest = 4,343: paid in full, and the 15,657 left over of its $200.00 has no other plan debt to go to.
+	const a = inPlan("a", "revolving", 30_000, 1200, 20_000);
+	const b = inPlan("b", "installment", 4_000, 0, 10_000);
+	const o = card("o", 50_000, 2400, 5_000);
+	const both = (extra: number) => run([a, b, o], extra);
+
+	it("the freed money stays in the plan and finishes the other plan debt a month early", () => {
+		const { plan } = both(0);
+		const m1 = plan.steps.at(0);
+		expect(m1?.payments.find((p) => p.debtId === "a")).toMatchObject({
+			interestCents: 300,
+			paidCents: 26_000,
+			balanceCents: 4_300,
+		});
+		expect(m1?.payments.find((p) => p.debtId === "b")).toMatchObject({ paidCents: 4_000, balanceCents: 0 });
+		const m2 = plan.steps.at(1);
+		expect(m2?.payments.find((p) => p.debtId === "a")).toMatchObject({
+			interestCents: 43,
+			paidCents: 4_343,
+			balanceCents: 0,
+		});
+		expect(plan.order.filter((c) => c.debtId !== "o").map((c) => [c.debtId, c.month])).toEqual([
+			["b", 1],
+			["a", 2],
+		]);
+	});
+
+	it("never leaks into the outside debts: with no extra money the card is paid its $50.00 and no more", () => {
+		const { plan } = both(0);
+		// Month 1 on the outside card: 50,000 + 1,000 interest, $50.00 paid, even though the plan freed money.
+		expect(plan.steps.at(0)?.payments.find((p) => p.debtId === "o")).toMatchObject({
+			interestCents: 1_000,
+			paidCents: 5_000,
+			balanceCents: 46_000,
+		});
+		// Month 2: the plan's last payment is smaller than its $200.00, and the 15,657 left over still does not reach the card.
+		expect(plan.steps.at(1)?.payments.find((p) => p.debtId === "o")).toMatchObject({
+			interestCents: 920,
+			paidCents: 5_000,
+			balanceCents: 41_920,
+		});
+	});
+
+	it("extra money goes only to the outside debts, never to a plan debt", () => {
+		const { plan } = both(10_000);
+		// Month 1: the plan is exactly as before; the outside card gets its $50.00 and the $100.00 extra.
+		expect(plan.steps.at(0)?.payments.find((p) => p.debtId === "a")?.paidCents).toBe(26_000);
+		expect(plan.steps.at(0)?.payments.find((p) => p.debtId === "o")).toMatchObject({
+			paidCents: 15_000,
+			balanceCents: 36_000,
+		});
+		expect(plan.order.find((c) => c.debtId === "a")?.month).toBe(2);
+	});
+
+	it("the plan's own timeline is the same with or without extra money, and in avalanche and snowball", () => {
+		const timeline = (plan: ReturnType<typeof run>["plan"]) =>
+			plan.steps.map((s) => s.payments.filter((p) => p.debtId !== "o"));
+		const zero = both(0);
+		const lots = both(50_000);
+		expect(timeline(lots.plan)).toEqual(timeline(zero.plan).slice(0, timeline(lots.plan).length));
+		expect(timeline(zero.snowball)).toEqual(timeline(zero.plan));
+		expect(timeline(lots.snowball)).toEqual(timeline(lots.plan).slice(0, timeline(lots.snowball).length));
+	});
+
+	it("freed money goes to the highest plan rate first, then the smaller balance, then the id", () => {
+		// P pays $100.00 and owes $10.00; Q (10%), R (20%) and S (20%, smaller balance) are each paid $10.00 a month.
+		// The $90.00 P frees goes to R? No: S has the same rate as R and the smaller balance, so S first.
+		const p = inPlan("p", "revolving", 1_000, 0, 10_000);
+		const q = inPlan("q", "revolving", 100_000, 1000, 1_000);
+		const r = inPlan("r", "revolving", 100_000, 2000, 1_000);
+		const s = inPlan("s", "revolving", 50_000, 2000, 1_000);
+		const { plan } = run([p, q, r, s], 0);
+		const m1 = plan.steps.at(0)?.payments ?? [];
+		const paid = (id: string) => m1.find((x) => x.debtId === id)?.paidCents;
+		// 9,000 freed: S takes all of it (its balance after interest and minimum is far above), so R and Q stay at their $10.00.
+		expect(paid("p")).toBe(1_000);
+		expect(paid("s")).toBe(1_000 + 9_000);
+		expect(paid("r")).toBe(1_000);
+		expect(paid("q")).toBe(1_000);
+	});
+
+	it("a tie on rate and balance goes to the smaller id", () => {
+		const p = inPlan("p", "revolving", 1_000, 0, 10_000);
+		const x = inPlan("x", "revolving", 50_000, 2000, 1_000);
+		const y = inPlan("y", "revolving", 50_000, 2000, 1_000);
+		const m1 = run([p, y, x], 0).plan.steps.at(0)?.payments ?? [];
+		expect(m1.find((q) => q.debtId === "x")?.paidCents).toBe(10_000);
+		expect(m1.find((q) => q.debtId === "y")?.paidCents).toBe(1_000);
+	});
+
+	it("a plan debt with no other plan debt to hand money to just has its payment cut to what it owes", () => {
+		const alone = inPlan("solo", "revolving", 5_000, 0, 10_000);
+		const { plan } = run([alone, o], 0);
+		expect(plan.steps.at(0)?.payments.find((p) => p.debtId === "solo")?.paidCents).toBe(5_000);
+		expect(plan.steps.at(0)?.payments.find((p) => p.debtId === "o")?.paidCents).toBe(5_000);
+	});
+
+	it("a household with nobody in a plan gets the answer it always did", () => {
+		const plain = [card("a", 30_000, 1200, 20_000), card("b", 4_000, 0, 10_000), o];
+		const marked = plain.map((x) => ({ ...x, planId: undefined }));
+		expect(JSON.stringify(run(marked, 10_000))).toBe(JSON.stringify(run(plain, 10_000)));
+		// With no plan, the freed $60.00 of b's payment goes by the usual rule: the highest rate first, which is the outside card.
+		expect(
+			run(plain, 0)
+				.plan.steps.at(0)
+				?.payments.find((p) => p.debtId === "o")?.paidCents,
+		).toBe(11_000);
+	});
+
+	it("a plan debt that never clears is reported while the outside debts still finish", () => {
+		const stuck = inPlan("stuck", "revolving", 900_000, 2999, 15_000);
+		const { plan } = run([stuck, o], 0);
+		expect(plan.status).toBe("never");
+		expect(plan.warnings.find((w) => w.kind === "never_pays_off")).toMatchObject({ debtIds: ["stuck"] });
+		expect(plan.order.map((c) => c.debtId)).toEqual(["o"]);
+	});
+});

@@ -14,6 +14,7 @@ import {
 	type DebtKind,
 	type PromoReminder,
 } from "./debts.ts";
+import { planSummary, type DebtPlan } from "./debt-plans.ts";
 import { monthsText, simulatePayoff, type PayoffPlan } from "./debts-payoff.ts";
 import { daysBetween, type IsoDate } from "./dates.ts";
 import { formatMoney } from "./format.ts";
@@ -25,6 +26,8 @@ export interface DebtsSnapshot {
 	readonly extraCents: number;
 	/** Paydays on or before each promo deadline, by debt id (the caller counts them from the schedule). */
 	readonly paychecksLeft: Readonly<Record<string, number>>;
+	/** The household's debt management plan, when it has one (MR-480). Only an active plan is shown. */
+	readonly plan?: DebtPlan | undefined;
 }
 
 export interface DebtKindWords {
@@ -91,6 +94,49 @@ export interface DebtRow {
 	readonly promoNear: boolean;
 	/** This is the family loan: tagged money in and out change its balance (MR-137). */
 	readonly tracksFamilyLoan: boolean;
+	/** "In the Example plan" for an active debt enrolled in the active plan; empty otherwise. */
+	readonly planText: string;
+}
+
+/** One debt inside the plan: its rate in the plan, its monthly amount and when it is paid off. */
+export interface PlanDebtRow {
+	readonly debtId: string;
+	readonly name: string;
+	readonly status: "paid_off" | "never";
+	/** "No interest" or "6.5% a year". */
+	readonly rateText: string;
+	readonly aprBp: number;
+	readonly monthlyCents: number;
+	/** "$200.00 a month". */
+	readonly monthlyText: string;
+	/** "Paid off by Feb 3, 2027" or "Does not pay off at this amount". */
+	readonly payoffText: string;
+}
+
+/** The debt management plan on the page (MR-482): one monthly payment, the debts it covers and when it is paid off. */
+export interface DebtPlanSection {
+	readonly id: string;
+	readonly name: string;
+	readonly state: "paid_off" | "never" | "none";
+	readonly billLinked: boolean;
+	readonly billText: string;
+	/** The one monthly payment: the sum of the enrolled debts' amounts. */
+	readonly paymentCents: number;
+	readonly paymentText: string;
+	readonly headline: string;
+	readonly months: number;
+	readonly debtFreeDate?: IsoDate;
+	readonly totalInterestCents: number;
+	readonly totalPaidCents: number;
+	/** The interest inside the plan in words (empty when the plan never pays off or has no debt). */
+	readonly interestText: string;
+	readonly debts: readonly PlanDebtRow[];
+	/** A fixed line: debts outside the plan are listed separately and still get the extra money. */
+	readonly outsideNote: string;
+	/** The admin may end the plan: every debt enrolled in it is paid off (or none is). */
+	readonly canEnd: boolean;
+	/** Why it can't be ended yet; empty when it can. */
+	readonly endHint: string;
 }
 
 export interface DebtTotals {
@@ -127,6 +173,8 @@ export interface DebtsPage {
 	readonly nextPromo?: NextPromo;
 	readonly reminders: readonly PromoReminder[];
 	readonly payoff: PayoffSummary | null;
+	/** The debt management plan, or null when the household has none (MR-482). */
+	readonly plan: DebtPlanSection | null;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
@@ -151,14 +199,16 @@ const rateOf = (debt: Debt): string => {
 
 const daysWord = (n: number): string => `${String(n)} ${n === 1 ? "day" : "days"}`;
 
-function rowOf(debt: Debt, today: IsoDate): DebtRow {
+function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow {
 	const words = DEBT_KIND_WORDS[debt.kind];
 	const paidOff = debt.status === "paid_off";
+	// An active debt enrolled in the active plan: its rate and amount are the plan's.
+	const inPlan = !paidOff && plan !== undefined && debt.planId === plan.id;
 	const facts: DebtFact[] = [
 		{ id: "owed", term: "Owed", text: formatMoney(debt.balanceCents) },
 		{
 			id: "payment",
-			term: "Payment",
+			term: inPlan ? "Monthly amount in the plan" : "Payment",
 			text: debt.minimumCents > 0 ? `${formatMoney(debt.minimumCents)} a month` : "No set payment",
 		},
 	];
@@ -166,7 +216,11 @@ function rowOf(debt: Debt, today: IsoDate): DebtRow {
 	if (rate !== "")
 		facts.push({
 			id: "rate",
-			term: debt.kind === "promo_purchase" ? "Rate if the deadline is missed" : "Rate",
+			term: inPlan
+				? "Rate in the plan"
+				: debt.kind === "promo_purchase"
+					? "Rate if the deadline is missed"
+					: "Rate",
 			text: rate,
 		});
 	if (debt.endDate !== undefined)
@@ -212,6 +266,7 @@ function rowOf(debt: Debt, today: IsoDate): DebtRow {
 		...(daysToDeadline === undefined ? {} : { daysToDeadline }),
 		promoNear: !paidOff && daysToDeadline !== undefined && daysToDeadline <= PROMO_FIRST_REMINDER_DAYS,
 		tracksFamilyLoan: !paidOff && debt.tracksFamilyLoan === true,
+		planText: inPlan ? `In the ${plan.name} plan` : "",
 	};
 }
 
@@ -268,7 +323,11 @@ function summaryOf(snapshot: DebtsSnapshot, active: readonly Debt[]): PayoffSumm
 	if (plan.order.length > 1)
 		lines.push(`Paid off in this order: ${plan.order.map((c) => c.name).join(", ")}.`);
 	const saved = result.savedInterestCents;
-	if (saved !== undefined && active.filter((d) => isPayoffTarget(d.kind)).length > 1) {
+	// Debts in a debt management plan take no extra money, so they are not part of the comparison.
+	if (
+		saved !== undefined &&
+		active.filter((d) => d.planId === undefined && isPayoffTarget(d.kind)).length > 1
+	) {
 		lines.push(
 			saved > 0
 				? `Highest rate first saves ${formatMoney(saved)} in interest over paying the smallest balance first.`
@@ -284,6 +343,63 @@ function summaryOf(snapshot: DebtsSnapshot, active: readonly Debt[]): PayoffSumm
 		warnings,
 		plan,
 		snowball,
+	};
+}
+
+const OUTSIDE_NOTE = "Debts outside the plan are listed separately and still get the extra money.";
+
+/** The plan's section: what `planSummary` says about the enrolled debts, in words. `null` unless the plan is active. */
+function planSectionOf(snapshot: DebtsSnapshot, payoff: PayoffSummary | null): DebtPlanSection | null {
+	const plan = snapshot.plan;
+	if (plan === undefined || plan.status !== "active") return null;
+	const active = snapshot.debts.filter((d) => d.status === "active");
+	const enrolled = active.filter((d) => d.planId === plan.id);
+	// The plan's debts are paid the same whatever the extra money is, so the main plan (or a run on the plan's debts alone when nothing
+	// else is open) gives its timeline.
+	const run = payoff?.plan ?? simulatePayoff({ today: snapshot.today, debts: [], extraCents: 0 }).plan;
+	const summary = planSummary({ planId: plan.id, debts: active, plan: run });
+	const state = summary.status;
+	const free = summary.debtFreeDate;
+	const headline =
+		state === "none"
+			? "No debt is in this plan yet."
+			: state === "never"
+				? `At these monthly amounts, the plan is not paid off in ${String(Math.floor(summary.months / 12))} years.`
+				: `The plan is paid off in ${monthsText(summary.months)}${free === undefined ? "" : `, by ${dayWords(free)}`}.`;
+	const canEnd = enrolled.length === 0;
+	return {
+		id: plan.id,
+		name: plan.name,
+		state,
+		billLinked: plan.billLinked,
+		billText: plan.billLinked
+			? "One bill on the Recurring items list pays this plan."
+			: "No bill is linked to this plan yet.",
+		paymentCents: summary.monthlyPaymentCents,
+		paymentText: `${formatMoney(summary.monthlyPaymentCents)} a month`,
+		headline,
+		months: summary.months,
+		...(free === undefined ? {} : { debtFreeDate: free }),
+		totalInterestCents: summary.totalInterestCents,
+		totalPaidCents: summary.totalPaidCents,
+		interestText:
+			state === "paid_off"
+				? `About ${formatMoney(summary.totalInterestCents)} of interest inside the plan, at the rates typed.`
+				: "",
+		debts: summary.debts.map((line) => ({
+			debtId: line.debtId,
+			name: line.name,
+			status: line.status,
+			rateText: line.aprBp === 0 ? "No interest" : `${aprText(line.aprBp)} a year`,
+			aprBp: line.aprBp,
+			monthlyCents: line.monthlyCents,
+			monthlyText: `${formatMoney(line.monthlyCents)} a month`,
+			payoffText:
+				line.date === undefined ? "Does not pay off at this amount" : `Paid off by ${dayWords(line.date)}`,
+		})),
+		outsideNote: OUTSIDE_NOTE,
+		canEnd,
+		endHint: canEnd ? "" : "To end the plan, mark every debt in it paid off first.",
 	};
 }
 
@@ -314,6 +430,7 @@ export function debtsPage(snapshot: DebtsSnapshot, role: "admin" | "member"): De
 						: `${next.name}: the deal ends ${dayWords(next.promoDeadline)}, in ${daysWord(daysLeft)}.`,
 		};
 	}
+	const payoff = summaryOf(snapshot, active);
 	return {
 		empty: active.length === 0 && paidOff.length === 0,
 		canEdit: role === "admin",
@@ -325,10 +442,10 @@ export function debtsPage(snapshot: DebtsSnapshot, role: "admin" | "member"): De
 			role === "admin"
 				? "No debts yet. Add a card, a loan or a store deal to see when each is paid off."
 				: "No debts have been added yet.",
-		active: sorted.map((d) => rowOf(d, snapshot.today)),
+		active: sorted.map((d) => rowOf(d, snapshot.today, snapshot.plan)),
 		paidOff: [...paidOff]
 			.sort((a, b) => (b.endedAt ?? "").localeCompare(a.endedAt ?? "") || a.name.localeCompare(b.name))
-			.map((d) => rowOf(d, snapshot.today)),
+			.map((d) => rowOf(d, snapshot.today, snapshot.plan)),
 		totals: {
 			balanceCents,
 			minimumCents,
@@ -336,6 +453,7 @@ export function debtsPage(snapshot: DebtsSnapshot, role: "admin" | "member"): De
 		},
 		...(nextPromo === undefined ? {} : { nextPromo }),
 		reminders,
-		payoff: summaryOf(snapshot, active),
+		payoff,
+		plan: planSectionOf(snapshot, payoff),
 	};
 }

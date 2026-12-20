@@ -7,12 +7,16 @@
  *    the balance, and a warning is raised (MR-422).
  * 2. Interest: `round-half-up(balance * aprBp / 120000)` is added (none on a promo purchase still inside its deal).
  * 3. Each debt is paid its minimum (never more than it owes).
- * 4. The pool is the extra money plus the minimums of every debt in the plan, less the minimums just paid. So a debt that reaches
+ * 4. The pool is the extra money plus the minimums of every debt outside a debt management plan, less the minimums just paid. So a debt that reaches
  *    $0 hands its whole payment to the others from then on, and a last payment smaller than the minimum hands over the rest at once.
  * 5. The pool goes to the targets (revolving, installment and promo purchases; a fixed term, a payment plan and money owed to a
  *    person get their minimum only). The main plan, avalanche, first tops up a promo purchase that must clear by its deadline
  *    (the one needing the most a month first), then goes to the highest rate (a smaller balance first on a tie). The snowball plan
  *    goes to the smallest balance first and ignores deadlines, so its warnings show what that costs.
+ *
+ * 6. A debt in a debt management plan (`planId`, MR-481) is never a target and has its own pool: the plan's payments less what was
+ *    just paid, which goes to the other open plan debts, highest rate first (a smaller balance on a tie, then the id), in avalanche
+ *    and snowball alike. It never reaches a debt outside the plan, and extra money never reaches one inside it.
  *
  * Month `m` falls on the same day of the month as `today`, `m` months on (the last day when a month is shorter). A promo purchase is
  * on time when the month it reaches $0 falls on or before its deadline. The month the deferred interest is charged, that month's
@@ -174,7 +178,10 @@ function runPlan(input: PayoffInput, strategy: PayoffStrategy): PayoffPlan {
 		if (item.debt.promoDeadline !== undefined)
 			lastDealMonth.set(item.debt.id, dealMonths(input.today, item.debt.promoDeadline));
 	}
-	const allMinimums = live.reduce((sum, item) => sum + item.debt.minimumCents, 0);
+	// A debt in the plan is paid the plan's fixed monthly amount and nothing from the extra money (MR-481): its pool is its own.
+	const inPlan = (item: Live): boolean => item.debt.planId !== undefined;
+	const outsideMinimums = live.filter((i) => !inPlan(i)).reduce((sum, i) => sum + i.debt.minimumCents, 0);
+	const planMinimums = live.filter(inPlan).reduce((sum, i) => sum + i.debt.minimumCents, 0);
 
 	const steps: PayoffStep[] = [];
 	const order: PayoffClear[] = [];
@@ -224,15 +231,17 @@ function runPlan(input: PayoffInput, strategy: PayoffStrategy): PayoffPlan {
 
 		// 3. Minimums.
 		let minimumsPaid = 0;
+		let planMinimumsPaid = 0;
 		for (const item of open) {
 			const pay = Math.min(item.debt.minimumCents, item.balance);
 			item.balance -= pay;
-			minimumsPaid += pay;
+			if (inPlan(item)) planMinimumsPaid += pay;
+			else minimumsPaid += pay;
 			paid.set(item.debt.id, pay);
 		}
 
 		// 4 and 5. The pool.
-		let pool = input.extraCents + allMinimums - minimumsPaid;
+		let pool = input.extraCents + outsideMinimums - minimumsPaid;
 		const give = (item: Live, cents: number): void => {
 			const pay = Math.min(cents, item.balance, pool);
 			if (pay <= 0) return;
@@ -240,7 +249,9 @@ function runPlan(input: PayoffInput, strategy: PayoffStrategy): PayoffPlan {
 			pool -= pay;
 			paid.set(item.debt.id, (paid.get(item.debt.id) ?? 0) + pay);
 		};
-		const targets = open.filter((item) => item.balance > 0 && isPayoffTarget(item.debt.kind));
+		const targets = open.filter(
+			(item) => item.balance > 0 && !inPlan(item) && isPayoffTarget(item.debt.kind),
+		);
 		if (strategy === "avalanche") {
 			const needs = targets
 				.filter((item) => !item.dealOver)
@@ -265,6 +276,23 @@ function runPlan(input: PayoffInput, strategy: PayoffStrategy): PayoffPlan {
 		} else {
 			const bySize = [...targets].sort((a, b) => a.balance - b.balance || a.debt.id.localeCompare(b.debt.id));
 			for (const item of bySize) give(item, pool);
+		}
+
+		// 6. What the plan's debts left unused (a payment that cleared a debt, a last payment smaller than the amount) stays in the plan:
+		// it goes to the other plan debts still open, highest plan rate first, a smaller balance on a tie, then the id. The same in
+		// avalanche and snowball: the agency decides, not the household. With none open it is not paid to anyone.
+		let planPool = planMinimums - planMinimumsPaid;
+		const planOpen = open
+			.filter((item) => inPlan(item) && item.balance > 0)
+			.sort(
+				(a, b) =>
+					effectiveApr(b) - effectiveApr(a) || a.balance - b.balance || a.debt.id.localeCompare(b.debt.id),
+			);
+		for (const item of planOpen) {
+			const pay = Math.min(planPool, item.balance);
+			item.balance -= pay;
+			planPool -= pay;
+			paid.set(item.debt.id, (paid.get(item.debt.id) ?? 0) + pay);
 		}
 
 		let monthPaid = 0;

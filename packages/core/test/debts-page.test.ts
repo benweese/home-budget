@@ -523,3 +523,134 @@ describe("debtsPage: the family loan", () => {
 		]);
 	});
 });
+
+describe("debtsPage: the debt management plan section (MR-482)", () => {
+	const plan = {
+		id: "plan-1",
+		name: "Example Credit Counseling",
+		status: "active" as const,
+		billLinked: true,
+	};
+	const inPlan = (id: string, balance: number, apr: number, minimum: number, name = id) =>
+		debt({
+			id,
+			name,
+			kind: "revolving",
+			balanceCents: balance,
+			aprBp: apr,
+			minimumCents: minimum,
+			planId: "plan-1",
+		});
+	const a = inPlan("a", 30_000, 1200, 20_000, "Plan Card A");
+	const b = inPlan("b", 4_000, 0, 10_000, "Plan Card B");
+	const outside = debt({
+		id: "o",
+		name: "Outside Card",
+		kind: "revolving",
+		balanceCents: 50_000,
+		aprBp: 2400,
+		minimumCents: 5_000,
+	});
+
+	it("has no plan section when there is no plan, for either role", () => {
+		expect(debtsPage(snap([outside]), "admin").plan).toBeNull();
+		expect(debtsPage(snap([outside]), "member").plan).toBeNull();
+	});
+	it("an ended plan is not shown", () => {
+		const ended = { ...plan, status: "ended" as const, endedAt: d("2026-11-01") };
+		expect(debtsPage(snap([outside], { plan: ended }), "admin").plan).toBeNull();
+	});
+	it("words the plan: its payment, its bill, the date it is paid off and each debt", () => {
+		const section = debtsPage(snap([a, b, outside], { plan }), "admin").plan;
+		expect(section).toMatchObject({
+			id: "plan-1",
+			name: "Example Credit Counseling",
+			state: "paid_off",
+			billLinked: true,
+			billText: "One bill on the Recurring items list pays this plan.",
+			paymentCents: 30_000,
+			paymentText: "$300.00 a month",
+			headline: "The plan is paid off in 2 months, by Feb 3, 2027.",
+			totalInterestCents: 343,
+			interestText: "About $3.43 of interest inside the plan, at the rates typed.",
+		});
+		expect(section?.debts.map((x) => [x.name, x.rateText, x.monthlyText, x.payoffText])).toEqual([
+			["Plan Card B", "No interest", "$100.00 a month", "Paid off by Jan 3, 2027"],
+			["Plan Card A", "12% a year", "$200.00 a month", "Paid off by Feb 3, 2027"],
+		]);
+		expect(section?.outsideNote).toBe(
+			"Debts outside the plan are listed separately and still get the extra money.",
+		);
+	});
+	it("says when no bill is linked", () => {
+		const section = debtsPage(snap([a], { plan: { ...plan, billLinked: false } }), "member").plan;
+		expect(section).toMatchObject({ billLinked: false, billText: "No bill is linked to this plan yet." });
+	});
+	it("a member reads the same section; only the admin may end it", () => {
+		const admin = debtsPage(snap([outside], { plan }), "admin").plan;
+		const member = debtsPage(snap([outside], { plan }), "member").plan;
+		expect(member).toEqual(admin);
+		expect(debtsPage(snap([outside], { plan }), "admin").canEdit).toBe(true);
+		expect(debtsPage(snap([outside], { plan }), "member").canEdit).toBe(false);
+	});
+	it("an empty plan says so and may be ended; a plan with an open debt says what to do first", () => {
+		const empty = debtsPage(snap([outside], { plan }), "admin").plan;
+		expect(empty).toMatchObject({
+			state: "none",
+			debts: [],
+			canEnd: true,
+			paymentText: "$0.00 a month",
+			headline: "No debt is in this plan yet.",
+			endHint: "",
+		});
+		const open = debtsPage(snap([a], { plan }), "admin").plan;
+		expect(open).toMatchObject({
+			canEnd: false,
+			endHint: "To end the plan, mark every debt in it paid off first.",
+		});
+	});
+	it("a plan whose debts are all paid off can be ended", () => {
+		const done = { ...a, status: "paid_off" as const, balanceCents: 0, endedAt: d("2026-11-01") };
+		expect(debtsPage(snap([done], { plan }), "admin").plan?.canEnd).toBe(true);
+	});
+	it("a debt paid off keeps the words of an ordinary debt", () => {
+		const done = { ...a, status: "paid_off" as const, balanceCents: 0, endedAt: d("2026-11-01") };
+		const row = debtsPage(snap([done, b], { plan }), "admin").paidOff.at(0);
+		expect(row?.planText).toBe("");
+		expect(row?.facts.map((f) => f.term)).toEqual(["Owed", "Payment", "Rate"]);
+	});
+	it("one debt that never clears: the whole plan says it never pays off, with no date", () => {
+		const stuck = inPlan("stuck", 5_000_000, 2999, 15_000, "Stuck Card");
+		const section = debtsPage(snap([a, stuck], { plan }), "admin").plan;
+		expect(section).toMatchObject({
+			state: "never",
+			headline: "At these monthly amounts, the plan is not paid off in 50 years.",
+			interestText: "",
+		});
+		expect(section?.debts.at(-1)).toMatchObject({
+			name: "Stuck Card",
+			payoffText: "Does not pay off at this amount",
+		});
+	});
+	it("an enrolled debt's row says it is in the plan and words its rate and payment as the plan's", () => {
+		const page = debtsPage(snap([a, outside], { plan }), "admin");
+		const row = page.active.find((r) => r.id === "a");
+		expect(row?.planText).toBe("In the Example Credit Counseling plan");
+		expect(row?.facts.map((f) => f.term)).toEqual(["Owed", "Monthly amount in the plan", "Rate in the plan"]);
+		const out = page.active.find((r) => r.id === "o");
+		expect(out?.planText).toBe("");
+		expect(out?.facts.map((f) => f.term)).toEqual(["Owed", "Payment", "Rate"]);
+	});
+	it("the extra money goes to the outside debts and the main payoff plan still covers everything", () => {
+		const page = debtsPage(snap([a, b, outside], { plan, extraCents: 10_000 }), "admin");
+		expect(page.payoff?.state).toBe("paid_off");
+		expect(page.plan?.headline).toBe("The plan is paid off in 2 months, by Feb 3, 2027.");
+		// The comparison is between debts that can take extra money: only one is outside the plan, so there is nothing to compare.
+		expect(page.payoff?.lines.join(" ")).not.toContain("smallest balance first");
+		const two = debtsPage(
+			snap([a, b, outside, { ...outside, id: "o2", name: "Second Outside Card", aprBp: 1500 }], { plan }),
+			"admin",
+		);
+		expect(two.payoff?.lines.join(" ")).toContain("smallest balance first");
+	});
+});

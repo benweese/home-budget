@@ -4,7 +4,7 @@
  * builds a fresh copy; the Worker's seed loads the same rows into the debts table so the demo and the local database show them.
  */
 
-import { addDays, parseIsoDate, type Debt, type DebtsSnapshot } from "@home-budget/core";
+import { addDays, parseIsoDate, type Debt, type DebtPlan, type DebtsSnapshot } from "@home-budget/core";
 import { demoToday, settings } from "./addams.ts";
 
 const d = parseIsoDate;
@@ -99,12 +99,25 @@ export function debtsSnapshot(extraCents = 0): DebtsSnapshot {
 }
 
 /** Which household the demo's Debts page starts with (`?debts=...`): the usual list, none, deals near and past their deadline, a debt that never pays off, or one of every kind. */
-export type DebtsScenario = "list" | "empty" | "promo" | "never" | "kinds";
+export type DebtsScenario = "list" | "empty" | "promo" | "never" | "kinds" | "plan";
+
+/** The demo's debt management plan (MR-480): a made-up agency, and the id the enrolled debts of the `plan` scenario carry. */
+export const DEMO_PLAN_ID = "debt-plan-001";
+
+/** The plan record of the `plan` scenario: active, with no bill linked yet (the admin may link one). */
+export const demoDebtPlan = (): DebtPlan => ({
+	id: DEMO_PLAN_ID,
+	name: "Example Credit Counseling",
+	status: "active",
+	billLinked: false,
+});
 
 /** The debts and the paychecks left before each store deal's deadline, for one scenario. Each call builds a fresh copy. */
 export function debtsScenario(scenario: DebtsScenario = "list"): {
 	readonly debts: readonly Debt[];
 	readonly paychecksLeft: Readonly<Record<string, number>>;
+	/** The household's debt management plan, in the `plan` scenario only. */
+	readonly plan?: DebtPlan;
 } {
 	const base = debtFixtures();
 	switch (scenario) {
@@ -141,6 +154,53 @@ export function debtsScenario(scenario: DebtsScenario = "list"): {
 						: debt,
 				);
 			return { debts, paychecksLeft: {} };
+		}
+		case "plan": {
+			// Two cards and a loan are enrolled in the plan at their lowered rates and the amounts the agency applies; the demo's card,
+			// the auto loan, the family loan and the paid-off plan sit beside them, outside it.
+			const outside = base.filter((debt) =>
+				["debt-001", "debt-002", "debt-005", "debt-006"].includes(debt.id),
+			);
+			const enrolled: Debt[] = [
+				{
+					id: "debt-007",
+					name: "Sample Store Card",
+					kind: "revolving",
+					balanceCents: 320_000,
+					balanceAsOf: d("2026-12-01"),
+					aprBp: 899,
+					minimumCents: 12_000,
+					deferredInterestCents: 0,
+					status: "active",
+					planId: DEMO_PLAN_ID,
+				},
+				{
+					id: "debt-008",
+					name: "Sample Medical Card",
+					kind: "revolving",
+					balanceCents: 150_000,
+					balanceAsOf: d("2026-12-01"),
+					aprBp: 0,
+					minimumCents: 6_500,
+					deferredInterestCents: 0,
+					status: "active",
+					planId: DEMO_PLAN_ID,
+				},
+				{
+					id: "debt-009",
+					name: "Sample Personal Loan",
+					kind: "installment",
+					balanceCents: 540_000,
+					balanceAsOf: d("2026-11-28"),
+					aprBp: 799,
+					minimumCents: 18_000,
+					endDate: d("2028-05-01"),
+					deferredInterestCents: 0,
+					status: "active",
+					planId: DEMO_PLAN_ID,
+				},
+			];
+			return { debts: [...outside, ...enrolled], paychecksLeft: {}, plan: demoDebtPlan() };
 		}
 		case "kinds": {
 			// The appliance plan is still running, so all six kinds are active.
