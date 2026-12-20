@@ -12,6 +12,7 @@ import {
 
 /** Built from parts: no number-shaped run sits in this file. */
 const nine = ["123", "45", "6789"];
+const [first = "", second = "", third = ""] = nine;
 const dashed = nine.join("-");
 const plain = nine.join("");
 
@@ -34,6 +35,16 @@ describe("looksLikeSsn (MR-444)", () => {
 			),
 		).toBe(true); // full-width digits
 		expect(looksLikeSsn(`${plain}0`)).toBe(true); // ten digits in a row
+		expect(looksLikeSsn(`${first} - ${second} - ${third}`)).toBe(true); // spaces around the dash
+		expect(looksLikeSsn(nine.join("/"))).toBe(true);
+		expect(looksLikeSsn(nine.join("_"))).toBe(true);
+		expect(looksLikeSsn(nine.join(","))).toBe(true);
+		expect(looksLikeSsn(nine.join(" / "))).toBe(true);
+		// Arabic-Indic digits, one script's own
+		const indic = (digits: string): string =>
+			digits.replace(/\d/gu, (n) => String.fromCharCode(0x660 + Number(n)));
+		expect(looksLikeSsn(nine.map(indic).join("-"))).toBe(true);
+		expect(looksLikeSsn(indic(plain))).toBe(true);
 	});
 
 	it("lets ordinary words and numbers through", () => {
@@ -44,6 +55,8 @@ describe("looksLikeSsn (MR-444)", () => {
 		expect(looksLikeSsn(["12", "34", "5678"].join("-"))).toBe(false); // 2-2-4
 		expect(looksLikeSsn(["1234", "56", "789"].join("-"))).toBe(false); // wrong grouping
 		expect(looksLikeSsn("")).toBe(false);
+		expect(looksLikeSsn("Taxes 2025 / 12 / 1234")).toBe(false);
+		expect(looksLikeSsn(`${first} words ${second} ${third}`)).toBe(false); // letters between the groups
 	});
 
 	it("does not count digits that merely touch a longer number on a side", () => {
@@ -73,6 +86,11 @@ describe("taxTextCheck (MR-444)", () => {
 			error: "Use plain text, with no line breaks.",
 		});
 		expect(taxTextCheck("zero\u200bwidth", "blank").ok).toBe(false);
+		expect(taxTextCheck("right\u202eleft", "blank").ok).toBe(false);
+		expect(taxTextCheck("private\ue000use", "blank").ok).toBe(false);
+		expect(taxTextCheck("bom\ufeffhere", "blank").ok).toBe(false);
+		expect(taxTextCheck("tab\there", "blank").ok).toBe(false);
+		expect(taxTextCheck("\u{1f468}\u200d\u{1f469}\u200d\u{1f467}", "blank").ok).toBe(true); // a family emoji
 		expect(taxTextCheck(`Gomez ${dashed}`, "blank")).toEqual({ ok: false, error: SSN_WORDS });
 		expect(taxTextCheck(plain, "blank")).toEqual({ ok: false, error: SSN_WORDS });
 	});
@@ -103,6 +121,20 @@ describe("whereItLivesCheck (MR-446)", () => {
 		expect(whereItLivesCheck("https://user:pw@files.example/x").ok).toBe(false);
 		expect(whereItLivesCheck("https://files.example/x?token=abc").ok).toBe(false);
 		expect(whereItLivesCheck("https://files.example/x?a=1&password=abc").ok).toBe(false);
+		for (const name of [
+			"access_token",
+			"api_key",
+			"apikey",
+			"rlkey",
+			"X-Amz-Signature",
+			"client_secret",
+			"passwd",
+			"auth",
+		]) {
+			expect(whereItLivesCheck(`https://files.example/x?${name}=abc`).ok).toBe(false);
+		}
+		expect(whereItLivesCheck("https://files.example/x#access_token=abc").ok).toBe(false);
+		expect(whereItLivesCheck("https://files.example/x?code=2025").ok).toBe(true);
 		expect(whereItLivesCheck(`folder ${dashed}`)).toEqual({ ok: false, error: SSN_WORDS });
 	});
 });
@@ -115,6 +147,8 @@ describe("hasCredentialsInUrl", () => {
 		expect(hasCredentialsInUrl("https://files.example/a/b#top")).toBe(false);
 		expect(hasCredentialsInUrl("mail me@files.example")).toBe(false);
 		expect(hasCredentialsInUrl("https://files.example/a?page=2")).toBe(false);
+		expect(hasCredentialsInUrl("https://files.example/a#top")).toBe(false);
+		expect(hasCredentialsInUrl("https://files.example/a;rlkey=abc")).toBe(true);
 	});
 });
 

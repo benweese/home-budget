@@ -7,22 +7,26 @@
  * pasted into a name, a note or a label is turned away rather than saved.
  */
 
-/** Control, format (zero-width, direction overrides), private-use and unassigned code points, and the line and paragraph separators. */
-const NOT_PLAIN_TEXT = /[\p{C}\p{Zl}\p{Zp}]/u;
+/**
+ * Control characters, the line and paragraph separators, private-use code points and the invisible ones that hide text (zero-width
+ * space and non-joiner, direction marks and overrides, the invisible operators, the byte-order mark). The zero-width joiner stays, so
+ * an emoji such as a family can still be a label.
+ */
+const NOT_PLAIN_TEXT =
+	/[\p{Cc}\p{Zl}\p{Zp}\p{Co}\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/u;
 
 /**
- * Three, two and four digits, split by at most one space, dot or dash each (hyphen, the Unicode dashes U+2010 to U+2015, the minus
- * sign, and the no-break space), with no digit touching either end.
+ * Three, two and four digits (any script's digits) with up to three characters between the groups that are neither letters nor
+ * digits (a dash, a dash with spaces around it, a slash, a dot, an underscore), and no digit touching either end.
  */
-const SPLIT_NINE =
-	/(?<!\d)\d{3}[\s.\-\u2010-\u2015\u2212\u00a0]?\d{2}[\s.\-\u2010-\u2015\u2212\u00a0]?\d{4}(?!\d)/u;
+const SPLIT_NINE = /(?<!\p{Nd})\p{Nd}{3}[^\p{L}\p{N}]{0,3}\p{Nd}{2}[^\p{L}\p{N}]{0,3}\p{Nd}{4}(?!\p{Nd})/u;
 /** Any run of nine digits or more (a phone-sized or longer number is no label either). */
-const LONG_RUN = /\d{9,}/u;
+const LONG_RUN = /\p{Nd}{9,}/u;
 
 /** An Employer Identification Number as typed: two digits, one dash, seven digits. */
 const EIN_SHAPE = /^\d{2}-\d{7}$/u;
 
-/** True when `text` holds something shaped like a Social Security number. Look-alike (full-width) digits count as digits. */
+/** True when `text` holds something shaped like a Social Security number. Digits of any script, and look-alike (full-width) ones, count as digits. */
 export function looksLikeSsn(text: string): boolean {
 	const plain = text.normalize("NFKC");
 	return SPLIT_NINE.test(plain) || LONG_RUN.test(plain);
@@ -60,7 +64,7 @@ export function taxTextCheck(typed: string, blank: string, max: number = TAX_TEX
 export function hasCredentialsInUrl(text: string): boolean {
 	return (
 		/[a-z][a-z0-9+.-]*:\/\/[^\s/?#]*@/iu.test(text) ||
-		/[?&](?:token|key|secret|password|pass|auth|sig|signature|code)=/iu.test(text)
+		/[?&#;][\w.-]*(?:token|key|secret|passw(?:or)?d|pass|auth|sig|signature)=/iu.test(text)
 	);
 }
 

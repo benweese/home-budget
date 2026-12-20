@@ -24,7 +24,7 @@ rules and the page's words are in `packages/core/src/tax/`; the saved list, its 
 ## What is never stored
 
 - A **Social Security number**. There is no field for one, and every text field refuses anything shaped like one (`ddd-dd-dddd`,
-  nine digits in a row, or those digits split by spaces, dots or dashes). An employer's or provider's number is typed `12-3456789`
+  nine digits in a row, or those digits split by spaces, dots, slashes or dashes). An employer's or provider's number is typed `12-3456789`
   and a number shaped like a person's is refused.
 - A **PDF or a picture** of a form.
 - A web address with a **password or token** in it.

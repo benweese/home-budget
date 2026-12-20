@@ -228,6 +228,9 @@ describe("taxValuesCheck (MR-444)", () => {
 			"A code is one or two letters, like D or DD.",
 		);
 		expect(failure({ ...w2, box12: [{ code: "DDD", cents: 5 }] }).first).toBe("box12");
+		// A letter that capitalises to two is not a code.
+		expect(failure({ ...w2, box12: [{ code: "\u00df", cents: 5 }] }).first).toBe("box12");
+		expect(failure({ ...f1099r, distributionCode: "\u00df" }).first).toBe("box7");
 		expect(failure({ ...w2, box12: [{ code: "", cents: 5 }] }).first).toBe("box12");
 		expect(failure({ ...w2, box12: [{ code: "D", cents: -5 }] }).errors.box12).toBe(
 			"Enter an amount from $0.00 to $10,000,000.00.",
@@ -287,5 +290,7 @@ describe("taxValuesCheck (MR-444)", () => {
 		expect(Object.keys(result.errors).sort()).toEqual(["box1", "box17", "employerEin", "employerName"]);
 		expect(failure({ ...w2, wagesCents: -1, box12: [{ code: "1", cents: 1 }] }).first).toBe("box1");
 		expect(failure({ ...w2, box12: [{ code: "1", cents: 1 }], stateWagesCents: -1 }).first).toBe("box12");
+		expect(failure({ ...care, amountPaidCents: -1, childLabel: "" }).first).toBe("amountPaid");
+		expect(failure({ ...care, providerTaxId: "x", amountPaidCents: -1 }).first).toBe("providerTaxId");
 	});
 });

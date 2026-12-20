@@ -295,8 +295,9 @@ function ein(typed: string, field: TaxField, errors: Errors): string {
 	return "";
 }
 
-const BOX12_CODE = /^[A-Z]{1,2}$/u;
-const DISTRIBUTION_CODE = /^[0-9A-Z]{1,2}$/u;
+/** Tested before the letters are capitalised: some letters capitalise to two (ß to SS). */
+const BOX12_CODE = /^[A-Za-z]{1,2}$/u;
+const DISTRIBUTION_CODE = /^[0-9A-Za-z]{1,2}$/u;
 
 function box12(lines: readonly W2Box12[], errors: Errors): W2Box12[] {
 	if (lines.length > W2_BOX12_MAX) {
@@ -306,7 +307,7 @@ function box12(lines: readonly W2Box12[], errors: Errors): W2Box12[] {
 	const out: W2Box12[] = [];
 	for (const line of lines) {
 		const code = line.code.trim().toUpperCase();
-		if (!BOX12_CODE.test(code)) {
+		if (!BOX12_CODE.test(line.code.trim())) {
 			errors.set("box12", "A code is one or two letters, like D or DD.");
 			return [];
 		}
@@ -363,7 +364,7 @@ function check(input: TaxValues, errors: Errors): TaxValues {
 			const grossCents = money(input.grossCents, "box1", errors);
 			const taxableCents = money(input.taxableCents, "box2a", errors);
 			const federalWithheldCents = money(input.federalWithheldCents, "box4", errors);
-			if (!DISTRIBUTION_CODE.test(code))
+			if (!DISTRIBUTION_CODE.test(input.distributionCode.trim()))
 				errors.set("box7", "A distribution code is one or two characters, like 7 or 1B.");
 			return {
 				kind: "1099-r",
@@ -383,7 +384,7 @@ function check(input: TaxValues, errors: Errors): TaxValues {
 			};
 		case "childcare": {
 			return {
-				kind: "childcare" as const,
+				kind: "childcare",
 				providerName: text(input.providerName, "name", "Type the provider's name.", errors),
 				providerTaxId: ein(input.providerTaxId, "providerTaxId", errors),
 				amountPaidCents: money(input.amountPaidCents, "amountPaid", errors),
@@ -418,7 +419,6 @@ const FIELD_ORDER: readonly TaxField[] = [
 	"name",
 	"providerTaxId",
 	"accountOwnerLabel",
-	"childLabel",
 	"box1",
 	"box2",
 	"box2a",
@@ -431,6 +431,7 @@ const FIELD_ORDER: readonly TaxField[] = [
 	"box16",
 	"box17",
 	"amountPaid",
+	"childLabel",
 	"amount",
 	"totalPaid",
 	"taxPortion",

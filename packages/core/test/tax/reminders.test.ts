@@ -82,7 +82,9 @@ describe("remindersFor (MR-450)", () => {
 		expect(due?.text).toBe(
 			"Due Sat, Mar 7. The appointment is Sat, Mar 14. Not entered yet (2 forms): Example Works, Sample Bakery.",
 		);
-		expect(on("2026-03-14", items, "2026-03-14").some((r) => r.id === "appointment")).toBe(true);
+		expect(on("2026-03-13", items, "2026-03-14").find((r) => r.id === "appointment")?.state).toBe("due");
+		// On the appointment day itself it is still "due", never "overdue".
+		expect(on("2026-03-14", items, "2026-03-14").find((r) => r.id === "appointment")?.state).toBe("due");
 		expect(on("2026-03-15", items, "2026-03-14").some((r) => r.id === "appointment")).toBe(false);
 		expect(on("2026-03-10", [item("c", "entered")], "2026-03-14")).toEqual([]);
 	});
@@ -98,6 +100,15 @@ describe("remindersFor (MR-450)", () => {
 		expect(remindersFor(2026, d("2026-12-03"), items).map((r) => [r.id, r.state])).toEqual([
 			["kickoff", "upcoming"],
 			["missing_docs", "upcoming"],
+		]);
+	});
+
+	it("sorts an overdue reminder before a due one even when the due one has the earlier day", () => {
+		// Appointment on Feb 22: its reminder falls on Feb 15, the same day as the missing-forms check, which is overdue by Feb 22.
+		const result = on("2026-02-22", items, "2026-02-22");
+		expect(result.map((r) => [r.id, r.state])).toEqual([
+			["missing_docs", "overdue"],
+			["appointment", "due"],
 		]);
 	});
 

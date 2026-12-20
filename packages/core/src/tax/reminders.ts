@@ -45,7 +45,8 @@ function whenWords(state: TaxReminderState, date: IsoDate): string {
  * - **Missing forms**, Feb 15: lists every form still **expected**.
  * - **Appointment**, 7 days before `appointmentDate` (when there is one): lists every form not yet **entered**. Gone once the appointment day has passed.
  * A reminder with no forms to list is not given. Once the filing year is over (Dec 31) there are none. A reminder is "due" on its day and
- * the 6 days after it, "overdue" after that, "upcoming" before.
+ * the 6 days after it, "overdue" after that, "upcoming" before; the appointment reminder is never overdue (it stays due until the
+ * appointment day is over).
  */
 export function remindersFor(
 	taxYear: number,
@@ -58,9 +59,9 @@ export function remindersFor(
 	const expected = items.filter((item) => item.status === "expected");
 	const notEntered = items.filter((item) => item.status !== "entered");
 	const out: TaxReminder[] = [];
-	const stateOf = (date: IsoDate): TaxReminderState => {
+	const stateOf = (date: IsoDate, mayBeOverdue: boolean): TaxReminderState => {
 		const late = daysBetween(date, today);
-		return late < 0 ? "upcoming" : late < TAX_REMINDER_DUE_DAYS ? "due" : "overdue";
+		return late < 0 ? "upcoming" : late < TAX_REMINDER_DUE_DAYS || !mayBeOverdue ? "due" : "overdue";
 	};
 	const add = (
 		id: TaxReminderId,
@@ -69,9 +70,10 @@ export function remindersFor(
 		list: readonly TaxItem[],
 		lead: string,
 		listWord: string,
+		mayBeOverdue = true,
 	): void => {
 		if (list.length === 0) return;
-		const state = stateOf(date);
+		const state = stateOf(date, mayBeOverdue);
 		out.push({
 			id,
 			date,
@@ -108,8 +110,11 @@ export function remindersFor(
 			notEntered,
 			`The appointment is ${formatDay(appointmentDate)}.`,
 			"Not entered yet",
+			false,
 		);
 	}
-	// A reminder's state follows its day (overdue, then due, then upcoming), so the day is the whole order.
-	return out.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+	const rank: Record<TaxReminderState, number> = { overdue: 0, due: 1, upcoming: 2 };
+	return out.sort(
+		(a, b) => rank[a.state] - rank[b.state] || a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
+	);
 }
