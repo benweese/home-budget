@@ -33,15 +33,21 @@ export function clearDueReminders(): void {
 
 /** The list of the read that is still out, shared by whoever asks meanwhile (the shell and the dashboard's Flags card: one request, not two). */
 let reading:
-	{ readonly source: Pick<DataSource, "reminders">; readonly promise: Promise<RemindersData> } | undefined;
+	| {
+			readonly source: Pick<DataSource, "reminders">;
+			readonly promise: Promise<RemindersData>;
+			/** Whose session it was for: a read that began before a person switch is never handed to the next person. */
+			readonly generation: number;
+	  }
+	| undefined;
 
 /** Reads the reminders; a call made while an earlier read of the same source is still out gets that read's answer. */
 export function readRemindersShared(source: Pick<DataSource, "reminders">): Promise<RemindersData> {
-	if (reading?.source === source) return reading.promise;
+	if (reading?.source === source && reading.generation === generation) return reading.promise;
 	const promise = source.reminders().finally(() => {
 		if (reading?.promise === promise) reading = undefined;
 	});
-	reading = { source, promise };
+	reading = { source, promise, generation };
 	return promise;
 }
 

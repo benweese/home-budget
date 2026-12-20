@@ -6,7 +6,11 @@ import { navCounts } from "../src/nav-counts.ts";
 import { PATHS } from "../src/paths.ts";
 import { createFlagsController } from "../src/pages/flags/flags-controller.ts";
 import { createRemindersController } from "../src/pages/reminders/reminders-controller.ts";
-import { clearDueReminders, readDueReminders } from "../src/pages/reminders/reminders-count.ts";
+import {
+	clearDueReminders,
+	readDueReminders,
+	readRemindersShared,
+} from "../src/pages/reminders/reminders-count.ts";
 import { REMINDERS_WORDS as W } from "../src/pages/reminders/reminders-words.ts";
 
 const counter = () => {
@@ -451,6 +455,25 @@ describe("the sidebar's count", () => {
 		expect(navCounts.value[PATHS.reminders]).toBeUndefined();
 		await readDueReminders(() => Promise.reject(new Error("no source")));
 		expect(navCounts.value[PATHS.reminders]).toBeUndefined();
+	});
+
+	it("a read begun for one person is not handed to the next person who signs in on the same source", async () => {
+		const mock = createMockDataSource({ as: "admin", reminders: "list" });
+		let reads = 0;
+		const source = {
+			reminders: () => {
+				reads += 1;
+				return mock.reminders();
+			},
+		};
+		const first = readRemindersShared(source);
+		const same = readRemindersShared(source);
+		expect(same).toBe(first);
+		clearDueReminders();
+		const next = readRemindersShared(source);
+		expect(next).not.toBe(first);
+		expect(reads).toBe(2);
+		await Promise.all([first, next]);
 	});
 
 	it("an answer that lands after the person changed writes nothing", async () => {
