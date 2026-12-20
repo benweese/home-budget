@@ -238,7 +238,12 @@ export async function createTaxYear(
 	];
 	try {
 		const done = await runBatch(common, hash, statements);
-		return isResult(done) ? done : answer;
+		if (isResult(done)) return done;
+		// The guarded audit line wrote nothing when another press took this request id between the check and the write: then no year was made.
+		if ((await loadTaxYearRows(db)).some((row) => row.id === id)) return answer;
+		const raced = await replayOf(db, requestId, viewer, hash);
+		if (raced === undefined) throw new ApiError(409, "conflict", USED);
+		return raced;
 	} catch (error) {
 		// Two presses for the same year with different request ids: the second meets the unique year.
 		if ((await loadTaxYearRows(db)).some((row) => row.year === checked.taxYear)) {
