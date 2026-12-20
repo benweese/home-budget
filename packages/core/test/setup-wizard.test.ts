@@ -471,10 +471,16 @@ describe("the Finish setting up notice", () => {
 		expect(setupBannerWords({ recurring: withPay, envelopes: envelopes([]) })?.body).toBe(
 			"Still to do: envelopes. The spend check is only as good as these.",
 		);
+	});
+
+	it("does not ask for another envelope when the only ones were closed", () => {
 		const closed = envelopes([custom({ closedOn: d("2026-11-01") })]);
-		expect(setupBannerWords({ recurring: withPay, envelopes: closed })?.body).toBe(
-			"Still to do: envelopes. The spend check is only as good as these.",
-		);
+		expect(setupBannerWords({ recurring: withPay, envelopes: closed })).toBeUndefined();
+		const f = facts({ envelopes: closed });
+		expect(f.customEnvelopes).toBe(0);
+		expect(setupProgress(f).steps.find((s) => s.id === "envelopes")?.state).toBe("done");
+		const hidden = envelopes([custom({ hidden: true, name: null })]);
+		expect(setupBannerWords({ recurring: withPay, envelopes: hidden })?.body).toContain("envelopes");
 	});
 
 	it("ignores a paycheck that has ended, like the wizard does", () => {

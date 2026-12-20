@@ -1,7 +1,7 @@
 /**
- * "Not now" on the Finish setting up notice lasts for the tab (`sessionStorage`), not for good: a household that really has no
- * paycheck to enter can put it away for the visit, and it comes back next time, because the spend check is only as good as the
- * paydays and weekly amounts behind it. Nothing is written to the server.
+ * "Not now" on the Finish setting up notice is remembered on this device (`localStorage`), against what it said was missing: a
+ * household that really has no paycheck or envelope to enter is not nagged on every visit, and the notice comes back only when
+ * something different is missing. Nothing is written to the server.
  */
 
 const STORAGE_KEY = "setup-banner-dismissed";
@@ -12,26 +12,27 @@ export interface DismissStore {
 	write(value: string): void;
 }
 
-/** The tab's own storage; with none (a private window) the notice just comes back on the next page. */
+/** This device's storage; with none (a private window) the notice just comes back on the next page. */
 export const tabDismissStore = (): DismissStore => ({
 	read: () => {
 		try {
-			return sessionStorage.getItem(STORAGE_KEY);
+			return localStorage.getItem(STORAGE_KEY);
 		} catch {
 			return null;
 		}
 	},
 	write: (value) => {
 		try {
-			sessionStorage.setItem(STORAGE_KEY, value);
+			localStorage.setItem(STORAGE_KEY, value);
 		} catch {
 			// No storage: it comes back on the next page.
 		}
 	},
 });
 
-export const bannerDismissed = (store: DismissStore): boolean => store.read() === "1";
+/** Put away for exactly this list of missing things (`body` is the notice's line). */
+export const bannerDismissed = (store: DismissStore, body: string): boolean => store.read() === body;
 
-export const dismissBanner = (store: DismissStore): void => {
-	store.write("1");
+export const dismissBanner = (store: DismissStore, body: string): void => {
+	store.write(body);
 };
