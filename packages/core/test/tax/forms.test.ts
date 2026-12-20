@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+	CHILDCARE_NO_TAX_ID_WARNING,
 	SSN_WORDS,
 	TAX_FORM_KINDS,
 	TAX_FORM_WORDS,
 	TAX_MAX_CENTS,
 	taxValuesCheck,
+	taxValuesWarning,
+	taxValuesWarnings,
 	W2_BOX12_MAX,
 	type ChildcareValues,
 	type Form1098Values,
@@ -292,5 +295,37 @@ describe("taxValuesCheck (MR-444)", () => {
 		expect(failure({ ...w2, box12: [{ code: "1", cents: 1 }], stateWagesCents: -1 }).first).toBe("box12");
 		expect(failure({ ...care, amountPaidCents: -1, childLabel: "" }).first).toBe("amountPaid");
 		expect(failure({ ...care, providerTaxId: "x", amountPaidCents: -1 }).first).toBe("providerTaxId");
+	});
+});
+
+describe("the childcare provider tax ID warning (MR-445)", () => {
+	it("saves a childcare form with no provider tax ID and warns in words, not as a mistake", () => {
+		const blank: ChildcareValues = { ...care, providerTaxId: "" };
+		expect(taxValuesCheck(blank)).toEqual({ ok: true, values: blank });
+		expect(taxValuesWarnings(blank)).toEqual({ providerTaxId: CHILDCARE_NO_TAX_ID_WARNING });
+		expect(taxValuesWarning(blank)).toBe(CHILDCARE_NO_TAX_ID_WARNING);
+		expect(CHILDCARE_NO_TAX_ID_WARNING).toContain("filing program will ask for it");
+		expect(CHILDCARE_NO_TAX_ID_WARNING).toContain("isn't stored here");
+		expect(CHILDCARE_NO_TAX_ID_WARNING).not.toMatch(/social|ssn/iu);
+	});
+
+	it("treats a tax ID of spaces as blank (the check tidies it to blank)", () => {
+		expect(taxValuesWarning({ ...care, providerTaxId: "   " })).toBe(CHILDCARE_NO_TAX_ID_WARNING);
+	});
+
+	it("does not warn when the tax ID is there, on any other form, or when there are no values", () => {
+		expect(taxValuesWarnings(care)).toEqual({});
+		expect(taxValuesWarning(care)).toBe("");
+		for (const values of everyKind) expect(taxValuesWarning(values)).toBe("");
+		expect(taxValuesWarning({ ...care, providerTaxId: "" })).not.toBe("");
+		expect(taxValuesWarning(undefined)).toBe("");
+	});
+
+	it("still refuses a tax ID shaped like a person's number", () => {
+		const ssn = ["123", "45", "6789"].join("-");
+		expect(taxValuesCheck({ ...care, providerTaxId: ssn })).toMatchObject({
+			ok: false,
+			first: "providerTaxId",
+		});
 	});
 });

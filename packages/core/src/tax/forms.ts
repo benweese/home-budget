@@ -413,6 +413,29 @@ function check(input: TaxValues, errors: Errors): TaxValues {
 	}
 }
 
+/**
+ * The sentence for a childcare form saved with no provider tax ID (MR-445). It is a warning, not a mistake: the form can still be saved
+ * and marked entered. Shown on the entry screen, the checklist row and the worksheet row.
+ */
+export const CHILDCARE_NO_TAX_ID_WARNING =
+	"No provider tax ID is saved. The filing program will ask for it. If the provider is a person, their number isn't stored here: keep it where it already lives.";
+
+/** What to flag on a form that is fine to save but may need a second look, by field. Empty when there is nothing to say. */
+export type TaxValuesWarnings = Readonly<Partial<Record<TaxField, string>>>;
+
+/** The warnings for one form's values (a form with a mistake is refused by {@link taxValuesCheck} instead). */
+export function taxValuesWarnings(values: TaxValues): TaxValuesWarnings {
+	if (values.kind === "childcare" && values.providerTaxId.trim() === "")
+		return { providerTaxId: CHILDCARE_NO_TAX_ID_WARNING };
+	return {};
+}
+
+/** The one warning sentence for a form, or "" when it has none. */
+export function taxValuesWarning(values: TaxValues | undefined): string {
+	if (values === undefined) return "";
+	return Object.values(taxValuesWarnings(values)).at(0) ?? "";
+}
+
 const FIELD_ORDER: readonly TaxField[] = [
 	"employerName",
 	"employerEin",

@@ -1,7 +1,7 @@
 # Taxes
 
 A place to keep each year's tax forms in one list, tick them off as they arrive, say where each one lives, and see the numbers
-in the order the tax program asks for them ([MR-444 to MR-453](./money-rules)). **Budget Bob never works out a tax**, keeps no
+in the order the tax program asks for them ([MR-444 to MR-454](./money-rules)). **Budget Bob never works out a tax**, keeps no
 Social Security number and stores no PDF: it mirrors what the forms say so the typing is quick and nothing is missed. The pure
 rules and the page's words are in `packages/core/src/tax/`; the saved list and its API are in the Worker (below); the page comes in a later change.
 
@@ -16,7 +16,11 @@ rules and the page's words are in `packages/core/src/tax/`; the saved list and i
   that wasn't on last year's list says **new this year**.
 - **Reminders** are worked out from today, never stored: a kickoff on Jan 2, a check for missing forms on Feb 15, and one a
   week before the appointment. They name the forms by label, never a number.
-- **The worksheet** lays the entered forms out in the tax program's order, each box with the program's own label and the value
+- **The year's result** (refund or owed, in dollars) is typed by the admin once the return is done, and shown in the page header to
+  both people ([MR-454](./money-rules)). Owed is money out, so it is drawn in red with a minus.
+- **A childcare form with no provider tax ID** can still be saved and marked entered. It carries a warning in words (the filing
+  program will ask for it, and a person's number isn't stored here) on the entry screen, the checklist row and the worksheet row.
+- **The worksheet** (admin only) lays the entered forms out in the tax program's order, each box with the program's own label and the value
   as you would type it, plus a total where two forms of one kind share a box. A form not entered yet says so.
 - **The order of the worksheet's sections is a best guess** at the program's screens and has not been checked against it. It is
   checked once, by comparing with a real session in the spring.
@@ -32,8 +36,10 @@ rules and the page's words are in `packages/core/src/tax/`; the saved list and i
 
 ## Who may do what
 
-Both people read every form and the worksheet. Only the admin starts a year, adds or changes a form, saves its numbers, moves it
-along or removes it.
+Both people see the checklist (forms, status, where each lives, reminders) and the year's result. **Only the admin sees the numbers
+copied off the forms**: a member gets no box values on the page, no worksheet, and the Worker strips them from what it answers, so
+they are not in the data a member's browser receives. Only the admin starts a year, adds or changes a form, saves its numbers,
+types the result, moves a form along or removes it.
 
 ## Saving it
 
@@ -46,4 +52,4 @@ a form changed, never what it held). A removed form stays in the table with the 
 
 `packages/core/src/tax/`: `text.ts` (what text may hold, `looksLikeSsn`), `forms.ts` (the eight forms and `taxValuesCheck`),
 `checklist.ts` (years, items, status, carrying forward), `reminders.ts` (`remindersFor`), `worksheet.ts` (`worksheetFor`),
-`page.ts` (`taxesPage`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The demo's mock (`?taxes=list|none|empty|done`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.
+`result.ts` (`taxResultCheck`), `page.ts` (`taxesPage`, `taxesSnapshotFor`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The demo's mock (`?taxes=list|none|empty|done|owed`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.
