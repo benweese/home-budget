@@ -152,9 +152,29 @@ describe("a member holds no box values", () => {
 		expect(page.resultText).toBe("Owed: $380.00");
 	});
 
-	it("gives an admin the worksheet with the values", () => {
+	it("gives an admin the worksheet with the values of a form H&R Block can't read from a photo, and none of a W-2's", () => {
 		const page = taxesPage(snapshot, "admin", today);
-		expect(JSON.stringify(page.worksheet)).toContain("7777.01");
+		expect(JSON.stringify(page.worksheet)).not.toContain("7777.01");
+		const nest: TaxesSnapshot = {
+			...snapshot,
+			year: {
+				taxYear: 2025,
+				items: [
+					{
+						id: "n",
+						formKind: "nest-529",
+						label: "Sample 529",
+						holder: "household",
+						status: "entered",
+						whereItLives: "",
+						carriedFrom: false,
+						values: { kind: "nest-529", accountOwnerLabel: "Gomez", amountCents: 777_701 },
+					},
+				],
+			},
+		};
+		expect(JSON.stringify(taxesPage(nest, "admin", today).worksheet)).toContain("7777.01");
+		expect(JSON.stringify(taxesPage(nest, "member", today))).not.toContain("7777.01");
 	});
 });
 

@@ -124,6 +124,7 @@ import {
 	taxItemValuesBodySchema,
 	taxValuesSchema,
 	taxWriteResultSchema,
+	taxYearAsideBodySchema,
 	taxYearCreateBodySchema,
 	taxYearEditBodySchema,
 	taxesQuerySchema,
@@ -1678,7 +1679,9 @@ describe("debts on the wire (MR-420 to MR-425)", () => {
 });
 
 describe("taxes on the wire (MR-444 to MR-453)", () => {
-	const snapshots = (["list", "none", "empty", "done"] as const).map((scenario) => taxesSnapshot(scenario));
+	const snapshots = (["list", "none", "empty", "done", "aside", "old"] as const).map((scenario) =>
+		taxesSnapshot(scenario),
+	);
 
 	it("every scenario's snapshot, page and worksheet survive JSON unchanged", () => {
 		for (const snapshot of snapshots) {
@@ -1746,6 +1749,7 @@ describe("taxes on the wire (MR-444 to MR-453)", () => {
 			[taxItemStatusBodySchema, { requestId: "r1", basis: "b", to: "received" }],
 			[taxItemValuesBodySchema, { requestId: "r1", basis: "b", values }],
 			[taxItemArchiveBodySchema, { requestId: "r1", basis: "b" }],
+			[taxYearAsideBodySchema, { requestId: "r1", taxYear: 2024, basis: "b" }],
 		];
 		for (const [schema, body] of ok) {
 			expect(schema.safeParse(body).success).toBe(true);

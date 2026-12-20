@@ -304,7 +304,7 @@ describe("the childcare provider tax ID warning (MR-445)", () => {
 		expect(taxValuesCheck(blank)).toEqual({ ok: true, values: blank });
 		expect(taxValuesWarnings(blank)).toEqual({ providerTaxId: CHILDCARE_NO_TAX_ID_WARNING });
 		expect(taxValuesWarning(blank)).toBe(CHILDCARE_NO_TAX_ID_WARNING);
-		expect(CHILDCARE_NO_TAX_ID_WARNING).toContain("filing program will ask for it");
+		expect(CHILDCARE_NO_TAX_ID_WARNING).toContain("H&R Block will ask for it");
 		expect(CHILDCARE_NO_TAX_ID_WARNING).toContain("isn't stored here");
 		expect(CHILDCARE_NO_TAX_ID_WARNING).not.toMatch(/social|ssn/iu);
 	});

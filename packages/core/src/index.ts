@@ -520,7 +520,20 @@ export {
 	type TextCheck,
 } from "./tax/text.ts";
 export {
+	TAX_DELETE_AFTER_YEARS,
+	TAX_YEAR_ASIDE_WORDS,
+	taxYearActionsFor,
+	taxYearAsideCheck,
+	taxYearDeletableFrom,
+	taxYearDeleteCheck,
+	type TaxYearAction,
+	type TaxYearActionCheck,
+	type TaxYearActionKind,
+	type TaxYearActions,
+} from "./tax/year-actions.ts";
+export {
 	NOT_ENTERED_WORDS,
+	PHOTO_FORM_KINDS,
 	WORKSHEET_ORDER_NOTE,
 	WORKSHEET_SECTIONS,
 	worksheetFor,

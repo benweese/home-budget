@@ -36,6 +36,7 @@ import {
 } from "./forms.ts";
 import type { TaxesPage, TaxesSnapshot, TaxItemMove, TaxItemRow, TaxStartYear, TaxYearData } from "./page.ts";
 import type { TaxReminder } from "./reminders.ts";
+import type { TaxYearActions } from "./year-actions.ts";
 import { TAX_RESULT_KINDS, type TaxResult, type TaxResultField, type TaxResultView } from "./result.ts";
 import type {
 	Worksheet,
@@ -167,12 +168,14 @@ const yearDataSchema: z.ZodType<TaxYearData> = z.object({
 	taxYear: year,
 	appointmentDate: opt(day),
 	items: z.array(taxItemSchema),
+	archived: opt(z.boolean()),
 	result: opt(taxResultSchema),
 	priorItems: opt(z.array(taxItemSchema)),
 });
 
 export const taxesSnapshotSchema: z.ZodType<TaxesSnapshot> = z.object({
 	years: z.array(year),
+	archivedYears: opt(z.array(year)),
 	year: opt(yearDataSchema),
 	people: z.array(personSchema),
 });
@@ -259,10 +262,20 @@ const startYear: z.ZodType<TaxStartYear> = z.object({
 	text: z.string(),
 });
 
+const yearAction = { label: z.string(), text: z.string(), blockedText: z.string() };
+const yearActionsSchema: z.ZodType<TaxYearActions> = z.object({
+	setAside: opt(z.object(yearAction)),
+	bringBack: opt(z.object(yearAction)),
+	delete: opt(z.object({ ...yearAction, confirmText: z.string() })),
+});
+
 export const taxesPageSchema: z.ZodType<TaxesPage> = z.object({
 	empty: z.boolean(),
 	canEdit: z.boolean(),
 	years: z.array(year),
+	archivedYears: z.array(year),
+	archived: z.boolean(),
+	yearActions: opt(yearActionsSchema),
 	taxYear: opt(year),
 	title: z.string(),
 	counts: z.object({
@@ -360,6 +373,16 @@ export const taxYearResultBodySchema: z.ZodType<TaxYearResultBody> = z
 			.strict()
 			.nullable(),
 	})
+	.strict();
+
+export interface TaxYearAsideBody {
+	readonly requestId: string;
+	readonly taxYear: number;
+	readonly basis: string;
+}
+/** Sets a year aside, brings it back, or deletes it (admin only; three routes, one body). The year is the one the page shows. */
+export const taxYearAsideBodySchema: z.ZodType<TaxYearAsideBody> = z
+	.object({ requestId, taxYear: z.number().int(), basis })
 	.strict();
 
 export interface TaxItemCreateBody {

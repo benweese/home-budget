@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	CHILDCARE_NO_TAX_ID_WARNING,
 	NOT_ENTERED_WORDS,
+	PHOTO_FORM_KINDS,
 	taxValuesCheck,
 	WORKSHEET_ORDER_NOTE,
 	WORKSHEET_SECTIONS,
@@ -47,76 +48,110 @@ const item = (id: string, over: Partial<TaxItem>): TaxItem => ({
 	...over,
 });
 
+const care = (id: string, over: Partial<TaxItem> = {}, amount = 100, providerTaxId = "12-3456789"): TaxItem =>
+	item(id, {
+		formKind: "childcare",
+		status: "entered",
+		label: id,
+		values: {
+			kind: "childcare",
+			providerName: id,
+			providerTaxId,
+			amountPaidCents: amount,
+			childLabel: "Pugsley",
+		},
+		...over,
+	});
+
+const photoItems = (): TaxItem[] => [
+	item("Example Works", { values: w2("Example Works", 8_450_000) }),
+	item("Sample Bank", {
+		formKind: "1099-int",
+		values: { kind: "1099-int", payerName: "Sample Bank", interestCents: 100, federalWithheldCents: 0 },
+	}),
+	item("Home Loans", { formKind: "1098", status: "expected" }),
+	item("Sample Plan", { formKind: "1099-r", status: "received" }),
+	item("Sample Trustee", { formKind: "5498", status: "expected" }),
+];
+
 describe("worksheetFor (MR-451)", () => {
-	it("lists six sections in the best-guess order, empty ones saying so", () => {
+	it("lists three sections in the best-guess (unverified) order, empty ones saying so", () => {
 		const sheet = worksheetFor([], people);
 		expect(sheet.sections.map((s) => s.title)).toEqual([
-			"Wages (W-2)",
-			"Interest (1099-INT)",
-			"Retirement distributions (1099-R) and IRA contributions (5498)",
-			"Mortgage interest (1098)",
-			"Childcare",
-			"Nebraska: 529 (NEST) and motor vehicle tax",
+			"Child and dependent care",
+			"Taxes paid: Nebraska motor vehicle tax",
+			"Nebraska: 529 (NEST) contributions",
 		]);
 		expect(sheet.sections.map((s) => s.emptyText)).toEqual(WORKSHEET_SECTIONS.map((s) => s.empty));
 		expect(sheet.summary).toBe("No forms on the checklist yet.");
 		expect(sheet.note).toBe(WORKSHEET_ORDER_NOTE);
-		expect(sheet.note).toContain("hasn't been checked");
+		expect(sheet.note).toContain("H&R Block");
+		expect(sheet.note).toContain("unverified");
 		expect(sheet.enteredCount + sheet.missingCount).toBe(0);
 	});
 
+	it("leaves the forms H&R Block reads from a photo out entirely: no row, no missing line, no count", () => {
+		expect(PHOTO_FORM_KINDS).toEqual(["w2", "1098", "1099-int", "1099-r", "5498"]);
+		const sheet = worksheetFor(photoItems(), people);
+		expect(sheet.sections.every((s) => s.forms.length === 0 && s.missing.length === 0)).toBe(true);
+		expect(sheet.enteredCount + sheet.missingCount).toBe(0);
+		expect(sheet.summary).toBe("No forms on the checklist yet.");
+		expect(JSON.stringify(sheet)).not.toContain("Example Works");
+		// Mixed with a childcare form, only that one counts.
+		const mixed = worksheetFor([...photoItems(), care("Sample Daycare")], people);
+		expect(mixed.summary).toBe("All 1 form is entered.");
+		expect(mixed.sections.at(0)?.forms.map((f) => f.itemId)).toEqual(["Sample Daycare"]);
+	});
+
 	it("copies each entered form's boxes as the form prints them, with a plain copy for typing", () => {
-		const sheet = worksheetFor([item("Example Works", { values: w2("Example Works", 8_450_000) })], people);
-		const [wages] = sheet.sections;
-		expect(wages?.emptyText).toBe("");
-		expect(wages?.missing).toEqual([]);
-		expect(wages?.totals).toEqual([]);
-		const [form] = wages?.forms ?? [];
-		expect(form).toMatchObject({ itemId: "Example Works", kind: "w2", title: "W-2: Example Works (Gomez)" });
+		const sheet = worksheetFor([care("Sample Daycare", {}, 123_456)], people);
+		const [childcare] = sheet.sections;
+		expect(childcare?.emptyText).toBe("");
+		expect(childcare?.missing).toEqual([]);
+		expect(childcare?.totals).toEqual([]);
+		const [form] = childcare?.forms ?? [];
+		expect(form).toMatchObject({
+			itemId: "Sample Daycare",
+			kind: "childcare",
+			title: "Childcare: Sample Daycare (Gomez)",
+		});
 		expect(form?.rows.map((r) => [r.box, r.label, r.valueText, r.copyText])).toEqual([
-			["", "Employer name", "Example Works", "Example Works"],
-			["", "Employer ID number (EIN)", ein, ein],
-			["Box 1", "Wages, tips, other compensation", "$84,500.00", "84500.00"],
-			["Box 2", "Federal income tax withheld", "$10.00", "10.00"],
-			["Box 3", "Social security wages", "$84,500.00", "84500.00"],
-			["Box 4", "Social security tax withheld", "$20.00", "20.00"],
-			["Box 5", "Medicare wages and tips", "$84,500.00", "84500.00"],
-			["Box 6", "Medicare tax withheld", "$30.00", "30.00"],
-			["Box 12", "Codes", "D $500.00; DD $1,250.50", "D 500.00; DD 1250.50"],
-			["Box 16", "State wages, tips, etc.", "$84,500.00", "84500.00"],
-			["Box 17", "State income tax", "$40.00", "40.00"],
+			["", "Provider name", "Sample Daycare", "Sample Daycare"],
+			["", "Provider tax ID", "12-3456789", "12-3456789"],
+			["", "Amount paid", "$1,234.56", "1234.56"],
+			["", "Child", "Pugsley", "Pugsley"],
 		]);
-		expect(form?.rows.at(2)?.cents).toBe(8_450_000);
+		expect(form?.rows.at(2)?.cents).toBe(123_456);
 		expect(form?.rows.at(0)?.cents).toBeUndefined();
 		expect(sheet.summary).toBe("All 1 form is entered.");
 	});
 
-	it("says a blank text box is left blank and an empty box 12 is none", () => {
+	it("still words a photo form's rows (the entry screens use them): box 12 and blanks", () => {
 		const values: TaxValues = { ...w2("Sample Bakery", 100), employerEin: "", box12: [] };
 		const rows = worksheetRows(values);
 		expect(rows.at(1)).toMatchObject({ valueText: "Left blank", copyText: "" });
 		expect(rows.at(8)).toMatchObject({ label: "Codes", valueText: "None", copyText: "" });
+		expect(worksheetRows(w2("Example Works", 8_450_000)).at(8)).toMatchObject({
+			valueText: "D $500.00; DD $1,250.50",
+			copyText: "D 500.00; DD 1250.50",
+		});
 	});
 
 	it("lists a form that is not entered as not entered yet, with no numbers, even if some are saved", () => {
 		const sheet = worksheetFor(
 			[
-				item("Sample Bakery", {
-					holder: "morticia",
-					status: "received",
-					values: w2("Sample Bakery", 123_456),
-				}),
-				item("Example Works", { status: "expected" }),
-				item("Ghost", { status: "entered" }),
+				care("Sample Daycare", { holder: "morticia", status: "received" }, 123_456),
+				care("Example Nursery", { status: "expected", values: undefined }),
+				care("Ghost", { status: "entered", values: undefined }),
 			],
 			people,
 		);
-		const [wages] = sheet.sections;
-		expect(wages?.forms).toEqual([]);
-		expect(wages?.missing.map((m) => m.text)).toEqual([
-			`W-2: Example Works (Gomez): ${NOT_ENTERED_WORDS}`,
-			`W-2: Ghost (Gomez): ${NOT_ENTERED_WORDS}`,
-			`W-2: Sample Bakery (Morticia): ${NOT_ENTERED_WORDS}`,
+		const [childcare] = sheet.sections;
+		expect(childcare?.forms).toEqual([]);
+		expect(childcare?.missing.map((m) => m.text)).toEqual([
+			`Childcare: Example Nursery (Gomez): ${NOT_ENTERED_WORDS}`,
+			`Childcare: Ghost (Gomez): ${NOT_ENTERED_WORDS}`,
+			`Childcare: Sample Daycare (Morticia): ${NOT_ENTERED_WORDS}`,
 		]);
 		expect(JSON.stringify(sheet)).not.toContain("1,234.56");
 		expect(sheet.summary).toBe("0 of 3 forms are entered; 3 not entered yet.");
@@ -124,7 +159,7 @@ describe("worksheetFor (MR-451)", () => {
 
 	it("lists two forms with the same name by their id", () => {
 		const sheet = worksheetFor(
-			[item("b", { label: "Same", status: "expected" }), item("a", { label: "Same", status: "expected" })],
+			[care("b", { label: "Same", status: "expected" }), care("a", { label: "Same", status: "expected" })],
 			people,
 		);
 		expect(sheet.sections.at(0)?.missing.map((m) => m.itemId)).toEqual(["a", "b"]);
@@ -132,54 +167,51 @@ describe("worksheetFor (MR-451)", () => {
 
 	it("never enters a form whose saved numbers belong to another form", () => {
 		const sheet = worksheetFor(
-			[item("Odd", { values: { kind: "nest-529", accountOwnerLabel: "Gomez", amountCents: 5 } })],
+			[
+				care("Odd", {
+					formKind: "nest-529",
+					values: {
+						kind: "childcare",
+						providerName: "x",
+						providerTaxId: "",
+						amountPaidCents: 5,
+						childLabel: "y",
+					},
+				}),
+			],
 			people,
 		);
-		expect(sheet.sections.at(0)?.forms).toEqual([]);
-		expect(sheet.sections.at(0)?.missing).toHaveLength(1);
+		expect(sheet.sections.at(2)?.forms).toEqual([]);
+		expect(sheet.sections.at(2)?.missing).toHaveLength(1);
 	});
 
 	it("totals one box across two or more forms of a kind, and nothing else", () => {
 		const sheet = worksheetFor(
-			[
-				item("B Works", { values: w2("B Works", 3_000_000) }),
-				item("A Works", { holder: "morticia", values: w2("A Works", 5_500_000) }),
-			],
+			[care("B Care", {}, 300_000), care("A Care", { holder: "morticia" }, 550_000)],
 			people,
 		);
-		const wages = sheet.sections.at(0);
-		expect(wages?.forms.map((f) => f.itemId)).toEqual(["A Works", "B Works"]);
-		expect(wages?.totals.map((t) => t.text)).toEqual([
-			"Box 1 Wages, tips, other compensation: $85,000.00 (total of 2 forms)",
-			"Box 2 Federal income tax withheld: $20.00 (total of 2 forms)",
-			"Box 3 Social security wages: $85,000.00 (total of 2 forms)",
-			"Box 4 Social security tax withheld: $40.00 (total of 2 forms)",
-			"Box 5 Medicare wages and tips: $85,000.00 (total of 2 forms)",
-			"Box 6 Medicare tax withheld: $60.00 (total of 2 forms)",
-			"Box 16 State wages, tips, etc.: $85,000.00 (total of 2 forms)",
-			"Box 17 State income tax: $80.00 (total of 2 forms)",
-		]);
-		expect(wages?.totals.at(0)).toMatchObject({
-			kind: "w2",
-			box: "Box 1",
-			cents: 8_500_000,
+		const childcare = sheet.sections.at(0);
+		expect(childcare?.forms.map((f) => f.itemId)).toEqual(["A Care", "B Care"]);
+		expect(childcare?.totals.map((t) => t.text)).toEqual(["Amount paid: $8,500.00 (total of 2 forms)"]);
+		expect(childcare?.totals.at(0)).toMatchObject({
+			kind: "childcare",
+			box: "",
+			cents: 850_000,
 			formCount: 2,
-			copyText: "85000.00",
+			copyText: "8500.00",
 		});
 		// A form that is not entered is not counted.
 		const withOpen = worksheetFor(
-			[
-				item("A", { values: w2("A", 100) }),
-				item("B", { status: "received" }),
-				item("C", { values: w2("C", 200) }),
-			],
+			[care("A", {}, 100), care("B", { status: "received" }), care("C", {}, 200)],
 			people,
 		);
 		expect(withOpen.sections.at(0)?.totals.at(0)).toMatchObject({ cents: 300, formCount: 2 });
 		expect(withOpen.sections.at(0)?.missing).toHaveLength(1);
+		// One form is no total.
+		expect(worksheetFor([care("Only")], people).sections.at(0)?.totals).toEqual([]);
 	});
 
-	it("totals money boxes that have no box number as plain labels, and never mixes kinds", () => {
+	it("totals NEST 529 contributions in their own section and never mixes kinds", () => {
 		const a = item("A", {
 			formKind: "nest-529",
 			holder: "household",
@@ -196,44 +228,18 @@ describe("worksheetFor (MR-451)", () => {
 			values: { kind: "ne-vehicle-tax", totalPaidCents: 9_000, taxPortionCents: 4_000 },
 		});
 		const sheet = worksheetFor([a, b, v], people);
-		const nebraska = sheet.sections.at(5);
-		expect(nebraska?.totals.map((t) => t.text)).toEqual(["Contributions: $1,500.50 (total of 2 forms)"]);
-		expect(nebraska?.forms.map((f) => f.kind)).toEqual(["nest-529", "nest-529", "ne-vehicle-tax"]);
-		expect(nebraska?.forms.at(2)?.rows.map((r) => r.valueText)).toEqual(["$90.00", "$40.00"]);
+		expect(sheet.sections.at(0)?.forms).toEqual([]);
+		const vehicle = sheet.sections.at(1);
+		expect(vehicle?.forms.map((f) => f.kind)).toEqual(["ne-vehicle-tax"]);
+		expect(vehicle?.forms.at(0)?.rows.map((r) => r.valueText)).toEqual(["$90.00", "$40.00"]);
+		expect(vehicle?.totals).toEqual([]);
+		const nest = sheet.sections.at(2);
+		expect(nest?.totals.map((t) => t.text)).toEqual(["Contributions: $1,500.50 (total of 2 forms)"]);
+		expect(nest?.forms.map((f) => f.kind)).toEqual(["nest-529", "nest-529"]);
 	});
 
-	it("puts the retirement forms in one section, 1099-R before 5498", () => {
-		const r = item("R", {
-			formKind: "1099-r",
-			values: {
-				kind: "1099-r",
-				payerName: "Sample Plan",
-				grossCents: 3,
-				taxableCents: 2,
-				federalWithheldCents: 1,
-				distributionCode: "7",
-			},
-		});
-		const i = item("I", {
-			formKind: "5498",
-			values: {
-				kind: "5498",
-				trusteeName: "Sample Trustee",
-				iraContributionsCents: 5,
-				fairMarketValueCents: 9,
-			},
-		});
-		const sheet = worksheetFor([i, r], people);
-		expect(sheet.sections.at(2)?.forms.map((f) => f.title)).toEqual(["1099-R: R (Gomez)", "5498: I (Gomez)"]);
-		expect(
-			sheet.sections
-				.at(2)
-				?.forms.at(0)
-				?.rows.map((x) => x.copyText),
-		).toEqual(["Sample Plan", "0.03", "0.02", "0.01", "7"]);
-	});
-
-	it("does the same for every other form: label, box and value", () => {
+	it("words the photo forms' rows by label, box and value (the entry screens' words)", () => {
+		const ein = ["12", "3456789"].join("-");
 		const cases: [TaxValues, string[]][] = [
 			[
 				{
@@ -279,36 +285,32 @@ describe("worksheetFor (MR-451)", () => {
 });
 
 describe("the worksheet's childcare warning", () => {
-	const care = (providerTaxId: string): TaxItem =>
-		item("c", {
-			formKind: "childcare",
-			status: "entered",
-			label: "Sample Daycare",
-			values: {
-				kind: "childcare",
-				providerName: "Sample Daycare",
-				providerTaxId,
-				amountPaidCents: 100,
-				childLabel: "Pugsley",
-			},
-		});
 	it("puts the sentence on the form and on the tax ID row only", () => {
-		const form = worksheetFor([care("")], people)
-			.sections.at(4)
+		const form = worksheetFor([care("Sample Daycare", {}, 100, "")], people)
+			.sections.at(0)
 			?.forms.at(0);
 		expect(form?.warning).toBe(CHILDCARE_NO_TAX_ID_WARNING);
+		expect(CHILDCARE_NO_TAX_ID_WARNING).toContain("H&R Block will ask for it");
 		expect(form?.rows.filter((r) => r.warning !== undefined).map((r) => r.label)).toEqual([
 			"Provider tax ID",
 		]);
 		expect(form?.rows.find((r) => r.label === "Provider tax ID")?.warning).toBe(CHILDCARE_NO_TAX_ID_WARNING);
 	});
 	it("has no warning with a tax ID, and none on other forms", () => {
-		const form = worksheetFor([care("12-3456789")], people)
-			.sections.at(4)
+		const form = worksheetFor([care("Sample Daycare")], people)
+			.sections.at(0)
 			?.forms.at(0);
 		expect(form?.warning).toBe("");
 		expect(form?.rows.some((r) => r.warning !== undefined)).toBe(false);
-		const w = worksheetFor([item("w", { status: "entered", values: w2("Example Works", 100) })], people);
-		expect(w.sections.at(0)?.forms.at(0)?.warning).toBe("");
+		const v = worksheetFor(
+			[
+				item("v", {
+					formKind: "ne-vehicle-tax",
+					values: { kind: "ne-vehicle-tax", totalPaidCents: 1, taxPortionCents: 1 },
+				}),
+			],
+			people,
+		);
+		expect(v.sections.at(1)?.forms.at(0)?.warning).toBe("");
 	});
 });
