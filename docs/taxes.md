@@ -1,0 +1,42 @@
+# Taxes
+
+A place to keep each year's tax forms in one list, tick them off as they arrive, say where each one lives, and see the numbers
+in the order the tax program asks for them ([MR-444 to MR-453](./money-rules)). **Budget Bob never works out a tax**, keeps no
+Social Security number and stores no PDF: it mirrors what the forms say so the typing is quick and nothing is missed. The pure
+rules and the page's words are in `packages/core/src/tax/`; the saved list, its API and the page come in later changes.
+
+## In plain words
+
+- **A tax year** (2025 is filed in 2026) has a list of the forms the household expects: W-2, 1098, 1099-INT, 1099-R, 5498, a
+  childcare statement, NEST 529 contributions and the Nebraska motor vehicle tax. Each has a name (usually the employer, bank
+  or lender), whose it is (a person or the household) and a note on **where it lives** ("Filen, Taxes 2025 folder").
+- **Each form is expected, received or entered**, one step at a time. A form can be marked entered only once its numbers are
+  saved.
+- **A new year starts from the last one**: every form carries forward as expected, with its note and no numbers. A form added
+  that wasn't on last year's list says **new this year**.
+- **Reminders** are worked out from today, never stored: a kickoff on Jan 2, a check for missing forms on Feb 15, and one a
+  week before the appointment. They name the forms by label, never a number.
+- **The worksheet** lays the entered forms out in the tax program's order, each box with the program's own label and the value
+  as you would type it, plus a total where two forms of one kind share a box. A form not entered yet says so.
+- **The order of the worksheet's sections is a best guess** at the program's screens and has not been checked against it. It is
+  checked once, by comparing with a real session in the spring.
+
+## What is never stored
+
+- A **Social Security number**. There is no field for one, and every text field refuses anything shaped like one (`ddd-dd-dddd`,
+  nine digits in a row, or those digits split by spaces, dots or dashes). An employer's or provider's number is typed `12-3456789`
+  and a number shaped like a person's is refused.
+- A **PDF or a picture** of a form.
+- A web address with a **password or token** in it.
+- A **computed tax**: nothing here adds a tax up. The only sum is a box's total across several forms of one kind.
+
+## Who may do what
+
+Both people read every form and the worksheet. Only the admin starts a year, adds or changes a form, saves its numbers, moves it
+along or removes it.
+
+## For developers
+
+`packages/core/src/tax/`: `text.ts` (what text may hold, `looksLikeSsn`), `forms.ts` (the eight forms and `taxValuesCheck`),
+`checklist.ts` (years, items, status, carrying forward), `reminders.ts` (`remindersFor`), `worksheet.ts` (`worksheetFor`),
+`page.ts` (`taxesPage`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`.

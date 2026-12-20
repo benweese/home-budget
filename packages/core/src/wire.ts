@@ -1159,4 +1159,5 @@ export * from "./insights/wire.ts";
 export * from "./year-review/wire.ts";
 export * from "./debts-wire.ts";
 export * from "./debts-api-wire.ts";
+export * from "./tax/wire.ts";
 export * from "./recap/wire.ts";

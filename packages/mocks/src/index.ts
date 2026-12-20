@@ -25,3 +25,4 @@ export * from "./year-review.ts";
 export * from "./debts.ts";
 export * from "./sale-events.ts";
 export * from "./recap.ts";
+export * from "./tax.ts";
