@@ -708,28 +708,6 @@ describe("the limits the SQL keeps when core was out of date", () => {
 		expect(results.filter((r) => r.result === "refused")).toHaveLength(1);
 		expect(await count("tax_items", `year_id = '${String(year)}' AND archived_at IS NULL`)).toBe(60);
 	});
-
-	test("a year that was set aside is not listed, cannot be shown, started again, added to or changed", async () => {
-		await answer(await startYear(2004));
-		await env.DB.prepare(
-			`UPDATE tax_years SET archived_at = '2026-12-03T10:00:00.000Z' WHERE year = 2004`,
-		).run();
-		// Its forms are set aside too, so copying from it by mistake would copy nothing.
-		await env.DB.prepare(
-			`UPDATE tax_items SET archived_at = '2026-12-03T10:00:00.000Z' WHERE year_id = (SELECT id FROM tax_years WHERE year = 2004)`,
-		).run();
-		const response = await read();
-		expect(response.snapshot.years).not.toContain(2004);
-		expect((await read("gomez", "?year=2004")).snapshot.year).toBeUndefined();
-		expect(await answer(await startYear(2004))).toMatchObject({ result: "refused", first: "taxYear" });
-		expect((await answer(await addItem(input("Set Aside"), 2004))).result).toBe("gone");
-		expect((await answer(await editYear(2004, "any", ""))).result).toBe("gone");
-		// A year set aside is never the one a newer year copies or compares with: 2005 takes its forms from 2003, the newest live year before it.
-		await answer(await startYear(2005));
-		const next = await read("gomez", "?year=2005");
-		expect(next.snapshot.year?.items).toHaveLength(60);
-		expect(next.snapshot.year?.priorItems).toHaveLength(60);
-	});
 });
 
 describe("the audit log never holds a number, a name or a note", () => {

@@ -1,6 +1,9 @@
 -- Taxes (MR-446 to MR-454): each year's checklist of tax forms and the numbers copied off them, and the year's typed result (refund or
 -- owed: `result_kind` + `result_cents`; no amount ever goes in an audit line). Additive only: two new tables, no other table is touched.
--- A year and a form are edited in place and NEVER deleted (Remove sets `archived_at`, once). The CHECKs mirror core's `taxYearCheck`,
+-- A year and a form are edited in place and NEVER deleted (Remove sets `archived_at`, once), with ONE guarded exception: a tax year that is
+-- set aside (`archived_at`) may be deleted with its forms, only while its tombstone line (`audit_log`, action `delete`, the year number and
+-- who/when, no content) exists: the Worker writes that line first, in the same batch (MR-456; the age rule needs the household's clock, so
+-- it is the Worker's, not a trigger's). The CHECKs mirror core's `taxYearCheck`,
 -- `taxItemCheck`, `taxResultCheck` and the form kinds; `values_json` holds the numbers (never in any audit line or log), its kind is the
 -- form's kind, and a form can be `entered` only with numbers saved. No column holds a Social Security number.
 CREATE TABLE `tax_items` (
@@ -86,13 +89,13 @@ CREATE TABLE `tax_years` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `tax_years_year_idx` ON `tax_years` (`year`);
 --> statement-breakpoint
-CREATE TRIGGER `tax_years_no_delete` BEFORE DELETE ON `tax_years` BEGIN SELECT RAISE(ABORT, 'Rows are archived, never deleted'); END;
+CREATE TRIGGER `tax_years_no_delete` BEFORE DELETE ON `tax_years` WHEN OLD.archived_at IS NULL OR NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'tax_years' AND record_id = OLD.id AND action = 'delete') OR EXISTS (SELECT 1 FROM tax_items WHERE year_id = OLD.id) BEGIN SELECT RAISE(ABORT, 'Rows are archived, never deleted: only a tax year that is set aside, with its tombstone written and its forms already gone, can be deleted'); END;
 --> statement-breakpoint
 CREATE TRIGGER `tax_years_no_replace` BEFORE INSERT ON `tax_years` WHEN EXISTS (SELECT 1 FROM `tax_years` WHERE id = NEW.id) BEGIN SELECT RAISE(ABORT, 'A row with that key already exists: rows are archived, never replaced'); END;
 --> statement-breakpoint
 CREATE TRIGGER `tax_years_id_fixed` BEFORE UPDATE OF `id` ON `tax_years` BEGIN SELECT RAISE(ABORT, 'An id never changes'); END;
 --> statement-breakpoint
-CREATE TRIGGER `tax_items_no_delete` BEFORE DELETE ON `tax_items` BEGIN SELECT RAISE(ABORT, 'Rows are archived, never deleted'); END;
+CREATE TRIGGER `tax_items_no_delete` BEFORE DELETE ON `tax_items` WHEN NOT EXISTS (SELECT 1 FROM tax_years WHERE id = OLD.year_id AND archived_at IS NOT NULL) OR NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'tax_years' AND record_id = OLD.year_id AND action = 'delete') BEGIN SELECT RAISE(ABORT, 'Rows are archived, never deleted: only the forms of a tax year that is set aside, with its tombstone written, can be deleted'); END;
 --> statement-breakpoint
 CREATE TRIGGER `tax_items_no_replace` BEFORE INSERT ON `tax_items` WHEN EXISTS (SELECT 1 FROM `tax_items` WHERE id = NEW.id) BEGIN SELECT RAISE(ABORT, 'A row with that key already exists: rows are archived, never replaced'); END;
 --> statement-breakpoint

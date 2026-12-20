@@ -1,7 +1,7 @@
 /**
  * The Taxes page's routes (MR-446 to MR-454): everyone signed in reads the household's tax years, checklist and result; only the
  * admin gets the numbers (a member's answer is stripped of every box value here, not just hidden by the page). Starting a year, typing
- * the result and every change to a form are the admin's (a member gets 403 before the body is read). The rules are core's (`taxesPage`,
+ * the result, setting a year aside, bringing it back, deleting it and every change to a form are the admin's (a member gets 403 before the body is read). The rules are core's (`taxesPage`,
  * `taxYearCheck`, `taxItemCheck`, `taxValuesCheck`, `taxResultCheck`, `moveTaxStatus`, `buildChecklist`); the writes are
  * `tax-writes.ts`. A check that doesn't pass is 200 data (`refused`, `stale`, `gone`) and writes nothing. The numbers are never logged.
  */
@@ -14,6 +14,7 @@ import {
 	taxItemEditBodySchema,
 	taxItemStatusBodySchema,
 	taxItemValuesBodySchema,
+	taxYearAsideBodySchema,
 	taxYearCreateBodySchema,
 	taxYearEditBodySchema,
 	taxYearResultBodySchema,
@@ -27,11 +28,13 @@ import {
 	addTaxItem,
 	archiveTaxItem,
 	createTaxYear,
+	deleteTaxYear,
 	editTaxItem,
 	editTaxYear,
 	moveTaxItem,
 	saveTaxValues,
 	saveTaxYearResult,
+	setTaxYearAside,
 } from "../tax-writes.ts";
 import { smallBody } from "./pages.ts";
 
@@ -87,6 +90,48 @@ export const taxRoutes = new Hono<AppEnv>()
 					basis,
 					result,
 				}),
+			);
+		},
+	)
+	.post(
+		"/taxes/years/set-aside",
+		requireAdmin("taxes"),
+		smallBody,
+		validate("json", taxYearAsideBodySchema),
+		async (c) => {
+			const { requestId, taxYear, basis } = c.req.valid("json");
+			return c.json(
+				await setTaxYearAside(c.get("db"), c.get("clock"), c.get("viewer"), requestId, "set-aside", {
+					taxYear,
+					basis,
+				}),
+			);
+		},
+	)
+	.post(
+		"/taxes/years/bring-back",
+		requireAdmin("taxes"),
+		smallBody,
+		validate("json", taxYearAsideBodySchema),
+		async (c) => {
+			const { requestId, taxYear, basis } = c.req.valid("json");
+			return c.json(
+				await setTaxYearAside(c.get("db"), c.get("clock"), c.get("viewer"), requestId, "bring-back", {
+					taxYear,
+					basis,
+				}),
+			);
+		},
+	)
+	.post(
+		"/taxes/years/delete",
+		requireAdmin("taxes"),
+		smallBody,
+		validate("json", taxYearAsideBodySchema),
+		async (c) => {
+			const { requestId, taxYear, basis } = c.req.valid("json");
+			return c.json(
+				await deleteTaxYear(c.get("db"), c.get("clock"), c.get("viewer"), requestId, { taxYear, basis }),
 			);
 		},
 	)

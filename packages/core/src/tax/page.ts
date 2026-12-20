@@ -21,12 +21,15 @@ import { TAX_FORM_KINDS, TAX_FORM_WORDS, taxValuesWarning, type TaxFormKind } fr
 import { taxResultView, type TaxResult, type TaxResultView } from "./result.ts";
 import { remindersFor, type TaxReminder } from "./reminders.ts";
 import { worksheetFor, type Worksheet } from "./worksheet.ts";
+import { taxYearActionsFor, type TaxYearActions } from "./year-actions.ts";
 
 /** The one year the page shows, with the year before it (for "new this year"). */
 export interface TaxYearData {
 	readonly taxYear: number;
 	readonly appointmentDate?: IsoDate | undefined;
 	readonly items: readonly TaxItem[];
+	/** True when the year is set aside (read-only, off the year list). */
+	readonly archived?: boolean | undefined;
 	/** What the return came to, typed by the admin; left out until it is typed. Everyone reads it. */
 	readonly result?: TaxResult | undefined;
 	/** The prior year's checklist; left out when there is no prior year. */
@@ -36,6 +39,8 @@ export interface TaxYearData {
 export interface TaxesSnapshot {
 	/** Every tax year that has been started, in any order. */
 	readonly years: readonly number[];
+	/** The years that are set aside, in any order; left out when none are. They are not in `years`. */
+	readonly archivedYears?: readonly number[] | undefined;
 	/** The year shown; left out when no year has been started. */
 	readonly year?: TaxYearData | undefined;
 	readonly people: readonly TaxPerson[];
@@ -87,8 +92,14 @@ export interface TaxStartYear {
 export interface TaxesPage {
 	readonly empty: boolean;
 	readonly canEdit: boolean;
-	/** The years that exist, newest first. */
+	/** The years on the list, newest first (a year that is set aside is not here). */
 	readonly years: readonly number[];
+	/** The years set aside, newest first: the "Set aside" group. */
+	readonly archivedYears: readonly number[];
+	/** The shown year is set aside: read-only, nothing can be changed until it is brought back. */
+	readonly archived: boolean;
+	/** Set aside / bring back / delete for the shown year; admin only, left out for a member or when no year is shown. */
+	readonly yearActions?: TaxYearActions;
 	readonly taxYear?: number;
 	readonly title: string;
 	readonly counts: TaxCounts;
@@ -214,13 +225,17 @@ export function taxesSnapshotFor(snapshot: TaxesSnapshot, viewer: "admin" | "mem
 export function taxesPage(snapshot: TaxesSnapshot, viewer: "admin" | "member", today: IsoDate): TaxesPage {
 	const canEdit = viewer === "admin";
 	const years = [...snapshot.years].sort((a, b) => b - a);
-	const start = canEdit ? startYearFor(years, today) : undefined;
+	const archivedYears = [...(snapshot.archivedYears ?? [])].sort((a, b) => b - a);
 	const year = snapshot.year;
+	const archived = year?.archived === true;
+	const start = canEdit && !archived ? startYearFor([...years, ...archivedYears], today) : undefined;
 	if (year === undefined) {
 		return {
 			empty: true,
 			canEdit,
 			years,
+			archivedYears,
+			archived: false,
 			title: "Taxes",
 			counts: { expected: 0, received: 0, entered: 0, total: 0 },
 			countText: "No tax year has been started.",
@@ -247,8 +262,12 @@ export function taxesPage(snapshot: TaxesSnapshot, viewer: "admin" | "member", t
 		.map((item) => rowOf(item, snapshot.people, year.priorItems));
 	return {
 		empty: year.items.length === 0,
-		canEdit,
+		// A year that is set aside is read-only for everyone, the admin too, until it is brought back.
+		canEdit: canEdit && !archived,
 		years,
+		archivedYears,
+		archived,
+		...(canEdit ? { yearActions: taxYearActionsFor(year.taxYear, archived, today) } : {}),
 		taxYear: year.taxYear,
 		title: `Taxes ${String(year.taxYear)}`,
 		counts,
@@ -267,7 +286,8 @@ export function taxesPage(snapshot: TaxesSnapshot, viewer: "admin" | "member", t
 					? "Result of the return: not typed yet."
 					: "Result of the return: not known yet."
 				: taxResultView(year.result).text,
-		reminders: remindersFor(year.taxYear, today, year.items, year.appointmentDate),
+		// A year that is set aside is closed: no reminder is worked out for it.
+		reminders: archived ? [] : remindersFor(year.taxYear, today, year.items, year.appointmentDate),
 		items,
 		emptyText: canEdit
 			? "Nothing on this year's list yet. Add the forms you expect."

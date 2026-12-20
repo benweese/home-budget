@@ -184,3 +184,66 @@ describe("tax_items: the table says what core's checks say", () => {
 		).toBe(0);
 	});
 });
+
+describe("the one guarded delete: a tax year that is set aside, with its tombstone (MR-456)", () => {
+	const tombstone = (yearId: string) =>
+		sqlRun(
+			`INSERT INTO audit_log (at, actor_kind, actor_id, action, table_name, record_id, after) VALUES (?, 'person', 'gomez', 'delete', 'tax_years', ?, '{"taxYear":2001}')`,
+			AT,
+			yearId,
+		);
+
+	test("a year that is not set aside is never deleted, tombstone or not, and neither are its forms", async () => {
+		await insertYear("ty-live", 2001);
+		await insertItem({ id: "ti-live", year_id: "ty-live" });
+		await tombstone("ty-live");
+		expect(await failure(() => sqlRun(`DELETE FROM tax_items WHERE id = 'ti-live'`))).toMatch(
+			/archived, never deleted/,
+		);
+		expect(await failure(() => sqlRun(`DELETE FROM tax_years WHERE id = 'ty-live'`))).toMatch(
+			/archived, never deleted/,
+		);
+		expect(await n(`SELECT count(*) AS n FROM tax_years WHERE id = 'ty-live'`)).toBe(1);
+	});
+
+	test("a year that is set aside is not deleted without its tombstone line, and not while forms remain", async () => {
+		await insertYear("ty-aside", 2002);
+		await insertItem({ id: "ti-aside", year_id: "ty-aside" });
+		await sqlRun(`UPDATE tax_years SET archived_at = '${AT}' WHERE id = 'ty-aside'`);
+		expect(await failure(() => sqlRun(`DELETE FROM tax_items WHERE id = 'ti-aside'`))).toMatch(
+			/archived, never deleted/,
+		);
+		expect(await failure(() => sqlRun(`DELETE FROM tax_years WHERE id = 'ty-aside'`))).toMatch(
+			/archived, never deleted/,
+		);
+		// A tombstone for another year opens nothing.
+		await tombstone("ty-live");
+		expect(await failure(() => sqlRun(`DELETE FROM tax_items WHERE id = 'ti-aside'`))).toMatch(
+			/archived, never deleted/,
+		);
+		await tombstone("ty-aside");
+		// With the line, the year still can't go before its forms do.
+		expect(await failure(() => sqlRun(`DELETE FROM tax_years WHERE id = 'ty-aside'`))).toMatch(
+			/archived, never deleted/,
+		);
+		await sqlRun(`DELETE FROM tax_items WHERE year_id = 'ty-aside'`);
+		await sqlRun(`DELETE FROM tax_years WHERE id = 'ty-aside'`);
+		expect(await n(`SELECT count(*) AS n FROM tax_years WHERE id = 'ty-aside'`)).toBe(0);
+		expect(await n(`SELECT count(*) AS n FROM tax_items WHERE year_id = 'ty-aside'`)).toBe(0);
+		// Nothing else went, and the tombstone stays.
+		expect(await n(`SELECT count(*) AS n FROM tax_years WHERE id = 'tax-year-2025'`)).toBe(1);
+		expect(
+			await n(`SELECT count(*) AS n FROM audit_log WHERE action = 'delete' AND record_id = 'ty-aside'`),
+		).toBe(1);
+	});
+
+	test("bringing a year back (archived_at cleared) is allowed, and then it can't be deleted again", async () => {
+		await insertYear("ty-back", 2003);
+		await sqlRun(`UPDATE tax_years SET archived_at = '${AT}' WHERE id = 'ty-back'`);
+		await sqlRun(`UPDATE tax_years SET archived_at = NULL WHERE id = 'ty-back'`);
+		await tombstone("ty-back");
+		expect(await failure(() => sqlRun(`DELETE FROM tax_years WHERE id = 'ty-back'`))).toMatch(
+			/archived, never deleted/,
+		);
+	});
+});

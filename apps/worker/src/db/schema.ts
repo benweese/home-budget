@@ -532,7 +532,7 @@ export const debts = sqliteTable(
 /**
  * A tax year the household keeps a checklist for (MR-446, MR-447): tax year 2025 is filed in 2026. `year` is unique (one row per year,
  * so two copies of one press can only start it once). `appointment_date` is optional and is a day in the filing year. Edited in place
- * (the appointment); NEVER deleted. `updated_at` is the row's `basis`: a change made since the page read it is stale.
+ * (the appointment); set aside with `archived_at` (MR-455) and never deleted, except by the guarded delete of a set-aside year more than 4 tax years old (MR-456; the trigger wants its tombstone audit line). `updated_at` is the row's `basis`: a change made since the page read it is stale.
  */
 export const taxYears = sqliteTable(
 	"tax_years",
@@ -568,7 +568,7 @@ export const taxYears = sqliteTable(
  * One expected tax form of a year (MR-446 to MR-449): its kind, a label (the employer, bank or lender), whose it is (a person's id or
  * `household`), where it stands, a note on where the paper or file lives, and the numbers copied off it as JSON (`values_json`, null
  * until saved). The numbers are the household's own tax data: they are never written to the audit log or any log. A form can be
- * `entered` only with numbers saved, and the numbers' kind is the form's kind. Edited in place; NEVER deleted: Remove sets `archived_at`.
+ * `entered` only with numbers saved, and the numbers' kind is the form's kind. Edited in place; Remove sets `archived_at`; deleted only with its set-aside year (MR-456).
  * `updated_at` is the row's `basis`. No field holds a Social Security number (core refuses text shaped like one before it gets here).
  */
 export const taxItems = sqliteTable(

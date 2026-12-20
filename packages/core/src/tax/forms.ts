@@ -1,6 +1,6 @@
 /**
  * The tax forms the household mirrors (MR-444, MR-445): what each box holds, and the check that runs before any of it is saved.
- * Pure: no database, no clock. The app keeps the numbers a person copies off a form so they can be typed into the tax program
+ * Pure: no database, no clock. The app keeps the numbers a person copies off a form so they can be typed or photographed into H&R Block
  * later; it never works out a tax, and it has no Social Security number field anywhere.
  *
  * Money is whole cents. A box that is a code or a name is plain text. Every text field refuses anything shaped like a Social
@@ -418,7 +418,7 @@ function check(input: TaxValues, errors: Errors): TaxValues {
  * and marked entered. Shown on the entry screen, the checklist row and the worksheet row.
  */
 export const CHILDCARE_NO_TAX_ID_WARNING =
-	"No provider tax ID is saved. The filing program will ask for it. If the provider is a person, their number isn't stored here: keep it where it already lives.";
+	"No provider tax ID is saved. H&R Block will ask for it. If the provider is a person, their number isn't stored here: keep it where it already lives.";
 
 /** What to flag on a form that is fine to save but may need a second look, by field. Empty when there is nothing to say. */
 export type TaxValuesWarnings = Readonly<Partial<Record<TaxField, string>>>;

@@ -1,7 +1,7 @@
 # Taxes
 
-A place to keep each year's tax forms in one list, tick them off as they arrive, say where each one lives, and see the numbers
-in the order the tax program asks for them ([MR-444 to MR-454](./money-rules)). **Budget Bob never works out a tax**, keeps no
+A place to keep each year's tax forms in one list, tick them off as they arrive, say where each one lives, and keep the few numbers
+a photo can't carry, for H&R Block ([MR-444 to MR-456](./money-rules)). **Budget Bob never works out a tax**, keeps no
 Social Security number and stores no PDF: it mirrors what the forms say so the typing is quick and nothing is missed. The pure
 rules and the page's words are in `packages/core/src/tax/`; the saved list and its API are in the Worker (below); the page is in the web app (`apps/web/src/pages/taxes/`).
 
@@ -18,12 +18,12 @@ rules and the page's words are in `packages/core/src/tax/`; the saved list and i
   week before the appointment. They name the forms by label, never a number.
 - **The year's result** (refund or owed, in dollars) is typed by the admin once the return is done, and shown in the page header to
   both people ([MR-454](./money-rules)). Owed is money out, so it is drawn in red with a minus.
-- **A childcare form with no provider tax ID** can still be saved and marked entered. It carries a warning in words (the filing
-  program will ask for it, and a person's number isn't stored here) on the entry screen, the checklist row and the worksheet row.
-- **The worksheet** (admin only) lays the entered forms out in the tax program's order, each box with the program's own label and the value
-  as you would type it, plus a total where two forms of one kind share a box. A form not entered yet says so.
-- **The order of the worksheet's sections is a best guess** at the program's screens and has not been checked against it. It is
-  checked once, by comparing with a real session in the spring.
+- **A childcare form with no provider tax ID** can still be saved and marked entered. It carries a warning in words (H&R Block
+  will ask for it, and a person's number isn't stored here) on the entry screen, the checklist row and the worksheet row.
+- **The household files with H&R Block** (Online or DIY) and uses its app: photograph a form and have a professional look it over. So the **worksheet is short** (admin only): only what a photo cannot carry, which is the childcare provider's details, the Nebraska motor vehicle tax split and NEST 529 contributions, each box with its label and the value as you would type it, plus a total where two forms of one kind share a box. The W-2, 1098, 1099-INT, 1099-R and 5498 stay on the checklist and keep their entry screens (the page still tracks what was entered), but they are **not worksheet rows**.
+- **The order of the worksheet's sections is unverified.** It is a best guess at H&R Block's screens (child and dependent care, then taxes paid, then the Nebraska return) made from how a return is built; **no H&R Block page that lists the interview's screen order or wording could be read** when this was written (its help pages were out of reach and a search found none). The page says so too. It is worth one look in a real H&R Block session in the spring.
+- **A year can be set aside** (admin only): "Set this year aside" makes it read-only and moves it out of the year list into a **Set aside** group; "Bring it back" undoes that. Nothing is deleted ([MR-455](./money-rules)).
+- **A year can be deleted for good** (admin only) only once it is set aside **and more than 4 tax years old** (in 2030, tax year 2025 can go, 2026 cannot). The page asks first, in plain words. The year and all its forms are removed and checked gone; the change history keeps only that the year was deleted, who did it and when ([MR-456](./money-rules)). The plan's encrypted export (a passphrase, a hash and a re-check of the saved file) and a typed confirmation are **not built**: the 4-year wait and the set-aside step are the safeguards here.
 
 ## The page
 
@@ -64,4 +64,4 @@ a form changed, never what it held). A removed form stays in the table with the 
 
 `packages/core/src/tax/`: `text.ts` (what text may hold, `looksLikeSsn`), `forms.ts` (the eight forms and `taxValuesCheck`),
 `checklist.ts` (years, items, status, carrying forward), `reminders.ts` (`remindersFor`), `worksheet.ts` (`worksheetFor`),
-`result.ts` (`taxResultCheck`), `page.ts` (`taxesPage`, `taxesSnapshotFor`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The page: `docs/dev/web-pages.md` ("Taxes page"). The demo's mock (`?taxes=list|none|empty|done|owed`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.
+`result.ts` (`taxResultCheck`), `year-actions.ts` (set a year aside, bring it back, delete it), `page.ts` (`taxesPage`, `taxesSnapshotFor`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The page: `docs/dev/web-pages.md` ("Taxes page"). The demo's mock (`?taxes=list|none|empty|done|owed|aside|old`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.

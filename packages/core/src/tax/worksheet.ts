@@ -1,9 +1,11 @@
 /**
- * The FreeTaxUSA entry worksheet (MR-451): the numbers copied off each entered form, laid out in the order the tax program asks for
- * them, so a person can type them in screen by screen. It copies; it never works out a tax. The only sum it makes is the total of
- * one box across several forms of the same kind ("total of 2 forms"), because the program asks for that total on one line.
+ * The H&R Block worksheet (MR-451): the numbers a photo cannot carry, laid out in the order H&R Block's screens are best guessed to
+ * ask for them. H&R Block reads a photographed W-2, 1098, 1099-INT, 1099-R or 5498 itself, so those forms stay on the checklist and
+ * the entry screens (the page still tracks them) but are **not** worksheet rows. What is left is what has no form to photograph: the
+ * childcare provider's details, the Nebraska vehicle tax split and NEST 529 contributions. It copies; it never works out a tax. The
+ * only sum it makes is the total of one box across several forms of the same kind ("total of 2 forms").
  *
- * The order of the sections is a best guess at the program's screens and has not been checked against it (`WORKSHEET_ORDER_NOTE`).
+ * The order of the sections is **unverified**: it has not been checked against H&R Block (`WORKSHEET_ORDER_NOTE`).
  */
 
 import { centsInputText, formatMoney } from "../format.ts";
@@ -28,18 +30,21 @@ import {
 } from "./forms.ts";
 
 export const WORKSHEET_ORDER_NOTE =
-	"The order of these sections is our best guess at the tax program's screens. It hasn't been checked against the program yet.";
+	"This list holds only what H&R Block can't read from a photo. The order of these sections is unverified: it is our best guess at H&R Block's screens and hasn't been checked against them yet.";
+
+/** Forms H&R Block reads from a photo: on the checklist and the entry screens, never worksheet rows. */
+export const PHOTO_FORM_KINDS: readonly TaxFormKind[] = ["w2", "1098", "1099-int", "1099-r", "5498"];
 
 export const NOT_ENTERED_WORDS = "not entered yet";
 
-/** One line to type in: the program's own label, and the value as printed on the form. */
+/** One line to type in: H&R Block's own label, and the value as printed on the form. */
 export interface WorksheetRow {
 	/** "Box 1", or "" for a field that has no box. */
 	readonly box: string;
 	readonly label: string;
 	/** As read on the page: "$1,200.00", or the words as printed. */
 	readonly valueText: string;
-	/** As it is typed into the program: "1200.00" (no dollar sign or comma), or the words. */
+	/** As it is typed into H&R Block: "1200.00" (no dollar sign or comma), or the words. */
 	readonly copyText: string;
 	/** Money fields only. */
 	readonly cents?: number;
@@ -104,33 +109,25 @@ interface SectionPlan {
 	readonly empty: string;
 }
 
-/** The sections in the tax program's best-guess order. */
+/** The sections in H&R Block's best-guess (unverified) order: federal credits, then taxes paid, then the Nebraska return. */
 export const WORKSHEET_SECTIONS: readonly SectionPlan[] = [
-	{ id: "wages", title: "Wages (W-2)", kinds: ["w2"], empty: "No W-2 on the checklist." },
-	{
-		id: "interest",
-		title: "Interest (1099-INT)",
-		kinds: ["1099-int"],
-		empty: "No 1099-INT on the checklist.",
-	},
-	{
-		id: "retirement",
-		title: "Retirement distributions (1099-R) and IRA contributions (5498)",
-		kinds: ["1099-r", "5498"],
-		empty: "No 1099-R or 5498 on the checklist.",
-	},
-	{ id: "mortgage", title: "Mortgage interest (1098)", kinds: ["1098"], empty: "No 1098 on the checklist." },
 	{
 		id: "childcare",
-		title: "Childcare",
+		title: "Child and dependent care",
 		kinds: ["childcare"],
 		empty: "No childcare statement on the checklist.",
 	},
 	{
-		id: "nebraska",
-		title: "Nebraska: 529 (NEST) and motor vehicle tax",
-		kinds: ["nest-529", "ne-vehicle-tax"],
-		empty: "No NEST 529 or motor vehicle tax form on the checklist.",
+		id: "vehicle-tax",
+		title: "Taxes paid: Nebraska motor vehicle tax",
+		kinds: ["ne-vehicle-tax"],
+		empty: "No motor vehicle tax form on the checklist.",
+	},
+	{
+		id: "nebraska-529",
+		title: "Nebraska: 529 (NEST) contributions",
+		kinds: ["nest-529"],
+		empty: "No NEST 529 form on the checklist.",
 	},
 ];
 
@@ -232,7 +229,7 @@ function totalsOf(
 }
 
 /**
- * The worksheet for a year's items: six sections in the program's order. In each, the **entered** forms (their numbers, as the form
+ * The worksheet for a year's items (photo forms are left out): three sections in H&R Block's (unverified) order. In each, the **entered** forms (their numbers, as the form
  * prints them), a **missing** line for every form on the checklist that is not entered yet, and a total for each money box that
  * two or more forms of the same kind share. Forms in a section sit in the section's form order, then by label.
  */
