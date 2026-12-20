@@ -481,6 +481,12 @@ describe("the Finish setting up notice", () => {
 		expect(setupProgress(f).steps.find((s) => s.id === "envelopes")?.state).toBe("done");
 		const hidden = envelopes([custom({ hidden: true, name: null })]);
 		expect(setupBannerWords({ recurring: withPay, envelopes: hidden })?.body).toContain("envelopes");
+		// Only custom and fund envelopes count: not a built-in one, and not a made one of another cadence.
+		const builtIn = envelopes([{ ...custom(), builtIn: true }]);
+		expect(setupBannerWords({ recurring: withPay, envelopes: builtIn })?.body).toContain("envelopes");
+		expect(facts({ envelopes: builtIn }).customEver).toBe(false);
+		const made = envelopes([{ ...custom(), cadence: "weekly" }]);
+		expect(facts({ envelopes: made }).customEver).toBe(false);
 	});
 
 	it("ignores a paycheck that has ended, like the wizard does", () => {
