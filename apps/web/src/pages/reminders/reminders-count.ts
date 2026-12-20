@@ -31,12 +31,26 @@ export function clearDueReminders(): void {
 	);
 }
 
+/** The list of the read that is still out, shared by whoever asks meanwhile (the shell and the dashboard's Flags card: one request, not two). */
+let reading:
+	{ readonly source: Pick<DataSource, "reminders">; readonly promise: Promise<RemindersData> } | undefined;
+
+/** Reads the reminders; a call made while an earlier read of the same source is still out gets that read's answer. */
+export function readRemindersShared(source: Pick<DataSource, "reminders">): Promise<RemindersData> {
+	if (reading?.source === source) return reading.promise;
+	const promise = source.reminders().finally(() => {
+		if (reading?.promise === promise) reading = undefined;
+	});
+	reading = { source, promise };
+	return promise;
+}
+
 /** The shell's one read, once the person is known. It does nothing when a page has already said, and swallows a failure (no badge, no error). */
 export async function readDueReminders(load: () => Promise<Pick<DataSource, "reminders">>): Promise<void> {
 	if (navCounts.value[PATHS.reminders] !== undefined) return;
 	const since = generation;
 	try {
-		const data = await (await load()).reminders();
+		const data = await readRemindersShared(await load());
 		if (navCounts.value[PATHS.reminders] === undefined) reportDueReminders(data, since);
 	} catch {
 		// No number, no badge.

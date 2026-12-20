@@ -28,6 +28,8 @@ import {
 	reminderSaveCheck,
 	remindersPage,
 	remindersToPing,
+	dueRemindersForFlags,
+	FLAGS_EMPTY_WITH_REMINDERS_TEXT,
 } from "@home-budget/core";
 import { flagsView, insightsView } from "./bob-views.ts";
 import {
@@ -7558,7 +7560,7 @@ describe("planned costs (MR-430 to MR-435)", () => {
 	});
 });
 
-describe("free-form reminders (MR-471 to MR-474)", () => {
+describe("free-form reminders (MR-471 to MR-475)", () => {
 	const list = reminderFixtures("list");
 	const today = d("2026-12-03");
 	const pings = list.map((r) => ({ ...r, notified: false }));
@@ -7641,4 +7643,29 @@ describe("free-form reminders (MR-471 to MR-474)", () => {
 		const after = pings.map((r) => ({ ...r, notified: true }));
 		expect(remindersToPing(after, d("2026-12-04"))).toEqual([]);
 	});
+
+	rule(
+		"MR-475",
+		"the Flags card lists the due reminders oldest first, five at most, and counts the rest",
+		() => {
+			expect(dueRemindersForFlags(list, today)).toEqual({
+				heading: "Reminders due",
+				rows: [
+					{ id: "reminder-trial", text: "Cancel the cauldron-polish trial", statusText: "Overdue by 5 days" },
+					{ id: "reminder-insurance", text: "Call the crypt insurance guy", statusText: "Due today" },
+				],
+				moreCount: 0,
+				moreText: "",
+			});
+			expect(dueRemindersForFlags([], today).rows).toEqual([]);
+			const many = Array.from({ length: 7 }, (_, i) => ({
+				...(list.at(1) ?? fail()),
+				id: `r${String(i)}`,
+			}));
+			const crowded = dueRemindersForFlags(many, today);
+			expect(crowded.rows).toHaveLength(5);
+			expect(crowded.moreText).toBe("And 2 more in Reminders.");
+			expect(FLAGS_EMPTY_WITH_REMINDERS_TEXT).toBe("No flags to answer.");
+		},
+	);
 });

@@ -4,6 +4,7 @@ import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
 import { navCounts } from "../src/nav-counts.ts";
 import { PATHS } from "../src/paths.ts";
+import { createFlagsController } from "../src/pages/flags/flags-controller.ts";
 import { createRemindersController } from "../src/pages/reminders/reminders-controller.ts";
 import { clearDueReminders, readDueReminders } from "../src/pages/reminders/reminders-count.ts";
 import { REMINDERS_WORDS as W } from "../src/pages/reminders/reminders-words.ts";
@@ -63,6 +64,38 @@ describe("loading", () => {
 	it("the page is built once for the same data", async () => {
 		const { ctrl } = await ready();
 		expect(ctrl.page()).toBe(ctrl.page());
+	});
+});
+
+describe("the dashboard's Flags card shares the shell's read (MR-475)", () => {
+	it("the shell's read and the card's read are one request, and both get the list", async () => {
+		const mock = createMockDataSource({ as: "admin", reminders: "list" });
+		let calls = 0;
+		const source: DataSource = {
+			...mock,
+			reminders: () => {
+				calls += 1;
+				return mock.reminders();
+			},
+		};
+		const flags = createFlagsController(source);
+		await Promise.all([readDueReminders(() => Promise.resolve(source)), flags.startReminders()]);
+		expect(calls).toBe(1);
+		expect(navCounts.value[PATHS.reminders]).toBe(2);
+		expect(flags.dueReminders.value?.rows.map((r) => r.statusText)).toEqual([
+			"Overdue by 5 days",
+			"Due today",
+		]);
+	});
+
+	it("a person who has gone gets nothing written by a late answer", async () => {
+		const mock = createMockDataSource({ as: "admin", reminders: "list" });
+		const flags = createFlagsController(mock);
+		const pending = flags.startReminders();
+		clearDueReminders();
+		await pending;
+		expect(flags.dueReminders.value).toBeUndefined();
+		expect(navCounts.value[PATHS.reminders]).toBeUndefined();
 	});
 });
 

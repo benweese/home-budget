@@ -293,6 +293,7 @@ export function createDashboardController(
 		load.value = { kind: "loading" };
 		// The Flags card reads on its own and is never waited for: the page's numbers come first.
 		void flags?.start();
+		void flags?.startReminders();
 		try {
 			const before = moves;
 			const data = adopt(await readNow(), before);

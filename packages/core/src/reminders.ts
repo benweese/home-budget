@@ -314,6 +314,48 @@ export function reminderPingText(due: readonly Reminder[], today: IsoDate): stri
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The dashboard's Flags card
+
+/** The Flags card's heading over the reminders that are due or overdue. */
+export const FLAGS_REMINDERS_HEADING = "Reminders due";
+/** How many due reminders the Flags card lists; the rest are counted and left to the Reminders page. */
+export const FLAGS_REMINDERS_MAX_LISTED = 5;
+/** What the Flags card says for no flags when reminders are due below it: it must not claim there is nothing to look at (MR-475). */
+export const FLAGS_EMPTY_WITH_REMINDERS_TEXT = "No flags to answer.";
+
+export interface FlagsReminderRow {
+	readonly id: string;
+	readonly text: string;
+	/** "Due today", "Overdue by 2 days": words, never colour alone. */
+	readonly statusText: string;
+}
+
+export interface FlagsRemindersView {
+	/** "Reminders due". */
+	readonly heading: string;
+	/** Oldest day first, at most {@link FLAGS_REMINDERS_MAX_LISTED}. Empty when nothing is due: the card then draws no section. */
+	readonly rows: readonly FlagsReminderRow[];
+	/** Due reminders past the cap. */
+	readonly moreCount: number;
+	/** "And 2 more in Reminders.", or "" when all are listed. */
+	readonly moreText: string;
+}
+
+/** The open reminders due today or overdue, as the Flags card lists them (MR-475). Read-only: ticking off is on the Reminders page. */
+export function dueRemindersForFlags(reminders: readonly Reminder[], today: IsoDate): FlagsRemindersView {
+	const due = reminders.filter((r) => !r.done && compareDates(r.date, today) <= 0).toSorted(byDay);
+	const moreCount = due.length - Math.min(due.length, FLAGS_REMINDERS_MAX_LISTED);
+	return {
+		heading: FLAGS_REMINDERS_HEADING,
+		rows: due
+			.slice(0, FLAGS_REMINDERS_MAX_LISTED)
+			.map((r) => ({ id: r.id, text: r.text, statusText: reminderStatusText(r, today) })),
+		moreCount,
+		moreText: moreCount > 0 ? `And ${String(moreCount)} more in Reminders.` : "",
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The page
 
 export interface ReminderRowView {
