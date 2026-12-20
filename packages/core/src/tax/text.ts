@@ -62,10 +62,50 @@ export function taxTextCheck(typed: string, blank: string, max: number = TAX_TEX
 
 /** True when `text` is a web address that carries a sign-in (`user:pass@host`, or a token in the query), which a note never keeps. */
 export function hasCredentialsInUrl(text: string): boolean {
-	return (
-		/[a-z][a-z0-9+.-]*:\/\/[^\s/?#]*@/iu.test(text) ||
-		/[?&#;][\w.-]*(?:token|key|secret|passw(?:or)?d|pass|auth|sig|signature)=/iu.test(text)
-	);
+	return hasUserInfo(text) || hasSecretQuery(text);
+}
+
+const SECRET_KEY_ENDINGS = [
+	"token",
+	"key",
+	"secret",
+	"password",
+	"passwd",
+	"pass",
+	"auth",
+	"sig",
+	"signature",
+];
+const SCHEME_CHARS = /^[a-z0-9+.-]$/iu;
+const KEY_CHARS = /^[\w.-]*$/u;
+
+/** `scheme://user:pass@host`: the part after `://` up to the first `/ ? #` or space holds an `@`. A linear scan, no backtracking. */
+function hasUserInfo(text: string): boolean {
+	let from = text.indexOf("://");
+	while (from !== -1) {
+		let start = from;
+		while (start > 0 && SCHEME_CHARS.test(text.charAt(start - 1))) start -= 1;
+		if (/[a-z]/iu.test(text.slice(start, from))) {
+			for (let i = from + 3; i < text.length; i += 1) {
+				const ch = text.charAt(i);
+				if (ch === "@") return true;
+				if (ch === "/" || ch === "?" || ch === "#" || /\s/u.test(ch)) break;
+			}
+		}
+		from = text.indexOf("://", from + 3);
+	}
+	return false;
+}
+
+/** `?token=...`, `&api_key=...`, `#sig=...`: a key that ends in a secret-looking word, right after a `? & # ;`. */
+function hasSecretQuery(text: string): boolean {
+	const parts = text.split(/[?&#;]/u).slice(1);
+	return parts.some((part) => {
+		const eq = part.indexOf("=");
+		if (eq === -1) return false;
+		const key = part.slice(0, eq).toLowerCase();
+		return KEY_CHARS.test(key) && SECRET_KEY_ENDINGS.some((word) => key.endsWith(word));
+	});
 }
 
 /**
