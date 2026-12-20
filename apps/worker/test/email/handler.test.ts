@@ -760,6 +760,22 @@ describe("the real writer sets that month's amount (MR-340)", () => {
 		expect(await changes()).toHaveLength(1);
 	});
 
+	test("a month with no open date writes nothing and says so", async () => {
+		const spy = spyFetch();
+		const m = mail({ body: "Amount due: $84.13\nDue Dec 15, 2026" });
+		await createDb(env.DB).insert(t.occurrenceChanges).values({
+			requestId: "skip-test",
+			recurringId: POWER,
+			occurrenceDate: "2026-12-15",
+			action: "skip",
+			changedBy: "system-bob-email",
+			changedAt: "2026-12-01T00:00:00Z",
+		});
+		expect(await handleReal(m, bindings(), { now: NOW })).toBe("proposed");
+		expect(said(spy)[0]).toContain("isn't open on the Lynx Ledger");
+		expect(await changes()).toHaveLength(2);
+	});
+
 	test("the reserved person is archived and has no login, so no list shows it", async () => {
 		const person = await createDb(env.DB)
 			.select()

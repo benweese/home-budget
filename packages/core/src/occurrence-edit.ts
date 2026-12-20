@@ -494,7 +494,7 @@ export function billOccurrenceInMonth(
 	return {
 		ok: true,
 		ref: { itemId, scheduled: only.line.scheduled },
-		name: only.line.rule?.name ?? only.line.name,
+		name: only.line.name,
 		date: only.date,
 		amountCents: only.line.amountCents,
 	};

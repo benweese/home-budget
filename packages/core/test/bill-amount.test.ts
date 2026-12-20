@@ -355,6 +355,17 @@ describe("billOccurrenceInMonth (MR-340)", () => {
 		});
 	});
 
+	it("keeps the name a person already gave that date, so a rewrite of the amount does not lose it", () => {
+		const renamed: OccurrenceOverride = {
+			itemId: "power",
+			scheduled: d("2026-12-20"),
+			action: "override",
+			name: "Power (winter)",
+		};
+		const found = billOccurrenceInMonth(snap([power], [renamed]), "power", "2026-12", now);
+		expect(found).toMatchObject({ ok: true, name: "Power (winter)" });
+	});
+
 	it("never picks one of exactly two dates in the month", () => {
 		const everyOther: ForecastRecurring = {
 			...power,
