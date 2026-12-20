@@ -14,7 +14,9 @@ const TOKEN = ["github", "pat", "x".repeat(30)].join("_");
 const REPO = "example-owner/example-repo";
 const on = { BUG_REPORT_TOKEN: TOKEN, BUG_REPORT_REPO: REPO };
 const USER = "7".repeat(18);
-const NOW = new Date("2026-12-20T10:00:00.000Z");
+// Far ahead on purpose: the route tests above file a report on the real clock, and a fixed date near today would count that
+// line inside the hour window and trip the limit.
+const NOW = new Date("2099-12-20T10:00:00.000Z");
 
 let keys: TestKeys;
 beforeAll(async () => {
@@ -155,11 +157,11 @@ describe("reportFromDiscord", () => {
 
 	test("GitHub failing is one plain line, and nothing throws", async () => {
 		network(1, 500);
-		expect(await reportFromDiscord(env, "Anything", new Date("2026-12-21T10:00:00Z"), USER)).toBe(
+		expect(await reportFromDiscord(env, "Anything", new Date("2099-12-21T10:00:00Z"), USER)).toBe(
 			"The report couldn't be logged just now. Nothing was saved. Try again in a bit.",
 		);
 		vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("down"));
-		expect(await reportFromDiscord(env, "Anything", new Date("2026-12-22T10:00:00Z"), USER)).toContain(
+		expect(await reportFromDiscord(env, "Anything", new Date("2099-12-22T10:00:00Z"), USER)).toContain(
 			"couldn't be logged",
 		);
 	});
