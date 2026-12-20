@@ -3,7 +3,7 @@
 A place to keep each year's tax forms in one list, tick them off as they arrive, say where each one lives, and see the numbers
 in the order the tax program asks for them ([MR-444 to MR-453](./money-rules)). **Budget Bob never works out a tax**, keeps no
 Social Security number and stores no PDF: it mirrors what the forms say so the typing is quick and nothing is missed. The pure
-rules and the page's words are in `packages/core/src/tax/`; the saved list and its API are in the Worker (below); the page comes in a later change.
+rules and the page's words are in `packages/core/src/tax/`; the saved list and its API are in the Worker (below); the page is in the web app (`apps/web/src/pages/taxes/`).
 
 ## In plain words
 
@@ -20,6 +20,17 @@ rules and the page's words are in `packages/core/src/tax/`; the saved list and i
   as you would type it, plus a total where two forms of one kind share a box. A form not entered yet says so.
 - **The order of the worksheet's sections is a best guess** at the program's screens and has not been checked against it. It is
   checked once, by comparing with a real session in the spring.
+
+## The page
+
+**Menu > Taxes** on a wide screen (a tablet turned sideways, or a computer). A phone shows a card that says the page needs a wider screen and never reads the numbers.
+
+- **Reminders** are on top, each with its state in words (coming up, due now, overdue) and the forms it is about.
+- **The year at a glance** counts the forms by status and names the appointment. The admin can set or change the appointment, start the next year (the words say last year's forms come along as expected) and switch to an earlier year to look it up.
+- **Forms to collect** is one card for each form: its kind, whose it is, its status in words (expected, received, entered), **new this year** or **carried from last year**, and **where it lives**. The admin moves a form one step with a button (Mark entered stays unavailable, with its reason beside it, until the numbers are saved), enters or changes its numbers, changes its name, holder or where-it-lives note, or removes it (after being asked in the page).
+- **Enter the numbers** is one screen for each kind of form, with a labelled box for each box on the paper form ("Box 1: Wages, tips, other compensation"; the W-2's box 12 is a list of code and amount lines). Type dollars the way the form prints them; a box left blank is $0.00. A mistake is said on its own box in the same words the server uses, and anything shaped like a Social Security number is refused in every name and note.
+- **The worksheet** shows the entered forms section by section in the tax program's (best-guess) order, with a **Copy** button on each row that puts the value on the clipboard as it is typed into the program (no dollar sign or comma). A form not entered yet is listed as "not entered yet".
+- A member reads everything and sees no button except Copy. If someone else changed a form first, the page says so in words and reads the list again; a form that was removed says so too.
 
 ## What is never stored
 
@@ -46,4 +57,4 @@ a form changed, never what it held). A removed form stays in the table with the 
 
 `packages/core/src/tax/`: `text.ts` (what text may hold, `looksLikeSsn`), `forms.ts` (the eight forms and `taxValuesCheck`),
 `checklist.ts` (years, items, status, carrying forward), `reminders.ts` (`remindersFor`), `worksheet.ts` (`worksheetFor`),
-`page.ts` (`taxesPage`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The demo's mock (`?taxes=list|none|empty|done`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.
+`page.ts` (`taxesPage`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The page: `docs/dev/web-pages.md` ("Taxes page"). The demo's mock (`?taxes=list|none|empty|done`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.

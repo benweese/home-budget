@@ -1,0 +1,470 @@
+import type { TaxesPage as TaxesPageView, TaxItemRow, TaxReminder } from "@home-budget/core";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { Banner, type BannerTone } from "../../components/Banner.tsx";
+import { Button } from "../../components/Button.tsx";
+import { Chip } from "../../components/Chip.tsx";
+import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { SelectField } from "../../components/SelectField.tsx";
+import { useLabelledBy } from "../../components/StateScope.tsx";
+import type { DataSource } from "../../data/data-source.ts";
+import {
+	createTaxesController,
+	type FocusTarget,
+	type Notice,
+	type Screen,
+	type TaxesController,
+} from "./taxes-controller.ts";
+import { ItemForm, ValuesForm, YearForm, type TaxesFormsUi } from "./TaxesForms.tsx";
+import { WorksheetView } from "./TaxesWorksheet.tsx";
+import { REMINDER_STATE_WORDS, TAXES_WORDS as W } from "./taxes-words.ts";
+
+/** What the view shows besides the list, and what a press does. */
+export interface TaxesUi extends TaxesFormsUi {
+	readonly screen: Screen;
+	readonly notice: Notice | undefined;
+	readonly confirmingRemove: string | undefined;
+	readonly stale: boolean;
+	readonly onShowYear: (year: number) => void;
+	readonly onAdd: () => void;
+	readonly onEnterNumbers: (id: string) => void;
+	readonly onEditItem: (id: string) => void;
+	readonly onStartYear: () => void;
+	readonly onChangeAppointment: () => void;
+	readonly onMove: (id: string, to: "expected" | "received" | "entered") => void;
+	readonly onAskRemove: (id: string) => void;
+	readonly onCancelRemove: (id: string) => void;
+	readonly onRemove: (id: string) => void;
+	readonly onCopy: (text: string, label: string) => void;
+	readonly onRefresh: () => void;
+}
+
+const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
+	working: undefined,
+	saved: "good",
+	refused: "caution",
+	gone: "caution",
+	stale: "caution",
+	problem: "bad",
+};
+
+function NoticeBanner({ notice }: { notice: Notice }) {
+	const tone = NOTICE_TONE[notice.kind];
+	if (tone === undefined) return <p class="taxes-working">{notice.title}</p>;
+	return (
+		<Banner tone={tone} title={notice.title}>
+			{notice.lines.map((line) => (
+				<p key={line}>{line}</p>
+			))}
+		</Banner>
+	);
+}
+
+function ReminderCard({ reminder }: { reminder: TaxReminder }) {
+	const headingId = useId();
+	return (
+		<li class="card taxes-reminder" aria-labelledby={headingId} data-state={reminder.state}>
+			<h3 id={headingId} class="taxes-name">
+				{reminder.title}
+			</h3>
+			<div class="taxes-chips">
+				<Chip tone={reminder.state === "upcoming" ? "neutral" : "caution"} icon="alert">
+					{REMINDER_STATE_WORDS[reminder.state]}
+				</Chip>
+			</div>
+			<p class="taxes-line">{reminder.text}</p>
+		</li>
+	);
+}
+
+function Reminders({ reminders }: { reminders: readonly TaxReminder[] }) {
+	const headingId = useId();
+	const labelledBy = useLabelledBy(headingId);
+	if (reminders.length === 0) return null;
+	return (
+		<section class="taxes-section" aria-labelledby={labelledBy}>
+			<h2 id={headingId}>{W.remindersHeading}</h2>
+			<ul class="taxes-list">
+				{reminders.map((reminder) => (
+					<ReminderCard key={reminder.id} reminder={reminder} />
+				))}
+			</ul>
+		</section>
+	);
+}
+
+/** One form on the list: what it is, whose, its status in words and where it lives; the admin's buttons only for the admin. */
+function ItemCard({ row, canEdit, ui }: { row: TaxItemRow; canEdit: boolean; ui: TaxesUi }) {
+	const headingId = useId();
+	const askId = useId();
+	const confirming = ui.confirmingRemove === row.id;
+	const busy = ui.working === `remove:${row.id}` || ui.working?.startsWith(`move:${row.id}:`) === true;
+	return (
+		<li class="card taxes-card" aria-labelledby={headingId} data-kind={row.formKind} data-status={row.status}>
+			<h3 id={headingId} class="taxes-name" tabIndex={-1} data-taxes-focus={`item:${row.id}`}>
+				{row.label}
+			</h3>
+			<div class="taxes-chips">
+				<Chip>{row.formLabel}</Chip>
+				{row.status === "entered" ? (
+					<Chip icon="check">{row.statusText}</Chip>
+				) : (
+					<Chip>{row.statusText}</Chip>
+				)}
+				{row.newThisYear && (
+					<Chip tone="caution" icon="alert">
+						{W.newThisYear}
+					</Chip>
+				)}
+				{row.carriedFrom && <Chip>{W.carriedFrom}</Chip>}
+			</div>
+			<p class="taxes-line">{row.holderText}</p>
+			<p class="taxes-line taxes-muted">{row.whereText}</p>
+			{canEdit &&
+				(confirming ? (
+					<div class="taxes-confirm" role="group" aria-labelledby={askId}>
+						<p>
+							<strong id={askId}>{W.removeAsk}</strong> {W.removeWords}
+						</p>
+						<div class="taxes-actions">
+							<span data-taxes-focus={`keep:${row.id}`}>
+								<Button
+									variant="secondary"
+									onPress={() => {
+										ui.onCancelRemove(row.id);
+									}}
+								>
+									{W.removeKeep}
+								</Button>
+							</span>
+							<Button
+								variant="danger"
+								busy={busy}
+								onPress={() => {
+									ui.onRemove(row.id);
+								}}
+							>
+								{W.removeYes(row.label)}
+							</Button>
+						</div>
+					</div>
+				) : (
+					<div class="taxes-actions">
+						{row.back !== undefined && <MoveButton row={row} move={row.back} busy={busy} ui={ui} />}
+						{row.forward !== undefined && <MoveButton row={row} move={row.forward} busy={busy} ui={ui} />}
+						<span data-taxes-focus={`numbers:${row.id}`}>
+							<Button
+								variant="secondary"
+								label={`${row.hasValues ? W.changeNumbers : W.enterNumbers}: ${row.label}`}
+								onPress={() => {
+									ui.onEnterNumbers(row.id);
+								}}
+							>
+								{row.hasValues ? W.changeNumbers : W.enterNumbers}
+							</Button>
+						</span>
+						<span data-taxes-focus={`edit:${row.id}`}>
+							<Button
+								variant="secondary"
+								label={`${W.edit}: ${row.label}`}
+								onPress={() => {
+									ui.onEditItem(row.id);
+								}}
+							>
+								{W.edit}
+							</Button>
+						</span>
+						<span data-taxes-focus={`remove:${row.id}`}>
+							<Button
+								variant="secondary"
+								label={`${W.remove}: ${row.label}`}
+								onPress={() => {
+									ui.onAskRemove(row.id);
+								}}
+							>
+								{W.remove}
+							</Button>
+						</span>
+					</div>
+				))}
+		</li>
+	);
+}
+
+function MoveButton({
+	row,
+	move,
+	busy,
+	ui,
+}: {
+	row: TaxItemRow;
+	move: NonNullable<TaxItemRow["forward"]>;
+	busy: boolean;
+	ui: TaxesUi;
+}) {
+	return (
+		<Button
+			variant="secondary"
+			label={`${move.label}: ${row.label}`}
+			busy={busy}
+			{...(move.blockedText === "" ? {} : { unavailableReason: move.blockedText })}
+			onPress={() => {
+				ui.onMove(row.id, move.to);
+			}}
+		>
+			{move.label}
+		</Button>
+	);
+}
+
+function YearPicker({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
+	const [picked, setPicked] = useState(String(view.taxYear ?? ""));
+	if (view.years.length < 2) return null;
+	return (
+		<div class="taxes-year-picker">
+			<SelectField
+				label={W.yearLabel}
+				value={picked}
+				options={view.years.map((year) => ({ value: String(year), label: String(year) }))}
+				onChange={setPicked}
+			/>
+			<Button
+				variant="secondary"
+				onPress={() => {
+					ui.onShowYear(Number(picked));
+				}}
+			>
+				{W.showYear}
+			</Button>
+		</div>
+	);
+}
+
+function Glance({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
+	const headingId = useId();
+	const labelledBy = useLabelledBy(headingId);
+	return (
+		<section class="card taxes-glance" aria-labelledby={labelledBy}>
+			<h2 id={headingId}>{view.title}</h2>
+			<p class="taxes-headline">{view.countText}</p>
+			<p>{view.appointmentText}</p>
+			<div class="taxes-actions">
+				{view.canEdit && view.taxYear !== undefined && (
+					<span data-taxes-focus="appointment-edit">
+						<Button variant="secondary" onPress={ui.onChangeAppointment}>
+							{W.changeAppointment}
+						</Button>
+					</span>
+				)}
+			</div>
+			<YearPicker view={view} ui={ui} />
+		</section>
+	);
+}
+
+function StartYear({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
+	const start = view.startYear;
+	if (start === undefined) return null;
+	return (
+		<div class="taxes-start">
+			<p>{start.text}</p>
+			<span data-taxes-focus="year-start">
+				<Button onPress={ui.onStartYear}>{W.startYearButton(start.taxYear)}</Button>
+			</span>
+		</div>
+	);
+}
+
+function Checklist({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
+	const listId = useId();
+	const listBy = useLabelledBy(listId);
+	return (
+		<section class="taxes-section" aria-labelledby={listBy}>
+			<h2 id={listId} tabIndex={-1} data-taxes-focus="list-heading">
+				{W.listHeading}
+			</h2>
+			{view.canEdit ? (
+				<div data-taxes-focus="add" class="taxes-add">
+					<Button onPress={ui.onAdd}>{W.add}</Button>
+				</div>
+			) : (
+				<p class="taxes-muted">{W.memberNote}</p>
+			)}
+			{view.items.length === 0 ? (
+				<div class="card taxes-empty">
+					<h3>{W.emptyTitle}</h3>
+					<p>{view.emptyText}</p>
+				</div>
+			) : (
+				<ul class="taxes-list">
+					{view.items.map((row) => (
+						<ItemCard key={row.id} row={row} canEdit={view.canEdit} ui={ui} />
+					))}
+				</ul>
+			)}
+		</section>
+	);
+}
+
+export interface TaxesViewProps {
+	readonly state: "loading" | "error" | "ready";
+	readonly message: string;
+	readonly view: TaxesPageView | undefined;
+	readonly ui: TaxesUi;
+	readonly focus: FocusTarget;
+	readonly onRetry: () => void;
+}
+
+/** The page below its heading, from plain props (so `/gallery` and the tests can show every state). */
+export function TaxesView({ state, message, view, ui, focus, onRetry }: TaxesViewProps) {
+	const root = useRef<HTMLDivElement>(null);
+	const focusOn = (name: string): boolean => {
+		const target = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-taxes-focus]") ?? []).find(
+			(el) => el.dataset["taxesFocus"] === name,
+		);
+		if (target === undefined) return false;
+		const own = target.hasAttribute("tabindex") || target.tagName === "BUTTON" || target.tagName === "INPUT";
+		(own ? target : (target.querySelector<HTMLElement>("input, select, button, textarea") ?? target)).focus();
+		return true;
+	};
+	useLayoutEffect(() => {
+		if (focus.seq === 0) return;
+		const fallbacks =
+			/^(edit|add|keep|remove|numbers|item|year-start|appointment-edit):|^(add|year-start|appointment-edit)$/.test(
+				focus.id,
+			)
+				? ["list-heading"]
+				: /^field:|^summary$|^box12/.test(focus.id)
+					? ["form-heading"]
+					: [];
+		[focus.id, ...fallbacks].some(focusOn);
+	}, [focus.id, focus.seq]);
+	const screen = ui.screen;
+	const covering = screen.kind !== "list";
+	return (
+		<div class="taxes-body" ref={root}>
+			<LoadStatus state={state} title={W.loadErrorTitle} message={message} onRetry={onRetry} />
+			{state === "ready" && view !== undefined && (
+				<>
+					<div tabIndex={-1} role="status" class="taxes-notice-box" data-taxes-focus="status">
+						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+					</div>
+					{ui.stale && (
+						<div class="taxes-stale">
+							<Banner tone="caution" title={W.staleList} />
+							<Button variant="secondary" onPress={ui.onRefresh}>
+								{W.readAgain}
+							</Button>
+						</div>
+					)}
+					{screen.kind === "values" && <ValuesForm screen={screen} ui={ui} />}
+					{screen.kind === "item" && <ItemForm screen={screen} ui={ui} />}
+					{(screen.kind === "year" || screen.kind === "appointment") && (
+						<YearForm screen={screen} ui={ui} startText={view.startYear?.text ?? ""} />
+					)}
+					<div class="taxes-main" hidden={covering}>
+						{view.taxYear === undefined ? (
+							<section class="card taxes-empty">
+								<h2>{W.noYearTitle}</h2>
+								<p>{view.emptyText}</p>
+								<StartYear view={view} ui={ui} />
+							</section>
+						) : (
+							<>
+								<Reminders reminders={view.reminders} />
+								<Glance view={view} ui={ui} />
+								<StartYear view={view} ui={ui} />
+								<Checklist view={view} ui={ui} />
+								{view.worksheet !== null && <WorksheetView worksheet={view.worksheet} onCopy={ui.onCopy} />}
+							</>
+						)}
+					</div>
+				</>
+			)}
+		</div>
+	);
+}
+
+/** The view wired to the page's controller. */
+export function TaxesBody({ ctrl }: { ctrl: TaxesController }) {
+	const state = ctrl.load.value;
+	const ready = state.kind === "ready" ? state.response : undefined;
+	return (
+		<TaxesView
+			state={state.kind}
+			message={state.kind === "error" ? state.message : ""}
+			view={ready?.page}
+			focus={ctrl.focusTarget.value}
+			ui={{
+				screen: ctrl.screen.value,
+				working: ctrl.working.value,
+				people: ready?.snapshot.people ?? [],
+				notice: ctrl.notice.value,
+				confirmingRemove: ctrl.confirmingRemove.value,
+				stale: ctrl.staleList.value,
+				onShowYear: (year) => {
+					void ctrl.start(year);
+				},
+				onAdd: () => {
+					ctrl.openItem();
+				},
+				onEnterNumbers: ctrl.openValues,
+				onEditItem: (id) => {
+					ctrl.openItem(id);
+				},
+				onStartYear: ctrl.openYear,
+				onChangeAppointment: ctrl.openAppointment,
+				onMove: (id, to) => {
+					void ctrl.move(id, to);
+				},
+				onAskRemove: ctrl.askRemove,
+				onCancelRemove: ctrl.cancelRemove,
+				onRemove: (id) => {
+					void ctrl.remove(id);
+				},
+				onCopy: (text, label) => {
+					void ctrl.copy(text, label);
+				},
+				onRefresh: () => {
+					void ctrl.refresh();
+				},
+				onValue: ctrl.setValue,
+				onCode: ctrl.setCode,
+				onAddCode: ctrl.addCode,
+				onRemoveCode: ctrl.removeCode,
+				onItemField: ctrl.setItemField,
+				onAppointment: ctrl.setAppointment,
+				onSaveValues: () => {
+					void ctrl.saveValues();
+				},
+				onSaveItem: () => {
+					void ctrl.saveItem();
+				},
+				onSaveYear: () => {
+					void ctrl.saveYear();
+				},
+				onSaveAppointment: () => {
+					void ctrl.saveAppointment();
+				},
+				onCancel: ctrl.cancel,
+				onGoToField: ctrl.goToField,
+			}}
+			onRetry={() => {
+				void ctrl.start();
+			}}
+		/>
+	);
+}
+
+/** Taxes: both people read the household's forms and numbers; only the admin changes them. Every sentence comes from core or the words file. */
+export function TaxesPage({ source }: { source: DataSource }) {
+	const [ctrl] = useState(() => createTaxesController(source));
+	useEffect(() => {
+		void ctrl.start();
+	}, [ctrl]);
+	return (
+		<div class="taxes">
+			<h1 class="page-title">{W.title}</h1>
+			<TaxesBody ctrl={ctrl} />
+		</div>
+	);
+}

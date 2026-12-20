@@ -1,0 +1,346 @@
+import { TAX_FORM_KINDS, TAX_FORM_WORDS, type TaxPerson } from "@home-budget/core";
+import { Fragment } from "preact";
+import { useId } from "preact/hooks";
+import { Button } from "../../components/Button.tsx";
+import { DateField } from "../../components/DateField.tsx";
+import { ErrorSummary } from "../../components/ErrorSummary.tsx";
+import { SelectField } from "../../components/SelectField.tsx";
+import { useLabelledBy } from "../../components/StateScope.tsx";
+import { TextField } from "../../components/TextField.tsx";
+import type { Screen } from "./taxes-controller.ts";
+import { BOX12_AFTER, TAX_FORM_FIELDS, type TaxFormField, type TaxItemFormInput } from "./taxes-form.ts";
+import { TAXES_WORDS as W } from "./taxes-words.ts";
+
+/** What the forms do: every press is a callback, so `/gallery` and the tests can draw each form on its own. */
+export interface TaxesFormsUi {
+	readonly working: string | undefined;
+	readonly people: readonly TaxPerson[];
+	readonly onValue: (key: string, error: TaxFormField["error"], text: string) => void;
+	readonly onCode: (index: number, part: "code" | "amountText", text: string) => void;
+	readonly onAddCode: () => void;
+	readonly onRemoveCode: (index: number) => void;
+	readonly onItemField: <K extends keyof TaxItemFormInput>(field: K, value: TaxItemFormInput[K]) => void;
+	readonly onAppointment: (text: string) => void;
+	readonly onSaveValues: () => void;
+	readonly onSaveItem: () => void;
+	readonly onSaveYear: () => void;
+	readonly onSaveAppointment: () => void;
+	readonly onCancel: () => void;
+	readonly onGoToField: (field: string) => void;
+}
+
+const hintOf = (field: TaxFormField): string => {
+	switch (field.type) {
+		case "money":
+			return W.moneyHint;
+		case "ein":
+			return W.einHint;
+		case "code":
+			return W.codeHint;
+		case "text":
+			return W.nameHint;
+	}
+};
+
+const labelOf = (field: TaxFormField): string =>
+	field.box === "" ? field.label : `${field.box}: ${field.label}`;
+
+function FormActions({ ui, saveWords, busy }: { ui: TaxesFormsUi; saveWords: string; busy: boolean }) {
+	return (
+		<div class="taxes-actions">
+			<Button submit busy={busy}>
+				{saveWords}
+			</Button>
+			<Button variant="secondary" onPress={ui.onCancel}>
+				{W.cancel}
+			</Button>
+		</div>
+	);
+}
+
+/** The numbers off one paper form: one labelled box for each box on it, in the order the paper lists them. */
+export function ValuesForm({
+	screen,
+	ui,
+}: {
+	screen: Extract<Screen, { kind: "values" }>;
+	ui: TaxesFormsUi;
+}) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const idOf = (name: string): string => `${titleId}-${name}`;
+	const fields = TAX_FORM_FIELDS[screen.formKind];
+	const { draft, errors } = screen;
+	const summary = fields.flatMap((field) => {
+		const message = errors[field.error];
+		const own = message === undefined ? [] : [{ key: field.error, fieldId: idOf(field.error), message }];
+		const box12 = errors.box12;
+		return field.key === BOX12_AFTER && screen.formKind === "w2" && box12 !== undefined
+			? [...own, { key: "box12", fieldId: idOf("box12"), message: box12 }]
+			: own;
+	});
+	const busy = ui.working === `values:${screen.id}`;
+	return (
+		<section class="card card--form taxes-form" aria-labelledby={labelledBy}>
+			<h2 id={titleId} tabIndex={-1} data-taxes-focus="form-heading">
+				{W.valuesHeading(screen.label)}
+			</h2>
+			<p class="taxes-muted">{TAX_FORM_WORDS[screen.formKind].help}</p>
+			<p class="taxes-muted">{W.valuesIntro}</p>
+			<form
+				class="taxes-fields"
+				noValidate
+				onSubmit={(event) => {
+					event.preventDefault();
+					ui.onSaveValues();
+				}}
+			>
+				<ErrorSummary
+					level={3}
+					items={summary}
+					onPick={ui.onGoToField}
+					focusAttrs={{ "data-taxes-focus": "summary" }}
+				/>
+				{fields.map((field) => (
+					<Fragment key={field.key}>
+						<div data-taxes-focus={`field:${field.error}`}>
+							<TextField
+								id={idOf(field.error)}
+								label={labelOf(field)}
+								hint={hintOf(field)}
+								value={draft.texts[field.key] ?? ""}
+								inputMode={field.type === "money" ? "decimal" : "text"}
+								maxLength={field.type === "code" ? 2 : 60}
+								error={errors[field.error]}
+								onInput={(text) => {
+									ui.onValue(field.key, field.error, text);
+								}}
+							/>
+						</div>
+						{screen.formKind === "w2" && field.key === BOX12_AFTER && (
+							<Box12Lines screen={screen} ui={ui} id={idOf("box12")} />
+						)}
+					</Fragment>
+				))}
+				<FormActions ui={ui} saveWords={W.saveNumbers} busy={busy} />
+			</form>
+		</section>
+	);
+}
+
+/** The W-2's box 12: a line for each code and its amount. */
+function Box12Lines({
+	screen,
+	ui,
+	id,
+}: {
+	screen: Extract<Screen, { kind: "values" }>;
+	ui: TaxesFormsUi;
+	id: string;
+}) {
+	const headingId = useId();
+	const labelledBy = useLabelledBy(headingId);
+	const message = screen.errors.box12;
+	const lines = screen.draft.box12;
+	return (
+		<fieldset
+			class="taxes-box12"
+			aria-labelledby={labelledBy}
+			data-taxes-focus="field:box12"
+			id={id}
+			tabIndex={-1}
+		>
+			<legend id={headingId}>{W.box12Heading}</legend>
+			<p class="taxes-muted">{lines.length === 0 ? W.box12None : W.box12Hint}</p>
+			{message !== undefined && (
+				<p class="hb-error" role="alert">
+					{message}
+				</p>
+			)}
+			{lines.map((line, index) => (
+				// A line has no id of its own: its place in the list is its name.
+				<div key={index} class="taxes-box12-line">
+					<div data-taxes-focus={`box12-code:${String(index)}`}>
+						<TextField
+							label={W.box12Code(index + 1)}
+							value={line.code}
+							maxLength={2}
+							onInput={(text) => {
+								ui.onCode(index, "code", text);
+							}}
+						/>
+					</div>
+					<TextField
+						label={W.box12Amount(index + 1)}
+						value={line.amountText}
+						inputMode="decimal"
+						onInput={(text) => {
+							ui.onCode(index, "amountText", text);
+						}}
+					/>
+					<Button
+						variant="secondary"
+						label={W.box12Remove(index + 1)}
+						onPress={() => {
+							ui.onRemoveCode(index);
+						}}
+					>
+						{W.box12RemoveShort}
+					</Button>
+				</div>
+			))}
+			<span data-taxes-focus="box12-add">
+				<Button variant="secondary" onPress={ui.onAddCode}>
+					{W.box12Add}
+				</Button>
+			</span>
+		</fieldset>
+	);
+}
+
+/** A form on the list: its name, whose it is and where it lives. The kind can't change after it is added. */
+export function ItemForm({ screen, ui }: { screen: Extract<Screen, { kind: "item" }>; ui: TaxesFormsUi }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const idOf = (name: string): string => `${titleId}-${name}`;
+	const { input, errors } = screen;
+	const editing = screen.mode.kind === "edit";
+	const summary = (["formKind", "label", "holder", "whereItLives"] as const).flatMap((field) => {
+		const message = errors[field];
+		return message === undefined || (editing && field === "formKind")
+			? []
+			: [{ key: field, fieldId: idOf(field), message }];
+	});
+	return (
+		<section class="card card--form taxes-form" aria-labelledby={labelledBy}>
+			<h2 id={titleId} tabIndex={-1} data-taxes-focus="form-heading">
+				{editing ? W.editHeading : W.addHeading}
+			</h2>
+			<form
+				class="taxes-fields"
+				noValidate
+				onSubmit={(event) => {
+					event.preventDefault();
+					ui.onSaveItem();
+				}}
+			>
+				<ErrorSummary
+					level={3}
+					items={summary}
+					onPick={ui.onGoToField}
+					focusAttrs={{ "data-taxes-focus": "summary" }}
+				/>
+				{editing ? (
+					<p class="taxes-muted">{`${W.itemKindFixed}: ${TAX_FORM_WORDS[input.formKind].label}`}</p>
+				) : (
+					<div data-taxes-focus="field:formKind">
+						<SelectField
+							id={idOf("formKind")}
+							label={W.itemKind}
+							hint={TAX_FORM_WORDS[input.formKind].help}
+							value={input.formKind}
+							error={errors.formKind}
+							options={TAX_FORM_KINDS.map((kind) => ({ value: kind, label: TAX_FORM_WORDS[kind].label }))}
+							onChange={(value) => {
+								const kind = TAX_FORM_KINDS.find((k) => k === value);
+								if (kind !== undefined) ui.onItemField("formKind", kind);
+							}}
+						/>
+					</div>
+				)}
+				<div data-taxes-focus="field:label">
+					<TextField
+						id={idOf("label")}
+						label={W.itemLabel}
+						hint={W.itemLabelHint}
+						value={input.label}
+						maxLength={60}
+						error={errors.label}
+						onInput={(text) => {
+							ui.onItemField("label", text);
+						}}
+					/>
+				</div>
+				<div data-taxes-focus="field:holder">
+					<SelectField
+						id={idOf("holder")}
+						label={W.itemHolder}
+						value={input.holder}
+						error={errors.holder}
+						options={[
+							{ value: "household", label: W.holderHousehold },
+							...ui.people.map((person) => ({ value: person.id, label: person.name })),
+						]}
+						onChange={(value) => {
+							ui.onItemField("holder", value);
+						}}
+					/>
+				</div>
+				<div data-taxes-focus="field:whereItLives">
+					<TextField
+						id={idOf("whereItLives")}
+						label={W.itemWhere}
+						hint={W.itemWhereHint}
+						value={input.whereItLives}
+						maxLength={200}
+						error={errors.whereItLives}
+						onInput={(text) => {
+							ui.onItemField("whereItLives", text);
+						}}
+					/>
+				</div>
+				<FormActions ui={ui} saveWords={W.saveForm} busy={ui.working?.startsWith("item:") === true} />
+			</form>
+		</section>
+	);
+}
+
+/** Starting a tax year (the words say which, and that last year's forms come along) with its optional appointment, or changing the appointment. */
+export function YearForm({
+	screen,
+	ui,
+	startText,
+}: {
+	screen: Extract<Screen, { kind: "year" | "appointment" }>;
+	ui: TaxesFormsUi;
+	/** Core's sentence for the year being started. */
+	startText: string;
+}) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const starting = screen.kind === "year";
+	const message = screen.errors.appointmentDate;
+	return (
+		<section class="card card--form taxes-form" aria-labelledby={labelledBy}>
+			<h2 id={titleId} tabIndex={-1} data-taxes-focus="form-heading">
+				{starting ? W.startYearHeading : W.appointmentHeading}
+			</h2>
+			{starting && <p>{startText}</p>}
+			<form
+				class="taxes-fields"
+				noValidate
+				onSubmit={(event) => {
+					event.preventDefault();
+					if (starting) ui.onSaveYear();
+					else ui.onSaveAppointment();
+				}}
+			>
+				<div data-taxes-focus="field:appointmentDate">
+					<DateField
+						id={`${titleId}-appointment`}
+						label={W.appointmentLabel}
+						hint={starting ? W.startYearAppointmentHint : W.appointmentHint}
+						value={screen.appointment}
+						error={message}
+						onInput={ui.onAppointment}
+					/>
+				</div>
+				<FormActions
+					ui={ui}
+					saveWords={starting ? W.startYearSave : W.saveAppointment}
+					busy={ui.working === (starting ? "year" : "appointment")}
+				/>
+			</form>
+		</section>
+	);
+}
