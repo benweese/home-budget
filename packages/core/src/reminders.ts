@@ -1,5 +1,5 @@
 /**
- * Free-form reminders (MR-454 to MR-457): a line of plain text and a day, tied to no bill or charge ("cancel the trial on the 28th",
+ * Free-form reminders (MR-471 to MR-474): a line of plain text and a day, tied to no bill or charge ("cancel the trial on the 28th",
  * "call the insurance guy Friday"). The household shares one list. Anyone signed in adds, changes, ticks off or removes a reminder.
  *
  * When the day arrives, Bob says so twice: in the app (the Reminders page, with a count beside its name in the sidebar) and once in the

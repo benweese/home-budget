@@ -1,5 +1,5 @@
 /**
- * How many reminders are due or overdue, for the sidebar's badge on **Reminders** (MR-455). Every page shows the sidebar, so it can't
+ * How many reminders are due or overdue, for the sidebar's badge on **Reminders** (MR-472). Every page shows the sidebar, so it can't
  * wait for the Reminders page to open: the shell reads the list once after sign-in ({@link readDueReminders}), and the page's own
  * controller reports what it has read or changed ({@link reportDueReminders}), so a tick or a remove moves the number at once. The count
  * goes into `navCounts` (the badge slot the sidebar already has); nothing here draws. A read that fails leaves no number, so no badge,

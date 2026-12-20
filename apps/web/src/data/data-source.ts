@@ -646,7 +646,7 @@ export interface DataSource {
 	savePlannedCost(body: PlannedSaveBody): Promise<PlannedSaveResult>;
 	/** Removes (archives) one planned cost, with the same answers as a save (`gone`, `stale`, `not yours`) and the same request-id rule. */
 	removePlannedCost(id: string, body: PlannedRemoveBody): Promise<PlannedRemoveResult>;
-	/** The household's free-form reminders (both roles, MR-454 to MR-457) and the household's day: the page, the sidebar's count. */
+	/** The household's free-form reminders (both roles, MR-471 to MR-474) and the household's day: the page, the sidebar's count. */
 	reminders(): Promise<RemindersData>;
 	/**
 	 * Saves one reminder (both roles; the list is shared): a new row, or the row named by `id` with the `basis` the person saw. The server

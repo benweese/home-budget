@@ -22,15 +22,15 @@ anyone signed in can add, change, tick off, put back or remove any reminder.
 
 ## Rules
 
-[MR-454 to MR-457](./money-rules#free-form-reminders) have the rules and worked examples: what a reminder is and what a form accepts
-(MR-454), due, overdue and done and what the page shows (MR-455), who may change a reminder (MR-456) and the Discord ping (MR-457).
+[MR-471 to MR-474](./money-rules#free-form-reminders) have the rules and worked examples: what a reminder is and what a form accepts
+(MR-471), due, overdue and done and what the page shows (MR-472), who may change a reminder (MR-473) and the Discord ping (MR-474).
 No money is involved.
 
 ## Where it lives
 
 - `packages/core`: `reminders.ts` (the form and write checks, `remindersPage`, `remindersToPing`, `reminderPingText`) and
   `reminders-wire.ts` (the shapes that cross the wire).
-- `apps/worker`: table `reminders` (migration `0050_reminders.sql`, with triggers that refuse a delete or a replace and keep the id,
+- `apps/worker`: table `reminders` (migration `0051_reminders.sql`, with triggers that refuse a delete or a replace and keep the id,
   who added it and the archive day from changing), routes `GET /api/reminders`, `POST /api/reminders`, `POST /api/reminders/:id/done`
   and `POST /api/reminders/:id/remove`, and the hourly job `jobs/reminders.ts`. Writes are checked by the same core functions as the
   page, repeat nothing for the same request id, and write one audit line.

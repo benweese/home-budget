@@ -836,10 +836,10 @@ export const plannedCosts = sqliteTable(
 );
 
 /**
- * Free-form reminders (MR-454 to MR-457): a line of text and a day, shared by the household. `done_at` is when someone ticked it off
+ * Free-form reminders (MR-471 to MR-474): a line of text and a day, shared by the household. `done_at` is when someone ticked it off
  * (null while open), `notified_at` when Bob pinged Discord for it (null until then; a changed day clears it so it pings again), and
  * `archived_at` is a remove. Edited in place, never deleted; whether it is due or overdue is worked out from today, never stored. Its
- * triggers are migration 0050's.
+ * triggers are migration 0051's.
  */
 export const reminders = sqliteTable(
 	"reminders",
