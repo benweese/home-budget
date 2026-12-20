@@ -12,7 +12,7 @@
  * fingerprint of the numbers would let anyone with the log guess them). The cost: the same request id with other words but the same
  * form replays the first answer. Nothing is logged.
  *
- * Nothing is deleted: Remove sets `archived_at` once.
+ * Nothing is deleted except a tax year that is set aside and more than 4 tax years old (`deleteTaxYear`): Remove sets `archived_at` once.
  */
 
 import {
@@ -24,6 +24,7 @@ import {
 	taxValuesCheck,
 	taxYearAsideCheck,
 	taxYearCheck,
+	TAX_DELETE_AFTER_YEARS,
 	taxYearDeleteCheck,
 	TAX_ITEMS_MAX,
 	TAX_YEAR_ASIDE_WORDS,
@@ -503,7 +504,7 @@ export async function deleteTaxYear(
 				before: null,
 				after: { taxYear: row.year, requestId, request: hash, answer },
 			},
-			sql`EXISTS (SELECT 1 FROM tax_years WHERE id = ${row.id} AND updated_at = ${input.basis} AND archived_at IS NOT NULL) AND ${requestUnseen(requestId)}`,
+			sql`EXISTS (SELECT 1 FROM tax_years WHERE id = ${row.id} AND updated_at = ${input.basis} AND archived_at IS NOT NULL AND year <= ${Number(clock.today.slice(0, 4)) - TAX_DELETE_AFTER_YEARS - 1}) AND ${requestUnseen(requestId)}`,
 		),
 		db.delete(t.taxItems).where(and(eq(t.taxItems.yearId, row.id), tombstone)),
 		db.delete(t.taxYears).where(and(eq(t.taxYears.id, row.id), tombstone)),
