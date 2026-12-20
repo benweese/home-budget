@@ -3,7 +3,7 @@
 A place to keep each year's tax forms in one list, tick them off as they arrive, say where each one lives, and see the numbers
 in the order the tax program asks for them ([MR-444 to MR-453](./money-rules)). **Budget Bob never works out a tax**, keeps no
 Social Security number and stores no PDF: it mirrors what the forms say so the typing is quick and nothing is missed. The pure
-rules and the page's words are in `packages/core/src/tax/`; the saved list, its API and the page come in later changes.
+rules and the page's words are in `packages/core/src/tax/`; the saved list and its API are in the Worker (below); the page comes in a later change.
 
 ## In plain words
 
@@ -35,8 +35,15 @@ rules and the page's words are in `packages/core/src/tax/`; the saved list, its 
 Both people read every form and the worksheet. Only the admin starts a year, adds or changes a form, saves its numbers, moves it
 along or removes it.
 
+## Saving it
+
+The years and forms are saved in two tables (`tax_years`, `tax_items`) and read and written through `/api/taxes`. Starting a year
+copies last year's forms as expected, with their notes and no numbers. **The numbers are the household's own tax data**: both
+people can read them on the page, but they never go into an audit line, a log, a reminder or a count (the change history says that
+a form changed, never what it held). A removed form stays in the table with the moment it was removed.
+
 ## For developers
 
 `packages/core/src/tax/`: `text.ts` (what text may hold, `looksLikeSsn`), `forms.ts` (the eight forms and `taxValuesCheck`),
 `checklist.ts` (years, items, status, carrying forward), `reminders.ts` (`remindersFor`), `worksheet.ts` (`worksheetFor`),
-`page.ts` (`taxesPage`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`.
+`page.ts` (`taxesPage`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The demo's mock (`?taxes=list|none|empty|done`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.

@@ -427,3 +427,6 @@ export const taxWriteResultSchema: z.ZodType<TaxWriteResult> = z.union([
 
 export const TAX_STALE_WORDS = "This form was changed since you opened it. Reload the page and try again.";
 export const TAX_GONE_WORDS = "That form is not on the list any more.";
+export const TAX_YEAR_GONE_WORDS = "That tax year is not on the list any more.";
+/** The line over a refusal's per-field words (the same on the Worker and the mock). */
+export const TAX_REFUSED_WORDS = "Some of what you entered needs another look.";

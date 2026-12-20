@@ -598,3 +598,29 @@ describe("the change history and the undo offer (MR-370, MR-371)", () => {
 		expect(Object.keys(first ?? {}).sort()).toEqual(["actor", "area", "at", "id", "noun", "verb"]);
 	});
 });
+
+describe("the Taxes page carries no envelope", () => {
+	// A tax form is the household's own (both people read every number); the page names people, never an envelope, a tag or a note,
+	// so it has no private envelope to hide. This pins that: if it ever carried one, `privacyFor` is where it goes.
+	test("neither role's read holds a private envelope's name, tag or id, and the change history of a tax write is words only", async () => {
+		for (const as of ["gomez", "morticia"] as const) {
+			const res = await call("/api/taxes", { as });
+			expect(res.status).toBe(200);
+			const text = await res.text();
+			expect(text).not.toMatch(/Fester|surprise|train set|trains|Wrapping|entry-950/i);
+		}
+		const write = await call("/api/taxes/items", {
+			as: "gomez",
+			method: "POST",
+			now: "2026-12-04T09:00:00Z",
+			body: {
+				requestId: "masking-tax-0001",
+				taxYear: 2025,
+				item: { formKind: "nest-529", label: "Masking Plan", holder: "household", whereItLives: "" },
+			},
+		});
+		expect(write.status).toBe(200);
+		const history = await (await call("/api/reconcile/history", { as: "gomez" })).text();
+		expect(history).not.toMatch(/Masking|masking-tax|tax-item-/);
+	});
+});

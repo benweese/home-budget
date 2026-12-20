@@ -24,6 +24,7 @@ export const ADMIN_ACTIONS = {
 	fundMoney:
 		"change a fund's money: money back from savings, giving money back, or correcting what it has left",
 	debts: "add or change a debt, or mark one paid off",
+	taxes: "start a tax year or add, change, move, fill in or remove a tax form",
 } as const;
 
 export type AdminAction = keyof typeof ADMIN_ACTIONS;
@@ -57,6 +58,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		weeklyAmounts: admin,
 		fundMoney: admin,
 		debts: admin,
+		taxes: admin,
 	};
 }
 
@@ -190,6 +192,15 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/debts", access: "admin", action: "debts" },
 	{ method: "PATCH", path: "/api/debts/:id", access: "admin", action: "debts" },
 	{ method: "POST", path: "/api/debts/:id/paid-off", access: "admin", action: "debts" },
+	// The Taxes page (MR-446 to MR-453): everyone signed in reads the household's tax years, forms and numbers; every write is the admin's.
+	{ method: "GET", path: "/api/taxes", access: "any" },
+	{ method: "POST", path: "/api/taxes/years", access: "admin", action: "taxes" },
+	{ method: "PATCH", path: "/api/taxes/years", access: "admin", action: "taxes" },
+	{ method: "POST", path: "/api/taxes/items", access: "admin", action: "taxes" },
+	{ method: "PATCH", path: "/api/taxes/items/:id", access: "admin", action: "taxes" },
+	{ method: "PATCH", path: "/api/taxes/items/:id/status", access: "admin", action: "taxes" },
+	{ method: "PATCH", path: "/api/taxes/items/:id/values", access: "admin", action: "taxes" },
+	{ method: "POST", path: "/api/taxes/items/:id/archive", access: "admin", action: "taxes" },
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },

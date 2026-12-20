@@ -37,6 +37,7 @@ import type { PlannedSaveBody } from "@home-budget/core/wire";
 import {
 	dashboardSnapshotSchema,
 	debtsResponseSchema,
+	taxesResponseSchema,
 	FLAG_UNKNOWN_WORDS,
 	flagMarkAnswerSchema,
 	flagWriteAnswerSchema,
@@ -2856,6 +2857,371 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect((await admin.debts(0)).page.active.map((r) => r.id)).toEqual(
 					before.page.active.map((r) => r.id),
 				);
+			});
+		});
+
+		describe("the Taxes page: everyone reads the household's forms and numbers, only the admin writes", () => {
+			const form = (label: string, over: Record<string, unknown> = {}) => ({
+				formKind: "nest-529" as const,
+				label,
+				holder: "household",
+				whereItLives: "Filen, Contract folder",
+				...over,
+			});
+			const nest = (cents = 123_400) => ({
+				kind: "nest-529" as const,
+				accountOwnerLabel: "Contract Owner",
+				amountCents: cents,
+			});
+			// A Social Security shape, built from parts so no such run of digits sits in the source.
+			const ssnParts = ["123", "45", "6789"] as const;
+			const read2025 = (source: DataSource) => source.taxes(2025);
+			const add = async (source: DataSource, label: string, over: Record<string, unknown> = {}) => {
+				const made = await source.addTaxItem({
+					requestId: requestId(),
+					taxYear: 2025,
+					item: form(label, over),
+				});
+				expect(made.result).toBe("saved");
+				return made.result === "saved" && made.itemId !== undefined ? made.itemId : "";
+			};
+			const basisOf = async (source: DataSource, id: string): Promise<string> =>
+				(await read2025(source)).items[id]?.basis ?? "";
+			const itemOf = async (source: DataSource, id: string) =>
+				(await read2025(source)).snapshot.year?.items.find((i) => i.id === id);
+			const caught = (run: () => Promise<unknown>) =>
+				run().then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+
+			it("both people read the same years and forms with the wire schema's shape, numbers included, and only the admin's page can edit", async () => {
+				const admin = taxesResponseSchema.parse(await read2025(await world.open("gomez")));
+				const member = taxesResponseSchema.parse(await read2025(await world.open("morticia")));
+				expect(admin.page.canEdit).toBe(true);
+				expect(member.page.canEdit).toBe(false);
+				expect(admin.snapshot.years).toEqual(expect.arrayContaining([2025, 2024]));
+				expect(member.snapshot.year?.items.map((i) => i.id)).toEqual(
+					admin.snapshot.year?.items.map((i) => i.id),
+				);
+				expect(Object.keys(admin.items).sort()).toEqual(admin.snapshot.year?.items.map((i) => i.id).sort());
+				expect(admin.yearMeta?.basis).toBeTruthy();
+				expect(member.snapshot.year?.items.some((i) => i.values !== undefined)).toBe(true);
+				expect(admin.snapshot.people.map((p) => p.id)).toEqual(["gomez", "morticia"]);
+			});
+
+			it("a year that was never started shows no year, and the newest year is shown when none is asked for", async () => {
+				const source = await world.open("gomez");
+				const none = await source.taxes(2001);
+				expect(none.snapshot.year).toBeUndefined();
+				expect(none.yearMeta).toBeNull();
+				const newest = await source.taxes();
+				expect(newest.snapshot.year?.taxYear).toBe(Math.max(...newest.snapshot.years));
+			});
+
+			it("a form the admin adds is on the list for both, expected and new this year, and a bad form is refused in core's words and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await read2025(source)).snapshot.year?.items.length ?? 0;
+				const refused = await source.addTaxItem({ requestId: requestId(), taxYear: 2025, item: form("   ") });
+				expect(refused).toMatchObject({ result: "refused", first: "label" });
+				const ssn = await source.addTaxItem({
+					requestId: requestId(),
+					taxYear: 2025,
+					item: form(ssnParts.join("-")),
+				});
+				expect(ssn).toMatchObject({ result: "refused", first: "label" });
+				const place = await source.addTaxItem({
+					requestId: requestId(),
+					taxYear: 2025,
+					item: form(unique("Where "), { whereItLives: ssnParts.join("") }),
+				});
+				expect(place).toMatchObject({ result: "refused", first: "whereItLives" });
+				const stranger = await source.addTaxItem({
+					requestId: requestId(),
+					taxYear: 2025,
+					item: form(unique("Holder "), { holder: "somebody-else" }),
+				});
+				expect(stranger).toMatchObject({ result: "refused", first: "holder" });
+				expect((await read2025(source)).snapshot.year?.items).toHaveLength(before);
+				const label = unique("Contract Plan ");
+				const id = await add(source, label);
+				const response = await read2025(source);
+				expect(response.snapshot.year?.items.find((i) => i.id === id)).toMatchObject({
+					label,
+					status: "expected",
+					carriedFrom: false,
+					whereItLives: "Filen, Contract folder",
+				});
+				expect(response.page.items.find((i) => i.id === id)?.newThisYear).toBe(true);
+				expect(response.items[id]?.basis).toBeTruthy();
+				const duplicate = await source.addTaxItem({
+					requestId: requestId(),
+					taxYear: 2025,
+					item: form(label.toUpperCase()),
+				});
+				expect(duplicate).toMatchObject({ result: "refused", first: "label" });
+				if (world.shared === true) {
+					const theirs = await itemOf(await world.open("morticia"), id);
+					expect(theirs?.label).toBe(label);
+				}
+			});
+
+			it("the same press twice writes once, and the same request id for another form is a 409", async () => {
+				const source = await world.open("gomez");
+				const request = requestId();
+				const item = form(unique("Contract Twice "));
+				const first = await source.addTaxItem({ requestId: request, taxYear: 2025, item });
+				const repeat = await source.addTaxItem({ requestId: request, taxYear: 2025, item });
+				expect(first.result).toBe("saved");
+				expect(repeat).toEqual(first);
+				const copies = (await read2025(source)).snapshot.year?.items.filter((i) => i.label === item.label);
+				expect(copies).toHaveLength(1);
+				const other = await caught(() =>
+					source.addTaxItem({
+						requestId: request,
+						taxYear: 2025,
+						item: form(unique("Other "), { formKind: "childcare" }),
+					}),
+				);
+				expect(other).toBeInstanceOf(DataSourceError);
+				expect(other instanceof DataSourceError && other.status).toBe(409);
+			});
+
+			it("a form moves one step at a time, and entering it needs its numbers saved first", async () => {
+				const source = await world.open("gomez");
+				const id = await add(source, unique("Contract Steps "));
+				const step = async (to: "expected" | "received" | "entered") =>
+					source.moveTaxItem(id, { requestId: requestId(), basis: await basisOf(source, id), to });
+				expect(await step("entered")).toMatchObject({ result: "refused", first: "status" });
+				expect((await step("received")).result).toBe("saved");
+				const noNumbers = await step("entered");
+				expect(noNumbers).toMatchObject({ result: "refused", first: "status" });
+				expect(noNumbers.result === "refused" && noNumbers.errors.status).toMatch(/Save the numbers/);
+				const saved = await source.saveTaxValues(id, {
+					requestId: requestId(),
+					basis: await basisOf(source, id),
+					values: nest(),
+				});
+				expect(saved).toMatchObject({ result: "saved", itemId: id });
+				expect((await itemOf(source, id))?.status).toBe("received");
+				expect((await step("entered")).result).toBe("saved");
+				expect(await itemOf(source, id)).toMatchObject({ status: "entered", values: nest() });
+				expect((await step("received")).result).toBe("saved");
+				expect((await itemOf(source, id))?.values).toEqual(nest());
+				expect(await step("received")).toMatchObject({ result: "refused", first: "status" });
+			});
+
+			it("numbers are checked by core: text shaped like a Social Security number or the wrong kind of form is refused and nothing is saved", async () => {
+				const source = await world.open("gomez");
+				const id = await add(source, unique("Contract Numbers "));
+				const basis = await basisOf(source, id);
+				for (const typed of [ssnParts.join("-"), ssnParts.join("")]) {
+					const answer = await source.saveTaxValues(id, {
+						requestId: requestId(),
+						basis,
+						values: { ...nest(), accountOwnerLabel: typed },
+					});
+					expect(answer).toMatchObject({ result: "refused", first: "accountOwnerLabel" });
+				}
+				const negative = await source.saveTaxValues(id, { requestId: requestId(), basis, values: nest(-1) });
+				expect(negative).toMatchObject({ result: "refused", first: "amount" });
+				const wrongKind = await source.saveTaxValues(id, {
+					requestId: requestId(),
+					basis,
+					values: { kind: "1099-int", payerName: "Bank", interestCents: 1, federalWithheldCents: 0 },
+				});
+				expect(wrongKind).toMatchObject({ result: "refused", first: "formKind" });
+				expect((await itemOf(source, id))?.values).toBeUndefined();
+			});
+
+			it("a change keeps the form's kind, and a change with a basis that isn't the form's is stale and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const id = await add(source, unique("Contract Change "));
+				const basis = await basisOf(source, id);
+				const changed = await source.editTaxItem(id, {
+					requestId: requestId(),
+					basis,
+					item: form("Contract Renamed", { holder: "morticia", whereItLives: "Filen, Elsewhere" }),
+				});
+				expect(changed).toMatchObject({ result: "saved", itemId: id });
+				expect(await itemOf(source, id)).toMatchObject({
+					label: "Contract Renamed",
+					holder: "morticia",
+					whereItLives: "Filen, Elsewhere",
+				});
+				const kind = await source.editTaxItem(id, {
+					requestId: requestId(),
+					basis: await basisOf(source, id),
+					item: form("Contract Renamed", { formKind: "childcare" }),
+				});
+				expect(kind).toMatchObject({ result: "refused", first: "formKind" });
+				// The Worker's basis is the row's change time and the contract's clock may stand still, so an old basis is stood in for by
+				// one that was never the form's: either way the form is not what this press read.
+				const stale = await source.editTaxItem(id, {
+					requestId: requestId(),
+					basis: `${basis}-old`,
+					item: form("Contract Lost"),
+				});
+				expect(stale.result).toBe("stale");
+				expect((await itemOf(source, id))?.label).toBe("Contract Renamed");
+			});
+
+			it("a form that isn't there is gone, for every kind of change", async () => {
+				const source = await world.open("gomez");
+				const missing = "tax-item-never-there";
+				const body = { requestId: requestId(), basis: "none" };
+				const answers = [
+					await source.editTaxItem(missing, { ...body, item: form("Nothing") }),
+					await source.moveTaxItem(missing, { ...body, requestId: requestId(), to: "received" }),
+					await source.saveTaxValues(missing, { ...body, requestId: requestId(), values: nest() }),
+					await source.removeTaxItem(missing, { ...body, requestId: requestId() }),
+				];
+				for (const answer of answers) expect(answer.result).toBe("gone");
+				const year = await source.addTaxItem({
+					requestId: requestId(),
+					taxYear: 2002,
+					item: form("Nowhere"),
+				});
+				expect(year.result).toBe("gone");
+			});
+
+			it("removing a form takes it off the page for both and frees its name; a second removal is gone", async () => {
+				const source = await world.open("gomez");
+				const label = unique("Contract Remove ");
+				const id = await add(source, label);
+				const basis = await basisOf(source, id);
+				expect((await source.removeTaxItem(id, { requestId: requestId(), basis })).result).toBe("saved");
+				expect(await itemOf(source, id)).toBeUndefined();
+				expect((await read2025(source)).items[id]).toBeUndefined();
+				expect((await source.removeTaxItem(id, { requestId: requestId(), basis })).result).toBe("gone");
+				expect(await add(source, label)).not.toBe(id);
+			});
+
+			it("a Member can't start a year or add, change, move, fill in or remove a form: a 403, and nothing changes", async () => {
+				const admin = await world.open("gomez");
+				const id = await add(admin, unique("Contract Guard "));
+				const before = await read2025(admin);
+				const basis = before.items[id]?.basis ?? "";
+				const member = await world.open("morticia");
+				const writes = [
+					() => member.startTaxYear({ requestId: requestId(), taxYear: 2026 }),
+					() =>
+						member.editTaxYear({
+							requestId: requestId(),
+							taxYear: 2025,
+							basis: before.yearMeta?.basis ?? "",
+							appointmentDate: "",
+						}),
+					() => member.addTaxItem({ requestId: requestId(), taxYear: 2025, item: form("Contract Sneaky") }),
+					() => member.editTaxItem(id, { requestId: requestId(), basis, item: form("Contract Sneaky") }),
+					() => member.moveTaxItem(id, { requestId: requestId(), basis, to: "received" }),
+					() => member.saveTaxValues(id, { requestId: requestId(), basis, values: nest() }),
+					() => member.removeTaxItem(id, { requestId: requestId(), basis }),
+				];
+				for (const write of writes) {
+					const error = await caught(write);
+					expect(error).toBeInstanceOf(DataSourceError);
+					expect(error instanceof DataSourceError && error.status).toBe(403);
+				}
+				const after = await read2025(admin);
+				expect(after.snapshot.year?.items).toEqual(before.snapshot.year?.items);
+				expect(after.snapshot.year?.appointmentDate).toEqual(before.snapshot.year?.appointmentDate);
+			});
+
+			it("the appointment is changed and cleared with the year's basis, a day in the wrong year is refused, and an old basis is stale", async () => {
+				const source = await world.open("gomez");
+				const first = await read2025(source);
+				const basis = first.yearMeta?.basis ?? "";
+				const moved = await source.editTaxYear({
+					requestId: requestId(),
+					taxYear: 2025,
+					basis,
+					appointmentDate: "2026-12-16",
+				});
+				expect(moved).toMatchObject({ result: "saved", taxYear: 2025 });
+				expect((await read2025(source)).snapshot.year?.appointmentDate).toBe("2026-12-16");
+				const wrong = await source.editTaxYear({
+					requestId: requestId(),
+					taxYear: 2025,
+					basis: (await read2025(source)).yearMeta?.basis ?? "",
+					appointmentDate: "2027-01-05",
+				});
+				expect(wrong).toMatchObject({ result: "refused", first: "appointmentDate" });
+				const stale = await source.editTaxYear({
+					requestId: requestId(),
+					taxYear: 2025,
+					basis: `${basis}-old`,
+					appointmentDate: "",
+				});
+				expect(stale.result).toBe("stale");
+				const cleared = await source.editTaxYear({
+					requestId: requestId(),
+					taxYear: 2025,
+					basis: (await read2025(source)).yearMeta?.basis ?? "",
+					appointmentDate: "",
+				});
+				expect(cleared.result).toBe("saved");
+				expect((await read2025(source)).snapshot.year?.appointmentDate).toBeUndefined();
+				const gone = await source.editTaxYear({
+					requestId: requestId(),
+					taxYear: 2002,
+					basis: "none",
+					appointmentDate: "",
+				});
+				expect(gone.result).toBe("gone");
+			});
+
+			it("a new year copies the newest earlier year's forms as expected, with their notes and no numbers; a year already there or still to come is refused", async () => {
+				const source = await world.open("gomez");
+				const dup = await source.startTaxYear({ requestId: requestId(), taxYear: 2025 });
+				expect(dup).toMatchObject({ result: "refused", first: "taxYear" });
+				const future = await source.startTaxYear({ requestId: requestId(), taxYear: 2027 });
+				expect(future).toMatchObject({ result: "refused", first: "taxYear" });
+				const wrongDay = await source.startTaxYear({
+					requestId: requestId(),
+					taxYear: 2026,
+					appointmentDate: "2026-03-01",
+				});
+				expect(wrongDay).toMatchObject({ result: "refused", first: "appointmentDate" });
+				const last = (await read2025(source)).snapshot.year?.items ?? [];
+				const request = requestId();
+				const started = await source.startTaxYear({
+					requestId: request,
+					taxYear: 2026,
+					appointmentDate: "2027-02-20",
+				});
+				expect(started).toMatchObject({ result: "saved", taxYear: 2026 });
+				const repeat = await source.startTaxYear({
+					requestId: request,
+					taxYear: 2026,
+					appointmentDate: "2027-02-20",
+				});
+				expect(repeat).toEqual(started);
+				const response = await source.taxes(2026);
+				const items = response.snapshot.year?.items ?? [];
+				expect(items.map((i) => [i.formKind, i.label, i.holder, i.whereItLives])).toEqual(
+					last.map((i) => [i.formKind, i.label, i.holder, i.whereItLives]),
+				);
+				expect(items.every((i) => i.status === "expected" && i.carriedFrom && i.values === undefined)).toBe(
+					true,
+				);
+				expect(response.snapshot.year?.appointmentDate).toBe("2027-02-20");
+				expect(response.snapshot.years).toContain(2026);
+				expect(response.page.items.every((i) => !i.newThisYear)).toBe(true);
+				expect((await source.taxes()).snapshot.year?.taxYear).toBe(2026);
+				const again = await source.startTaxYear({ requestId: requestId(), taxYear: 2026 });
+				expect(again).toMatchObject({ result: "refused", first: "taxYear" });
+			});
+
+			it("every read and write rejects when the server can't be reached", async () => {
+				const source = await world.failing();
+				for (const run of [
+					() => source.taxes(),
+					() => source.startTaxYear({ requestId: requestId(), taxYear: 2026 }),
+					() => source.addTaxItem({ requestId: requestId(), taxYear: 2025, item: form("Down") }),
+				]) {
+					expect(await caught(run)).toBeInstanceOf(DataSourceError);
+				}
 			});
 		});
 

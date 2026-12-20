@@ -7,6 +7,7 @@
 
 import {
 	parseIsoDate,
+	type IsoDate,
 	type TaxesSnapshot,
 	type TaxItem,
 	type TaxPerson,
@@ -309,4 +310,36 @@ export function taxesSnapshot(scenario: TaxesScenario = "list"): TaxesSnapshot {
 			return { years: [2025], year: year({ items, appointmentDate: undefined }), people };
 		}
 	}
+}
+
+/** A tax year as the Worker's `tax_years` table holds it (the seed and the demo load these rows). */
+export interface TaxYearFixture {
+	readonly id: string;
+	readonly taxYear: number;
+	readonly appointmentDate?: IsoDate | undefined;
+}
+
+/** A form as the Worker's `tax_items` table holds it: the item, the year it is on and its place in that year's list. */
+export interface TaxItemFixture {
+	readonly yearId: string;
+	readonly position: number;
+	readonly item: TaxItem;
+}
+
+/** The id of a year's row: `tax-year-<year>` (a year made in the app takes its id from the request). */
+export const taxYearId = (taxYear: number): string => `tax-year-${String(taxYear)}`;
+
+/** The tax years the seed holds, oldest first (the order the table's rows were made in). */
+export function taxYearFixtures(): readonly TaxYearFixture[] {
+	return [
+		{ id: taxYearId(2024), taxYear: 2024 },
+		{ id: taxYearId(2025), taxYear: 2025, appointmentDate: taxAppointment2025 },
+	];
+}
+
+/** Every form of both years in the order the table's rows were made in, each with its year's id and its place in that year's list. */
+export function taxItemFixtures(): readonly TaxItemFixture[] {
+	const rows = (taxYear: number, items: readonly TaxItem[]): TaxItemFixture[] =>
+		items.map((item, position) => ({ yearId: taxYearId(taxYear), position, item }));
+	return [...rows(2024, taxItems2024()), ...rows(2025, taxItems2025())];
 }

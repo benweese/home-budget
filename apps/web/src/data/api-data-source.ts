@@ -54,6 +54,8 @@ import {
 	fundCorrectionUndoResultSchema,
 	debtsResponseSchema,
 	debtWriteResultSchema,
+	taxesResponseSchema,
+	taxWriteResultSchema,
 	planWriteResultSchema,
 	plansSnapshotSchema,
 	fundMoneyResultSchema,
@@ -114,6 +116,15 @@ import type {
 	DebtPaidOffBody,
 	DebtsResponse,
 	DebtWriteResult,
+	TaxesResponse,
+	TaxItemArchiveBody,
+	TaxItemCreateBody,
+	TaxItemEditBody,
+	TaxItemStatusBody,
+	TaxItemValuesBody,
+	TaxWriteResult,
+	TaxYearCreateBody,
+	TaxYearEditBody,
 	PlanWriteResult,
 	AliasApplyPreviewBody,
 	AliasCleanupBody,
@@ -1324,6 +1335,61 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/debts/${encodeURIComponent(id)}/paid-off`, body),
 					debtWriteResultSchema,
+				),
+			),
+
+		// The Taxes routes: one read (the year in the query) and seven admin writes. A refusal, a stale form and a gone one are 200
+		// answers; a Member's write is a 403 the Worker gives before it reads the body.
+		taxes: (taxYear?: number): Promise<TaxesResponse> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(
+						`${base}/api/taxes${taxYear === undefined ? "" : `?year=${encodeURIComponent(String(taxYear))}`}`,
+					),
+					taxesResponseSchema,
+				),
+			),
+
+		startTaxYear: (body: TaxYearCreateBody): Promise<TaxWriteResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/taxes/years`, body), taxWriteResultSchema)),
+
+		editTaxYear: (body: TaxYearEditBody): Promise<TaxWriteResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/taxes/years`, body, "PATCH"), taxWriteResultSchema),
+			),
+
+		addTaxItem: (body: TaxItemCreateBody): Promise<TaxWriteResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/taxes/items`, body), taxWriteResultSchema)),
+
+		editTaxItem: (id: string, body: TaxItemEditBody): Promise<TaxWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/taxes/items/${encodeURIComponent(id)}`, body, "PATCH"),
+					taxWriteResultSchema,
+				),
+			),
+
+		moveTaxItem: (id: string, body: TaxItemStatusBody): Promise<TaxWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/taxes/items/${encodeURIComponent(id)}/status`, body, "PATCH"),
+					taxWriteResultSchema,
+				),
+			),
+
+		saveTaxValues: (id: string, body: TaxItemValuesBody): Promise<TaxWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/taxes/items/${encodeURIComponent(id)}/values`, body, "PATCH"),
+					taxWriteResultSchema,
+				),
+			),
+
+		removeTaxItem: (id: string, body: TaxItemArchiveBody): Promise<TaxWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/taxes/items/${encodeURIComponent(id)}/archive`, body),
+					taxWriteResultSchema,
 				),
 			),
 
