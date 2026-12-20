@@ -1,7 +1,8 @@
 /**
- * The Taxes page (MR-452, MR-453): the year's checklist in words, the reminders, the counts and the entry worksheet. Pure: a plain
- * snapshot comes in, the page's words come out. Both people read everything (a tax form is the household's); only the admin changes
- * anything (`canEdit`). Nothing here works out a tax, and no number from a form is ever put in a reminder or a count.
+ * The Taxes page (MR-452, MR-453, MR-454): the year's checklist in words, the reminders, the counts, the year's result and the entry
+ * worksheet. Pure: a plain snapshot comes in, the page's words come out. Both people read the checklist (forms, status, where it
+ * lives, reminders) and the result; only the admin sees the numbers copied off the forms (the worksheet) and changes anything
+ * (`canEdit`). Nothing here works out a tax, and no number from a form is ever put in a reminder, a count or a row.
  */
 
 import type { IsoDate } from "../dates.ts";
@@ -16,7 +17,8 @@ import {
 	type TaxItemStatus,
 	type TaxPerson,
 } from "./checklist.ts";
-import { TAX_FORM_KINDS, TAX_FORM_WORDS, type TaxFormKind } from "./forms.ts";
+import { TAX_FORM_KINDS, TAX_FORM_WORDS, taxValuesWarning, type TaxFormKind } from "./forms.ts";
+import { taxResultView, type TaxResult, type TaxResultView } from "./result.ts";
 import { remindersFor, type TaxReminder } from "./reminders.ts";
 import { worksheetFor, type Worksheet } from "./worksheet.ts";
 
@@ -25,6 +27,8 @@ export interface TaxYearData {
 	readonly taxYear: number;
 	readonly appointmentDate?: IsoDate | undefined;
 	readonly items: readonly TaxItem[];
+	/** What the return came to, typed by the admin; left out until it is typed. Everyone reads it. */
+	readonly result?: TaxResult | undefined;
 	/** The prior year's checklist; left out when there is no prior year. */
 	readonly priorItems?: readonly TaxItem[] | undefined;
 }
@@ -55,6 +59,8 @@ export interface TaxItemRow {
 	readonly statusText: string;
 	/** The numbers are saved (so the form can be marked entered). Never the numbers themselves. */
 	readonly hasValues: boolean;
+	/** A sentence to read about the saved numbers (a childcare form with no provider tax ID), or "". Never a number. */
+	readonly warning: string;
 	readonly whereItLives: string;
 	/** "Kept in: Filen, Taxes folder" or "Where it lives: not noted". */
 	readonly whereText: string;
@@ -88,10 +94,14 @@ export interface TaxesPage {
 	readonly counts: TaxCounts;
 	readonly countText: string;
 	readonly appointmentText: string;
+	/** The year's result, for the header; null until the admin types it. */
+	readonly result: TaxResultView | null;
+	/** "Result of the return: not typed yet." (or the year's own words when it is typed: see `result.text`). */
+	readonly resultText: string;
 	readonly reminders: readonly TaxReminder[];
 	readonly items: readonly TaxItemRow[];
 	readonly emptyText: string;
-	/** The worksheet, once a year is on the page. */
+	/** The worksheet, once a year is on the page. **Admin only**: a member's page carries no box values, so this is null for them. */
 	readonly worksheet: Worksheet | null;
 	/** What the admin may start next; left out for a member or when there is nothing to start. */
 	readonly startYear?: TaxStartYear;
@@ -120,6 +130,7 @@ function rowOf(
 		status: item.status,
 		statusText: statusText(item),
 		hasValues: item.values !== undefined,
+		warning: taxValuesWarning(item.values),
 		whereItLives: item.whereItLives,
 		whereText: item.whereItLives === "" ? "Where it lives: not noted" : `Kept in: ${item.whereItLives}`,
 		carriedFrom: item.carriedFrom,
@@ -166,7 +177,40 @@ function startYearFor(years: readonly number[], today: IsoDate): TaxStartYear | 
 	};
 }
 
-/** The Taxes page for `snapshot` as of `today`; `viewer` decides who may change anything. */
+/**
+ * A snapshot as `viewer` may hold it: an admin gets it whole; a member gets no box values anywhere (not on the year's items and not
+ * on the prior year's). The checklist, the labels, the holders, the notes and the year's result stay.
+ */
+export function taxesSnapshotFor(snapshot: TaxesSnapshot, viewer: "admin" | "member"): TaxesSnapshot {
+	if (viewer === "admin") return snapshot;
+	const bare = (items: readonly TaxItem[]): TaxItem[] =>
+		items.map((item) => ({
+			id: item.id,
+			formKind: item.formKind,
+			label: item.label,
+			holder: item.holder,
+			status: item.status,
+			whereItLives: item.whereItLives,
+			carriedFrom: item.carriedFrom,
+		}));
+	const year = snapshot.year;
+	if (year === undefined) return snapshot;
+	const { priorItems, ...rest } = year;
+	return {
+		...snapshot,
+		year: {
+			...rest,
+			items: bare(year.items),
+			...(priorItems === undefined ? {} : { priorItems: bare(priorItems) }),
+		},
+	};
+}
+
+/**
+ * The Taxes page for `snapshot` as of `today`; `viewer` decides who sees the numbers (the worksheet, admin only) and who may change
+ * anything. Pass the **whole** snapshot: the page itself holds no box value, and a member's warnings and "numbers saved" words
+ * need to know a form has numbers. Mask the snapshot with {@link taxesSnapshotFor} before it crosses the wire.
+ */
 export function taxesPage(snapshot: TaxesSnapshot, viewer: "admin" | "member", today: IsoDate): TaxesPage {
 	const canEdit = viewer === "admin";
 	const years = [...snapshot.years].sort((a, b) => b - a);
@@ -181,6 +225,8 @@ export function taxesPage(snapshot: TaxesSnapshot, viewer: "admin" | "member", t
 			counts: { expected: 0, received: 0, entered: 0, total: 0 },
 			countText: "No tax year has been started.",
 			appointmentText: "",
+			result: null,
+			resultText: "",
 			reminders: [],
 			items: [],
 			emptyText: canEdit
@@ -214,12 +260,19 @@ export function taxesPage(snapshot: TaxesSnapshot, viewer: "admin" | "member", t
 			year.appointmentDate === undefined
 				? "No appointment set."
 				: `Appointment: ${dayWords(year.appointmentDate)}.`,
+		result: year.result === undefined ? null : taxResultView(year.result),
+		resultText:
+			year.result === undefined
+				? canEdit
+					? "Result of the return: not typed yet."
+					: "Result of the return: not known yet."
+				: taxResultView(year.result).text,
 		reminders: remindersFor(year.taxYear, today, year.items, year.appointmentDate),
 		items,
 		emptyText: canEdit
 			? "Nothing on this year's list yet. Add the forms you expect."
 			: "Nothing is on this year's list yet.",
-		worksheet: worksheetFor(year.items, snapshot.people),
+		worksheet: canEdit ? worksheetFor(year.items, snapshot.people) : null,
 		...(start === undefined ? {} : { startYear: start }),
 	};
 }

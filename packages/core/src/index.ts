@@ -458,6 +458,10 @@ export {
 	W2_BOX12_MAX,
 	W2_FIELDS,
 	taxValuesCheck,
+	taxValuesWarning,
+	taxValuesWarnings,
+	CHILDCARE_NO_TAX_ID_WARNING,
+	type TaxValuesWarnings,
 	type ChildcareValues,
 	type Form1098Values,
 	type Form1099IntValues,
@@ -475,7 +479,19 @@ export {
 	type W2Values,
 } from "./tax/forms.ts";
 export {
+	TAX_RESULT_KINDS,
+	TAX_RESULT_LABELS,
+	taxResultCheck,
+	taxResultView,
+	type TaxResult,
+	type TaxResultCheck,
+	type TaxResultField,
+	type TaxResultKind,
+	type TaxResultView,
+} from "./tax/result.ts";
+export {
 	taxesPage,
+	taxesSnapshotFor,
 	type TaxCounts,
 	type TaxesPage,
 	type TaxesSnapshot,

@@ -4,7 +4,8 @@
  * this file only says what crosses the wire. Shapes are checked here, words and ranges by `taxValuesCheck`, `taxItemCheck` and
  * `taxYearCheck`, which the Worker runs again on its own rows.
  *
- * - `GET /api/taxes?year=<taxYear>`: {@link TaxesResponse} (everyone). `page.canEdit` says whether to show the buttons.
+ * - `GET /api/taxes?year=<taxYear>`: {@link TaxesResponse} (everyone). `page.canEdit` says whether to show the buttons. A member's
+ *   answer holds **no box values anywhere** (not in the snapshot, not in the page): the Worker strips them before it answers.
  * - Every write is admin only and answers {@link TaxWriteResult} (200 for saved, refused, stale and gone; 403 for a member).
  */
 
@@ -35,6 +36,7 @@ import {
 } from "./forms.ts";
 import type { TaxesPage, TaxesSnapshot, TaxItemMove, TaxItemRow, TaxStartYear, TaxYearData } from "./page.ts";
 import type { TaxReminder } from "./reminders.ts";
+import { TAX_RESULT_KINDS, type TaxResult, type TaxResultField, type TaxResultView } from "./result.ts";
 import type {
 	Worksheet,
 	WorksheetForm,
@@ -148,10 +150,24 @@ export const taxItemSchema: z.ZodType<TaxItem> = z.object({
 
 const personSchema: z.ZodType<TaxPerson> = z.object({ id, name: z.string() });
 
+/** The year's result: refund or owed, and whole cents (the range is checked by `taxResultCheck`). */
+export const taxResultSchema: z.ZodType<TaxResult> = z
+	.object({ kind: z.enum(TAX_RESULT_KINDS), cents })
+	.strict();
+
+const taxResultViewSchema: z.ZodType<TaxResultView> = z.object({
+	kind: z.enum(TAX_RESULT_KINDS),
+	cents,
+	signedCents: cents,
+	label: z.string(),
+	text: z.string(),
+});
+
 const yearDataSchema: z.ZodType<TaxYearData> = z.object({
 	taxYear: year,
 	appointmentDate: opt(day),
 	items: z.array(taxItemSchema),
+	result: opt(taxResultSchema),
 	priorItems: opt(z.array(taxItemSchema)),
 });
 
@@ -176,12 +192,14 @@ const worksheetRow: z.ZodType<WorksheetRow> = z.object({
 	valueText: z.string(),
 	copyText: z.string(),
 	cents: opt(sum),
+	warning: opt(z.string()),
 });
 const worksheetForm: z.ZodType<WorksheetForm> = z.object({
 	itemId: id,
 	kind,
 	title: z.string(),
 	rows: z.array(worksheetRow),
+	warning: z.string(),
 });
 const worksheetMissing: z.ZodType<WorksheetMissing> = z.object({
 	itemId: id,
@@ -226,6 +244,7 @@ const itemRow: z.ZodType<TaxItemRow> = z.object({
 	status,
 	statusText: z.string(),
 	hasValues: z.boolean(),
+	warning: z.string(),
 	whereItLives: z.string(),
 	whereText: z.string(),
 	carriedFrom: z.boolean(),
@@ -254,6 +273,8 @@ export const taxesPageSchema: z.ZodType<TaxesPage> = z.object({
 	}),
 	countText: z.string(),
 	appointmentText: z.string(),
+	result: taxResultViewSchema.nullable(),
+	resultText: z.string(),
 	reminders: z.array(taxReminderSchema),
 	items: z.array(itemRow),
 	emptyText: z.string(),
@@ -321,6 +342,26 @@ export const taxYearEditBodySchema: z.ZodType<TaxYearEditBody> = z
 	.object({ requestId, taxYear: z.number().int(), basis, appointmentDate: z.string().max(32) })
 	.strict();
 
+export interface TaxYearResultBody {
+	readonly requestId: string;
+	readonly taxYear: number;
+	readonly basis: string;
+	/** The typed result; `null` clears it. */
+	readonly result: { readonly kind: string; readonly cents: number } | null;
+}
+/** Types or clears the year's result (admin only). The kind and range are checked by `taxResultCheck`. */
+export const taxYearResultBodySchema: z.ZodType<TaxYearResultBody> = z
+	.object({
+		requestId,
+		taxYear: z.number().int(),
+		basis,
+		result: z
+			.object({ kind: z.string().max(20), cents })
+			.strict()
+			.nullable(),
+	})
+	.strict();
+
 export interface TaxItemCreateBody {
 	readonly requestId: string;
 	readonly taxYear: number;
@@ -366,7 +407,7 @@ export const taxItemArchiveBodySchema: z.ZodType<TaxItemArchiveBody> = z
 	.strict();
 
 /** The form fields a refusal can name: an item's, the year's and a form's boxes, and `status`. */
-export type TaxWriteField = TaxItemField | TaxYearField | TaxField | "status";
+export type TaxWriteField = TaxItemField | TaxYearField | TaxField | TaxResultField | "status";
 
 const writeFields = [
 	"formKind",
@@ -396,6 +437,8 @@ const writeFields = [
 	"amount",
 	"totalPaid",
 	"taxPortion",
+	"resultKind",
+	"resultAmount",
 	"status",
 ] as const satisfies readonly TaxWriteField[];
 

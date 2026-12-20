@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	CHILDCARE_NO_TAX_ID_WARNING,
 	NOT_ENTERED_WORDS,
 	taxValuesCheck,
 	WORKSHEET_ORDER_NOTE,
@@ -274,5 +275,40 @@ describe("worksheetFor (MR-451)", () => {
 	it("only ever shows what taxValuesCheck would save", () => {
 		const good = taxValuesCheck(w2("Example Works", 1));
 		expect(good.ok).toBe(true);
+	});
+});
+
+describe("the worksheet's childcare warning", () => {
+	const care = (providerTaxId: string): TaxItem =>
+		item("c", {
+			formKind: "childcare",
+			status: "entered",
+			label: "Sample Daycare",
+			values: {
+				kind: "childcare",
+				providerName: "Sample Daycare",
+				providerTaxId,
+				amountPaidCents: 100,
+				childLabel: "Pugsley",
+			},
+		});
+	it("puts the sentence on the form and on the tax ID row only", () => {
+		const form = worksheetFor([care("")], people)
+			.sections.at(4)
+			?.forms.at(0);
+		expect(form?.warning).toBe(CHILDCARE_NO_TAX_ID_WARNING);
+		expect(form?.rows.filter((r) => r.warning !== undefined).map((r) => r.label)).toEqual([
+			"Provider tax ID",
+		]);
+		expect(form?.rows.find((r) => r.label === "Provider tax ID")?.warning).toBe(CHILDCARE_NO_TAX_ID_WARNING);
+	});
+	it("has no warning with a tax ID, and none on other forms", () => {
+		const form = worksheetFor([care("12-3456789")], people)
+			.sections.at(4)
+			?.forms.at(0);
+		expect(form?.warning).toBe("");
+		expect(form?.rows.some((r) => r.warning !== undefined)).toBe(false);
+		const w = worksheetFor([item("w", { status: "entered", values: w2("Example Works", 100) })], people);
+		expect(w.sections.at(0)?.forms.at(0)?.warning).toBe("");
 	});
 });

@@ -17,6 +17,8 @@ import {
 	NE_VEHICLE_TAX_FIELDS,
 	NEST_529_FIELDS,
 	TAX_FORM_WORDS,
+	taxValuesWarning,
+	taxValuesWarnings,
 	W2_FIELDS,
 	type TaxFieldWords,
 	type TaxFormKind,
@@ -41,6 +43,8 @@ export interface WorksheetRow {
 	readonly copyText: string;
 	/** Money fields only. */
 	readonly cents?: number;
+	/** A sentence to read before typing this row (a childcare form with no provider tax ID); left out when there is none. */
+	readonly warning?: string;
 }
 
 /** One entered form. */
@@ -50,6 +54,8 @@ export interface WorksheetForm {
 	/** "W-2: Example Works (Gomez)". */
 	readonly title: string;
 	readonly rows: readonly WorksheetRow[];
+	/** The form's warning, or "" (the same sentence as on the row it is about). */
+	readonly warning: string;
 }
 
 /** A form on the checklist whose numbers are not entered. */
@@ -162,8 +168,17 @@ function box12Row(field: TaxFieldWords<W2Values>, lines: readonly W2Box12[]): Wo
 	};
 }
 
-/** A form's rows in the order the form lists its fields. */
+/** A form's rows in the order the form lists its fields; a childcare form with no provider tax ID carries its warning on that row. */
 export function worksheetRows(values: TaxValues): WorksheetRow[] {
+	const taxIdWarning = taxValuesWarnings(values).providerTaxId;
+	return plainRows(values).map((row, index) =>
+		taxIdWarning !== undefined && CHILDCARE_FIELDS.at(index)?.key === "providerTaxId"
+			? { ...row, warning: taxIdWarning }
+			: row,
+	);
+}
+
+function plainRows(values: TaxValues): WorksheetRow[] {
 	switch (values.kind) {
 		case "w2":
 			return W2_FIELDS.map((field) =>
@@ -238,7 +253,13 @@ export function worksheetFor(items: readonly TaxItem[], people: readonly TaxPers
 				any = true;
 				const title = titleOf(item, people);
 				if (item.status === "entered" && item.values !== undefined && item.values.kind === kind) {
-					entered.push({ itemId: item.id, kind, title, rows: worksheetRows(item.values) });
+					entered.push({
+						itemId: item.id,
+						kind,
+						title,
+						rows: worksheetRows(item.values),
+						warning: taxValuesWarning(item.values),
+					});
 				} else {
 					missing.push({ itemId: item.id, kind, title, text: `${title}: ${NOT_ENTERED_WORDS}` });
 				}
