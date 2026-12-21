@@ -385,6 +385,8 @@ describe("no delete path", () => {
 		"entry_flag_marks",
 		"occurrence_changes",
 		"debts",
+		"tax_years",
+		"tax_items",
 		"planned_costs",
 	];
 

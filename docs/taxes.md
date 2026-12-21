@@ -3,7 +3,7 @@
 A place to keep each year's tax forms in one list, tick them off as they arrive, say where each one lives, and keep the few numbers
 a photo can't carry, for H&R Block ([MR-444 to MR-456](./money-rules)). **Budget Bob never works out a tax**, keeps no
 Social Security number and stores no PDF: it mirrors what the forms say so the typing is quick and nothing is missed. The pure
-rules and the page's words are in `packages/core/src/tax/`; the saved list, its API and the page come in later changes.
+rules and the page's words are in `packages/core/src/tax/`; the saved list and its API are in the Worker (below); the page comes in a later change.
 
 ## In plain words
 
@@ -41,8 +41,15 @@ copied off the forms**: a member gets no box values on the page, no worksheet, a
 they are not in the data a member's browser receives. Only the admin starts a year, adds or changes a form, saves its numbers,
 types the result, moves a form along or removes it.
 
+## Saving it
+
+The years and forms are saved in two tables (`tax_years`, `tax_items`) and read and written through `/api/taxes`. Starting a year
+copies last year's forms as expected, with their notes and no numbers. **The numbers are the household's own tax data**: both
+people can read them on the page, but they never go into an audit line, a log, a reminder or a count (the change history says that
+a form changed, never what it held). A removed form stays in the table with the moment it was removed.
+
 ## For developers
 
 `packages/core/src/tax/`: `text.ts` (what text may hold, `looksLikeSsn`), `forms.ts` (the eight forms and `taxValuesCheck`),
 `checklist.ts` (years, items, status, carrying forward), `reminders.ts` (`remindersFor`), `worksheet.ts` (`worksheetFor`),
-`result.ts` (`taxResultCheck`), `year-actions.ts` (set a year aside, bring it back, delete it), `page.ts` (`taxesPage`, `taxesSnapshotFor`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`.
+`result.ts` (`taxResultCheck`), `year-actions.ts` (set a year aside, bring it back, delete it), `page.ts` (`taxesPage`, `taxesSnapshotFor`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The demo's mock (`?taxes=list|none|empty|done|owed`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.
