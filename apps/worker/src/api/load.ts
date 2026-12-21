@@ -14,7 +14,7 @@ import type {
 	OccurrenceOverride,
 	PlannedCost,
 } from "@home-budget/core";
-import { and, asc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import {
@@ -69,6 +69,8 @@ export interface Household {
 	readonly plannedCosts: readonly PlannedCost[];
 	/** The active debt marked as the family loan (MR-137), as saved; none when no debt is. Its balance is the typed one: `owedToFamilyCents` adds the tagged moves. */
 	readonly familyLoanDebt?: Debt;
+	/** The tag of every debt that has one, paid off ones too (MR-484): a word a note may use to move that debt, and one no other tag may take. */
+	readonly debtTags: readonly { readonly tag: string; readonly debtId: string }[];
 }
 
 /** Groups rows by a key, keeping their order. */
@@ -124,6 +126,7 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 		changeRows,
 		plannedRows,
 		familyLoanRows,
+		debtTagRows,
 	] = await db.batch([
 		db.select().from(t.people).where(isNull(t.people.archivedAt)).orderBy(asc(t.people.id)),
 		db.select(t.settingColumns).from(t.settings),
@@ -173,6 +176,11 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 			.from(t.debts)
 			.where(and(eq(t.debts.tracksFamilyLoan, true), eq(t.debts.status, "active")))
 			.limit(1),
+		db
+			.select({ id: t.debts.id, tag: t.debts.tag })
+			.from(t.debts)
+			.where(isNotNull(t.debts.tag))
+			.orderBy(asc(t.debts.id)),
 	]);
 	const familyLoanRow = familyLoanRows.at(0);
 	const partsByEntry = groupBy(partRows, (p) => p.entryId);
@@ -211,6 +219,7 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 		occurrenceOverrides: changeRows.flatMap((row) => occurrenceOverrideFromRow(row) ?? []),
 		plannedCosts: plannedRows.map(plannedCostFromRow),
 		...(familyLoanRow === undefined ? {} : { familyLoanDebt: debtOfRow(familyLoanRow) }),
+		debtTags: debtTagRows.flatMap((row) => (row.tag === null ? [] : [{ tag: row.tag, debtId: row.id }])),
 		accounts: accountRows.map((a) => ({
 			role: a.role,
 			balanceCents: a.balanceCents,
@@ -236,6 +245,8 @@ export function debtOfRow(row: typeof t.debts.$inferSelect): Debt {
 		...(row.promoDeadline === null ? {} : { promoDeadline: parseIsoDate(row.promoDeadline) }),
 		...(row.endedAt === null ? {} : { endedAt: parseIsoDate(row.endedAt) }),
 		...(row.tracksFamilyLoan ? { tracksFamilyLoan: true } : {}),
+		...(row.planId === null ? {} : { planId: row.planId }),
+		...(row.tag === null ? {} : { tag: row.tag }),
 	};
 }
 

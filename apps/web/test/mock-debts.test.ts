@@ -33,7 +33,7 @@ describe("the mock's Debts (the Worker's own core checks, in memory)", () => {
 	});
 
 	it("every scenario reads", async () => {
-		for (const debts of ["list", "empty", "promo", "never", "kinds"] as const) {
+		for (const debts of ["list", "empty", "promo", "never", "kinds", "plan"] as const) {
 			const response = await member({ debts }).debts(0);
 			expect(response.page.empty, debts).toBe(debts === "empty");
 		}
@@ -229,5 +229,311 @@ describe("the mock's Debts (the Worker's own core checks, in memory)", () => {
 		expect(await add("r-income")).toMatchObject({ result: "refused", first: "recurring" });
 		expect(await add("r-paycheck")).toMatchObject({ result: "refused", first: "recurring" });
 		expect(await add("r-bill")).toMatchObject({ result: "saved" });
+	});
+});
+
+describe("the mock's debt management plan (MR-480 to MR-483)", () => {
+	const loan = {
+		name: "Plan Loan",
+		kind: "installment",
+		balanceCents: 90_000,
+		aprBp: 0,
+		minimumCents: 5_000,
+		endDate: "2028-01-01",
+	} as const;
+
+	it("the plan scenario starts with a plan beside debts outside it, and the others have none", async () => {
+		const { page, planMeta, snapshot } = await member({ debts: "plan" }).debts(0);
+		expect(page.plan?.name).toBe("Example Credit Counseling");
+		expect(page.plan?.debts).toHaveLength(3);
+		expect(planMeta).toEqual({ basis: "p1", recurringId: null });
+		expect(snapshot.debts.some((d) => d.planId === undefined && d.status === "active")).toBe(true);
+		for (const debts of ["list", "empty", "promo", "never", "kinds"] as const) {
+			const response = await member({ debts }).debts(0);
+			expect(response.page.plan).toBeNull();
+			expect(response.planMeta).toBeNull();
+		}
+	});
+
+	it("sets up, changes and ends a plan; a Member's call is a 403; a repeat writes once", async () => {
+		const source = admin({ debts: "empty" });
+		const body = { requestId: rid(), name: " Example Plan " };
+		const first = await source.addDebtPlan(body);
+		expect(first.result).toBe("saved");
+		expect(await source.addDebtPlan(body)).toEqual(first);
+		expect(source.debtAudit()).toHaveLength(1);
+		await expect(source.addDebtPlan({ ...body, name: "Other" })).rejects.toMatchObject({ status: 409 });
+		const read = await source.debts(0);
+		expect(read.page.plan?.name).toBe("Example Plan");
+		const planId = read.snapshot.plan?.id ?? "";
+		expect(await source.addDebtPlan({ requestId: rid(), name: "Another" })).toMatchObject({
+			result: "refused",
+			message: "There is already a debt management plan. End it before setting up another.",
+		});
+		const renamed = await source.editDebtPlan(planId, {
+			requestId: rid(),
+			basis: read.planMeta?.basis ?? "",
+			name: "Renamed",
+		});
+		expect(renamed.result).toBe("saved");
+		expect(
+			await source.editDebtPlan(planId, {
+				requestId: rid(),
+				basis: read.planMeta?.basis ?? "",
+				name: "Late",
+			}),
+		).toMatchObject({ result: "stale" });
+		const again = await source.debts(0);
+		expect(
+			await source.endDebtPlan(planId, { requestId: rid(), basis: again.planMeta?.basis ?? "" }),
+		).toMatchObject({ result: "saved", billEnded: false });
+		expect((await source.debts(0)).page.plan).toBeNull();
+		expect(await source.editDebtPlan(planId, { requestId: rid(), basis: "x", name: "Nope" })).toMatchObject({
+			result: "refused",
+		});
+		expect(await source.editDebtPlan("nope", { requestId: rid(), basis: "x", name: "Nope" })).toMatchObject({
+			result: "gone",
+		});
+		const error = await member({ debts: "plan" })
+			.addDebtPlan({ requestId: rid(), name: "X" })
+			.then(
+				() => undefined,
+				(e: unknown) => e,
+			);
+		expect(error instanceof DataSourceError && error.status).toBe(403);
+	});
+
+	it("refuses a blank name and a bill that is a paycheck or not there", async () => {
+		const source = admin({ debts: "empty" });
+		expect(await source.addDebtPlan({ requestId: rid(), name: " " })).toMatchObject({
+			result: "refused",
+			first: "name",
+		});
+		expect(
+			await source.addDebtPlan({ requestId: rid(), name: "P", recurringId: "recurring-nope" }),
+		).toMatchObject({ result: "refused", first: "recurring" });
+		expect(
+			await source.addDebtPlan({ requestId: rid(), name: "P", recurringId: "recurring-001" }),
+		).toMatchObject({ result: "refused", first: "recurring" });
+	});
+
+	it("enrols a card or a loan with the plan's rate and amount, refuses another kind and an own bill, and keeps or clears the plan on an edit", async () => {
+		const source = admin({ debts: "plan" });
+		const planId = (await source.debts(0)).snapshot.plan?.id ?? "";
+		const made = await source.addDebt({ requestId: rid(), debt: loan, planId });
+		expect(made.result).toBe("saved");
+		const id = made.result === "saved" ? made.debtId : "";
+		expect((await source.debts(0)).snapshot.debts.find((d) => d.id === id)).toMatchObject({
+			planId,
+			aprBp: 0,
+		});
+		const deal = {
+			name: "Deal",
+			kind: "promo_purchase",
+			balanceCents: 1_000,
+			aprBp: 0,
+			minimumCents: 100,
+			promoDeadline: "2027-06-01",
+		} as const;
+		expect(await source.addDebt({ requestId: rid(), debt: deal, planId })).toMatchObject({
+			result: "refused",
+			first: "plan",
+		});
+		expect(
+			await source.addDebt({ requestId: rid(), debt: loan, planId, recurringId: "recurring-004" }),
+		).toMatchObject({ result: "refused", first: "recurring" });
+		expect(await source.addDebt({ requestId: rid(), debt: loan, planId: "nope" })).toMatchObject({
+			result: "refused",
+			first: "plan",
+		});
+		const basis = (await source.debts(0)).meta[id]?.basis ?? "";
+		const kept = await source.editDebt(id, {
+			requestId: rid(),
+			basis,
+			debt: { ...loan, minimumCents: 6_000 },
+		});
+		expect(kept.result).toBe("saved");
+		expect((await source.debts(0)).snapshot.debts.find((d) => d.id === id)).toMatchObject({
+			planId,
+			minimumCents: 6_000,
+		});
+		const basis2 = (await source.debts(0)).meta[id]?.basis ?? "";
+		await source.editDebt(id, { requestId: rid(), basis: basis2, debt: loan, planId: null });
+		expect((await source.debts(0)).snapshot.debts.find((d) => d.id === id)?.planId).toBeUndefined();
+	});
+
+	it("can't end the plan while a debt in it is open; paying every one off lets it end", async () => {
+		const source = admin({ debts: "plan" });
+		const read = await source.debts(0);
+		const planId = read.snapshot.plan?.id ?? "";
+		const refused = await source.endDebtPlan(planId, { requestId: rid(), basis: read.planMeta?.basis ?? "" });
+		expect(refused).toMatchObject({
+			result: "refused",
+			message: "To end the plan, mark every debt in it paid off first.",
+		});
+		for (const debt of read.snapshot.debts.filter((d) => d.planId === planId)) {
+			const basis = (await source.debts(0)).meta[debt.id]?.basis ?? "";
+			expect(await source.markDebtPaidOff(debt.id, { requestId: rid(), basis })).toMatchObject({
+				result: "saved",
+				recurringEnded: false,
+			});
+		}
+		const after = await source.debts(0);
+		expect(after.page.plan?.canEnd).toBe(true);
+		expect(
+			await source.endDebtPlan(planId, { requestId: rid(), basis: after.planMeta?.basis ?? "" }),
+		).toMatchObject({ result: "saved" });
+	});
+});
+
+describe("the mock's debt tags (MR-484 to MR-487)", () => {
+	const tagged = { ...card, name: "Tagged Card", tag: "taggedcard" };
+	const pay = (source: ReturnType<typeof admin>, note: string, amountText: string, date: string) =>
+		source.addTransaction({
+			direction: "out",
+			amountText,
+			note,
+			date,
+			envelopeId: "",
+			private: false,
+			requestId: rid(),
+		});
+	const owed = async (source: ReturnType<typeof admin>, id: string) =>
+		(await source.debts(0)).snapshot.debts.find((d) => d.id === id)?.balanceCents;
+
+	it("only the `plan` household's enrolled debts start with tags, and the others carry none", async () => {
+		const plan = (await member({ debts: "plan" }).debts(0)).snapshot.debts;
+		expect(plan.filter((d) => d.tag !== undefined).map((d) => d.tag)).toEqual([
+			"storecard",
+			"medicalcard",
+			"personalloan",
+		]);
+		for (const debts of ["list", "empty", "promo", "never", "kinds"] as const) {
+			const read = (await member({ debts }).debts(0)).snapshot.debts;
+			expect(
+				read.some((d) => d.tag !== undefined),
+				debts,
+			).toBe(false);
+		}
+	});
+
+	it("a tagged debt is saved with its tag tidied, and the Ledger's note reader knows the word", async () => {
+		const source = admin();
+		const made = await source.addDebt({ requestId: rid(), debt: { ...tagged, tag: " #TaggedCard " } });
+		expect(made.result).toBe("saved");
+		const id = made.result === "saved" ? made.debtId : "";
+		expect((await source.debts(0)).snapshot.debts.find((d) => d.id === id)?.tag).toBe("taggedcard");
+		expect((await source.ledgerSnapshot()).tagVocabulary.debts).toEqual([{ tag: "taggedcard", debtId: id }]);
+		expect((await source.partnerSnapshot()).tagVocabulary.debts).toEqual([{ tag: "taggedcard", debtId: id }]);
+	});
+
+	it("a line on the typed day or later lowers it, a line from the day before and one later than today don't, and it floors at $0.00", async () => {
+		const source = admin();
+		const made = await source.addDebt({ requestId: rid(), debt: tagged });
+		const id = made.result === "saved" ? made.debtId : "";
+		// The balance was typed today (Dec 3): a payment dated today, logged after the save, counts; one from the day before does not.
+		expect((await pay(source, "before #taggedcard", "40.00", "2026-12-02")).ok).toBe(true);
+		expect(await owed(source, id)).toBe(50_000);
+		expect((await pay(source, "x #taggedcard", "100.00", "2026-12-03")).ok).toBe(true);
+		expect(await owed(source, id)).toBe(40_000);
+		// A line later than today is Planned and waits.
+		expect((await pay(source, "later #taggedcard", "100.00", "2026-12-08")).ok).toBe(true);
+		expect(await owed(source, id)).toBe(40_000);
+	});
+
+	it("a debt in the plan is a closed account: tagged money in is ignored, a payment still lowers it, and a debt outside the plan rises", async () => {
+		const source = admin({ debts: "plan" });
+		const store = (await source.debts(0)).snapshot.debts.find((d) => d.tag === "storecard");
+		const before = store?.balanceCents ?? 0;
+		expect((await pay(source, "Agency #storecard", "120.00", "2026-12-03")).ok).toBe(true);
+		expect(await owed(source, store?.id ?? "")).toBe(before - 12_000);
+		const credit = await source.addTransaction({
+			direction: "in",
+			amountText: "50.00",
+			note: "Credit #storecard",
+			date: "2026-12-03",
+			envelopeId: "",
+			private: false,
+			requestId: rid(),
+		});
+		expect(credit.ok).toBe(true);
+		expect(await owed(source, store?.id ?? "")).toBe(before - 12_000);
+		// The same money in on a debt outside the plan raises it.
+		const open = await source.addDebt({ requestId: rid(), debt: { ...tagged, tag: "opencard" } });
+		const id = open.result === "saved" ? open.debtId : "";
+		await source.addTransaction({
+			direction: "in",
+			amountText: "50.00",
+			note: "Charge #opencard",
+			date: "2026-12-03",
+			envelopeId: "",
+			private: false,
+			requestId: rid(),
+		});
+		expect(await owed(source, id)).toBe(50_000 + 5_000);
+	});
+
+	it("saving a debt again with its live balance or a new tag starts the count from today", async () => {
+		const source = admin({ debts: "plan" });
+		const read = await source.debts(0);
+		const store = read.snapshot.debts.find((d) => d.tag === "storecard");
+		expect(store?.balanceAsOf).toBe("2026-12-01");
+		const basis = read.meta[store?.id ?? ""]?.basis ?? "";
+		const saved = await source.editDebt(store?.id ?? "", {
+			requestId: rid(),
+			basis,
+			planId: store?.planId ?? null,
+			debt: {
+				name: "Sample Store Card",
+				kind: "revolving",
+				balanceCents: store?.balanceCents ?? 0,
+				aprBp: 899,
+				minimumCents: 12_000,
+				tag: "storecard",
+			},
+		});
+		expect(saved.result).toBe("saved");
+		// Nothing changed in the balance or the tag: the day stays.
+		expect((await source.debts(0)).snapshot.debts.find((d) => d.id === store?.id)?.balanceAsOf).toBe(
+			"2026-12-01",
+		);
+		const next = (await source.debts(0)).meta[store?.id ?? ""]?.basis ?? "";
+		await source.editDebt(store?.id ?? "", {
+			requestId: rid(),
+			basis: next,
+			planId: store?.planId ?? null,
+			debt: {
+				name: "Sample Store Card",
+				kind: "revolving",
+				balanceCents: store?.balanceCents ?? 0,
+				aprBp: 899,
+				minimumCents: 12_000,
+				tag: "storecardtwo",
+			},
+		});
+		expect((await source.debts(0)).snapshot.debts.find((d) => d.id === store?.id)?.balanceAsOf).toBe(
+			"2026-12-03",
+		);
+	});
+
+	it("a Member's try to tag a debt is a 403", async () => {
+		const error: unknown = await member()
+			.addDebt({ requestId: rid(), debt: tagged })
+			.catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(DataSourceError);
+		expect(error).toHaveProperty("status", 403);
+	});
+
+	it("a word that means something else, is on the list, is another debt's or can't be read is refused with core's words", async () => {
+		const source = admin();
+		await source.addDebt({ requestId: rid(), debt: tagged });
+		const words = async (tag: string) => {
+			const result = await source.addDebt({ requestId: rid(), debt: { ...card, name: "Other", tag } });
+			return result.result === "refused" ? result.errors.tag : undefined;
+		};
+		expect(await words("groceries")).toContain("an envelope's tag");
+		expect(await words("bill")).toBe("#bill is already on the tag list. Pick another word.");
+		expect(await words("TaggedCard")).toBe("Another debt already uses #taggedcard. Pick another word.");
+		expect(await words("card2")).toContain("lowercase letters and hyphens");
 	});
 });

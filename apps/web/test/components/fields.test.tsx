@@ -242,6 +242,34 @@ test("a checked checkbox draws its tick, and one without a hint has no descripti
 	expect(root.querySelector("input")?.hasAttribute("aria-describedby")).toBe(false);
 });
 
+test("a checkbox with an error is invalid, describes the hint and the error, takes the id a link points at, and draws the error", async () => {
+	const root = mount(
+		<CheckboxField
+			id="plan-box"
+			label="In the plan"
+			hint="Takes the plan's rate."
+			error="Pick a card or a loan for the plan."
+			checked={false}
+			onChange={() => {}}
+		/>,
+	);
+	const box = page.getByRole("checkbox", { name: "In the plan" });
+	await expect.element(box).toBeInvalid();
+	await expect
+		.element(box)
+		.toHaveAccessibleDescription("Takes the plan's rate. Pick a card or a loan for the plan.");
+	expect(root.querySelector("input")?.id).toBe("plan-box");
+	await expect.element(page.getByText("Pick a card or a loan for the plan.")).toBeVisible();
+	// The error is more than colour: words and an icon, and the drawn box has the error border.
+	expect(root.querySelector(".hb-error-text svg")).not.toBeNull();
+	const mark = root.querySelector(".hb-check-mark");
+	expect(mark === null ? "" : getComputedStyle(mark).borderTopColor).not.toBe(
+		getComputedStyle(document.body).color,
+	);
+	const clean = mount(<CheckboxField label="Fine" checked onChange={() => {}} />);
+	expect(clean.querySelector("input")?.hasAttribute("aria-invalid")).toBe(false);
+});
+
 test("a disabled select is native, disabled and still labelled with its reason", async () => {
 	mount(
 		<SelectField

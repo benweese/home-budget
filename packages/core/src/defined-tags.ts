@@ -48,18 +48,24 @@ export const pickerTagOf = ({ id, name, label, archived }: DefinedTag): PickerTa
 });
 
 /**
- * What a tag word already means in the app, whatever the list says: an envelope's tag, a fund's, or a person's. `hidden` is a private
+ * What a tag word already means in the app, whatever the list says: an envelope's tag, a fund's, a person's, or a debt's (MR-484). `hidden` is a private
  * envelope's tag that the viewer may not see (or the `#private` that stands for it): it still wins in notes, and a refusal never says
  * more than that the word can't be used.
  */
 export interface TagWord {
 	readonly tag: string;
-	readonly kind: "envelope" | "fund" | "owner" | "hidden";
+	readonly kind: "envelope" | "fund" | "owner" | "debt" | "hidden";
 }
 
 /** "an envelope's tag", "a fund's tag", "a person's tag": who a word already belongs to, in words. */
 export const wordOwnerText = (kind: TagWord["kind"]): string =>
-	kind === "fund" ? "a fund's tag" : kind === "owner" ? "a person's tag" : "an envelope's tag";
+	kind === "fund"
+		? "a fund's tag"
+		: kind === "owner"
+			? "a person's tag"
+			: kind === "debt"
+				? "a debt's tag"
+				: "an envelope's tag";
 
 /**
  * A name as the list stores it: lower case letters and single hyphens, starting and ending with a letter. No digits: the note reader
@@ -107,7 +113,7 @@ export function takenWordProblem(word: string, words: readonly TagWord[]): strin
  * tag, `#none`, an envelope's or a fund's tag. Then a defined tag, by its name or its label (ignoring case, `_` and `-`). Anything
  * else is `unknown`: still plain text, and the admin is offered "Add to the tag list".
  */
-export type NoteTagKind = "owner" | "none" | "envelope" | "fund" | "defined" | "unknown";
+export type NoteTagKind = "owner" | "none" | "envelope" | "fund" | "debt" | "defined" | "unknown";
 
 export interface ResolvedNoteTag {
 	/** The tag as typed, with its `#` and any `:amount` ("#groceries:62"). */
@@ -147,7 +153,7 @@ export function resolveNoteTags(
 		}
 		const word = words.find((w) => w.kind !== "owner" && tagKey(w.tag) === key);
 		if (word !== undefined) {
-			out.push({ ...base, kind: word.kind === "fund" ? "fund" : "envelope" });
+			out.push({ ...base, kind: word.kind === "fund" ? "fund" : word.kind === "debt" ? "debt" : "envelope" });
 			continue;
 		}
 		const listed =

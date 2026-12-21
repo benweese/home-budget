@@ -133,7 +133,13 @@ import {
 	fundGoal,
 	fundGoalCheck,
 	debtCheck,
+	debtPlanCheck,
+	planBillWords,
+	planSummary,
+	debtLiveCents,
 	debtsPage,
+	debtTagMoves,
+	debtTagProblem,
 	monthlyInterestCents,
 	promoReminders,
 	simulatePayoff,
@@ -5018,6 +5024,309 @@ describe("Debts (MR-420 to MR-425)", () => {
 			expect(on("2027-02-04").at(0)).toMatchObject({ stage: "past_due", daysLeft: -3 });
 		},
 	);
+});
+
+describe("Debt management plan (MR-480 to MR-483)", () => {
+	const enrolled = (id: string, name: string, balance: number, apr: number, minimum: number): Debt => ({
+		id,
+		name,
+		kind: "revolving",
+		balanceCents: balance,
+		balanceAsOf: d("2026-12-01"),
+		aprBp: apr,
+		minimumCents: minimum,
+		deferredInterestCents: 0,
+		status: "active",
+		planId: "plan-1",
+	});
+	const planA = enrolled("a", "Plan Card A", 30_000, 1200, 20_000);
+	const planB = enrolled("b", "Plan Card B", 4_000, 0, 10_000);
+	const outside: Debt = {
+		id: "o",
+		name: "Outside Card",
+		kind: "revolving",
+		balanceCents: 50_000,
+		balanceAsOf: d("2026-12-01"),
+		aprBp: 2400,
+		minimumCents: 5_000,
+		deferredInterestCents: 0,
+		status: "active",
+	};
+	const plan = {
+		id: "plan-1",
+		name: "Example Credit Counseling",
+		status: "active" as const,
+		billLinked: true,
+	};
+
+	rule(
+		"MR-480",
+		"one plan with a trimmed name; only a card or a loan can be enrolled, at a typed rate and amount, with no bill of its own",
+		() => {
+			expect(debtPlanCheck({ name: "  Example Credit Counseling " })).toEqual({
+				ok: true,
+				name: "Example Credit Counseling",
+			});
+			expect(debtPlanCheck({ name: " " })).toEqual({ ok: false, error: "Type a name for this plan." });
+			const sofa = {
+				name: "Sample Furniture Deal",
+				kind: "promo_purchase" as const,
+				balanceCents: 96_000,
+				aprBp: 0,
+				minimumCents: 8_000,
+				promoDeadline: "2027-01-31",
+				inPlan: true,
+			};
+			expect(debtCheck(sofa)).toMatchObject({
+				ok: false,
+				first: "plan",
+				errors: { plan: "Only a credit card or a loan with an end day can be in a debt management plan." },
+			});
+			expect(
+				debtCheck({
+					name: "Sample Store Card",
+					kind: "revolving",
+					balanceCents: 320_000,
+					aprBp: 899,
+					minimumCents: 12_000,
+					inPlan: true,
+				}),
+			).toMatchObject({ ok: true, debt: { inPlan: true, aprBp: 899, minimumCents: 12_000 } });
+			expect(planBillWords(true, true)).toContain("paid through the plan's bill");
+		},
+	);
+
+	rule(
+		"MR-481",
+		"an enrolled debt takes no extra money, and money its plan frees stays in the plan, smallest balance first",
+		() => {
+			const { plan: main, snowball } = simulatePayoff({
+				today: demoToday,
+				debts: [planA, planB, outside],
+				extraCents: 10_000,
+			});
+			const line = (id: string, month: number) =>
+				main.steps.at(month - 1)?.payments.find((p) => p.debtId === id);
+			expect(line("b", 1)).toMatchObject({ paidCents: 4_000, balanceCents: 0 });
+			expect(line("a", 1)).toMatchObject({ interestCents: 300, paidCents: 26_000, balanceCents: 4_300 });
+			expect(line("a", 2)).toMatchObject({ interestCents: 43, paidCents: 4_343, balanceCents: 0 });
+			// The household's $100.00 extra goes only to the outside card: $50.00 + $100.00.
+			expect(line("o", 1)).toMatchObject({ paidCents: 15_000 });
+			// The smallest-balance-first plan treats the plan's debts the same way.
+			expect(snowball.steps.at(0)?.payments.find((p) => p.debtId === "a")?.paidCents).toBe(26_000);
+			// Smallest balance first (even at a lower rate), the higher plan rate on a tie, then the id. Unverified against the agency: a model.
+			const p = enrolled("p", "P", 1_000, 0, 10_000);
+			const q = enrolled("q", "Q", 100_000, 1000, 1_000);
+			const r = enrolled("r", "R", 100_000, 2000, 1_000);
+			const s = enrolled("s", "S", 50_000, 500, 1_000);
+			const m1 = simulatePayoff({ today: demoToday, debts: [p, q, r, s], extraCents: 0 }).plan.steps.at(0);
+			expect(m1?.payments.find((x) => x.debtId === "s")?.paidCents).toBe(10_000);
+			expect(m1?.payments.find((x) => x.debtId === "r")?.paidCents).toBe(1_000);
+			// A household with no plan is untouched: Card B's freed $60.00 goes to the card with the highest rate.
+			const plain = [{ ...planA, planId: undefined }, { ...planB, planId: undefined }, outside];
+			expect(
+				simulatePayoff({ today: demoToday, debts: plain, extraCents: 0 })
+					.plan.steps.at(0)
+					?.payments.find((x) => x.debtId === "o")?.paidCents,
+			).toBe(11_000);
+		},
+	);
+
+	rule(
+		"MR-482",
+		"the plan's own date, interest and payment, never since moved by extra money; one debt that never clears makes the plan never",
+		() => {
+			const run = (debts: Debt[], extraCents: number) =>
+				simulatePayoff({ today: demoToday, debts, extraCents }).plan;
+			const summary = planSummary({
+				planId: "plan-1",
+				debts: [planA, planB, outside],
+				plan: run([planA, planB, outside], 0),
+			});
+			expect(summary).toMatchObject({
+				status: "paid_off",
+				monthlyPaymentCents: 30_000,
+				months: 2,
+				debtFreeDate: "2027-02-03",
+				totalInterestCents: 343,
+				totalPaidCents: 34_343,
+			});
+			expect(
+				planSummary({
+					planId: "plan-1",
+					debts: [planA, planB, outside],
+					plan: run([planA, planB, outside], 90_000),
+				}),
+			).toEqual(summary);
+			const page = debtsPage(
+				{ today: demoToday, debts: [planA, planB, outside], extraCents: 0, paychecksLeft: {}, plan },
+				"member",
+			);
+			expect(page.plan?.headline).toBe("The plan is paid off in 2 months, by Feb 3, 2027.");
+			expect(page.plan?.paymentText).toBe("$300.00 a month");
+			expect(page.plan?.interestText).toBe("About $3.43 of interest inside the plan, at the rates typed.");
+			expect(page.active.find((row) => row.id === "a")?.planText).toBe(
+				"In the Example Credit Counseling plan",
+			);
+			const stuck = enrolled("stuck", "Stuck Card", 5_000_000, 2999, 15_000);
+			expect(
+				planSummary({ planId: "plan-1", debts: [planA, stuck], plan: run([planA, stuck], 0) }),
+			).toMatchObject({ status: "never" });
+		},
+	);
+
+	rule(
+		"MR-483",
+		"the plan can be ended only when every enrolled debt is paid off; only the admin may",
+		() => {
+			const open = debtsPage(
+				{ today: demoToday, debts: [planA], extraCents: 0, paychecksLeft: {}, plan },
+				"admin",
+			);
+			expect(open.plan).toMatchObject({
+				canEnd: false,
+				endHint: "To end the plan, mark every debt in it paid off first.",
+			});
+			const done = { ...planA, status: "paid_off" as const, balanceCents: 0, endedAt: d("2026-12-01") };
+			const closed = debtsPage(
+				{ today: demoToday, debts: [done], extraCents: 0, paychecksLeft: {}, plan },
+				"admin",
+			);
+			expect(closed.plan?.canEnd).toBe(true);
+			expect(
+				debtsPage({ today: demoToday, debts: [done], extraCents: 0, paychecksLeft: {}, plan }, "member")
+					.canEdit,
+			).toBe(false);
+		},
+	);
+});
+
+describe("Debt tags (MR-484 to MR-487)", () => {
+	const typed = d("2026-12-01");
+	const store: Debt = {
+		id: "store",
+		name: "Sample Store Card",
+		kind: "revolving",
+		balanceCents: 50_000,
+		balanceAsOf: typed,
+		aprBp: 899,
+		minimumCents: 12_000,
+		deferredInterestCents: 0,
+		status: "active",
+		tag: "examplecard",
+	};
+	const vocabulary = {
+		...tagVocabulary,
+		debts: [
+			{ tag: "examplecard", debtId: "store" },
+			{ tag: "plana", debtId: "a" },
+			{ tag: "planb", debtId: "b" },
+		],
+	};
+	const line = (
+		date: string,
+		amountCents: number,
+		note: string,
+		status: "posted" | "planned" = "posted",
+	) => ({
+		date: d(date),
+		amountCents,
+		status,
+		note,
+	});
+
+	rule("MR-484", "a tag has the list's shape, means nothing else yet, and the family loan has none", () => {
+		const context = {
+			words: [
+				{ tag: "groceries", kind: "envelope" as const },
+				{ tag: "fester", kind: "fund" as const },
+			],
+			definedNames: ["bill"],
+			otherDebtTags: [],
+		};
+		expect(debtTagProblem("examplecard", context)).toBeUndefined();
+		expect(debtTagProblem("groceries", context)).toBe(
+			"#groceries is already an envelope's tag, and that meaning stays. Pick another word.",
+		);
+		expect(debtTagProblem("bill", context)).toBe("#bill is already on the tag list. Pick another word.");
+		expect(debtTagProblem("fester", context)).toContain("a fund's tag");
+		const loan = debtCheck({
+			name: "Family",
+			kind: "informal",
+			balanceCents: 1,
+			minimumCents: 0,
+			tracksFamilyLoan: true,
+			tag: "family",
+		});
+		expect(loan.ok ? "" : loan.errors.tag).toBe(
+			"The family loan moves by the Money movements words, so it takes no tag. Leave this blank, or untick the family loan.",
+		);
+	});
+
+	rule(
+		"MR-485",
+		"tagged lines from the typed day on, up to today, move the live balance; $0.00 at least",
+		() => {
+			const moves = [
+				line("2026-12-01", -10_000, "Payment #examplecard"),
+				line("2026-12-04", -20_000, "Payment #examplecard"),
+				line("2026-12-06", 3_000, "Refund #examplecard"),
+				line("2026-12-08", -9_000, "Payment #examplecard", "planned"),
+				line("2026-12-11", -7_000, "Payment #examplecard"),
+			].flatMap((entry) => debtTagMoves(entry, vocabulary));
+			expect(debtLiveCents(store, moves, d("2026-12-10"))).toBe(23_000);
+			const card = debtsPage(
+				{
+					today: d("2026-12-10"),
+					debts: [{ ...store, balanceCents: 23_000 }],
+					extraCents: 0,
+					paychecksLeft: {},
+				},
+				"member",
+			).active.at(0);
+			expect(card?.asOfText).toBe("Balance as of Dec 1, 2026 plus tagged Ledger lines");
+			expect(
+				debtLiveCents(store, [{ debtId: "store", date: d("2026-12-02"), cents: -90_000 }], d("2026-12-10")),
+			).toBe(0);
+			// A debt in the debt management plan is a closed account: the $30.00 coming in is ignored, the payments still count.
+			expect(debtLiveCents({ ...store, planId: "plan-1" }, moves, d("2026-12-10"))).toBe(20_000);
+		},
+	);
+
+	rule("MR-486", "one payment is split across debts by tag, a bare tag taking the rest", () => {
+		expect(debtTagMoves(line("2026-12-10", -20_000, "Agency payment #plana:120 #planb"), vocabulary)).toEqual(
+			[
+				{ debtId: "a", date: d("2026-12-10"), cents: -12_000 },
+				{ debtId: "b", date: d("2026-12-10"), cents: -8_000 },
+			],
+		);
+		expect(debtTagMoves(line("2026-12-10", -10_000, "Mixed #groceries:30 #plana"), vocabulary)).toEqual([
+			{ debtId: "a", date: d("2026-12-10"), cents: -7_000 },
+		]);
+	});
+
+	rule("MR-487", "the payoff plan runs on the live balance, so a tagged payment shortens it", () => {
+		const card: Debt = {
+			...store,
+			id: "c",
+			tag: undefined,
+			balanceCents: 30_000,
+			aprBp: 1200,
+			minimumCents: 20_000,
+		};
+		const months = (balance: number): number | undefined =>
+			debtsPage(
+				{
+					today: d("2026-12-10"),
+					debts: [{ ...card, balanceCents: balance }],
+					extraCents: 0,
+					paychecksLeft: {},
+				},
+				"admin",
+			).payoff?.plan.months;
+		expect(months(30_000)).toBe(2);
+		expect(months(18_000)).toBe(1);
+	});
 });
 
 describe("Taxes (MR-444 to MR-456)", () => {

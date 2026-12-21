@@ -29,6 +29,40 @@ the arithmetic. The pure maths and the page's words are in `packages/core`, the 
   balance starts it over from today. Only one active debt can be the family loan. A store or Apple card is a debt entered by hand
   and never a ledger line.
 
+## A debt's tag
+
+A debt may have a **tag**, so Ledger payments and charges tagged with it move that debt's live balance, the way the family loan's tagged lines move its balance
+([MR-484 to MR-487](./money-rules)). It is the same idea as an envelope's tag: a word typed after `#` in a note.
+
+- **Set it** (admin) in the add or change form: **Tag (optional)**, a hint under it and the word without the `#`. It has the tag list's shape (lower case letters and
+  hyphens, up to 30 characters). It must mean nothing else yet: an envelope's, a fund's, a person's, `#none`, a word on the tag list or another debt's is refused in
+  plain words under the field, and a private envelope's word is refused without saying what it is. A paid-off debt keeps its tag. **The family loan takes none.**
+- **Live balance:** a tagged debt shows **the balance that was typed plus the tagged Ledger lines dated on the day it was typed or later, up to today**. Money out of
+  checking with the tag is a payment and lowers it; money in raises it (an assumption: a charge or the reversal of a payment). **A debt in the debt management plan is a closed account:** only a payment lowers it, and tagged money in is ignored (it neither raises nor lowers it); its card and the form say so. The typed number is what was owed before the day shown, so a line dated that day or later counts and a line from the day before is already in it (a payment logged on the typed day before the save counts twice: type the balance as it stood before that day's lines, or save first). A Planned line and a line after today wait, and the page holds the balance at $0.00. The card says "Balance as of Dec 1, 2026 plus tagged Ledger lines",
+  shows the tag and one line on what it does.
+- **One payment, many debts:** a note splits an amount by tag as it does for envelopes: `Agency payment #plana:120 #planb` on $200.00 puts $120.00 on Plan A and $80.00
+  on Plan B (the bare tag takes the rest, the parts must add up). A debt's tag in a split takes its part out of the envelopes, like `#none`.
+- **The payoff plan and the plan summary run on the live balance**, so a payment tagged today shortens the date at once.
+- **Saving the debt again** with the live number (or a changed tag) starts the count over from today; a line from before the tag was set is never pulled in.
+
+## A debt management plan
+
+A debt management plan is one monthly payment to an agency, which splits it across the cards and loans in the plan at lowered rates
+([MR-480 to MR-483](./money-rules), [ADR 0039](./adr/0039-debt-management-plan)). The household still has debts outside it.
+
+- **Set up** (admin): "Set up a debt management plan" asks for a name (up to 60 characters) and, if you like, the one bill on the Recurring items list that
+  sends the payment. The page never makes a bill. There is at most one active plan; end it before setting up another.
+- **Put a debt in the plan** by ticking "In the &lt;plan name&gt; plan" when adding or changing a credit card or a loan with an end day. The rate and
+  monthly payment you type then are the plan's ("Rate in the plan (%)", "Monthly amount in the plan"; a rate of 0 is fine), and a bill link of the
+  debt's own is not offered. Unticking only takes the debt out of the plan.
+- **The plan's payment** is the sum of the monthly amounts of its open debts that still owe something (a $0.00 debt drops out). The plan section shows it, the date the plan is debt free, the interest inside the plan
+  and each debt's rate, amount and payoff.
+- **The plan and the rest:** debts in the plan are never the target of extra money. When one of them is paid off, its amount rolls to the other open debts in the
+  plan (**smallest balance first**, then the higher plan rate), never to the debts outside it. That order is **unverified** against how the agency really does it (it is believed to go smallest to largest) and is only a model: the real split is whatever amounts you type. A household with no plan gets the same dates it did before.
+- **End plan** (admin) is available once every debt in the plan is paid off; it asks first, on the page, then ends the plan's bill. An ended plan stays on record
+  and can't be changed. Marking a plan debt paid off touches no bill.
+- Everyone reads the plan; only the admin changes it.
+
 ## How the plan works
 
 | Kind             | Plain name           | Rate               | Ends             | Takes extra money    |
@@ -57,7 +91,10 @@ the arithmetic. The pure maths and the page's words are in `packages/core`, the 
 - `packages/core/src/debts-payoff.ts`: `simulatePayoff` and the plan it returns.
 - `packages/core/src/debts-page.ts`: `debtsPage`, the page's view model, for an admin or a member.
 - Tests: `packages/core/test/debts*.test.ts`, and the golden fixtures for MR-420 to MR-425 in `packages/mocks/test/golden.test.ts`.
-- Decision: [ADR 0038](./adr/0038-debts-and-the-payoff-plan-in-core).
+- `packages/core/src/debt-tag.ts`: `debtTagMoves` (what a line does to each debt it names), `debtLiveCents` (the live balance, reusing `familyLoanOwed`), `debtTagProblem`, `debtTagWords`.
+  The split reader is `readNoteTags` with `vocabulary.debts` (`packages/core/src/tags.ts`).
+- `packages/core/src/debt-plans.ts`: `debtPlanCheck`, `planSummary`, `planBillWords`.
+- Decisions: [ADR 0038](./adr/0038-debts-and-the-payoff-plan-in-core), [ADR 0039](./adr/0039-debt-management-plan).
 
 ## Using the Debts page
 
@@ -89,8 +126,11 @@ buttons that add or change a debt.
 - The page is `apps/web/src/pages/debts/`: `debts-controller.ts` (signals over the data source), `DebtsPage.tsx` (a pure `DebtsView` that the gallery's
   `g-debts` states and the component tests draw), `debts-form.ts` (the typed text into cents and basis points, then core's `debtCheck`; which fields each kind
   shows is `DEBT_FORM_FIELDS`, and a test holds it to what `debtCheck` accepts) and `debts-words.ts`.
+- The form has a **Tag (optional)** field on every kind (`debts-form.ts`: `tag`), and the card draws `row.tagText` ("Tag: #storecard") and `row.tagHelp` under the balance line.
+  The mock (`mock-debts.ts`) reads the Ledger's lines (`readLedger`) with the debts' tags added to the note reader, so a line typed in the mock Ledger moves a mock debt; the
+  `plan` household's three enrolled debts carry the tags `storecard`, `medicalcard` and `personalloan`.
 - The data source has `debts(extraCents)`, `addDebt`, `editDebt` and `markDebtPaidOff`. The mock (`data/mock-debts.ts`) uses the same core checks as the
-  Worker and `?debts=list|empty|promo|never|kinds` picks a household. The shared contract test runs the same cases against the mock and the Worker.
+  Worker and `?debts=list|empty|promo|never|kinds|plan` picks a household (`plan` has an active plan with three debts in it). The shared contract test runs the same cases against the mock and the Worker.
 - The extra money is typed on the page, and `debtsPage` runs again on the snapshot the Worker returned, so the plan moves without a request; the next read
   asks the server with the amount typed.
 - The form's list of payments to link comes from the Recurring items read (admin only), minus the ones another debt uses and any paycheck. If that read
@@ -99,15 +139,18 @@ buttons that add or change a debt.
 
 ## The API (Worker)
 
-Debts live in the `debts` table (migration 0048). All routes sit under `/api/debts`; the shapes are the schemas in
+Debts live in the `debts` table (migration 0048; the tag column, migration 0053). All routes sit under `/api/debts`; the shapes are the schemas in
 `packages/core/src/debts-api-wire.ts`, imported from `@home-budget/core/wire`.
 
-| Route                          | Who              | Body                                           | Answer                  |
-| ------------------------------ | ---------------- | ---------------------------------------------- | ----------------------- |
-| `GET /api/debts?extra=<cents>` | everyone         |                                                | `debtsResponseSchema`   |
-| `POST /api/debts`              | admin (403 else) | `debtCreateBodySchema`                         | `debtWriteResultSchema` |
-| `PATCH /api/debts/:id`         | admin            | `debtEditBodySchema` (with the debt's `basis`) | `debtWriteResultSchema` |
-| `POST /api/debts/:id/paid-off` | admin            | `debtPaidOffBodySchema` (with `basis`)         | `debtWriteResultSchema` |
+| Route                          | Who              | Body                                           | Answer                      |
+| ------------------------------ | ---------------- | ---------------------------------------------- | --------------------------- |
+| `GET /api/debts?extra=<cents>` | everyone         |                                                | `debtsResponseSchema`       |
+| `POST /api/debts`              | admin (403 else) | `debtCreateBodySchema`                         | `debtWriteResultSchema`     |
+| `PATCH /api/debts/:id`         | admin            | `debtEditBodySchema` (with the debt's `basis`) | `debtWriteResultSchema`     |
+| `POST /api/debts/:id/paid-off` | admin            | `debtPaidOffBodySchema` (with `basis`)         | `debtWriteResultSchema`     |
+| `POST /api/debts/plan`         | admin            | `debtPlanCreateBodySchema`                     | `debtPlanWriteResultSchema` |
+| `PATCH /api/debts/plan/:id`    | admin            | `debtPlanEditBodySchema` (with `basis`)        | `debtPlanWriteResultSchema` |
+| `POST /api/debts/plan/:id/end` | admin            | `debtPlanEndBodySchema` (with `basis`)         | `debtPlanWriteResultSchema` |
 
 - `GET` answers `{ snapshot, page, meta }`: the snapshot the maths ran on (today, every debt, `extraCents`, the paychecks left before each store
   deal's deadline), core's `debtsPage` for the caller's role (`page.canEdit`, the rows, totals, the payoff plan and `page.reminders`), and `meta` by debt id
@@ -119,13 +162,33 @@ Debts live in the `debts` table (migration 0048). All routes sit under `/api/deb
 - **Linking a payment:** a debt may point at an existing bill on the Recurring items page (not a paycheck, and not another debt's). Nothing here makes a
   recurring rule.
 
+- **The plan** is in `page.plan` (null when there is none) and `planMeta` (`basis`, the bill's id) beside `meta`. A debt's create and change bodies take `planId`
+  (the plan must be active). Ending is refused until every debt in the plan is paid off.
+
 ### Known limits
+
+- **Debt management plan:** the agency's fee is not modelled; the plan rate and amount are typed, not verified against the agency; the rollover rule (a freed amount goes
+  to the other open debts in the plan, smallest balance first, then the higher plan rate) is an assumption and is **unverified** against the agency (the owner believes smallest to largest but is not sure), so it is only a model and the real split is whatever amounts are typed; there is one active plan at a time; interest is estimated at the typed rates; no note
+  is made when the plan's bill amount differs from the sum of its debts.
 
 - A debt does not create its payment rule: it has no payment day, so adding a rule stays on the Recurring items page and the debt only links to it.
 - The 60 and 30 day reminders are in `page.reminders` for the Debts page. They are not yet raised as a warning flag or in the Alerts feed.
 - Two presses at once on different request ids can both pass the check; the second is `stale` in SQL (the row changed), never a double write.
 - The audit history page lists debt changes under "Other".
 - The balance is typed by the owner (there is no bank link for it); the plan runs on the balance as entered.
+- Ending a debt management plan ends its bill first, then the plan. The plan's own write is refused in SQL while any debt in it is open; the check is repeated right before the bill is ended, and if a debt is put in the plan in between, the answer says the plan stays active and its bill has already ended (link a bill again under Change the plan).
 - Marking a debt paid off ends its recurring item first, then writes the debt. If the debt write then loses a race (the debt changed in between), the bill stays ended and the debt stays active; a retry finds the bill already ended and finishes the debt.
 - A debt's link to a bill is checked when it is made or changed. Once saved, a bill later removed on the Recurring page does not block edits to the debt; paying the debt off finds nothing to end.
+- **Debt tags:**
+  - Only the line's own note counts (a person's note on a line never moves a debt, MR-270), so a bank line needs its note fixed to carry the tag.
+  - A line dated before the day the balance was typed is not counted, and a line after today waits. A line dated the typed day counts, so one logged on that day before the save and also in the typed number is counted twice (the line has no time of day to tell them apart).
+  - A `charged` or `pending` line counts like a posted one; only a Planned line waits.
+  - A line in a private envelope still moves a debt's balance; only numbers leave, nothing readable.
+  - A debt in the debt management plan ignores tagged money in (an enrolled account is closed), so a refund-style credit that should lower it is not modelled.
+  - Money in raising a debt outside the plan is an assumption about what a charge looks like in checking. A line that got into the table another way (the history import, the bank) is read
+    the same way, but a note whose split doesn't add up moves nothing (the Ledger refuses to save one).
+  - An overpaid debt shows $0.00 and is saved as $0.00 if the debt is changed.
+  - A debt's tag can't be a word that a Settings spelling already gives an envelope or a person (it is refused in words), but the Settings spelling check doesn't know debt tags: a spelling added later that matches a debt's tag is read as the envelope's.
+  - Two admins saving the same new tag at once: the unique index holds, but the loser sees an error, not the words.
+  - The mock Tags page's list of words doesn't show a debt's tag.
 - **Family loan:** a move dated on the day the balance was typed counts as already in that number, so a loan line added later for that same day isn't counted (also true after saving the debt again, which retypes the balance as of today). Saving from a stale form keeps the number it showed. An overpaid loan shows $0.00 here and is saved as $0.00 if the debt is edited. Two admins marking a family loan at once: the table's unique index holds, but the loser sees an error, not the words.

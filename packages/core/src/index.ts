@@ -364,6 +364,15 @@ export {
 	type FundGoalView,
 } from "./fund-goal.ts";
 export {
+	debtLiveCents,
+	debtTagMoves,
+	debtTagProblem,
+	debtTagWords,
+	type DebtTagContext,
+	type DebtTagEntry,
+	type DebtTagMove,
+} from "./debt-tag.ts";
+export {
 	addMonthsClamped,
 	DEBT_KINDS,
 	DEBT_LAST_DAY,
@@ -372,10 +381,13 @@ export {
 	DEBT_NAME_MAX,
 	debtCheck,
 	isPayoffTarget,
+	isPlanKind,
+	PLAN_KIND_WORDS,
 	monthlyInterestCents,
 	PROMO_FIRST_REMINDER_DAYS,
 	PROMO_SECOND_REMINDER_DAYS,
 	promoReminders,
+	TAG_FAMILY_LOAN_WORDS,
 	type Debt,
 	type DebtCheck,
 	type DebtDraft,
@@ -385,6 +397,17 @@ export {
 	type PromoReminder,
 	type PromoReminderStage,
 } from "./debts.ts";
+export {
+	DEBT_PLAN_NAME_MAX,
+	debtPlanCheck,
+	PLAN_OWN_BILL_WORDS,
+	planBillWords,
+	planSummary,
+	type DebtPlan,
+	type DebtPlanNameCheck,
+	type DebtPlanSummary,
+	type PlanDebtLine,
+} from "./debt-plans.ts";
 export {
 	monthsText,
 	PAYOFF_MAX_MONTHS,
@@ -405,12 +428,14 @@ export {
 	type DebtFact,
 	type DebtFactId,
 	type DebtKindWords,
+	type DebtPlanSection,
 	type DebtRow,
 	type DebtsPage,
 	type DebtsSnapshot,
 	type DebtTotals,
 	type NextPromo,
 	type PayoffSummary,
+	type PlanDebtRow,
 } from "./debts-page.ts";
 export {
 	TAX_ITEM_STATUSES,
@@ -557,6 +582,7 @@ export {
 	tagKey,
 	tagSpellings,
 	withTagAliases,
+	type DebtPart,
 	type LookAlikeTag,
 	type NoteTags,
 	type TagAliases,

@@ -381,3 +381,99 @@ describe("tagSpellings", () => {
 		expect(tagSpellings(aliases, "games")).toEqual([]);
 	});
 });
+
+describe("readNoteTags with debt tags (MR-486)", () => {
+	const withDebts: TagVocabulary = {
+		...vocabulary,
+		debts: [
+			{ tag: "examplecard", debtId: "debt-a" },
+			{ tag: "sample-loan", debtId: "debt-b" },
+		],
+	};
+	const readDebts = (note: string, amountCents = -20_000) => readNoteTags(note, amountCents, withDebts);
+
+	it("splits one payment across debts by amount, a bare tag taking the rest", () => {
+		const tags = readDebts("Agency payment #examplecard:120 #sample-loan");
+		expect(tags.splitProblems).toEqual([]);
+		expect(tags.debtParts).toEqual([
+			{ debtId: "debt-a", cents: 12_000 },
+			{ debtId: "debt-b", cents: 8_000 },
+		]);
+		// A debt takes its part out of the envelopes, like #none: no envelope part.
+		expect(tags.envelopeParts).toEqual([]);
+	});
+
+	it("reads a lone debt tag as the whole payment", () => {
+		expect(readDebts("Card #examplecard").debtParts).toEqual([{ debtId: "debt-a", cents: 20_000 }]);
+	});
+
+	it("mixes envelope and debt parts and holds them to the total", () => {
+		const tags = readDebts("Mixed #games:50 #examplecard", -20_000);
+		expect(tags.envelopeParts).toEqual([{ envelopeId: "env-games", cents: 5_000 }]);
+		expect(tags.debtParts).toEqual([{ debtId: "debt-a", cents: 15_000 }]);
+		const over = readDebts("Mixed #games:150 #examplecard:100", -20_000);
+		expect(over.splitProblems.length).toBeGreaterThan(0);
+		expect(over.debtParts).toBeUndefined();
+	});
+
+	it("reads a debt tag in any case or with dashes, and adds two spellings of one debt together", () => {
+		expect(readDebts("x #ExampleCard:50 #examplecard").debtParts).toEqual([
+			{ debtId: "debt-a", cents: 20_000 },
+		]);
+		expect(readDebts("x #sampleloan").debtParts).toEqual([{ debtId: "debt-b", cents: 20_000 }]);
+	});
+
+	it("refuses an amount that can't be read, the way an envelope's is", () => {
+		const bad = readDebts("x #examplecard:abc");
+		expect(bad.splitProblems).toEqual(['#examplecard:abc: the amount after ":" must be like 62 or 12.50']);
+		expect(bad.debtParts).toBeUndefined();
+	});
+
+	it("gives no debt parts when no debt tag is used, and the envelope result is the same as without debts", () => {
+		const note = "Corner Deli #snacks:62 #games";
+		expect(readDebts(note)).toEqual(read(note, -20_000));
+		expect("debtParts" in readDebts(note)).toBe(false);
+	});
+
+	it("keeps an envelope's tag an envelope's, and warns about a look-alike of a debt tag", () => {
+		const tags = readDebts("x #examplecrad");
+		expect(tags.lookAlikes).toEqual([{ text: "#examplecrad", suggestion: "#examplecard" }]);
+	});
+
+	it("is unchanged for a vocabulary with no debts at all", () => {
+		expect(readNoteTags("x #examplecard", -100, vocabulary)).toEqual(read("x #examplecard", -100));
+		expect("debtParts" in read("x #examplecard", -100)).toBe(false);
+	});
+});
+
+describe("a debt's tag next to other words (MR-484, MR-486)", () => {
+	const both: TagVocabulary = {
+		...vocabulary,
+		debts: [
+			{ tag: "games", debtId: "debt-games" },
+			{ tag: "dup-card", debtId: "debt-first" },
+			{ tag: "dupcard", debtId: "debt-second" },
+		],
+	};
+
+	it("an envelope's tag wins a word a debt also has, so it never moves the debt", () => {
+		const tags = readNoteTags("x #games:30", -10_000, both);
+		expect(tags.debtParts).toBeUndefined();
+		expect(readNoteTags("x #games", -10_000, both).envelopeParts).toEqual([
+			{ envelopeId: "env-games", cents: 10_000 },
+		]);
+	});
+
+	it("two debts with the same word (as notes read it): the first one has it", () => {
+		expect(readNoteTags("x #dupcard", -10_000, both).debtParts).toEqual([
+			{ debtId: "debt-first", cents: 10_000 },
+		]);
+	});
+
+	it("other spellings of an envelope's tag are added and the debts' tags go along", () => {
+		const out = withTagAliases(both, { snacks: ["munchies"] }).vocabulary;
+		expect(out.debts).toEqual(both.debts);
+		expect(out.envelopes.some((e) => e.tag === "munchies")).toBe(true);
+		expect("debts" in withTagAliases(vocabulary, {}).vocabulary).toBe(false);
+	});
+});

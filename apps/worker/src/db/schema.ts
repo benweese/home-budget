@@ -23,6 +23,7 @@ import {
 	BOB_CHANNELS,
 	CADENCE_KINDS,
 	DEBT_KINDS,
+	DEBT_PLAN_STATUSES,
 	DEBT_STATUSES,
 	ENTRY_SOURCES,
 	ENTRY_STATUSES,
@@ -453,6 +454,42 @@ export const planDeposits = sqliteTable(
 );
 
 /**
+ * The household's debt management plan (MR-480 to MR-483, ADR 0039): one monthly payment to an agency that splits it across the debts
+ * enrolled in it (`debts.plan_id`). Edited in place with an audit line; NEVER deleted: ending it sets `status = 'ended'` and `ended_at`.
+ * At most ONE plan is active (a unique partial index). `recurring_id` is the one bill that pays it (null = none); a bill belongs to one
+ * plan, ever, and the Worker also checks it is not a debt's (two tables, so no index can say it).
+ */
+export const debtPlans = sqliteTable(
+	"debt_plans",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		recurringId: text("recurring_id").references(() => recurring.id),
+		status: text("status").$type<(typeof DEBT_PLAN_STATUSES)[number]>().notNull().default("active"),
+		endedAt: text("ended_at"),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check("debt_plans_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
+		check("debt_plans_status", oneOf(t.status, DEBT_PLAN_STATUSES)),
+		check(
+			"debt_plans_ended_at",
+			sql`${isoDate(t.endedAt)} AND ((${t.status} = 'ended') = (${t.endedAt} IS NOT NULL))`,
+		),
+		check("debt_plans_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("debt_plans_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+		uniqueIndex("debt_plans_recurring_idx").on(t.recurringId),
+		uniqueIndex("debt_plans_one_active_idx")
+			.on(t.status)
+			.where(sql`${t.status} = 'active'`),
+	],
+);
+
+/**
  * What the household owes (MR-420 to MR-425, ADR 0038): a card, a loan, a store deal with a deadline, a payment plan or money owed to
  * a person. Edited in place (each change has an audit line with the row before and after); NEVER deleted: paying a debt off sets
  * `status = 'paid_off'` and `ended_at`. The CHECKs mirror core's `debtCheck`, so a row the check would refuse cannot be saved by any
@@ -478,6 +515,10 @@ export const debts = sqliteTable(
 		recurringId: text("recurring_id").references(() => recurring.id),
 		/** This is the family loan (MR-137): tagged money in and out move its balance. Only money owed to a person; one active at most. */
 		tracksFamilyLoan: bool("tracks_family_loan").notNull().default(false),
+		/** The debt management plan this debt is enrolled in (MR-480); its rate and payment are then the plan's. Null = not in a plan. */
+		planId: text("plan_id").references(() => debtPlans.id),
+		/** The word a Ledger note types after `#` to move this debt's balance (MR-484); null = none. Lower case letters and hyphens; the family loan has none. */
+		tag: text("tag"),
 		createdBy: text("created_by")
 			.notNull()
 			.references(() => people.id),
@@ -492,6 +533,18 @@ export const debts = sqliteTable(
 		uniqueIndex("debts_family_loan_idx")
 			.on(t.tracksFamilyLoan)
 			.where(sql`${t.tracksFamilyLoan} = 1 AND ${t.status} = 'active'`),
+		// Only a card or a loan is enrolled, and an enrolled debt has no bill of its own: the plan's bill is the payment.
+		check(
+			"debts_plan",
+			sql`${t.planId} IS NULL OR (${t.kind} IN ('revolving', 'installment') AND ${t.recurringId} IS NULL)`,
+		),
+		index("debts_plan_idx").on(t.planId),
+		// A tag is read in notes like the tag list's names (core's `tagNameProblem`), and the family loan moves by its own words. Nobody else holds it: the index.
+		check(
+			"debts_tag",
+			sql`${t.tag} IS NULL OR (length(${t.tag}) BETWEEN 1 AND 30 AND ${t.tag} GLOB '[a-z]*' AND ${t.tag} NOT GLOB '*[^a-z-]*' AND ${t.tag} NOT GLOB '*--*' AND ${t.tag} NOT GLOB '*-' AND ${t.tracksFamilyLoan} = 0)`,
+		),
+		uniqueIndex("debts_tag_idx").on(t.tag),
 		check("debts_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
 		check("debts_kind", oneOf(t.kind, DEBT_KINDS)),
 		check("debts_balance", sql`${wholeCents(t.balanceCents)} AND ${t.balanceCents} BETWEEN 0 AND 100000000`),
@@ -1487,6 +1540,7 @@ export const TABLES = [
 	flagAsks,
 	entryFlagMarks,
 	occurrenceChanges,
+	debtPlans,
 	debts,
 	taxYears,
 	taxItems,

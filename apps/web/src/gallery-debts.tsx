@@ -4,9 +4,16 @@
  * list. Nothing here is real data.
  */
 
-import { debtsPage, parseIsoDate, type Debt, type DebtsPage, type IsoDate } from "@home-budget/core";
+import {
+	debtsPage,
+	parseIsoDate,
+	type Debt,
+	type DebtPlan,
+	type DebtsPage,
+	type IsoDate,
+} from "@home-budget/core";
 import type { ComponentChildren } from "preact";
-import type { DebtForm } from "./pages/debts/debts-controller.ts";
+import type { DebtForm, PlanForm } from "./pages/debts/debts-controller.ts";
 import { blankDebtForm, debtFormOf, type DebtFormInput } from "./pages/debts/debts-form.ts";
 import { DebtsView, type DebtsUi } from "./pages/debts/DebtsPage.tsx";
 import { DEBTS_WORDS as W } from "./pages/debts/debts-words.ts";
@@ -18,7 +25,54 @@ const addDays = (n: number): IsoDate => {
 	return d(base.toISOString().slice(0, 10));
 };
 
-type DebtsScenario = "list" | "empty" | "promo" | "never" | "kinds";
+type DebtsScenario =
+	| "list"
+	| "empty"
+	| "promo"
+	| "never"
+	| "kinds"
+	| "plan"
+	| "planNoBill"
+	| "planNever"
+	| "planEmpty"
+	| "planPaid"
+	| "tagged";
+
+const PLAN: DebtPlan = {
+	id: "plan1",
+	name: "Example Credit Counseling",
+	status: "active",
+	billLinked: true,
+};
+
+const enrolled = (
+	id: string,
+	name: string,
+	kind: "revolving" | "installment",
+	balanceCents: number,
+	aprBp: number,
+	minimumCents: number,
+	tag?: string,
+): Debt => ({
+	id,
+	name,
+	kind,
+	balanceCents,
+	balanceAsOf: d("2026-12-01"),
+	aprBp,
+	minimumCents,
+	...(kind === "installment" ? { endDate: d("2028-05-01") } : {}),
+	deferredInterestCents: 0,
+	status: "active",
+	planId: "plan1",
+	...(tag === undefined ? {} : { tag }),
+});
+
+const planDebts = (): readonly Debt[] => [
+	enrolled("p1", "Sample Store Card", "revolving", 320_000, 899, 12_000, "storecard"),
+	enrolled("p2", "Sample Medical Card", "revolving", 150_000, 0, 6_500, "medicalcard"),
+	enrolled("p3", "Sample Personal Loan", "installment", 540_000, 799, 18_000, "personalloan"),
+];
 
 const base = (): readonly Debt[] => [
 	{
@@ -98,9 +152,51 @@ const base = (): readonly Debt[] => [
 function debtsScenario(scenario: DebtsScenario): {
 	debts: readonly Debt[];
 	paychecksLeft: Record<string, number>;
+	plan?: DebtPlan;
 } {
 	const all = base();
+	const outside = all.filter((x) => x.id === "d1" || x.id === "d2" || x.id === "d5" || x.id === "d6");
 	switch (scenario) {
+		case "plan":
+			return { debts: [...outside, ...planDebts()], paychecksLeft: {}, plan: PLAN };
+		case "planNoBill":
+			return {
+				debts: [...outside, ...planDebts()],
+				paychecksLeft: {},
+				plan: { ...PLAN, billLinked: false },
+			};
+		case "planNever":
+			return {
+				debts: [
+					...outside,
+					enrolled("p1", "Sample Store Card", "revolving", 5_000_000, 2999, 15_000),
+					enrolled("p2", "Sample Medical Card", "revolving", 150_000, 0, 6_500),
+				],
+				paychecksLeft: {},
+				plan: PLAN,
+			};
+		case "planEmpty":
+			return { debts: outside, paychecksLeft: {}, plan: PLAN };
+		case "planPaid":
+			return {
+				debts: [
+					...outside,
+					...planDebts().map((x) => ({
+						...x,
+						balanceCents: 0,
+						status: "paid_off" as const,
+						endedAt: d("2026-11-30"),
+					})),
+				],
+				paychecksLeft: {},
+				plan: PLAN,
+			};
+		case "tagged":
+			// The card was typed at $2,450.00 on Dec 1; tagged payments since lowered it to the live balance shown.
+			return {
+				debts: all.map((x) => (x.id === "d1" ? { ...x, balanceCents: 211_000, tag: "examplecard" } : x)),
+				paychecksLeft: { d3: 6 },
+			};
 		case "empty":
 			return { debts: [], paychecksLeft: {} };
 		case "promo":
@@ -181,6 +277,18 @@ const ui = (over: Partial<DebtsUi> = {}): DebtsUi => ({
 	onCancelPaidOff: none,
 	onPaidOff: none,
 	onRefresh: none,
+	planForm: undefined,
+	planSaving: false,
+	planChanging: false,
+	confirmingEndPlan: false,
+	onPlanSetUp: none,
+	onPlanChange: none,
+	onPlanField: none,
+	onPlanSave: none,
+	onPlanCancel: none,
+	onAskEndPlan: none,
+	onCancelEndPlan: none,
+	onEndPlan: none,
 	...over,
 });
 
@@ -192,8 +300,14 @@ interface Read {
 }
 
 function read(scenario: DebtsScenario, role: "admin" | "member", extraCents = 0): Read {
-	const { debts, paychecksLeft } = debtsScenario(scenario);
-	return { view: debtsPage({ today: demoToday, debts, extraCents, paychecksLeft }, role), debts };
+	const { debts, paychecksLeft, plan } = debtsScenario(scenario);
+	return {
+		view: debtsPage(
+			{ today: demoToday, debts, extraCents, paychecksLeft, ...(plan === undefined ? {} : { plan }) },
+			role,
+		),
+		debts,
+	};
 }
 
 function page({ view, debts }: Read, over: Partial<DebtsUi> = {}): ComponentChildren {
@@ -226,6 +340,14 @@ const LINKS = [
 	{ id: "recurring-card", name: "Example Card payment" },
 	{ id: "recurring-loan", name: "Sample Auto Loan payment" },
 ] as const;
+
+const planFormOf = (over: Partial<PlanForm> = {}): PlanForm => ({
+	mode: "new",
+	name: "",
+	recurringId: "",
+	errors: {},
+	...over,
+});
 
 export function debtsStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const admin = read("list", "admin");
@@ -279,6 +401,11 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 			node: page(admin),
 		},
 		{ title: "Debts: a Member's list (read only)", node: page(member) },
+		{
+			title: "Debts: a tagged card, its balance live (the admin)",
+			node: page(read("tagged", "admin")),
+		},
+		{ title: "Debts: a tagged card, its balance live (a Member)", node: page(read("tagged", "member")) },
 		{ title: "Debts: one of every kind, all active", node: page(read("kinds", "admin")) },
 		{
 			title: "Debts: store deal reminders at 30 days and past the deadline",
@@ -407,8 +534,205 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 			node: page(admin, { form: newForm(blankDebtForm()), links: "unread" }),
 		},
 		{
+			title: "Form: a tag typed on a credit card",
+			node: page(admin, {
+				form: newForm(
+					typed({
+						name: "Example Card",
+						balanceText: "2450",
+						aprText: "23.99",
+						minimumText: "75",
+						tag: "examplecard",
+					}),
+				),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: the tag is a word that means something else",
+			node: page(admin, {
+				form: newForm(
+					typed({
+						name: "Example Card",
+						balanceText: "2450",
+						aprText: "23.99",
+						minimumText: "75",
+						tag: "groceries",
+					}),
+					{ tag: "#groceries is already an envelope's tag, and that meaning stays. Pick another word." },
+				),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: the family loan can't have a tag",
+			node: page(admin, {
+				form: newForm(
+					typed({
+						name: "Uncle Fester",
+						kind: "informal",
+						balanceText: "500",
+						tracksFamilyLoan: true,
+						tag: "fester",
+					}),
+					{
+						tag: "The family loan moves by the Money movements words, so it takes no tag. Leave this blank, or untick the family loan.",
+					},
+				),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: changing a tagged card (its balance counts the tagged lines)",
+			node: (() => {
+				const tagged = read("tagged", "admin").debts.find((x) => x.id === "d1");
+				return tagged === undefined
+					? null
+					: page(read("tagged", "admin"), {
+							form: { mode: { kind: "edit", id: tagged.id }, input: debtFormOf(tagged, null), errors: {} },
+							links: LINKS,
+						});
+			})(),
+		},
+		{
 			title: "Form: changing a debt",
 			node: editing === undefined ? null : page(admin, { form: editing, links: LINKS }),
+		},
+		{
+			title: "Debt management plan: the admin sees the plan, its debts and the debts outside it",
+			node: page(read("plan", "admin"), { links: LINKS }),
+		},
+		{
+			title: "Debt management plan: a Member reads the same, with no buttons",
+			node: page(read("plan", "member")),
+		},
+		{ title: "Debt management plan: no bill linked yet", node: page(read("planNoBill", "admin")) },
+		{
+			title: "Debt management plan: one debt never pays off, so the plan never does",
+			node: page(read("planNever", "member")),
+		},
+		{ title: "Debt management plan: no debt in it yet, the admin", node: page(read("planEmpty", "admin")) },
+		{ title: "Debt management plan: no debt in it yet, a Member", node: page(read("planEmpty", "member")) },
+		{
+			title: "Debt management plan: every debt paid off, so it can be ended",
+			node: page(read("planPaid", "admin")),
+		},
+		{
+			title: "Debt management plan: End plan asking first",
+			node: page(read("planPaid", "admin"), { confirmingEndPlan: true }),
+		},
+		{
+			title: "Debt management plan: ending on its way",
+			node: page(read("planPaid", "admin"), {
+				confirmingEndPlan: true,
+				planChanging: true,
+				notice: { kind: "working", title: W.working, lines: [] },
+			}),
+		},
+		{
+			title: "Debt management plan: ended",
+			node: page(read("list", "admin"), {
+				notice: { kind: "saved", title: "The plan has ended. Its bill ended today.", lines: [] },
+			}),
+		},
+		{
+			title: "Debt management plan: end refused while a debt is still open",
+			node: page(read("plan", "admin"), {
+				notice: {
+					kind: "refused",
+					title: "To end the plan, mark every debt in it paid off first.",
+					lines: [],
+				},
+			}),
+		},
+		{
+			title: "Debt management plan: set up, nothing typed",
+			node: page(read("list", "admin"), { planForm: planFormOf(), links: LINKS }),
+		},
+		{
+			title: "Debt management plan: set up, the name is missing",
+			node: page(read("list", "admin"), {
+				planForm: planFormOf({ errors: { name: "Type a name for this plan." } }),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Debt management plan: set up, the bill was refused",
+			node: page(read("list", "admin"), {
+				planForm: planFormOf({
+					name: "Example Credit Counseling",
+					recurringId: "recurring-card",
+					errors: { recurring: "A debt already uses that payment." },
+				}),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Debt management plan: changing it",
+			node: page(read("plan", "admin"), {
+				planForm: planFormOf({
+					mode: "edit",
+					name: "Example Credit Counseling",
+					recurringId: "recurring-card",
+				}),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Debt management plan: the Recurring items list couldn't be read",
+			node: page(read("list", "admin"), { planForm: planFormOf(), links: "unread" }),
+		},
+		{
+			title: "Debt management plan: a save on its way",
+			node: page(read("list", "admin"), {
+				planForm: planFormOf({ name: "Example Credit Counseling" }),
+				links: LINKS,
+				planSaving: true,
+				notice: { kind: "working", title: W.saving, lines: [] },
+			}),
+		},
+		{
+			title: "Form: a credit card put in the plan (the plan's rate and amount, no bill of its own)",
+			node: page(read("plan", "admin"), {
+				form: newForm(
+					typed({
+						name: "Sample Store Card",
+						inPlan: true,
+						balanceText: "3200",
+						aprText: "8.99",
+						minimumText: "120",
+					}),
+				),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: a store deal can't go in the plan",
+			node: page(read("plan", "admin"), {
+				form: newForm(
+					typed({
+						name: "Sample Sofa Deal",
+						kind: "promo_purchase",
+						inPlan: true,
+						balanceText: "900",
+						aprText: "0",
+					}),
+					{ plan: "Only a credit card or a loan with an end day can be in a debt management plan." },
+				),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: changing a debt that is in the plan",
+			node: (() => {
+				const inPlan = planDebts().at(0);
+				return inPlan === undefined
+					? null
+					: page(read("plan", "admin"), {
+							form: { mode: { kind: "edit", id: inPlan.id }, input: debtFormOf(inPlan, null), errors: {} },
+							links: LINKS,
+						});
+			})(),
 		},
 		{
 			title: "Form: a save on its way",

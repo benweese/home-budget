@@ -57,6 +57,7 @@ import {
 	fundGoalResultSchema,
 	fundCorrectionUndoResultSchema,
 	debtsResponseSchema,
+	debtPlanWriteResultSchema,
 	debtWriteResultSchema,
 	taxesResponseSchema,
 	taxWriteResultSchema,
@@ -118,6 +119,10 @@ import type {
 	DebtCreateBody,
 	DebtEditBody,
 	DebtPaidOffBody,
+	DebtPlanCreateBody,
+	DebtPlanEditBody,
+	DebtPlanEndBody,
+	DebtPlanWriteResult,
 	DebtsResponse,
 	DebtWriteResult,
 	TaxesResponse,
@@ -1386,6 +1391,26 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/debts/${encodeURIComponent(id)}/paid-off`, body),
 					debtWriteResultSchema,
+				),
+			),
+
+		// The debt management plan's three admin writes, the same way.
+		addDebtPlan: (body: DebtPlanCreateBody): Promise<DebtPlanWriteResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/debts/plan`, body), debtPlanWriteResultSchema)),
+
+		editDebtPlan: (id: string, body: DebtPlanEditBody): Promise<DebtPlanWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/debts/plan/${encodeURIComponent(id)}`, body, "PATCH"),
+					debtPlanWriteResultSchema,
+				),
+			),
+
+		endDebtPlan: (id: string, body: DebtPlanEndBody): Promise<DebtPlanWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/debts/plan/${encodeURIComponent(id)}/end`, body),
+					debtPlanWriteResultSchema,
 				),
 			),
 

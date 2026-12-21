@@ -11,6 +11,9 @@ import {
 	entryMovement,
 	familyLoanMove,
 	familyLoanDebtOwed,
+	debtTagMoves,
+	HOUSEHOLD,
+	withTagAliases,
 	isLockedDay,
 	mortgageNoteKind,
 	recordBalanceOnDay,
@@ -26,6 +29,7 @@ import {
 	type Forecast,
 	type ForecastEntry,
 	type ForecastInput,
+	type DebtTagMove,
 	type FamilyLoanMove,
 	type ForecastRecurring,
 	type IsoDate,
@@ -35,6 +39,7 @@ import {
 import { coreEntry, type StoredEntry } from "../db/map.ts";
 import {
 	SETTING_KEYS,
+	everyTagAlias,
 	householdSettings,
 	settingCentsHistory,
 	type HouseholdSettings,
@@ -61,6 +66,27 @@ export function familyLoanMovesOf(household: Household): FamilyLoanMove[] {
 		const move = familyLoanMove(entry, household.movementRows);
 		return move === undefined ? [] : [move];
 	});
+}
+
+/**
+ * What each entry does to the debts that have a tag (MR-485, MR-486). The note is read with every tag the household has (private
+ * envelopes and closed ones too, and the other spellings), because a bare tag takes what the other parts leave. Only the line's own
+ * note counts, never a person's note on it. Only numbers leave this function: no note, tag or envelope name.
+ */
+export function debtTagMovesOf(household: Household): DebtTagMove[] {
+	if (household.debtTags.length === 0) return [];
+	const vocabulary = withTagAliases(
+		{
+			envelopes: household.everyEnvelope.map((e) => ({ tag: e.tag, envelopeId: e.id })),
+			owners: [
+				...household.people.map((p) => ({ tag: p.tag, ownerId: p.id })),
+				{ tag: HOUSEHOLD, ownerId: HOUSEHOLD },
+			],
+			debts: household.debtTags,
+		},
+		everyTagAlias(household.settingRows),
+	).vocabulary;
+	return household.entries.flatMap((entry) => debtTagMoves(entry, vocabulary));
 }
 
 /** What is owed to the family on `today`: the family loan debt's balance, then the family loan entries after its day (MR-137); 0 when there is none. */

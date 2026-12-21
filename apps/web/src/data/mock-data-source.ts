@@ -496,6 +496,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		fail: () => (broken ? unreachable() : undefined),
 	});
 
+	/** The debts' tags (MR-484): the Debts mock fills this in once it exists; the Ledger's notes are read with them (MR-486). */
+	let debtTags: () => readonly { readonly tag: string; readonly debtId: string }[] = () => [];
+
 	const readAll = (): Snapshot => {
 		const start = shiftPartnerSnapshot(partnerSnapshot(personId), days);
 		const scenic =
@@ -516,8 +519,10 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 										: scenario === "recent"
 											? recentSnapshot(start)
 											: start;
+		const withDebts = debtTags();
 		return {
 			...scenic,
+			...(withDebts.length === 0 ? {} : { tagVocabulary: { ...scenic.tagVocabulary, debts: withDebts } }),
 			...(options.place === undefined ? {} : { salesTaxPlace: options.place }),
 			...(options.tax === "off" ? { salesTaxPlace: NO_TAX_PLACE_ID } : {}),
 			added: [...(scenic.added ?? []), ...written.map((w) => w.fact)],
@@ -632,9 +637,11 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		const gone = (id: string): boolean => archived.has(id);
 		const mine = written.filter((w) => !gone(w.id));
 		const kept = (id: string): boolean => !removedSeeds.has(id);
+		const withDebts = debtTags();
 		return redactLedgerFor(
 			{
 				...start,
+				...(withDebts.length === 0 ? {} : { tagVocabulary: { ...start.tagVocabulary, debts: withDebts } }),
 				added: [...(start.added ?? []), ...mine.map((w) => w.fact)],
 				ledger: {
 					...start.ledger,
@@ -809,6 +816,21 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	);
 
 	// The tag pickers also offer the sale events that are on or coming (MR-443), unless the list already has the word.
+	const debtsMock = createMockDebts({
+		role,
+		start: options.debts,
+		clock,
+		timeZone: reconcileStart.timeZone,
+		days,
+		recurringItems: () => recurringSnapshot(options.recurring ?? "list").items,
+		// The Ledger as the mock shows it now, so a line typed in the Ledger with a debt's tag moves that debt (MR-485).
+		ledger: () => {
+			const snapshot = readLedger();
+			return { entries: snapshot.ledger.entries, vocabulary: snapshot.tagVocabulary };
+		},
+		fail: () => (broken ? unreachable() : undefined),
+	});
+	debtTags = () => debtsMock.debtTagWords();
 	const mockTags = createMockTags(role, options.tags, () => (broken ? unreachable() : undefined));
 	const mockSales = createMockSaleEvents(
 		role,
@@ -1425,15 +1447,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			days,
 			fail: () => (broken ? unreachable() : undefined),
 		}),
-		...createMockDebts({
-			role,
-			start: options.debts,
-			clock,
-			timeZone: reconcileStart.timeZone,
-			days,
-			recurringItems: () => recurringSnapshot(options.recurring ?? "list").items,
-			fail: () => (broken ? unreachable() : undefined),
-		}),
+		...debtsMock,
 		...createMockTaxes({
 			role,
 			start: options.taxes,

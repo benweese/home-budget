@@ -2862,6 +2862,213 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("the Debts page: a debt's tag (MR-484 to MR-487)", () => {
+			const input = (name: string, over: Partial<DebtInput> = {}): DebtInput => ({
+				name,
+				kind: "revolving",
+				balanceCents: 120_000,
+				aprBp: 1999,
+				minimumCents: 4_000,
+				...over,
+			});
+			// Each press needs its own word: a tag is never handed on, even by a debt that is paid off.
+			let words = 0;
+			const word = (): string => {
+				words += 1;
+				return `contracttag${"abcdefghijklmnopqrstuvwxyz".charAt(words % 26)}${"abcdefghijklmnopqrstuvwxyz".charAt(Math.floor(words / 26) % 26)}${unique("x").replace(/[^a-z]/g, "")}`.slice(
+					0,
+					28,
+				);
+			};
+			const refusedTag = async (source: DataSource, tag: string, over: Partial<DebtInput> = {}) => {
+				const result = await source.addDebt({
+					requestId: `contract-tag-${unique("r")}`,
+					debt: input(unique("Contract Tag Refused "), { tag, ...over }),
+				});
+				expect(result).toMatchObject({ result: "refused", first: "tag" });
+				return result.result === "refused" ? result.errors.tag : undefined;
+			};
+
+			it("a debt with a tag is read by both people with the tag and the balance line, and a blank tag is none", async () => {
+				const admin = await world.open("gomez");
+				const tag = word();
+				const made = await admin.addDebt({
+					requestId: `contract-tag-${unique("a")}`,
+					debt: input(unique("Contract Tagged "), { tag: ` #${tag.toUpperCase()} ` }),
+				});
+				expect(made.result).toBe("saved");
+				const id = made.result === "saved" ? made.debtId : "";
+				for (const source of world.shared === true ? [admin, await world.open("morticia")] : [admin]) {
+					const read = await source.debts(0);
+					expect(read.snapshot.debts.find((d) => d.id === id)?.tag).toBe(tag);
+					expect(read.page.active.find((r) => r.id === id)).toMatchObject({
+						tagText: `#${tag}`,
+						balanceText: "$1,200.00",
+					});
+					expect(read.page.active.find((r) => r.id === id)?.asOfText).toMatch(/ plus tagged Ledger lines$/);
+				}
+				const plain = await admin.addDebt({
+					requestId: `contract-tag-${unique("b")}`,
+					debt: input(unique("Contract Untagged "), { tag: "  " }),
+				});
+				const plainId = plain.result === "saved" ? plain.debtId : "";
+				expect((await admin.debts(0)).snapshot.debts.find((d) => d.id === plainId)).not.toHaveProperty("tag");
+			});
+
+			it("a word that already means something is refused in plain words, and so is a word a note can't read", async () => {
+				const admin = await world.open("gomez");
+				expect(await refusedTag(admin, "groceries")).toBe(
+					"#groceries is already an envelope's tag, and that meaning stays. Pick another word.",
+				);
+				expect(await refusedTag(admin, "bill")).toBe("#bill is already on the tag list. Pick another word.");
+				expect(await refusedTag(admin, "card2")).toContain("lowercase letters and hyphens");
+			});
+
+			it("another debt's tag is refused, a debt keeps its own, and the family loan takes none", async () => {
+				const admin = await world.open("gomez");
+				const tag = word();
+				const made = await admin.addDebt({
+					requestId: `contract-tag-${unique("c")}`,
+					debt: input(unique("Contract Holder "), { tag }),
+				});
+				const id = made.result === "saved" ? made.debtId : "";
+				expect(await refusedTag(admin, tag.toUpperCase())).toBe(
+					`Another debt already uses #${tag}. Pick another word.`,
+				);
+				const basis = (await admin.debts(0)).meta[id]?.basis ?? "";
+				const again = await admin.editDebt(id, {
+					requestId: `contract-tag-${unique("d")}`,
+					basis,
+					debt: input(unique("Contract Holder "), { tag }),
+				});
+				expect(again).toMatchObject({ result: "saved", debtId: id });
+				const loan = await refusedTag(admin, word(), {
+					kind: "informal",
+					aprBp: undefined,
+					minimumCents: 0,
+					tracksFamilyLoan: true,
+				});
+				expect(loan).toContain("takes no tag");
+			});
+
+			it("a Member can't give a debt a tag: a 403", async () => {
+				const member = await world.open("morticia");
+				const error = await member
+					.addDebt({
+						requestId: `contract-tag-${unique("m")}`,
+						debt: input(unique("Contract Sneaky "), { tag: word() }),
+					})
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(error).toBeInstanceOf(DataSourceError);
+				expect(error instanceof DataSourceError && error.status).toBe(403);
+			});
+		});
+
+		describe("the Debts page: the debt management plan (MR-480 to MR-483)", () => {
+			it("a plan is set up, a debt enrolled, the plan read by both, a second plan refused, and it ends only once the debt is paid off", async () => {
+				const admin = await world.open("gomez");
+				const member = await world.open("morticia");
+				const name = unique("Contract Plan ");
+				const requestId = `contract-plan-${unique("r")}`;
+				const made = await admin.addDebtPlan({ requestId, name });
+				expect(made.result).toBe("saved");
+				const planId = made.result === "saved" ? made.planId : "";
+				// The same request id again is the same answer, not a second plan.
+				expect(await admin.addDebtPlan({ requestId, name })).toEqual(made);
+				const second = await admin.addDebtPlan({
+					requestId: `contract-plan-${unique("s")}`,
+					name: "Another plan",
+				});
+				expect(second.result).toBe("refused");
+				const blank = await admin.addDebtPlan({ requestId: `contract-plan-${unique("b")}`, name: "   " });
+				expect(blank).toMatchObject({ result: "refused", first: "name" });
+
+				const added = await admin.addDebt({
+					requestId: `contract-plan-${unique("d")}`,
+					planId,
+					debt: {
+						name: unique("Contract In Plan "),
+						kind: "revolving",
+						balanceCents: 90_000,
+						aprBp: 0,
+						minimumCents: 4_000,
+						inPlan: true,
+					},
+				});
+				expect(added.result).toBe("saved");
+				const debtId = added.result === "saved" ? added.debtId : "";
+				for (const source of world.shared === true ? [admin, member] : [admin]) {
+					const read = await source.debts(0);
+					expect(read.page.plan).toMatchObject({ id: planId, name, paymentCents: 4_000 });
+					expect(read.snapshot.debts.find((d) => d.id === debtId)?.planId).toBe(planId);
+				}
+				const adminRead = await admin.debts(0);
+				if (world.shared === true) expect((await member.debts(0)).page.plan?.id).toBe(planId);
+
+				const basis = adminRead.planMeta?.basis ?? "";
+				const renamed = await admin.editDebtPlan(planId, {
+					requestId: `contract-plan-${unique("e")}`,
+					basis,
+					name: `${name} renamed`,
+				});
+				expect(renamed.result).toBe("saved");
+				const stale = await admin.editDebtPlan(planId, {
+					requestId: `contract-plan-${unique("e")}`,
+					basis: "never-the-plans",
+					name: "Lost",
+				});
+				expect(stale.result).toBe("stale");
+
+				const refusedEnd = await admin.endDebtPlan(planId, {
+					requestId: `contract-plan-${unique("x")}`,
+					basis: (await admin.debts(0)).planMeta?.basis ?? "",
+				});
+				expect(refusedEnd.result).toBe("refused");
+
+				const debtBasis = (await admin.debts(0)).meta[debtId]?.basis ?? "";
+				expect(
+					(
+						await admin.markDebtPaidOff(debtId, {
+							requestId: `contract-plan-${unique("p")}`,
+							basis: debtBasis,
+						})
+					).result,
+				).toBe("saved");
+				const ended = await admin.endDebtPlan(planId, {
+					requestId: `contract-plan-${unique("y")}`,
+					basis: (await admin.debts(0)).planMeta?.basis ?? "",
+				});
+				expect(ended.result).toBe("saved");
+				expect((await admin.debts(0)).page.plan).toBeNull();
+			});
+
+			it("a Member can't set up, change or end a plan: a 403", async () => {
+				const member = await world.open("morticia");
+				const writes = [
+					() => member.addDebtPlan({ requestId: `contract-plan-${unique("m")}`, name: "Sneaky" }),
+					() =>
+						member.editDebtPlan("debt-plan-none", {
+							requestId: `contract-plan-${unique("m")}`,
+							basis: "x",
+							name: "S",
+						}),
+					() =>
+						member.endDebtPlan("debt-plan-none", { requestId: `contract-plan-${unique("m")}`, basis: "x" }),
+				];
+				for (const write of writes) {
+					const error = await write().then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error).toBeInstanceOf(DataSourceError);
+					expect(error instanceof DataSourceError && error.status).toBe(403);
+				}
+			});
+		});
+
 		describe("the Taxes page: everyone reads the checklist and the result, only the admin gets the numbers and writes", () => {
 			const form = (label: string, over: Record<string, unknown> = {}) => ({
 				formKind: "nest-529" as const,

@@ -2,6 +2,10 @@ import { useId } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
 export interface CheckboxFieldProps {
+	/** The box's `id`, when a link has to point at it (the error summary's links); otherwise one is made. */
+	id?: string | undefined;
+	/** An error in words. Sets aria-invalid and draws the box with the error border; the message is read out with the hint. */
+	error?: string | undefined;
 	/** The words beside the box: a visible label, the control's name. */
 	label: string;
 	checked: boolean;
@@ -20,6 +24,8 @@ export interface CheckboxFieldProps {
  * not only a colour, and forced colours get system colours).
  */
 export function CheckboxField({
+	id: idProp,
+	error,
 	label,
 	checked,
 	onChange,
@@ -27,16 +33,22 @@ export function CheckboxField({
 	labelHidden = false,
 	labelUnseen,
 }: CheckboxFieldProps) {
+	const made = useId();
+	const id = idProp ?? made;
 	const hintId = useId();
+	const errorId = `${id}-error`;
+	const describedBy = [hint === undefined ? "" : hintId, error ? errorId : ""].filter(Boolean).join(" ");
 	const labelId = useId();
 	const unseenId = useId();
 	return (
 		<div class="hb-field">
 			<label class="hb-check">
 				<input
+					id={id}
 					type="checkbox"
 					checked={checked}
-					aria-describedby={hint === undefined ? undefined : hintId}
+					aria-invalid={error ? "true" : undefined}
+					aria-describedby={describedBy === "" ? undefined : describedBy}
 					aria-labelledby={labelUnseen === undefined ? undefined : `${labelId} ${unseenId}`}
 					onChange={(e) => {
 						onChange(e.currentTarget.checked);
@@ -57,6 +69,14 @@ export function CheckboxField({
 			{hint !== undefined && (
 				<p id={hintId} class="hb-hint">
 					{hint}
+				</p>
+			)}
+			{error !== undefined && (
+				<p class="hb-error" aria-live="polite">
+					<span id={errorId} class="hb-error-text">
+						<Icon name="alert" />
+						{error}
+					</span>
 				</p>
 			)}
 		</div>

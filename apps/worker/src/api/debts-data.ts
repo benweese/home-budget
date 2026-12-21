@@ -7,26 +7,44 @@
  */
 
 import {
+	debtLiveCents,
 	debtsPage,
 	familyLoanDebtOwed,
 	paydaysBetween,
 	type Debt,
+	type DebtPlan,
 	type DebtsSnapshot,
 	type IsoDate,
+	parseIsoDate,
 } from "@home-budget/core";
-import type { DebtMeta, DebtsResponse } from "@home-budget/core/wire";
-import { asc } from "drizzle-orm";
+import type { DebtMeta, DebtPlanMeta, DebtsResponse } from "@home-budget/core/wire";
+import { asc, eq } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { debtOfRow, loadHousehold, type Household } from "./load.ts";
-import { familyLoanMovesOf } from "./model.ts";
+import { debtTagMovesOf, familyLoanMovesOf } from "./model.ts";
 
 type DebtRow = typeof t.debts.$inferSelect;
 
 /** Every debt row, oldest first (a paid-off debt stays: nothing is deleted). */
 export const loadDebtRows = (db: Db): Promise<DebtRow[]> =>
 	db.select().from(t.debts).orderBy(asc(t.debts.createdAt), asc(t.debts.id));
+
+type PlanRow = typeof t.debtPlans.$inferSelect;
+
+/** The active debt management plan's row, or undefined (at most one plan is active; ended plans stay in the table). */
+export const loadActivePlanRow = (db: Db): Promise<PlanRow | undefined> =>
+	db.select().from(t.debtPlans).where(eq(t.debtPlans.status, "active")).get();
+
+/** The plan as core reads it. Its bill's name is never here: only the admin reads the Recurring items list. */
+export const planOfRow = (row: PlanRow): DebtPlan => ({
+	id: row.id,
+	name: row.name,
+	status: row.status,
+	billLinked: row.recurringId !== null,
+	...(row.endedAt === null ? {} : { endedAt: parseIsoDate(row.endedAt) }),
+});
 
 /**
  * How many paydays fall from today through each store deal's deadline, by debt id (only active deals not yet past due). The paydays
@@ -60,10 +78,15 @@ export function debtsSnapshotFrom(
 	rows: readonly DebtRow[],
 	clock: Clock,
 	extraCents: number,
+	plan?: PlanRow,
 ): DebtsSnapshot {
 	const moves = familyLoanMovesOf(household);
+	const tagMoves = debtTagMovesOf(household);
 	const debts = rows.map((row) => {
 		const debt = debtOfRow(row);
+		// A tagged debt is live too (MR-485): what was typed, plus the Ledger lines with its tag after that day. `balanceAsOf` stays the typed day.
+		const live = debtLiveCents(debt, tagMoves, clock.today);
+		if (live !== undefined) return { ...debt, balanceCents: live };
 		const owed = familyLoanDebtOwed(debt, moves, clock.today);
 		// The family loan is live: what was typed, plus the tagged money in and out since. A debt is never below $0.00 (the dashboard card says when more was paid back than was owed).
 		return owed === undefined ? debt : { ...debt, balanceCents: Math.max(0, owed), balanceAsOf: clock.today };
@@ -73,11 +96,18 @@ export function debtsSnapshotFrom(
 		debts,
 		extraCents,
 		paychecksLeft: paychecksLeftBefore(household, debts, clock.today),
+		...(plan === undefined ? {} : { plan: planOfRow(plan) }),
 	};
 }
 
 /** What the page needs to write a debt back. */
 export const metaOf = (row: DebtRow): DebtMeta => ({ basis: row.updatedAt, recurringId: row.recurringId });
+
+/** What the page needs to change or end the plan. */
+export const planMetaOf = (row: PlanRow): DebtPlanMeta => ({
+	basis: row.updatedAt,
+	recurringId: row.recurringId,
+});
 
 /** Reads everything the page needs, fresh, for one viewer. */
 export async function loadDebtsResponse(
@@ -86,11 +116,16 @@ export async function loadDebtsResponse(
 	viewer: Viewer,
 	extraCents: number,
 ): Promise<DebtsResponse> {
-	const [household, rows] = await Promise.all([loadHousehold(db), loadDebtRows(db)]);
-	const snapshot = debtsSnapshotFrom(household, rows, clock, extraCents);
+	const [household, rows, plan] = await Promise.all([
+		loadHousehold(db),
+		loadDebtRows(db),
+		loadActivePlanRow(db),
+	]);
+	const snapshot = debtsSnapshotFrom(household, rows, clock, extraCents, plan);
 	return {
 		snapshot,
 		page: debtsPage(snapshot, viewer.role === "admin" ? "admin" : "member"),
 		meta: Object.fromEntries(rows.map((row) => [row.id, metaOf(row)])),
+		planMeta: plan === undefined ? null : planMetaOf(plan),
 	};
 }

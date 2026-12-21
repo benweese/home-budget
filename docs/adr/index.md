@@ -44,4 +44,5 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0036](./0036-fund-goals-on-funds)                                | A fund's goal is two columns on the fund, worded by core                             | Accepted |
 | [0037](./0037-ledger-drag-to-a-day-and-a-place)                   | Ledger: drag a line to a day and a place, with Move to a day; no second drag library | Accepted |
 | [0038](./0038-debts-and-the-payoff-plan-in-core)                  | Debts: the payoff plan is pure maths in core, in cents and basis points              | Accepted |
+| [0039](./0039-debt-management-plan)                               | Debt management plan: one agency payment that splits across enrolled debts           | Accepted |
 | [0050](./0050-forwarded-bills-by-email)                           | Forwarded bills by email: allowlist, no guessing, a threshold, no bodies kept        | Accepted |

@@ -126,6 +126,7 @@ describe("the migrations", () => {
 			"plan_deposits",
 			"bob_proposals",
 			"debts",
+			"debt_plans",
 			"tax_years",
 			"tax_items",
 			"entries",
@@ -147,6 +148,7 @@ describe("the migrations", () => {
 			"bob_proposals_payload_fixed",
 			"bob_proposals_decided_final",
 			"debts_paid_off_final",
+			"debt_plans_ended_final",
 			"tax_years_year_fixed",
 			"tax_items_archived_once",
 			"tax_items_year_fixed",
@@ -174,6 +176,6 @@ describe("the migrations", () => {
 			"reminders_archived_once",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(33);
+		expect(history).toHaveLength(34);
 	});
 });

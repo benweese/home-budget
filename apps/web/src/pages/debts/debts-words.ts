@@ -51,6 +51,14 @@ export const DEBTS_WORDS = {
 	kind: "What kind of debt is it?",
 	balance: "What is owed now",
 	balanceHint: "In dollars, as the statement says.",
+	balanceHintTagged:
+		"In dollars, as it stood before today's tagged Ledger lines. With a tag, lines dated the day you save or later count on top of it; earlier lines are already in the number. Save, then log a payment dated today and it counts.",
+	tag: "Tag (optional)",
+	tagHint:
+		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out and raises it when money comes in. Lowercase letters and hyphens only.",
+	tagHintInPlan:
+		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out. Money coming in is ignored, because the accounts in the plan are closed. Lowercase letters and hyphens only.",
+	tagLabel: "Tag",
 	apr: "Yearly rate (%)",
 	aprHint: "For example 24.99. Use 0 if there is none.",
 	aprHintOptional: "Optional. Leave blank if there is none.",
@@ -79,6 +87,57 @@ export const DEBTS_WORDS = {
 	staleList: "This list may be out of date. Reload the page to read it again.",
 	readAgain: "Read it again",
 	memberNote: "Only the admin adds or changes a debt.",
+	// The debt management plan (MR-480 to MR-483).
+	planSectionHeading: "Debt management plan",
+	planWhat:
+		"A debt management plan is one monthly payment to an agency, which splits it across the cards and loans in the plan at lowered rates.",
+	planTermName: "Plan",
+	planTermPayment: "One monthly payment",
+	planTermBill: "Bill",
+	planTermFree: "Debt free by",
+	planTermLeft: "Time left",
+	planTermInterest: "Interest inside the plan",
+	planNoDate: "No date",
+	planDebtsHeading: "Debts in the plan",
+	planNoDebts: "No debt is in this plan yet.",
+	planNoDebtsHelp: (plan: string): string =>
+		`When you add or change a credit card or a loan, tick "In the ${plan} plan" to put it here.`,
+	planRateTerm: "Rate in the plan",
+	planAmountTerm: "Monthly amount",
+	planPayoffTerm: "Paid off",
+	planSetUp: "Set up a debt management plan",
+	planSetUpHeading: "Set up a debt management plan",
+	planSetUpHelp:
+		"Give the plan a name and, if you like, the bill you pay it with. You can put your cards and loans in it afterwards.",
+	planChange: "Change plan",
+	planChangeHeading: "Change the plan",
+	planSave: "Save the plan",
+	planSaveChanges: "Save the changes",
+	planName: "Plan name",
+	planNameHint: "For example, Example Credit Counseling.",
+	planBill: "Bill that pays the plan",
+	planBillHint:
+		"Optional. The one bill on the Recurring items list that sends the plan's payment. Ending the plan ends this bill.",
+	planBillNone: "None",
+	planBillUnread:
+		"The Recurring items list couldn't be read, so a bill can't be picked now. The plan can still be saved.",
+	planEnd: "End plan",
+	planEndAsk: "End this plan?",
+	planEndWords:
+		"The plan's bill ends today. The plan stays on the list as ended and can't be changed after, and its debts stay as paid off.",
+	planEndYes: (name: string): string => `Yes, end the ${name} plan`,
+	planEndKeep: "Keep the plan",
+	planGone:
+		"The plan is no longer active, so the debt was not saved. The list is being read again; add the debt again if you still want it.",
+	planBasisMissing: "This plan may have changed, so it was not saved. The list is being read again.",
+	inPlan: (plan: string): string => `In the ${plan} plan`,
+	inPlanHint:
+		"The agency pays this debt out of your one monthly payment, at the rate and amount it gave you. Only a credit card or a loan can be in the plan, and the debt gets no extra money from the plan below.",
+	aprInPlan: "Rate in the plan (%)",
+	aprInPlanHint: "The lowered rate the agency gave you. Use 0 if there is none.",
+	minimumInPlan: "Monthly amount in the plan",
+	minimumInPlanHint: "What the agency applies to this debt each month, in dollars.",
+	recurringInPlan: "The plan's bill pays this debt, so it has no payment link of its own.",
 } as const;
 
 /** The reminder stage in words (also shown as text, never colour alone). */

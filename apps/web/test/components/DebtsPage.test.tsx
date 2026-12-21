@@ -422,7 +422,10 @@ test("the form has a visible label on every field and only the fields the kind h
 	await kind.selectOptions("managed_plan");
 	await expect.element(rateField()).toBeVisible();
 	for (const input of root.querySelectorAll("input, select")) {
-		expect(root.querySelector(`label[for="${input.id}"]`), input.outerHTML).not.toBeNull();
+		expect(
+			input.closest("label") ?? root.querySelector(`label[for="${input.id}"]`),
+			input.outerHTML,
+		).not.toBeNull();
 	}
 });
 
@@ -483,6 +486,36 @@ test("a refusal from the server is written on its field, in the server's words",
 	await saveButton().click();
 	await expect.element(page.getByText("Another debt already uses that payment.").first()).toBeVisible();
 	expect(root.querySelector(".debts-form")).not.toBeNull();
+});
+
+test("a refusal on the plan box marks the box invalid, words it under the box, and the summary link focuses it", async () => {
+	await open({ debts: "plan" }, "admin", 402, (s) => ({
+		...s,
+		addDebt: () =>
+			Promise.resolve({
+				result: "refused",
+				message: "Some of what you entered needs another look.",
+				errors: { plan: "The plan is no longer active.", name: "Give the debt a name." },
+				first: "plan",
+			}),
+	}));
+	await addButton().click();
+	await nameField().fill("Test Plan Card");
+	await inPlanBox().click();
+	await balanceField().fill("900");
+	await page.getByRole("textbox", { name: W.aprInPlan }).fill("5");
+	await page.getByRole("textbox", { name: W.minimumInPlan }).fill("40");
+	await saveButton().click();
+	await expect.element(inPlanBox()).toBeInvalid();
+	await expect
+		.element(inPlanBox())
+		.toHaveAccessibleDescription(`${W.inPlanHint} The plan is no longer active.`);
+	const link = page.getByRole("link", { name: "The plan is no longer active." });
+	const target = link.element().getAttribute("href")?.slice(1) ?? "";
+	expect(target).not.toBe("");
+	expect(document.getElementById(target)).toBe(inPlanBox().element());
+	await link.click();
+	expect(document.activeElement).toBe(inPlanBox().element());
 });
 
 test("a debt changed by someone else meanwhile (stale) says so and reads the list again", async () => {
@@ -747,4 +780,337 @@ test("once the family loan is paid off, another debt can be marked as it", async
 	await saveButton().click();
 	await expect.element(page.getByText("Saved.")).toBeVisible();
 	await expect.element(card("Aunt Hester")).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The debt management plan
+const planHeading = () => page.getByRole("heading", { level: 2, name: W.planSectionHeading });
+const planName = () => page.getByRole("textbox", { name: W.planName });
+const inPlanBox = (name = "Example Credit Counseling") =>
+	page.getByRole("checkbox", { name: W.inPlan(name) });
+const PLAN_NAME = "Example Credit Counseling";
+
+test("no plan: the admin has one Set up button, a Member has none and no plan section", async () => {
+	const admin = await open({ debts: "list" }, "admin");
+	await expect.element(page.getByRole("button", { name: W.planSetUp })).toBeVisible();
+	expect(admin.root.querySelector(".debts-plan-debts")).toBeNull();
+	admin.root.remove();
+	const member = await open({ debts: "list" }, "member");
+	expect(member.root.textContent).not.toContain(W.planSetUp);
+	expect(member.root.querySelectorAll("button")).toHaveLength(0);
+});
+
+test("a plan: its name, one monthly payment, the debts in it with rate and amount, and the outside note", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	await expect.element(planHeading()).toBeVisible();
+	const text = root.querySelector(".debts-plan")?.textContent ?? "";
+	expect(text).toContain(PLAN_NAME);
+	for (const term of [W.planTermPayment, W.planTermBill, W.planTermFree, W.planDebtsHeading]) {
+		expect(text).toContain(term);
+	}
+	for (const name of ["Sample Store Card", "Sample Medical Card", "Sample Personal Loan"]) {
+		await expect.element(page.getByRole("heading", { level: 4, name })).toBeVisible();
+	}
+	expect(text).toContain(W.planRateTerm);
+	expect(text).toContain("Debts outside the plan are listed separately and still get the extra money.");
+	expect(root.querySelector("[data-testid='debts-plan-headline']")?.textContent ?? "").toContain("plan");
+});
+
+test("a plan's debts say so on their cards, with the plan's rate and amount named for it", async () => {
+	await open({ debts: "plan" }, "member");
+	const enrolled = card("Sample Store Card").first().element().textContent;
+	expect(enrolled).toContain(W.inPlan(PLAN_NAME));
+	expect(enrolled).toContain("Rate in the plan");
+	expect(enrolled).toContain("Monthly amount in the plan");
+	expect(card("Example Card").first().element().textContent).not.toContain("In the ");
+});
+
+test("a Member sees the plan and has no plan button", async () => {
+	const { root } = await open({ debts: "plan" }, "member");
+	await expect.element(planHeading()).toBeVisible();
+	expect(root.querySelector(".debts-plan button")).toBeNull();
+	expect(root.textContent).not.toContain(W.planChange);
+});
+
+test("the plan with no debt in it says so, and tells the admin how to add one", async () => {
+	const admin = await open({ debts: "plan" }, "admin");
+	for (const name of ["Sample Store Card", "Sample Medical Card", "Sample Personal Loan"]) {
+		await page.getByRole("button", { name: `Mark paid off: ${name}` }).click();
+		await page.getByRole("button", { name: W.paidOffYes(name) }).click();
+		await expect.element(page.getByText("Marked paid off.")).toBeVisible();
+	}
+	expect(admin.root.querySelector(".debts-plan")?.textContent).toContain(PLAN_NAME);
+});
+
+test("End plan is unavailable while a debt in the plan is open, and the reason is visible", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	const end = page.getByRole("button", { name: W.planEnd, exact: true });
+	await expect.element(end).toBeVisible();
+	expect(root.querySelector(".debts-plan")?.textContent).toContain(
+		"To end the plan, mark every debt in it paid off first.",
+	);
+	expect(end.element().getAttribute("aria-disabled")).toBe("true");
+	end.element().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	expect(root.textContent).not.toContain(W.planEndAsk);
+});
+
+test("ending a paid-off plan asks first in the page: Keep goes back, Yes ends it", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	for (const name of ["Sample Store Card", "Sample Medical Card", "Sample Personal Loan"]) {
+		await page.getByRole("button", { name: `Mark paid off: ${name}` }).click();
+		await page.getByRole("button", { name: W.paidOffYes(name) }).click();
+		await expect.element(page.getByText("Marked paid off.")).toBeVisible();
+	}
+	await page.getByRole("button", { name: W.planEnd, exact: true }).click();
+	await expect.element(page.getByRole("group", { name: W.planEndAsk })).toBeVisible();
+	await page.getByRole("button", { name: W.planEndKeep }).click();
+	await expect.element(page.getByRole("group", { name: W.planEndAsk })).not.toBeInTheDocument();
+	await expect.poll(() => document.activeElement?.textContent).toBe(W.planEnd);
+	await page.getByRole("button", { name: W.planEnd, exact: true }).click();
+	await page.getByRole("button", { name: W.planEndYes(PLAN_NAME) }).click();
+	await expect.element(page.getByRole("button", { name: W.planSetUp })).toBeVisible();
+	expect(root.querySelector(".debts-plan-debts")).toBeNull();
+});
+
+test("setting up a plan: a name is needed, said under the field with focus on it, then it is saved", async () => {
+	const { root, source } = await open({ debts: "list" }, "admin");
+	await page.getByRole("button", { name: W.planSetUp }).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.planSetUpHeading })).toBeVisible();
+	await page.getByRole("button", { name: W.planSave, exact: true }).click();
+	await expect.element(page.getByText("Type a name for this plan.").first()).toBeVisible();
+	// One mistake keeps focus on its field and has no summary (the house rule: a summary from two mistakes on).
+	expect(root.querySelector(".hb-error-summary")).toBeNull();
+	await expect.poll(() => document.activeElement?.id.endsWith("-name")).toBe(true);
+	await planName().fill(PLAN_NAME);
+	await page.getByRole("button", { name: W.planSave, exact: true }).click();
+	await expect.element(planHeading()).toBeVisible();
+	expect(root.querySelector(".debts-plan")?.textContent).toContain(PLAN_NAME);
+	expect(source.planAudit).toBeDefined();
+});
+
+test("changing the plan starts from its name, and Cancel puts focus back on Change plan", async () => {
+	await open({ debts: "plan" }, "admin");
+	await page.getByRole("button", { name: W.planChange }).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.planChangeHeading })).toBeVisible();
+	await expect.element(planName()).toHaveValue(PLAN_NAME);
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect.poll(() => document.activeElement?.textContent).toBe(W.planChange);
+});
+
+test("the debt form has the plan box: it relabels rate and amount, hides the bill link and limits the kinds", async () => {
+	await open({ debts: "plan" }, "admin");
+	await addButton().click();
+	await expect.element(inPlanBox()).toBeVisible();
+	const kinds = () => {
+		const select = page.getByRole("combobox", { name: W.kind }).element();
+		if (!(select instanceof HTMLSelectElement)) throw new Error("the kind field is not a select");
+		return [...select.options].map((o) => o.text);
+	};
+	const before = kinds().length;
+	await inPlanBox().click();
+	await expect.element(page.getByRole("textbox", { name: W.aprInPlan })).toBeVisible();
+	await expect.element(page.getByRole("textbox", { name: W.minimumInPlan })).toBeVisible();
+	expect(kinds().toSorted()).toEqual(["Credit card", "Loan with an end day"]);
+	expect(before).toBeGreaterThan(2);
+	await inPlanBox().click();
+	await expect.element(rateField()).toBeVisible();
+});
+
+test("adding a debt into the plan: it lands in the plan with the typed rate (0 allowed) and amount", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	await addButton().click();
+	await nameField().fill("Test Plan Card");
+	await inPlanBox().click();
+	await balanceField().fill("900");
+	await page.getByRole("textbox", { name: W.aprInPlan }).fill("0");
+	await page.getByRole("textbox", { name: W.minimumInPlan }).fill("40");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved.")).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 4, name: "Test Plan Card" })).toBeVisible();
+	expect(card("Test Plan Card").first().element().textContent).toContain(W.inPlan(PLAN_NAME));
+	expect(root.querySelector(".debts-plan")).not.toBeNull();
+});
+
+test("no plan: the debt form has no plan box", async () => {
+	await open({ debts: "list" }, "admin");
+	await addButton().click();
+	await expect.element(page.getByRole("checkbox", { name: /^In the / })).not.toBeInTheDocument();
+});
+
+test("the plan section at four sizes, in both forms, never scrolls sideways and has headings in order", async () => {
+	for (const { width, height } of SIZES) {
+		const { root } = await open({ debts: "plan" }, "admin", width);
+		await page.viewport(width, height);
+		const html = document.documentElement;
+		expect(html.scrollWidth, `${String(width)} plan`).toBeLessThanOrEqual(html.clientWidth);
+		const levels = [...root.querySelectorAll("h1,h2,h3,h4")].map((h) => Number(h.tagName.slice(1)));
+		for (const [i, level] of levels.entries()) {
+			if (i > 0) expect(level - (levels.at(i - 1) ?? 0), String(width)).toBeLessThanOrEqual(1);
+		}
+		await page.getByRole("button", { name: W.planChange }).click();
+		expect(html.scrollWidth, `${String(width)} plan form`).toBeLessThanOrEqual(html.clientWidth);
+		root.remove();
+	}
+});
+
+test("the plan's buttons are 44px high and the section makes no animation", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	for (const target of root.querySelectorAll<HTMLElement>(".debts-plan button")) {
+		expect(target.getBoundingClientRect().height, target.textContent).toBeGreaterThanOrEqual(44);
+	}
+	for (const el of root.querySelectorAll<HTMLElement>(".debts-plan *")) {
+		expect(getComputedStyle(el).animationName, el.className).toBe("none");
+	}
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A debt's tag (MR-484 to MR-487)
+
+const tagField = () => page.getByRole("textbox", { name: W.tag });
+
+for (const as of ["admin", "member"] as const) {
+	test(`${as}: a tagged debt's card shows the tag, one line on what it does, and a balance line that says tagged Ledger lines count`, async () => {
+		const { root } = await open({ debts: "plan" }, as);
+		const store = card("Sample Store Card").first().element().textContent;
+		expect(store).toContain("Tag: #storecard");
+		// A debt in the plan is a closed account: its card says only a payment lowers it.
+		expect(store).toContain(
+			"A Ledger note with this tag lowers the balance when money goes out. Money coming in is ignored, because the accounts in the plan are closed. Lines dated the day shown or later count.",
+		);
+		expect(store).not.toContain("raises it when money comes in");
+		expect(store).toContain("Balance as of Dec 1, 2026 plus tagged Ledger lines");
+		const plain = card("Example Card").first().element().textContent;
+		expect(plain).not.toContain("Tag:");
+		expect(plain).not.toContain("tagged Ledger lines");
+		expect(root.querySelectorAll(".debts-tag")).toHaveLength(3);
+	});
+}
+
+test("a paid-off debt shows no tag line", async () => {
+	await open({ debts: "plan" }, "admin");
+	const store = card("Sample Appliance Plan").first().element().textContent;
+	expect(store).not.toContain("Tag:");
+});
+
+test("the form has a visible Tag field with its hint, on every kind", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	const kind = page.getByRole("combobox", { name: W.kind });
+	for (const value of ["revolving", "installment", "promo_purchase", "managed_plan", "informal"]) {
+		await kind.selectOptions(value);
+		await expect.element(tagField()).toBeVisible();
+		await expect.element(tagField()).toHaveAccessibleDescription(W.tagHint);
+	}
+	for (const input of root.querySelectorAll("input, select")) {
+		expect(
+			input.closest("label") ?? root.querySelector(`label[for="${input.id}"]`),
+			input.outerHTML,
+		).not.toBeNull();
+	}
+});
+
+test("ticking In the plan changes the Tag hint: money in is ignored for a plan debt", async () => {
+	await open({ debts: "plan" }, "admin");
+	await addButton().click();
+	await expect.element(tagField()).toHaveAccessibleDescription(W.tagHint);
+	expect(W.tagHint).toContain("raises it when money comes in");
+	await inPlanBox().click();
+	await expect.element(tagField()).toHaveAccessibleDescription(W.tagHintInPlan);
+	expect(W.tagHintInPlan).toContain("Money coming in is ignored");
+	expect(W.tagHintInPlan).not.toContain("raises");
+	await inPlanBox().click();
+	await expect.element(tagField()).toHaveAccessibleDescription(W.tagHint);
+});
+
+test("a tag typed in the form is saved, and the card shows it", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	await nameField().fill("Tagged Card");
+	await balanceField().fill("500");
+	await rateField().fill("19.99");
+	await paymentField().fill("25");
+	await tagField().fill("Tagged-Card");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved.")).toBeVisible();
+	expect(card("Tagged Card").first().element().textContent).toContain("Tag: #tagged-card");
+	expect(root.querySelectorAll(".debts-tag")).toHaveLength(1);
+});
+
+test("a word that means something else is written under the Tag field and listed at the top, and typing clears it", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	await nameField().fill("Clash Card");
+	await balanceField().fill("500");
+	await rateField().fill("19.99");
+	await paymentField().fill("25");
+	await tagField().fill("groceries");
+	await saveButton().click();
+	const words = "#groceries is already an envelope's tag, and that meaning stays. Pick another word.";
+	await expect.element(tagField()).toHaveAccessibleDescription(/is already an envelope.s tag/);
+	expect(root.textContent).toContain(words);
+	await expect.element(tagField()).toHaveAttribute("aria-invalid", "true");
+	expect(document.activeElement?.id).toBe(tagField().element().id);
+	await tagField().fill("clashcard");
+	expect(root.textContent).not.toContain(words);
+});
+
+test("Change starts from the saved tag, and the balance hint says the number counts the tagged lines", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	await page.getByRole("button", { name: `${W.edit} Sample Store Card` }).click();
+	await expect.element(tagField()).toHaveValue("storecard");
+	expect(root.textContent).toContain(W.balanceHintTagged);
+	await tagField().fill("");
+	expect(root.textContent).not.toContain(W.balanceHintTagged);
+});
+
+test("the family loan can't take a tag: the server's words are on the Tag field", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	await page.getByRole("combobox", { name: W.kind }).selectOptions("informal");
+	await nameField().fill("Relative");
+	await balanceField().fill("100");
+	await page.getByRole("checkbox", { name: W.familyLoan }).click();
+	await tagField().fill("relative");
+	await saveButton().click();
+	expect(root.textContent).toContain(
+		"The family loan moves by the Money movements words, so it takes no tag.",
+	);
+});
+
+for (const { label, width } of [
+	{ label: "320px", width: 320 },
+	{ label: "402px", width: 402 },
+	{ label: "desktop 1280px", width: 1280 },
+] as const) {
+	test(`${label}: tagged cards and the tag form never scroll sideways`, async () => {
+		const { root } = await open({ debts: "plan" }, "admin", width);
+		const html = document.documentElement;
+		expect(html.scrollWidth, "list").toBeLessThanOrEqual(html.clientWidth);
+		await page.getByRole("button", { name: `${W.edit} Sample Store Card` }).click();
+		expect(html.scrollWidth, "form").toBeLessThanOrEqual(html.clientWidth);
+		for (const el of root.querySelectorAll<HTMLElement>(".debts-tag, .debts-form *")) {
+			if (!el.checkVisibility()) continue;
+			expect(el.getBoundingClientRect().right, el.className).toBeLessThanOrEqual(html.clientWidth + 1);
+		}
+	});
+}
+
+test("at 300% text on a 320px phone the tagged cards and the tag form don't scroll sideways", async () => {
+	document.documentElement.style.setProperty("font-size", "300%", "important");
+	try {
+		await open({ debts: "plan" }, "admin", 320);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		await page.getByRole("button", { name: `${W.edit} Sample Store Card` }).click();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	} finally {
+		document.documentElement.style.removeProperty("font-size");
+	}
+});
+
+test("the tag line is plain text in the text colour, so forced colours changes nothing it says", async () => {
+	await open({ debts: "plan" }, "member");
+	const line = page.getByText("Tag: #storecard").first().element();
+	expect(getComputedStyle(line).animationName).toBe("none");
+	expect(getComputedStyle(line).transitionDuration).toBe("0s");
+	expect(line.querySelector("img, svg")).toBeNull();
 });

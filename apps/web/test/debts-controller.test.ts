@@ -514,3 +514,413 @@ describe("the Debts controller", () => {
 		expect(ids).toEqual(["r-bill"]);
 	});
 });
+
+describe("the debt management plan in the controller (MR-480 to MR-483)", () => {
+	const planAdmin = () => createMockDataSource({ as: "admin", now: demoNow, debts: "plan" });
+	const emptyAdmin = () => createMockDataSource({ as: "admin", now: demoNow, debts: "list" });
+
+	it("both people read the plan; the member can't open, save or end anything", async () => {
+		const source = createMockDataSource({ as: "member", now: demoNow, debts: "plan" });
+		const ctrl = await started(source);
+		expect(ctrl.page()?.plan?.name).toBe("Example Credit Counseling");
+		ctrl.openPlanSetUp();
+		ctrl.openPlanEdit();
+		ctrl.askEndPlan();
+		await ctrl.endPlan();
+		await ctrl.savePlan();
+		expect(ctrl.planForm.value).toBeUndefined();
+		expect(ctrl.confirmingEndPlan.value).toBe(false);
+		expect(source.debtAudit()).toEqual([]);
+	});
+
+	it("sets up a plan: the form opens with focus on its heading, a blank name is said under the field, and a good one saves", async () => {
+		const source = emptyAdmin();
+		const ctrl = await started(source);
+		ctrl.openPlanSetUp();
+		expect(ctrl.planForm.value).toMatchObject({ mode: "new", name: "", recurringId: "" });
+		expect(ctrl.focusTarget.value.id).toBe("plan-form-heading");
+		await ctrl.savePlan();
+		expect(ctrl.planForm.value?.errors.name).toBe("Type a name for this plan.");
+		expect(ctrl.focusTarget.value.id).toBe("field:plan-name");
+		expect(source.debtAudit()).toEqual([]);
+		ctrl.setPlanField("name", "Example Credit Counseling");
+		expect(ctrl.planForm.value?.errors).toEqual({});
+		await ctrl.savePlan();
+		expect(ctrl.planForm.value).toBeUndefined();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: "Saved." });
+		expect(ctrl.page()?.plan?.name).toBe("Example Credit Counseling");
+		expect(ctrl.focusTarget.value.id).toBe("status");
+		// A plan is already there, so the set-up form no longer opens.
+		ctrl.openPlanSetUp();
+		expect(ctrl.planForm.value).toBeUndefined();
+	});
+
+	it("a bill picked for the plan is sent and shown as linked, and stays on the list when the plan is changed", async () => {
+		const source = emptyAdmin();
+		const ctrl = await started(source);
+		ctrl.openPlanSetUp();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const options = ctrl.linkOptions.value;
+		expect(options).not.toBe("unread");
+		if (options === "unread" || options === undefined) return;
+		const first = options.at(0);
+		expect(first).toBeDefined();
+		ctrl.setPlanField("name", "Example Credit Counseling");
+		ctrl.setPlanField("recurringId", first?.id ?? "");
+		await ctrl.savePlan();
+		expect(ctrl.page()?.plan).toMatchObject({ billLinked: true });
+		expect(ctrl.load.value.kind === "ready" && ctrl.load.value.response.planMeta?.recurringId).toBe(
+			first?.id,
+		);
+		// Changing it: the form starts from the saved name and bill, and the picked bill is still on the list (it is the plan's own).
+		ctrl.openPlanEdit();
+		expect(ctrl.planForm.value).toMatchObject({
+			mode: "edit",
+			name: "Example Credit Counseling",
+			recurringId: first?.id,
+		});
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(JSON.stringify(ctrl.linkOptions.value)).toContain(first?.id ?? "?");
+		ctrl.setPlanField("recurringId", "");
+		await ctrl.savePlan();
+		expect(ctrl.page()?.plan?.billLinked).toBe(false);
+	});
+
+	it("a retry of a plan save that never got an answer reuses its request id and writes once", async () => {
+		const source = emptyAdmin();
+		const seen: string[] = [];
+		let first = true;
+		const ctrl = await started({
+			...source,
+			addDebtPlan: (body) => {
+				seen.push(body.requestId);
+				if (first) {
+					first = false;
+					return Promise.reject(new DataSourceError("Couldn't reach the server."));
+				}
+				return source.addDebtPlan(body);
+			},
+		});
+		ctrl.openPlanSetUp();
+		ctrl.setPlanField("name", "Example Credit Counseling");
+		await ctrl.savePlan();
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", title: "Couldn't reach the server." });
+		expect(ctrl.planForm.value).toBeDefined();
+		await ctrl.savePlan();
+		expect(seen[1]).toBe(seen[0]);
+		expect(source.debtAudit()).toHaveLength(1);
+	});
+
+	it("a refusal on the name or bill lands on its field; a refusal with no field is the notice", async () => {
+		const source = emptyAdmin();
+		const ctrl = await started({
+			...source,
+			addDebtPlan: () =>
+				Promise.resolve({
+					result: "refused",
+					message: "Some of what you entered needs another look.",
+					errors: { recurring: "A debt already uses that payment." },
+					first: "recurring",
+				}),
+		});
+		ctrl.openPlanSetUp();
+		ctrl.setPlanField("name", "Example Credit Counseling");
+		await ctrl.savePlan();
+		expect(ctrl.planForm.value?.errors.recurring).toBe("A debt already uses that payment.");
+		expect(ctrl.focusTarget.value.id).toBe("field:plan-recurring");
+		const loose = await started({
+			...source,
+			addDebtPlan: () =>
+				Promise.resolve({ result: "refused", message: "There is already a plan.", errors: {}, first: null }),
+		});
+		loose.openPlanSetUp();
+		loose.setPlanField("name", "X");
+		await loose.savePlan();
+		expect(loose.notice.value).toMatchObject({ kind: "refused", title: "There is already a plan." });
+		expect(loose.focusTarget.value.id).toBe("status");
+	});
+
+	it("cancelling the plan form puts focus back on the button that opened it", async () => {
+		const ctrl = await started(planAdmin());
+		ctrl.openPlanEdit();
+		ctrl.cancelPlanForm();
+		expect(ctrl.planForm.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("plan-change");
+		const none = await started(emptyAdmin());
+		none.openPlanSetUp();
+		none.cancelPlanForm();
+		expect(none.focusTarget.value.id).toBe("plan-set-up");
+	});
+
+	it("opening a debt form closes the plan form, and the other way round", async () => {
+		const ctrl = await started(planAdmin());
+		ctrl.openPlanEdit();
+		ctrl.openAdd();
+		expect(ctrl.planForm.value).toBeUndefined();
+		expect(ctrl.form.value).toBeDefined();
+		ctrl.openPlanEdit();
+		expect(ctrl.form.value).toBeUndefined();
+		expect(ctrl.planForm.value).toBeDefined();
+	});
+
+	it("ending asks first, and a refusal while a debt is open says so; paying every debt off lets it end", async () => {
+		const source = planAdmin();
+		const ctrl = await started(source);
+		ctrl.askEndPlan();
+		expect(ctrl.confirmingEndPlan.value).toBe(true);
+		expect(ctrl.focusTarget.value.id).toBe("plan-end-keep");
+		await ctrl.endPlan();
+		expect(ctrl.notice.value).toMatchObject({
+			kind: "refused",
+			title: "To end the plan, mark every debt in it paid off first.",
+		});
+		expect(ctrl.confirmingEndPlan.value).toBe(false);
+		ctrl.askEndPlan();
+		ctrl.cancelEndPlan();
+		expect(ctrl.confirmingEndPlan.value).toBe(false);
+		expect(ctrl.focusTarget.value.id).toBe("plan-end");
+		for (const id of ["debt-007", "debt-008", "debt-009"]) {
+			ctrl.askPaidOff(id);
+			await ctrl.markPaidOff(id);
+		}
+		expect(ctrl.page()?.plan?.canEnd).toBe(true);
+		ctrl.askEndPlan();
+		await ctrl.endPlan();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: "The plan has ended." });
+		expect(ctrl.page()?.plan).toBeNull();
+	});
+
+	it("a retry of an end press that never got an answer reuses its request id", async () => {
+		const source = planAdmin();
+		const ctrl0 = await started(source);
+		for (const id of ["debt-007", "debt-008", "debt-009"]) await ctrl0.markPaidOff(id);
+		const seen: string[] = [];
+		let first = true;
+		const ctrl = await started({
+			...source,
+			endDebtPlan: (id, body) => {
+				seen.push(body.requestId);
+				if (first) {
+					first = false;
+					return Promise.reject(new DataSourceError("Couldn't reach the server."));
+				}
+				return source.endDebtPlan(id, body);
+			},
+		});
+		await ctrl.endPlan();
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem" });
+		await ctrl.endPlan();
+		expect(seen[1]).toBe(seen[0]);
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved" });
+	});
+
+	it("ticking In the plan on a debt form takes only a card or a loan, clears the bill and sends the plan with the debt", async () => {
+		const source = planAdmin();
+		const bodies: { planId?: string | null | undefined; recurringId?: string | null | undefined }[] = [];
+		const ctrl = await started({
+			...source,
+			addDebt: (body) => {
+				bodies.push({ planId: body.planId, recurringId: body.recurringId });
+				return source.addDebt(body);
+			},
+		});
+		ctrl.openAdd();
+		ctrl.setField("kind", "promo_purchase");
+		ctrl.setField("recurringId", "recurring-004");
+		ctrl.setField("inPlan", true);
+		// The kind went back to a card and the own bill was dropped.
+		expect(ctrl.form.value?.input).toMatchObject({ kind: "revolving", inPlan: true, recurringId: "" });
+		ctrl.setField("name", "Plan Card");
+		ctrl.setField("balanceText", "500");
+		ctrl.setField("aprText", "0");
+		ctrl.setField("minimumText", "25");
+		await ctrl.save();
+		const planId = ctrl.page()?.plan?.id;
+		expect(bodies).toEqual([{ planId, recurringId: null }]);
+		expect(ctrl.page()?.plan?.debts.map((d) => d.name)).toContain("Plan Card");
+		// Taking it out sends no plan, and the typed rate and amount stay.
+		const row =
+			ctrl.load.value.kind === "ready"
+				? ctrl.load.value.response.snapshot.debts.find((d) => d.name === "Plan Card")
+				: undefined;
+		ctrl.openEdit(row?.id ?? "");
+		expect(ctrl.form.value?.input).toMatchObject({ inPlan: true, aprText: "0", minimumText: "25.00" });
+		ctrl.setField("inPlan", false);
+		await ctrl.save();
+		expect(ctrl.page()?.plan?.debts.map((d) => d.name)).not.toContain("Plan Card");
+	});
+
+	it("a save ticked into a plan that is no longer active is refused with the stale notice and reads the list again, never saved outside the plan", async () => {
+		const source = planAdmin();
+		let planEnded = false;
+		const writes: string[] = [];
+		const ctrl = await started({
+			...source,
+			debts: (extra) =>
+				source
+					.debts(extra)
+					.then((r) =>
+						planEnded ? { ...r, snapshot: { ...r.snapshot, plan: undefined }, planMeta: null } : r,
+					),
+			addDebt: (body) => {
+				writes.push("add");
+				return source.addDebt(body);
+			},
+		});
+		ctrl.openAdd();
+		ctrl.setField("inPlan", true);
+		ctrl.setField("name", "Plan Card");
+		ctrl.setField("balanceText", "500");
+		ctrl.setField("aprText", "0");
+		ctrl.setField("minimumText", "25");
+		planEnded = true;
+		await ctrl.refresh();
+		expect(ctrl.page()?.plan).toBeNull();
+		await ctrl.save();
+		expect(writes).toEqual([]);
+		expect(ctrl.notice.value).toMatchObject({ kind: "stale", title: W.planGone });
+		expect(ctrl.form.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+
+	it("a debt form for a store deal ticked into the plan is refused on the plan field with focus on its box", async () => {
+		const source = planAdmin();
+		const ctrl = await started(source);
+		ctrl.openAdd();
+		ctrl.setField("inPlan", true);
+		// Force a kind the plan can't take, as a stale form might (the select only offers cards and loans).
+		ctrl.setField("kind", "informal");
+		ctrl.setField("name", "Owed");
+		ctrl.setField("balanceText", "100");
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.plan).toBe(
+			"Only a credit card or a loan with an end day can be in a debt management plan.",
+		);
+		expect(ctrl.focusTarget.value.id).toBe("field:plan");
+	});
+
+	it("the debt form's own error on a plan field the server refused goes to the box", async () => {
+		const source = planAdmin();
+		const ctrl = await started({
+			...source,
+			addDebt: () =>
+				Promise.resolve({
+					result: "refused",
+					message: "Some of what you entered needs another look.",
+					errors: { plan: "That plan has ended, so no debt can be put in it." },
+					first: "plan",
+				}),
+		});
+		ctrl.openAdd();
+		ctrl.setField("inPlan", true);
+		ctrl.setField("name", "Plan Card");
+		ctrl.setField("balanceText", "500");
+		ctrl.setField("aprText", "0");
+		ctrl.setField("minimumText", "25");
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.plan).toBe("That plan has ended, so no debt can be put in it.");
+		expect(ctrl.focusTarget.value.id).toBe("field:plan");
+	});
+});
+
+describe("a debt's tag in the controller (MR-484 to MR-487)", () => {
+	const planAdmin = () => createMockDataSource({ as: "admin", now: demoNow, debts: "plan" });
+	const pay = (source: DataSource, note: string, amountText: string, requestId: string) =>
+		source.addTransaction({
+			direction: "out",
+			amountText,
+			note,
+			date: "2026-12-03",
+			envelopeId: "",
+			private: false,
+			requestId,
+		});
+	const owedOf = (ctrl: Awaited<ReturnType<typeof started>>, name: string): string | undefined =>
+		ctrl.page()?.active.find((r) => r.name === name)?.balanceText;
+
+	it("the plan household's debts carry tags; the card says so, with the balance line and a line on what the tag does", async () => {
+		const ctrl = await started(planAdmin());
+		const row = ctrl.page()?.active.find((r) => r.name === "Sample Store Card");
+		expect(row).toMatchObject({
+			tagText: "#storecard",
+			asOfText: "Balance as of Dec 1, 2026 plus tagged Ledger lines",
+		});
+		expect(ctrl.page()?.active.find((r) => r.name === "Example Card")?.tagText).toBe("");
+	});
+
+	it("a tag typed in the add form is saved, shown, and a word that means something else is said under the field", async () => {
+		const ctrl = await started(admin());
+		ctrl.openAdd();
+		fillCard(ctrl);
+		ctrl.setField("tag", "groceries");
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.tag).toBe(
+			"#groceries is already an envelope's tag, and that meaning stays. Pick another word.",
+		);
+		expect(ctrl.focusTarget.value.id).toBe("field:tag");
+		// Typing in the field takes its mistake away; a free word saves.
+		ctrl.setField("tag", "Brand-New");
+		expect(ctrl.form.value?.errors.tag).toBeUndefined();
+		await ctrl.save();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved" });
+		expect(ctrl.page()?.active.find((r) => r.name === "Test Card")?.tagText).toBe("#brand-new");
+	});
+
+	it("a tag already on another debt, or on the tag list, is refused from the server's check too", async () => {
+		const ctrl = await started(planAdmin());
+		ctrl.openAdd();
+		fillCard(ctrl);
+		ctrl.setField("tag", "storecard");
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.tag).toBe("Another debt already uses #storecard. Pick another word.");
+		ctrl.setField("tag", "bill");
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.tag).toBe("#bill is already on the tag list. Pick another word.");
+	});
+
+	it("the change form starts from the tag, and a debt can keep its own tag", async () => {
+		const ctrl = await started(planAdmin());
+		const id = ctrl.page()?.active.find((r) => r.name === "Sample Medical Card")?.id ?? "";
+		ctrl.openEdit(id);
+		expect(ctrl.form.value?.input.tag).toBe("medicalcard");
+		await ctrl.save();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved" });
+		expect(ctrl.page()?.active.find((r) => r.id === id)?.tagText).toBe("#medicalcard");
+	});
+
+	it("the family loan can't take a tag: the words are under the tag field", async () => {
+		const ctrl = await started(admin());
+		ctrl.openAdd();
+		ctrl.setField("kind", "informal");
+		ctrl.setField("name", "Relative");
+		ctrl.setField("balanceText", "100");
+		ctrl.setField("tracksFamilyLoan", true);
+		ctrl.setField("tag", "relative");
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.tag).toContain("takes no tag");
+	});
+
+	it("one payment tagged in the Ledger lowers each debt it names, and the plan's date moves", async () => {
+		const source = planAdmin();
+		const ctrl = await started(source);
+		const owedBefore = owedOf(ctrl, "Sample Store Card");
+		const before = ctrl.page()?.plan?.months;
+		// The balance was typed on Dec 1; a line on today (Dec 3) counts.
+		const saved = await pay(source, "Agency #storecard:1200 #medicalcard", "2000.00", "tag-pay-1");
+		expect(saved.ok, JSON.stringify(saved)).toBe(true);
+		await ctrl.refresh();
+		expect(owedBefore).toBe("$3,200.00");
+		expect(owedOf(ctrl, "Sample Store Card")).toBe("$2,000.00");
+		expect(owedOf(ctrl, "Sample Medical Card")).toBe("$700.00");
+		expect(ctrl.page()?.plan?.months).toBeLessThan(before ?? 0);
+	});
+
+	it("a split that doesn't add up is refused by the Ledger and moves nothing", async () => {
+		const source = planAdmin();
+		const ctrl = await started(source);
+		const saved = await pay(source, "Too much #storecard:1500 #medicalcard:1500", "2000.00", "tag-pay-2");
+		expect(saved.ok).toBe(false);
+		await ctrl.refresh();
+		expect(owedOf(ctrl, "Sample Store Card")).toBe("$3,200.00");
+	});
+});

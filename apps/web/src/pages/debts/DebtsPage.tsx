@@ -5,6 +5,7 @@ import {
 	monthsText,
 	type Debt,
 	type DebtFact,
+	type DebtPlanSection,
 	type IsoDate,
 	type DebtRow,
 	type DebtsPage as DebtsPageView,
@@ -32,8 +33,9 @@ import {
 	type FocusTarget,
 	type LinkOption,
 	type Notice,
+	type PlanForm,
 } from "./debts-controller.ts";
-import { DEBT_FORM_FIELDS } from "./debts-form.ts";
+import { DEBT_FORM_FIELDS, kindsFor } from "./debts-form.ts";
 import { DEBTS_WORDS as W, REMINDER_STAGE_WORDS } from "./debts-words.ts";
 
 /** What the view shows besides the list, and what a press does. */
@@ -61,6 +63,19 @@ export interface DebtsUi {
 	readonly onCancelPaidOff: (id: string) => void;
 	readonly onPaidOff: (id: string) => void;
 	readonly onRefresh: () => void;
+	/** The debt management plan's form, the end question and the presses in flight. */
+	readonly planForm: PlanForm | undefined;
+	readonly planSaving: boolean;
+	readonly planChanging: boolean;
+	readonly confirmingEndPlan: boolean;
+	readonly onPlanSetUp: () => void;
+	readonly onPlanChange: () => void;
+	readonly onPlanField: DebtsController["setPlanField"];
+	readonly onPlanSave: () => void;
+	readonly onPlanCancel: () => void;
+	readonly onAskEndPlan: () => void;
+	readonly onCancelEndPlan: () => void;
+	readonly onEndPlan: () => void;
 }
 
 const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
@@ -149,6 +164,216 @@ function Glance({ view, today }: { view: DebtsPageView; today: IsoDate | undefin
 				]}
 			/>
 			{today !== undefined && <p class="debts-muted">{`${W.asOf} ${formatDay(today)}.`}</p>}
+		</section>
+	);
+}
+
+/** The debt management plan: one monthly payment, the debts in it and when it is paid off (both people); the buttons are the admin's. */
+function PlanSectionView({ view, ui }: { view: DebtsPageView; ui: DebtsUi }) {
+	const headingId = useId();
+	const labelledBy = useLabelledBy(headingId);
+	const debtsId = useId();
+	const askId = useId();
+	const plan: DebtPlanSection | null = view.plan;
+	if (plan === null) {
+		if (!view.canEdit) return null;
+		return (
+			<section class="card debts-plan" aria-labelledby={labelledBy}>
+				<h2 id={headingId}>{W.planSectionHeading}</h2>
+				<p class="debts-line">{W.planWhat}</p>
+				<div class="debts-actions" data-debts-focus="plan-set-up">
+					<Button onPress={ui.onPlanSetUp}>{W.planSetUp}</Button>
+				</div>
+			</section>
+		);
+	}
+	return (
+		<section class="card debts-plan" aria-labelledby={labelledBy} data-state={plan.state}>
+			<h2 id={headingId}>{W.planSectionHeading}</h2>
+			<SummaryList
+				items={[
+					{ term: W.planTermName, value: plan.name },
+					{
+						term: W.planTermPayment,
+						value: (
+							<>
+								<Money cents={-plan.paymentCents} /> a month
+							</>
+						),
+					},
+					{ term: W.planTermBill, value: plan.billText },
+					...(plan.state === "none"
+						? []
+						: [
+								{
+									term: W.planTermFree,
+									value: plan.debtFreeDate === undefined ? W.planNoDate : formatDay(plan.debtFreeDate),
+								},
+								...(plan.state === "paid_off"
+									? [
+											{ term: W.planTermLeft, value: monthsText(plan.months) },
+											{ term: W.planTermInterest, value: <Money cents={-plan.totalInterestCents} /> },
+										]
+									: []),
+							]),
+				]}
+			/>
+			<p class="debts-headline" data-testid="debts-plan-headline">
+				{plan.headline}
+			</p>
+			{plan.interestText !== "" && <p class="debts-line debts-muted">{plan.interestText}</p>}
+			<div class="debts-plan-debts" role="group" aria-labelledby={debtsId}>
+				<h3 id={debtsId}>{W.planDebtsHeading}</h3>
+				{plan.debts.length === 0 ? (
+					<p class="debts-line">
+						{W.planNoDebts} {view.canEdit ? W.planNoDebtsHelp(plan.name) : ""}
+					</p>
+				) : (
+					<ul class="debts-list">
+						{plan.debts.map((line) => (
+							<li key={line.debtId} class="card debts-plan-debt" data-status={line.status}>
+								<h4 class="debts-name">{line.name}</h4>
+								<SummaryList
+									items={[
+										{ term: W.planRateTerm, value: line.rateText },
+										{
+											term: W.planAmountTerm,
+											value: (
+												<>
+													<Money cents={-line.monthlyCents} /> a month
+												</>
+											),
+										},
+										{ term: W.planPayoffTerm, value: line.payoffText },
+									]}
+								/>
+							</li>
+						))}
+					</ul>
+				)}
+			</div>
+			<p class="debts-line debts-muted">{plan.outsideNote}</p>
+			{view.canEdit &&
+				(ui.confirmingEndPlan ? (
+					<div class="debts-confirm" role="group" aria-labelledby={askId}>
+						<p>
+							<strong id={askId}>{W.planEndAsk}</strong> {W.planEndWords}
+						</p>
+						<div class="debts-actions">
+							<span data-debts-focus="plan-end-keep">
+								<Button variant="secondary" onPress={ui.onCancelEndPlan}>
+									{W.planEndKeep}
+								</Button>
+							</span>
+							<Button variant="danger" busy={ui.planChanging} onPress={ui.onEndPlan}>
+								{W.planEndYes(plan.name)}
+							</Button>
+						</div>
+					</div>
+				) : (
+					<div class="debts-actions">
+						<span data-debts-focus="plan-change">
+							<Button variant="secondary" onPress={ui.onPlanChange}>
+								{W.planChange}
+							</Button>
+						</span>
+						<span data-debts-focus="plan-end">
+							<Button
+								variant="secondary"
+								onPress={ui.onAskEndPlan}
+								{...(plan.canEnd ? {} : { unavailableReason: plan.endHint })}
+							>
+								{W.planEnd}
+							</Button>
+						</span>
+					</div>
+				))}
+		</section>
+	);
+}
+
+/** The form that sets up or changes the plan: its name and, optionally, the one bill that pays it. */
+function PlanFormView({ ui }: { ui: DebtsUi }) {
+	const form = ui.planForm;
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	if (form === undefined) return null;
+	const editing = form.mode === "edit";
+	const idOf = (field: string): string => `${titleId}-${field}`;
+	const items = (
+		[
+			["name", "plan-name"],
+			["recurring", "plan-recurring"],
+		] as const
+	).flatMap(([field, key]) => {
+		const message = form.errors[field];
+		return message === undefined ? [] : [{ key, fieldId: idOf(field), message }];
+	});
+	const links = ui.links;
+	return (
+		<section class="card card--form debts-form" aria-labelledby={labelledBy}>
+			<h2 id={titleId} tabIndex={-1} data-debts-focus="plan-form-heading">
+				{editing ? W.planChangeHeading : W.planSetUpHeading}
+			</h2>
+			{!editing && <p class="debts-muted">{W.planSetUpHelp}</p>}
+			<form
+				class="debts-fields"
+				noValidate
+				onSubmit={(event) => {
+					event.preventDefault();
+					ui.onPlanSave();
+				}}
+			>
+				<ErrorSummary
+					level={3}
+					items={items}
+					onPick={ui.onGoToField}
+					focusAttrs={{ "data-debts-focus": "summary" }}
+				/>
+				<div data-debts-focus="field:plan-name">
+					<TextField
+						id={idOf("name")}
+						label={W.planName}
+						hint={W.planNameHint}
+						value={form.name}
+						maxLength={60}
+						error={form.errors.name}
+						onInput={(value) => {
+							ui.onPlanField("name", value);
+						}}
+					/>
+				</div>
+				{links === "unread" ? (
+					<p class="debts-muted">{W.planBillUnread}</p>
+				) : (
+					links !== undefined && (
+						<div data-debts-focus="field:plan-recurring">
+							<SelectField
+								id={idOf("recurring")}
+								label={W.planBill}
+								hint={W.planBillHint}
+								value={form.recurringId}
+								error={form.errors.recurring}
+								options={[
+									{ value: "", label: W.planBillNone },
+									...links.map((l) => ({ value: l.id, label: l.name })),
+								]}
+								onChange={(value) => {
+									ui.onPlanField("recurringId", value);
+								}}
+							/>
+						</div>
+					)
+				)}
+				<div class="debts-actions">
+					<Button submit busy={ui.planSaving}>
+						{editing ? W.planSaveChanges : W.planSave}
+					</Button>
+					<Button variant="secondary" onPress={ui.onPlanCancel}>
+						{W.cancel}
+					</Button>
+				</div>
+			</form>
 		</section>
 	);
 }
@@ -272,6 +497,15 @@ function DebtCard({
 			</div>
 			{row.summary !== row.kindLabel && <p class="debts-line debts-muted">{row.summary}</p>}
 			{row.asOfText !== "" && <p class="debts-line debts-muted">{row.asOfText}</p>}
+			{row.planText !== "" && <p class="debts-line debts-in-plan">{row.planText}</p>}
+			{row.tagText !== "" && (
+				<>
+					<p class="debts-line debts-tag">
+						{W.tagLabel}: {row.tagText}
+					</p>
+					<p class="debts-line debts-muted">{row.tagHelp}</p>
+				</>
+			)}
 			<dl class="debts-facts">
 				{row.facts.map((fact) => (
 					<div key={fact.term} class="debts-fact">
@@ -341,7 +575,7 @@ function DebtCard({
 }
 
 /** The add / change form: only the fields the kind has. */
-function DebtFormView({ ui }: { ui: DebtsUi }) {
+function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null }) {
 	const form = ui.form;
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
@@ -352,18 +586,20 @@ function DebtFormView({ ui }: { ui: DebtsUi }) {
 	const idOf = (field: string): string => `${titleId}-${field}`;
 	const items = (
 		[
-			["name", W.name],
-			["kind", W.kind],
-			["balance", W.balance],
-			["apr", W.apr],
-			["minimum", W.minimum],
-			["endDate", W.endDate],
-			["promoDeadline", W.promoDeadline],
-			["deferredInterest", W.deferred],
-			["familyLoan", W.familyLoan],
-			["recurring", W.recurring],
+			"name",
+			"kind",
+			"plan",
+			"balance",
+			"apr",
+			"minimum",
+			"endDate",
+			"promoDeadline",
+			"deferredInterest",
+			"tag",
+			"familyLoan",
+			"recurring",
 		] as const
-	).flatMap(([field]) => {
+	).flatMap((field) => {
 		const message = errors[field];
 		return message === undefined ? [] : [{ key: field, fieldId: idOf(field), message }];
 	});
@@ -407,18 +643,35 @@ function DebtFormView({ ui }: { ui: DebtsUi }) {
 						hint={DEBT_KIND_WORDS[input.kind].help}
 						value={input.kind}
 						error={errors.kind}
-						options={DEBT_KINDS.map((kind) => ({ value: kind, label: DEBT_KIND_WORDS[kind].label }))}
+						options={kindsFor(input.inPlan).map((kind) => ({
+							value: kind,
+							label: DEBT_KIND_WORDS[kind].label,
+						}))}
 						onChange={(value) => {
 							const kind = DEBT_KINDS.find((k) => k === value);
 							if (kind !== undefined) ui.onField("kind", kind);
 						}}
 					/>
 				</div>
+				{plan !== null && (
+					<div data-debts-focus="field:plan">
+						<CheckboxField
+							id={idOf("plan")}
+							label={W.inPlan(plan.name)}
+							hint={W.inPlanHint}
+							error={errors.plan}
+							checked={input.inPlan}
+							onChange={(checked) => {
+								ui.onField("inPlan", checked);
+							}}
+						/>
+					</div>
+				)}
 				<div data-debts-focus="field:balance">
 					<TextField
 						id={idOf("balance")}
 						label={W.balance}
-						hint={W.balanceHint}
+						hint={editing && input.tag.trim() !== "" ? W.balanceHintTagged : W.balanceHint}
 						value={input.balanceText}
 						inputMode="decimal"
 						error={errors.balance}
@@ -431,13 +684,15 @@ function DebtFormView({ ui }: { ui: DebtsUi }) {
 					<div data-debts-focus="field:apr">
 						<TextField
 							id={idOf("apr")}
-							label={W.apr}
+							label={input.inPlan ? W.aprInPlan : W.apr}
 							hint={
-								input.kind === "promo_purchase"
-									? W.aprHintPromo
-									: shows.apr === "required"
-										? W.aprHint
-										: W.aprHintOptional
+								input.inPlan
+									? W.aprInPlanHint
+									: input.kind === "promo_purchase"
+										? W.aprHintPromo
+										: shows.apr === "required"
+											? W.aprHint
+											: W.aprHintOptional
 							}
 							value={input.aprText}
 							inputMode="decimal"
@@ -451,8 +706,14 @@ function DebtFormView({ ui }: { ui: DebtsUi }) {
 				<div data-debts-focus="field:minimum">
 					<TextField
 						id={idOf("minimum")}
-						label={W.minimum}
-						hint={shows.paymentRequired ? W.minimumHint : W.minimumHintOptional}
+						label={input.inPlan ? W.minimumInPlan : W.minimum}
+						hint={
+							input.inPlan
+								? W.minimumInPlanHint
+								: shows.paymentRequired
+									? W.minimumHint
+									: W.minimumHintOptional
+						}
 						value={input.minimumText}
 						inputMode="decimal"
 						error={errors.minimum}
@@ -504,11 +765,27 @@ function DebtFormView({ ui }: { ui: DebtsUi }) {
 						/>
 					</div>
 				)}
+				<div data-debts-focus="field:tag">
+					<TextField
+						id={idOf("tag")}
+						label={W.tag}
+						hint={input.inPlan ? W.tagHintInPlan : W.tagHint}
+						value={input.tag}
+						maxLength={31}
+						verbatim
+						error={errors.tag}
+						onInput={(value) => {
+							ui.onField("tag", value);
+						}}
+					/>
+				</div>
 				{shows.familyLoan && (
 					<div data-debts-focus="field:familyLoan">
 						<CheckboxField
+							id={idOf("familyLoan")}
 							label={W.familyLoan}
-							hint={errors.familyLoan ?? W.familyLoanHint}
+							hint={W.familyLoanHint}
+							error={errors.familyLoan}
 							checked={input.tracksFamilyLoan}
 							onChange={(checked) => {
 								ui.onField("tracksFamilyLoan", checked);
@@ -516,7 +793,9 @@ function DebtFormView({ ui }: { ui: DebtsUi }) {
 						/>
 					</div>
 				)}
-				{links === "unread" ? (
+				{input.inPlan ? (
+					<p class="debts-muted">{W.recurringInPlan}</p>
+				) : links === "unread" ? (
 					<p class="debts-muted">{W.recurringUnread}</p>
 				) : (
 					links !== undefined && (
@@ -625,12 +904,16 @@ export function DebtsView({ state, message, view, debts, today, ui, focus, onRet
 		if (focus.seq === 0) return;
 		const fallbacks = /^(edit|add|keep|paid):|^add$/.test(focus.id)
 			? ["list-heading"]
-			: /^field:|^summary$/.test(focus.id)
-				? ["form-heading"]
-				: [];
+			: /^field:plan-|^plan-form-heading$/.test(focus.id)
+				? ["plan-form-heading"]
+				: /^plan-/.test(focus.id)
+					? ["status"]
+					: /^field:|^summary$/.test(focus.id)
+						? ["form-heading", "plan-form-heading"]
+						: [];
 		[focus.id, ...fallbacks].some(focusOn);
 	}, [focus.id, focus.seq]);
-	const covering = ui.form !== undefined;
+	const covering = ui.form !== undefined || ui.planForm !== undefined;
 	return (
 		<div class="debts-body" ref={root}>
 			<LoadStatus state={state} title={W.loadErrorTitle} message={message} onRetry={onRetry} />
@@ -647,10 +930,12 @@ export function DebtsView({ state, message, view, debts, today, ui, focus, onRet
 							</Button>
 						</div>
 					)}
-					{covering && <DebtFormView ui={ui} />}
+					{ui.form !== undefined && <DebtFormView ui={ui} plan={view.plan} />}
+					{ui.planForm !== undefined && <PlanFormView ui={ui} />}
 					<div class="debts-main" hidden={covering}>
 						<Reminders reminders={view.reminders} />
 						{!view.empty && <Glance view={view} today={today} />}
+						<PlanSectionView view={view} ui={ui} />
 						<PayoffSection view={view} ui={ui} />
 						<Lists view={view} debts={debts} ui={ui} />
 					</div>
@@ -700,6 +985,22 @@ export function DebtsBody({ ctrl }: { ctrl: DebtsController }) {
 				},
 				onRefresh: () => {
 					void ctrl.refresh();
+				},
+				planForm: ctrl.planForm.value,
+				planSaving: ctrl.planSaving.value,
+				planChanging: ctrl.planChanging.value,
+				confirmingEndPlan: ctrl.confirmingEndPlan.value,
+				onPlanSetUp: ctrl.openPlanSetUp,
+				onPlanChange: ctrl.openPlanEdit,
+				onPlanField: ctrl.setPlanField,
+				onPlanSave: () => {
+					void ctrl.savePlan();
+				},
+				onPlanCancel: ctrl.cancelPlanForm,
+				onAskEndPlan: ctrl.askEndPlan,
+				onCancelEndPlan: ctrl.cancelEndPlan,
+				onEndPlan: () => {
+					void ctrl.endPlan();
 				},
 			}}
 			onRetry={() => {

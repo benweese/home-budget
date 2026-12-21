@@ -110,6 +110,8 @@ export { DEBT_KINDS };
 /** Whether a debt is still owed (`debts.status`). A debt is never deleted: paying it off sets `paid_off` and the day. */
 export const DEBT_STATUSES = ["active", "paid_off"] as const;
 
+/** Whether a debt management plan is running (`debt_plans.status`). A plan is never deleted: ending it sets `ended` and the day. */
+export const DEBT_PLAN_STATUSES = ["active", "ended"] as const;
 /** The tax forms a year's checklist holds (`tax_items.form_kind`, MR-444): fixed in core, the table's CHECK spells out the same words. */
 export { TAX_FORM_KINDS };
 

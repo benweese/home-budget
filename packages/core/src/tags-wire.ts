@@ -31,7 +31,7 @@ const definedTagSchema: z.ZodType<DefinedTag> = z.object({
 
 const tagWordSchema: z.ZodType<TagWord> = z.object({
 	tag: z.string(),
-	kind: z.enum(["envelope", "fund", "owner", "hidden"]),
+	kind: z.enum(["envelope", "fund", "owner", "debt", "hidden"]),
 });
 
 const unlistedSchema: z.ZodType<UnlistedTag> = z.object({ name: z.string(), count: z.number().int().min(1) });
