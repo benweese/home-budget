@@ -18,8 +18,7 @@ The rules are MR-340 in [Money rules](./money-rules#forwarded-bills); the safety
    ever written (see the note below).
 3. Bob reads the message. It looks only for a figure right after "amount due", "total due", "balance due", "amount owed",
    "payment of" or "autopay of", and for a date after "due", "pay by" or "will be drawn on". "Save $10" and "$5 off" are never
-   read, and neither is a credit (`-$50.00`, `($50.00)`, `$50.00 CR`). If two different amounts or two dates turn up, or a date
-   like `03/04/2026` could be March 4 or April 3, it reads nothing for that part: it never guesses.
+   read, and neither is a credit (`-$50.00`, `($50.00)`, `$50.00 CR`). If two different amounts or two dates turn up, it reads nothing for that part: it never guesses. A slash date is read the US way, month first (`02/05/2027` is February 5); one that can't be a date (`13/03/2026`, `02/30/2026`) reads as no date.
 4. It finds the recurring bill whose **name** (or merchant name) appears in the email. Two bills from one vendor are told apart
    by the due day and then the amount.
 5. Then, in your Discord channel:
@@ -135,14 +134,14 @@ SELECT at, action, after FROM audit_log WHERE table_name='bill_email' ORDER BY i
 `action` is `bill-email-` plus the outcome. `after` is JSON: `outcome`, a `reason`, the bill's `recurringId`, `month`, `amountCents`
 and `post`. `post` is what happened to the Discord line, so you can tell "it never tried" from "Discord said no":
 
-| `post`      | Meaning                                                             | What to do                                                  |
-| ----------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `sent`      | Discord took the line.                                              | Look in the channel the webhook posts to.                   |
-| `off`       | `DISCORD_WEBHOOK_URL` is not set.                                   | Set the secret (see [Deploy](./deploy)).                    |
-| `bad-url`   | The secret is not a Discord webhook address.                        | Paste the full webhook URL again; no spaces, no extra path. |
-| `failed`    | Discord, the network or its rate limit said no.                     | Try again later; check the webhook still exists in Discord. |
-| `capped`    | 5 lines were already posted this hour.                              | Wait an hour; the audit lines are still all written.        |
-| (no `post`) | Nothing is posted for this outcome (a drop, a duplicate, an error). | See the next table.                                         |
+| `post`      | Meaning                                                                                                                                                                                                                 | What to do                                                               |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `sent`      | Discord took the line.                                                                                                                                                                                                  | Look in the channel the webhook posts to.                                |
+| `off`       | `DISCORD_WEBHOOK_URL` is not set.                                                                                                                                                                                       | Set the secret (see [Deploy](./deploy)).                                 |
+| `bad-url`   | The secret is not a Discord webhook address.                                                                                                                                                                            | Paste the full webhook URL again; no spaces, no extra path.              |
+| `failed`    | Discord, the network or its rate limit said no. `postWhy` says which: `http-429` (rate limit), `http-404` (the webhook was deleted: make a new one), `http-401` (the webhook's token is wrong), `timeout` or `network`. | Fix what `postWhy` says; a one-off `timeout` or `network` needs nothing. |
+| `capped`    | 5 lines were already posted this hour.                                                                                                                                                                                  | Wait an hour; the audit lines are still all written.                     |
+| (no `post`) | Nothing is posted for this outcome (a drop, a duplicate, an error).                                                                                                                                                     | See the next table.                                                      |
 
 | `outcome` / `reason`                                                       | Why                                                                                                                                 | What to do                                                                                                  |
 | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |

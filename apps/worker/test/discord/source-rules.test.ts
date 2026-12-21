@@ -61,12 +61,13 @@ describe("where the Discord bot's secrets are touched", () => {
 		// discord/low-balance.ts (no network either) and sent from jobs/low-balance.ts; the monthly recap is worded in discord/recap.ts and sent from
 		// jobs/recap.ts. Those three jobs are the only callers of sendText.
 		expect(codeFilesWith(/\bsendText\(/)).toEqual([
-			"email/handler.ts",
 			"jobs/brief.ts",
 			"jobs/low-balance.ts",
 			"jobs/recap.ts",
 			"notify/discord.ts",
 		]);
+		// The bill email handler is the one caller of sendTextWhy (the same post, with the reason it failed).
+		expect(codeFilesWith(/\bsendTextWhy\(/)).toEqual(["email/handler.ts", "notify/discord.ts"]);
 		expect(
 			codeFilesWith(/\bfetch\b/).filter(
 				(file) =>
