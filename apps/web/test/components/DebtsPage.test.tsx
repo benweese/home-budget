@@ -972,9 +972,11 @@ for (const as of ["admin", "member"] as const) {
 		const { root } = await open({ debts: "plan" }, as);
 		const store = card("Sample Store Card").first().element().textContent;
 		expect(store).toContain("Tag: #storecard");
+		// A debt in the plan is a closed account: its card says only a payment lowers it.
 		expect(store).toContain(
-			"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in. Lines dated the day shown or later count.",
+			"A Ledger note with this tag lowers the balance when money goes out. Money coming in is ignored, because the accounts in the plan are closed. Lines dated the day shown or later count.",
 		);
+		expect(store).not.toContain("raises it when money comes in");
 		expect(store).toContain("Balance as of Dec 1, 2026 plus tagged Ledger lines");
 		const plain = card("Example Card").first().element().textContent;
 		expect(plain).not.toContain("Tag:");
@@ -1004,6 +1006,19 @@ test("the form has a visible Tag field with its hint, on every kind", async () =
 			input.outerHTML,
 		).not.toBeNull();
 	}
+});
+
+test("ticking In the plan changes the Tag hint: money in is ignored for a plan debt", async () => {
+	await open({ debts: "plan" }, "admin");
+	await addButton().click();
+	await expect.element(tagField()).toHaveAccessibleDescription(W.tagHint);
+	expect(W.tagHint).toContain("raises it when money comes in");
+	await inPlanBox().click();
+	await expect.element(tagField()).toHaveAccessibleDescription(W.tagHintInPlan);
+	expect(W.tagHintInPlan).toContain("Money coming in is ignored");
+	expect(W.tagHintInPlan).not.toContain("raises");
+	await inPlanBox().click();
+	await expect.element(tagField()).toHaveAccessibleDescription(W.tagHint);
 });
 
 test("a tag typed in the form is saved, and the card shows it", async () => {

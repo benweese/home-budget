@@ -135,6 +135,22 @@ describe("debtLiveCents (MR-485)", () => {
 		expect(debtLiveCents(card, [move("2026-12-05", -100_000)], today)).toBe(0);
 	});
 
+	it("a debt in the plan ignores money in: it neither raises nor lowers the balance, and payments still lower it", () => {
+		const enrolled: Debt = { ...card, planId: "plan-1" };
+		expect(debtLiveCents(enrolled, [move("2026-12-08", 30_000)], today)).toBe(100_000);
+		expect(debtLiveCents(enrolled, [move("2026-12-05", -25_000), move("2026-12-08", 30_000)], today)).toBe(
+			75_000,
+		);
+		// Money in after a payment can't undo it, and a plan debt still floors at $0.00.
+		expect(debtLiveCents(enrolled, [move("2026-12-05", -150_000), move("2026-12-06", 90_000)], today)).toBe(
+			0,
+		);
+		// The same lines on a debt outside the plan: money in raises it.
+		expect(debtLiveCents(card, [move("2026-12-05", -25_000), move("2026-12-08", 30_000)], today)).toBe(
+			105_000,
+		);
+	});
+
 	it("has none for a debt without a tag or one that is paid off", () => {
 		const untagged: Debt = { ...card, tag: undefined };
 		expect(debtLiveCents(untagged, [move("2026-12-05", -1)], today)).toBeUndefined();

@@ -542,21 +542,43 @@ describe("simulatePayoff: debts in a debt management plan (MR-481)", () => {
 		expect(timeline(lots.snowball)).toEqual(timeline(lots.plan).slice(0, timeline(lots.snowball).length));
 	});
 
-	it("freed money goes to the highest plan rate first, then the smaller balance, then the id", () => {
-		// P pays $100.00 and owes $10.00; Q (10%), R (20%) and S (20%, smaller balance) are each paid $10.00 a month.
-		// The $90.00 P frees goes to R? No: S has the same rate as R and the smaller balance, so S first.
+	it("freed money goes to the smallest balance first, then the higher plan rate, then the id", () => {
+		// P pays $100.00 and owes $10.00, so it frees $90.00 (less its interest-free last payment). Q, R and S are each paid $10.00 a month.
+		// S has the smallest balance and the lowest rate: the smallest balance wins over the higher rate.
 		const p = inPlan("p", "revolving", 1_000, 0, 10_000);
 		const q = inPlan("q", "revolving", 100_000, 1000, 1_000);
 		const r = inPlan("r", "revolving", 100_000, 2000, 1_000);
-		const s = inPlan("s", "revolving", 50_000, 2000, 1_000);
+		const s = inPlan("s", "revolving", 50_000, 500, 1_000);
 		const { plan } = run([p, q, r, s], 0);
 		const m1 = plan.steps.at(0)?.payments ?? [];
 		const paid = (id: string) => m1.find((x) => x.debtId === id)?.paidCents;
-		// 9,000 freed: S takes all of it (its balance after interest and minimum is far above), so R and Q stay at their $10.00.
 		expect(paid("p")).toBe(1_000);
 		expect(paid("s")).toBe(1_000 + 9_000);
 		expect(paid("r")).toBe(1_000);
 		expect(paid("q")).toBe(1_000);
+	});
+
+	it("freed money goes to the smaller balance even when a larger one has the higher rate, in avalanche and snowball alike", () => {
+		const p = inPlan("p", "revolving", 1_000, 0, 10_000);
+		const big = inPlan("big", "revolving", 100_000, 2999, 1_000);
+		const small = inPlan("small", "revolving", 20_000, 0, 1_000);
+		const result = run([p, big, small], 0);
+		for (const plan of [result.plan, result.snowball]) {
+			const m1 = plan.steps.at(0)?.payments ?? [];
+			expect(m1.find((x) => x.debtId === "small")?.paidCents).toBe(10_000);
+			expect(m1.find((x) => x.debtId === "big")?.paidCents).toBe(1_000);
+		}
+	});
+
+	it("on the same balance the higher plan rate takes the freed money, then the smaller id", () => {
+		// Equal balances after the month's interest need equal interest: 12% on $500.00 and 0% on $505.00.
+		const p = inPlan("p", "revolving", 1_000, 0, 10_000);
+		const low = inPlan("a-low", "revolving", 50_500, 0, 1_000);
+		const high = inPlan("z-high", "revolving", 50_000, 1200, 1_000);
+		const m1 = run([p, low, high], 0).plan.steps.at(0)?.payments ?? [];
+		// Both stand at $505.00 when the freed money is handed out (50,000 + 500 interest, and 50,500): the rate decides.
+		expect(m1.find((x) => x.debtId === "z-high")?.paidCents).toBe(10_000);
+		expect(m1.find((x) => x.debtId === "a-low")?.paidCents).toBe(1_000);
 	});
 
 	it("a tie on rate and balance goes to the smaller id", () => {

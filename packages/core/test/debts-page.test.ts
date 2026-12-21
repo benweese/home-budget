@@ -684,6 +684,21 @@ describe("a debt with a tag on the page (MR-484, MR-485)", () => {
 		});
 	});
 
+	it("a tagged debt in the plan says only payments lower it: money in is ignored", () => {
+		const enrolled = { ...tagged, id: "e", planId: "plan-1" };
+		const plan = {
+			id: "plan-1",
+			name: "Example Credit Counseling",
+			status: "active" as const,
+			billLinked: true,
+		};
+		const row = debtsPage(snap([enrolled], { plan }), "admin").active.find((r) => r.id === "e");
+		expect(row?.tagHelp).toBe(
+			"A Ledger note with this tag lowers the balance when money goes out. Money coming in is ignored, because the accounts in the plan are closed. Lines dated the day shown or later count.",
+		);
+		expect(row?.tagHelp).not.toContain("raises");
+	});
+
 	it("leaves an untagged debt's words alone", () => {
 		const row = debtsPage(snap([tagged, plain]), "member").active.find((r) => r.id === "p");
 		expect(row).toMatchObject({ asOfText: "Balance as of Dec 1, 2026", tagText: "", tagHelp: "" });

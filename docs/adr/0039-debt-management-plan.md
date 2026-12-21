@@ -17,7 +17,7 @@ household still has debts outside it. The Debts page needs to show both without 
   Only credit cards and loans with an end day can be enrolled, and an enrolled debt has no bill link of its own.
 - **The plan's payment is derived**: the sum of the amounts of its open enrolled debts that still owe something (a $0.00 debt is dropped, as the run drops it). Nothing is stored twice.
 - **Core maths (MR-480 to MR-483).** Enrolled debts are never payoff targets and take no extra money from the pool. Money an
-  enrolled debt frees rolls to the other open enrolled debts (highest plan rate first, then smaller balance, then id), in
+  enrolled debt frees rolls to the other open enrolled debts (smallest balance first, then higher plan rate, then id), in
   avalanche and snowball alike, and never into the outside pool. A household with no plan gets exactly the numbers it had before.
 - **Ending needs every enrolled debt paid off**, and then ends the plan's bill the way paying a debt off does. Paying off an
   enrolled debt touches no bill.
@@ -25,5 +25,7 @@ household still has debts outside it. The Debts page needs to show both without 
 
 ## Consequences
 
-- The rollover rule is an assumption (agencies differ), stated on the page's docs.
+- The rollover rule is an assumption (agencies differ), stated on the page's docs. It is unverified: the owner believes the agency
+  pays smallest to largest but is not sure, so it is a model and the real split is whatever amounts the admin types.
+- An enrolled account is closed: tagged money in is ignored for a plan debt (only payments lower its live balance). A refund-style credit is not modelled.
 - The agency's fee is not modelled; the plan rate is typed, not verified.

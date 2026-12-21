@@ -56,6 +56,8 @@ export const DEBTS_WORDS = {
 	tag: "Tag (optional)",
 	tagHint:
 		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out and raises it when money comes in. Lowercase letters and hyphens only.",
+	tagHintInPlan:
+		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out. Money coming in is ignored, because the accounts in the plan are closed. Lowercase letters and hyphens only.",
 	tagLabel: "Tag",
 	apr: "Yearly rate (%)",
 	aprHint: "For example 24.99. Use 0 if there is none.",

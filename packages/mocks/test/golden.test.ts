@@ -5086,7 +5086,7 @@ describe("Debt management plan (MR-480 to MR-483)", () => {
 
 	rule(
 		"MR-481",
-		"an enrolled debt takes no extra money, and money its plan frees stays in the plan, highest plan rate first",
+		"an enrolled debt takes no extra money, and money its plan frees stays in the plan, smallest balance first",
 		() => {
 			const { plan: main, snowball } = simulatePayoff({
 				today: demoToday,
@@ -5102,11 +5102,11 @@ describe("Debt management plan (MR-480 to MR-483)", () => {
 			expect(line("o", 1)).toMatchObject({ paidCents: 15_000 });
 			// The smallest-balance-first plan treats the plan's debts the same way.
 			expect(snowball.steps.at(0)?.payments.find((p) => p.debtId === "a")?.paidCents).toBe(26_000);
-			// Highest plan rate first, a smaller balance on a tie, then the id.
+			// Smallest balance first (even at a lower rate), the higher plan rate on a tie, then the id. Unverified against the agency: a model.
 			const p = enrolled("p", "P", 1_000, 0, 10_000);
 			const q = enrolled("q", "Q", 100_000, 1000, 1_000);
 			const r = enrolled("r", "R", 100_000, 2000, 1_000);
-			const s = enrolled("s", "S", 50_000, 2000, 1_000);
+			const s = enrolled("s", "S", 50_000, 500, 1_000);
 			const m1 = simulatePayoff({ today: demoToday, debts: [p, q, r, s], extraCents: 0 }).plan.steps.at(0);
 			expect(m1?.payments.find((x) => x.debtId === "s")?.paidCents).toBe(10_000);
 			expect(m1?.payments.find((x) => x.debtId === "r")?.paidCents).toBe(1_000);
@@ -5276,6 +5276,8 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 			expect(
 				debtLiveCents(store, [{ debtId: "store", date: d("2026-12-02"), cents: -90_000 }], d("2026-12-10")),
 			).toBe(0);
+			// A debt in the debt management plan is a closed account: the $30.00 coming in is ignored, the payments still count.
+			expect(debtLiveCents({ ...store, planId: "plan-1" }, moves, d("2026-12-10"))).toBe(20_000);
 		},
 	);
 

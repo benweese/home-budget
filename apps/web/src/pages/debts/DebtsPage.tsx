@@ -769,7 +769,7 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 					<TextField
 						id={idOf("tag")}
 						label={W.tag}
-						hint={W.tagHint}
+						hint={input.inPlan ? W.tagHintInPlan : W.tagHint}
 						value={input.tag}
 						maxLength={31}
 						verbatim

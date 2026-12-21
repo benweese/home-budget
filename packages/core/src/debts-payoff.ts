@@ -15,8 +15,9 @@
  *    goes to the smallest balance first and ignores deadlines, so its warnings show what that costs.
  *
  * 6. A debt in a debt management plan (`planId`, MR-481) is never a target and has its own pool: the plan's payments less what was
- *    just paid, which goes to the other open plan debts, highest rate first (a smaller balance on a tie, then the id), in avalanche
- *    and snowball alike. It never reaches a debt outside the plan, and extra money never reaches one inside it.
+ *    just paid, which goes to the other open plan debts, smallest balance first (the higher plan rate on a tie, then the id), in
+ *    avalanche and snowball alike. That order is a model, not the agency's verified rule. It never reaches a debt outside the plan,
+ *    and extra money never reaches one inside it.
  *
  * Month `m` falls on the same day of the month as `today`, `m` months on (the last day when a month is shorter). A promo purchase is
  * on time when the month it reaches $0 falls on or before its deadline. The month the deferred interest is charged, that month's
@@ -279,14 +280,14 @@ function runPlan(input: PayoffInput, strategy: PayoffStrategy): PayoffPlan {
 		}
 
 		// 6. What the plan's debts left unused (a payment that cleared a debt, a last payment smaller than the amount) stays in the plan:
-		// it goes to the other plan debts still open, highest plan rate first, a smaller balance on a tie, then the id. The same in
-		// avalanche and snowball: the agency decides, not the household. With none open it is not paid to anyone.
+		// it goes to the other plan debts still open, smallest balance first, the higher plan rate on a tie, then the id. The same in
+		// avalanche and snowball: the agency decides, not the household (and this order is unverified: a model). With none open it is not paid to anyone.
 		let planPool = planMinimums - planMinimumsPaid;
 		const planOpen = open
 			.filter((item) => inPlan(item) && item.balance > 0)
 			.sort(
 				(a, b) =>
-					effectiveApr(b) - effectiveApr(a) || a.balance - b.balance || a.debt.id.localeCompare(b.debt.id),
+					a.balance - b.balance || effectiveApr(b) - effectiveApr(a) || a.debt.id.localeCompare(b.debt.id),
 			);
 		for (const item of planOpen) {
 			const pay = Math.min(planPool, item.balance);

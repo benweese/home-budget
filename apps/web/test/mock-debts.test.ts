@@ -441,6 +441,38 @@ describe("the mock's debt tags (MR-484 to MR-487)", () => {
 		expect(await owed(source, id)).toBe(40_000);
 	});
 
+	it("a debt in the plan is a closed account: tagged money in is ignored, a payment still lowers it, and a debt outside the plan rises", async () => {
+		const source = admin({ debts: "plan" });
+		const store = (await source.debts(0)).snapshot.debts.find((d) => d.tag === "storecard");
+		const before = store?.balanceCents ?? 0;
+		expect((await pay(source, "Agency #storecard", "120.00", "2026-12-03")).ok).toBe(true);
+		expect(await owed(source, store?.id ?? "")).toBe(before - 12_000);
+		const credit = await source.addTransaction({
+			direction: "in",
+			amountText: "50.00",
+			note: "Credit #storecard",
+			date: "2026-12-03",
+			envelopeId: "",
+			private: false,
+			requestId: rid(),
+		});
+		expect(credit.ok).toBe(true);
+		expect(await owed(source, store?.id ?? "")).toBe(before - 12_000);
+		// The same money in on a debt outside the plan raises it.
+		const open = await source.addDebt({ requestId: rid(), debt: { ...tagged, tag: "opencard" } });
+		const id = open.result === "saved" ? open.debtId : "";
+		await source.addTransaction({
+			direction: "in",
+			amountText: "50.00",
+			note: "Charge #opencard",
+			date: "2026-12-03",
+			envelopeId: "",
+			private: false,
+			requestId: rid(),
+		});
+		expect(await owed(source, id)).toBe(50_000 + 5_000);
+	});
+
 	it("saving a debt again with its live balance or a new tag starts the count from today", async () => {
 		const source = admin({ debts: "plan" });
 		const read = await source.debts(0);

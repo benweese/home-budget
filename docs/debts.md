@@ -38,7 +38,7 @@ A debt may have a **tag**, so Ledger payments and charges tagged with it move th
   hyphens, up to 30 characters). It must mean nothing else yet: an envelope's, a fund's, a person's, `#none`, a word on the tag list or another debt's is refused in
   plain words under the field, and a private envelope's word is refused without saying what it is. A paid-off debt keeps its tag. **The family loan takes none.**
 - **Live balance:** a tagged debt shows **the balance that was typed plus the tagged Ledger lines dated on the day it was typed or later, up to today**. Money out of
-  checking with the tag is a payment and lowers it; money in raises it (an assumption: a charge or the reversal of a payment). The typed number is what was owed before the day shown, so a line dated that day or later counts and a line from the day before is already in it (a payment logged on the typed day before the save counts twice: type the balance as it stood before that day's lines, or save first). A Planned line and a line after today wait, and the page holds the balance at $0.00. The card says "Balance as of Dec 1, 2026 plus tagged Ledger lines",
+  checking with the tag is a payment and lowers it; money in raises it (an assumption: a charge or the reversal of a payment). **A debt in the debt management plan is a closed account:** only a payment lowers it, and tagged money in is ignored (it neither raises nor lowers it); its card and the form say so. The typed number is what was owed before the day shown, so a line dated that day or later counts and a line from the day before is already in it (a payment logged on the typed day before the save counts twice: type the balance as it stood before that day's lines, or save first). A Planned line and a line after today wait, and the page holds the balance at $0.00. The card says "Balance as of Dec 1, 2026 plus tagged Ledger lines",
   shows the tag and one line on what it does.
 - **One payment, many debts:** a note splits an amount by tag as it does for envelopes: `Agency payment #plana:120 #planb` on $200.00 puts $120.00 on Plan A and $80.00
   on Plan B (the bare tag takes the rest, the parts must add up). A debt's tag in a split takes its part out of the envelopes, like `#none`.
@@ -58,7 +58,7 @@ A debt management plan is one monthly payment to an agency, which splits it acro
 - **The plan's payment** is the sum of the monthly amounts of its open debts that still owe something (a $0.00 debt drops out). The plan section shows it, the date the plan is debt free, the interest inside the plan
   and each debt's rate, amount and payoff.
 - **The plan and the rest:** debts in the plan are never the target of extra money. When one of them is paid off, its amount rolls to the other open debts in the
-  plan (highest plan rate first, then the smaller balance), never to the debts outside it. A household with no plan gets the same dates it did before.
+  plan (**smallest balance first**, then the higher plan rate), never to the debts outside it. That order is **unverified** against how the agency really does it (it is believed to go smallest to largest) and is only a model: the real split is whatever amounts you type. A household with no plan gets the same dates it did before.
 - **End plan** (admin) is available once every debt in the plan is paid off; it asks first, on the page, then ends the plan's bill. An ended plan stays on record
   and can't be changed. Marking a plan debt paid off touches no bill.
 - Everyone reads the plan; only the admin changes it.
@@ -168,7 +168,7 @@ Debts live in the `debts` table (migration 0048; the tag column, migration 0053)
 ### Known limits
 
 - **Debt management plan:** the agency's fee is not modelled; the plan rate and amount are typed, not verified against the agency; the rollover rule (a freed amount goes
-  to the other open debts in the plan, highest plan rate first) is an assumption; there is one active plan at a time; interest is estimated at the typed rates; no note
+  to the other open debts in the plan, smallest balance first, then the higher plan rate) is an assumption and is **unverified** against the agency (the owner believes smallest to largest but is not sure), so it is only a model and the real split is whatever amounts are typed; there is one active plan at a time; interest is estimated at the typed rates; no note
   is made when the plan's bill amount differs from the sum of its debts.
 
 - A debt does not create its payment rule: it has no payment day, so adding a rule stays on the Recurring items page and the debt only links to it.
@@ -184,7 +184,8 @@ Debts live in the `debts` table (migration 0048; the tag column, migration 0053)
   - A line dated before the day the balance was typed is not counted, and a line after today waits. A line dated the typed day counts, so one logged on that day before the save and also in the typed number is counted twice (the line has no time of day to tell them apart).
   - A `charged` or `pending` line counts like a posted one; only a Planned line waits.
   - A line in a private envelope still moves a debt's balance; only numbers leave, nothing readable.
-  - Money in raising a debt is an assumption about what a charge looks like in checking. A line that got into the table another way (the history import, the bank) is read
+  - A debt in the debt management plan ignores tagged money in (an enrolled account is closed), so a refund-style credit that should lower it is not modelled.
+  - Money in raising a debt outside the plan is an assumption about what a charge looks like in checking. A line that got into the table another way (the history import, the bank) is read
     the same way, but a note whose split doesn't add up moves nothing (the Ledger refuses to save one).
   - An overpaid debt shows $0.00 and is saved as $0.00 if the debt is changed.
   - A debt's tag can't be a word that a Settings spelling already gives an envelope or a person (it is refused in words), but the Settings spelling check doesn't know debt tags: a spelling added later that matches a debt's tag is read as the envelope's.

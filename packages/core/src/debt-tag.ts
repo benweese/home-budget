@@ -12,7 +12,7 @@ import type { EntryStatus } from "./entries.ts";
 import { familyLoanOwed } from "./family-loan.ts";
 import { readNoteTags, tagKey, type TagVocabulary } from "./tags.ts";
 
-/** What one Ledger line does to one debt: below 0 lowers the balance (a payment), above 0 raises it. */
+/** What one Ledger line does to one debt: below 0 lowers the balance (a payment), above 0 raises it (a debt outside the plan only). */
 export interface DebtTagMove {
 	readonly debtId: string;
 	readonly date: IsoDate;
@@ -29,7 +29,7 @@ export interface DebtTagEntry {
 
 /**
  * What a line does to each debt its note names (MR-485, MR-486). A Planned line hasn't happened and a zero line moves nothing. Money
- * out is a payment and lowers the debt by that debt's part; money in raises it. The note is read with the household's whole
+ * out is a payment and lowers the debt by that debt's part; money in raises it (but {@link debtLiveCents} ignores it for a debt in the plan). The note is read with the household's whole
  * vocabulary (envelopes and people too), because a bare tag takes what the other parts leave: `#groceries:30 #examplecard` on $100.00
  * puts $70.00 on the card. A note whose split doesn't work out moves nothing.
  */
@@ -50,14 +50,18 @@ export function debtTagMoves(entry: DebtTagEntry, vocabulary: TagVocabulary): De
  * What a tagged debt owes on `today`: its typed balance as of its day, plus its moves dated on that day or later and up to today (the
  * number typed is what was owed before that day's lines; a line from the day before is already in it), held at $0.00 (a debt is never below zero). None for a debt that has
  * no tag or is paid off: its balance is what was typed.
+ *
+ * A debt enrolled in the debt management plan (`planId`) is a closed account (MR-485): only money out lowers it, and money in is ignored
+ * (it neither raises nor lowers it). A refund-style credit is not modelled. A debt outside the plan: money in raises it.
  */
 export function debtLiveCents(
-	debt: Pick<Debt, "id" | "status" | "tag" | "balanceCents" | "balanceAsOf">,
+	debt: Pick<Debt, "id" | "status" | "tag" | "balanceCents" | "balanceAsOf" | "planId">,
 	moves: readonly DebtTagMove[],
 	today: IsoDate,
 ): number | undefined {
 	if (debt.status !== "active" || debt.tag === undefined) return undefined;
-	const own = moves.filter((m) => m.debtId === debt.id);
+	const closed = debt.planId !== undefined;
+	const own = moves.filter((m) => m.debtId === debt.id && !(closed && m.cents > 0));
 	// The shared helper counts moves strictly after `from`, so starting it a day early counts the day shown too: a payment dated that day and
 	// logged after the save counts, and a line from the day before (already in the typed number) does not.
 	const owed = familyLoanOwed(

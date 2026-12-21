@@ -403,3 +403,35 @@ describe("what a debt tag leaks (masking)", () => {
 		expect(vocabulary).not.toContain("hushword");
 	});
 });
+
+describe("a debt in the plan is a closed account (MR-485)", () => {
+	test("tagged money out lowers it, tagged money in is ignored, and a debt outside the plan still rises with money in", async () => {
+		if ((await read()).snapshot.plan === undefined) {
+			await send("gomez", "POST", "/api/debts/plan", { requestId: requestId(), name: "Example Counseling" });
+		}
+		const planId = (await read()).snapshot.plan?.id ?? "";
+		const closed = await added(
+			{
+				...CARD,
+				name: "Closed Card",
+				tag: "closedcard",
+				balanceCents: 50_000,
+				aprBp: 1200,
+				minimumCents: 10_000,
+			},
+			{ planId },
+		);
+		const open = await added({ ...CARD, name: "Open Card", tag: "opencard", balanceCents: 50_000 });
+		await line("2026-12-04", -20_000, "Payment #closedcard");
+		await line("2026-12-05", 3_000, "Credit #closedcard"); // money in: ignored in the plan
+		await line("2026-12-04", -20_000, "Payment #opencard");
+		await line("2026-12-05", 3_000, "Charge #opencard"); // money in: raises outside the plan
+		expect((await debtOf(closed, "gomez", NOW_DEC10)).balanceCents).toBe(30_000);
+		expect((await debtOf(open, "gomez", NOW_DEC10)).balanceCents).toBe(33_000);
+		// Money in alone never lifts a plan debt, and the floor holds.
+		await line("2026-12-06", 9_000, "More credit #closedcard");
+		expect((await debtOf(closed, "morticia", NOW_DEC10)).balanceCents).toBe(30_000);
+		await line("2026-12-07", -90_000, "Overpaid #closedcard");
+		expect((await debtOf(closed, "gomez", NOW_DEC10)).balanceCents).toBe(0);
+	});
+});
