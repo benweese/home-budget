@@ -24,6 +24,7 @@ import * as t from "../db/schema.ts";
 import { BILL_EMAIL_TABLE } from "./audit.ts";
 
 /** The reserved person the email's changes are attributed to (created on first use, `ensureSystemPerson`). Never a login. */
+// `role: "admin"` only satisfies `Viewer`; the stored row has no role (no login) and is archived (see `ensureSystemPerson`).
 export const SYSTEM_EMAIL_PERSON: Viewer = {
 	id: "system-bob-email",
 	name: "Bob (from email)",
@@ -42,7 +43,7 @@ export interface OccurrenceResult {
  * list, a picker, a tag or a count. Written here, only when a bill is about to be set, so no migration or seed carries a person that
  * is not one.
  */
-async function ensureSystemPerson(db: Db, at: string): Promise<void> {
+export async function ensureSystemPerson(db: Db, at: string): Promise<void> {
 	await db.insert(t.people).select(
 		sql`SELECT ${SYSTEM_EMAIL_PERSON.id}, ${SYSTEM_EMAIL_PERSON.name}, NULL, 'bob-from-email', NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${at}, ${at}
 			WHERE NOT EXISTS (SELECT 1 FROM people WHERE id = ${SYSTEM_EMAIL_PERSON.id})`,

@@ -20,6 +20,7 @@ import {
 	loadBillItems,
 	type InboundEmail,
 } from "../../src/email/handler.ts";
+import { ensureSystemPerson } from "../../src/email/occurrence.ts";
 import app from "../../src/index.ts";
 import type { Fetch } from "../../src/simplefin/client.ts";
 import { localBindings, seedApi } from "../api/helpers.ts";
@@ -763,6 +764,8 @@ describe("the real writer sets that month's amount (MR-340)", () => {
 	test("a month with no open date writes nothing and says so", async () => {
 		const spy = spyFetch();
 		const m = mail({ body: "Amount due: $84.13\nDue Dec 15, 2026" });
+		await ensureSystemPerson(createDb(env.DB), AT);
+		const before = (await changes()).length;
 		await createDb(env.DB).insert(t.occurrenceChanges).values({
 			requestId: "skip-test",
 			recurringId: POWER,
@@ -773,10 +776,12 @@ describe("the real writer sets that month's amount (MR-340)", () => {
 		});
 		expect(await handleReal(m, bindings(), { now: NOW })).toBe("proposed");
 		expect(said(spy)[0]).toContain("isn't open on the Lynx Ledger");
-		expect(await changes()).toHaveLength(2);
+		expect(await changes()).toHaveLength(before + 1);
 	});
 
 	test("the reserved person is archived and has no login, so no list shows it", async () => {
+		await ensureSystemPerson(createDb(env.DB), AT);
+		await ensureSystemPerson(createDb(env.DB), AT);
 		const person = await createDb(env.DB)
 			.select()
 			.from(t.people)
