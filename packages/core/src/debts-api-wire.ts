@@ -373,6 +373,8 @@ export const debtPlanWriteResultSchema: z.ZodType<DebtPlanWriteResult> = z.union
 
 export const DEBT_PLAN_STALE_WORDS =
 	"This plan was changed since you opened it. Reload the page and try again.";
+export const DEBT_PLAN_STALE_BILL_ENDED_WORDS =
+	"The plan changed while it was ending, so it is still active, but its bill has already ended. Reload the page, then link a bill again under Change the plan if the payments go on.";
 export const DEBT_PLAN_GONE_WORDS = "That plan is not there any more.";
 export const DEBT_PLAN_ENDED_WORDS = "This plan has ended, so it can no longer be changed.";
 export const DEBT_PLAN_TAKEN_WORDS =

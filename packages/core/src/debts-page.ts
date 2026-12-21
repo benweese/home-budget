@@ -15,7 +15,7 @@ import {
 	type PromoReminder,
 } from "./debts.ts";
 import { planSummary, type DebtPlan } from "./debt-plans.ts";
-import { monthsText, simulatePayoff, type PayoffPlan } from "./debts-payoff.ts";
+import { monthsText, PAYOFF_MAX_MONTHS, simulatePayoff, type PayoffPlan } from "./debts-payoff.ts";
 import { daysBetween, type IsoDate } from "./dates.ts";
 import { formatMoney } from "./format.ts";
 
@@ -205,7 +205,7 @@ const rateOf = (debt: Debt): string => {
 export const TAGGED_BALANCE_WORDS = " plus tagged Ledger lines";
 /** What a tag does, in one line (MR-485). */
 export const DEBT_TAG_HELP =
-	"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in.";
+	"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in. Lines dated the day shown or later count.";
 
 const daysWord = (n: number): string => `${String(n)} ${n === 1 ? "day" : "days"}`;
 
@@ -380,7 +380,7 @@ function planSectionOf(snapshot: DebtsSnapshot, payoff: PayoffSummary | null): D
 		state === "none"
 			? "No debt is in this plan yet."
 			: state === "never"
-				? `At these monthly amounts, the plan is not paid off in ${String(Math.floor(summary.months / 12))} years.`
+				? `At these monthly amounts, the plan is not paid off in ${String(Math.floor(PAYOFF_MAX_MONTHS / 12))} years.`
 				: `The plan is paid off in ${monthsText(summary.months)}${free === undefined ? "" : `, by ${dayWords(free)}`}.`;
 	const canEnd = enrolled.length === 0;
 	return {

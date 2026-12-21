@@ -62,7 +62,7 @@ export interface PlanDebtLine {
 export interface DebtPlanSummary {
 	/** "paid_off": every enrolled debt clears. "never": one or more does not. "none": no enrolled debt owes anything. */
 	readonly status: "paid_off" | "never" | "none";
-	/** What the one monthly payment adds up to: the amounts of the enrolled active debts. */
+	/** What the one monthly payment adds up to: the amounts of the enrolled active debts that still owe something. */
 	readonly monthlyPaymentCents: number;
 	/** Months until the plan's last debt is $0 (the payoff plan's cap when it never is; 0 for none). */
 	readonly months: number;
@@ -87,8 +87,9 @@ export function planSummary(input: {
 	readonly plan: PayoffPlan;
 }): DebtPlanSummary {
 	const mine = input.debts.filter((d) => d.planId === input.planId && d.status === "active");
-	const monthlyPaymentCents = mine.reduce((sum, d) => sum + d.minimumCents, 0);
 	const owing = mine.filter((d) => d.balanceCents > 0 && d.minimumCents > 0);
+	// Only an open debt that still owes counts: the run drops a $0.00 debt and stops rolling its amount, so the sum matches it.
+	const monthlyPaymentCents = owing.reduce((sum, d) => sum + d.minimumCents, 0);
 	if (owing.length === 0) {
 		return {
 			status: "none",

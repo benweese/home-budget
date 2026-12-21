@@ -37,9 +37,8 @@ A debt may have a **tag**, so Ledger payments and charges tagged with it move th
 - **Set it** (admin) in the add or change form: **Tag (optional)**, a hint under it and the word without the `#`. It has the tag list's shape (lower case letters and
   hyphens, up to 30 characters). It must mean nothing else yet: an envelope's, a fund's, a person's, `#none`, a word on the tag list or another debt's is refused in
   plain words under the field, and a private envelope's word is refused without saying what it is. A paid-off debt keeps its tag. **The family loan takes none.**
-- **Live balance:** a tagged debt shows **the balance that was typed plus the tagged Ledger lines dated after the day it was typed, up to today**. Money out of
-  checking with the tag is a payment and lowers it; money in raises it (an assumption: a charge or the reversal of a payment). A line on the typed day is already in
-  the number, a Planned line and a line after today wait, and the page holds the balance at $0.00. The card says "Balance as of Dec 1, 2026 plus tagged Ledger lines",
+- **Live balance:** a tagged debt shows **the balance that was typed plus the tagged Ledger lines dated on the day it was typed or later, up to today**. Money out of
+  checking with the tag is a payment and lowers it; money in raises it (an assumption: a charge or the reversal of a payment). The typed number is what was owed before the day shown, so a line dated that day or later counts and a line from the day before is already in it (a payment logged on the typed day before the save counts twice: type the balance as it stood before that day's lines, or save first). A Planned line and a line after today wait, and the page holds the balance at $0.00. The card says "Balance as of Dec 1, 2026 plus tagged Ledger lines",
   shows the tag and one line on what it does.
 - **One payment, many debts:** a note splits an amount by tag as it does for envelopes: `Agency payment #plana:120 #planb` on $200.00 puts $120.00 on Plan A and $80.00
   on Plan B (the bare tag takes the rest, the parts must add up). A debt's tag in a split takes its part out of the envelopes, like `#none`.
@@ -56,7 +55,7 @@ A debt management plan is one monthly payment to an agency, which splits it acro
 - **Put a debt in the plan** by ticking "In the &lt;plan name&gt; plan" when adding or changing a credit card or a loan with an end day. The rate and
   monthly payment you type then are the plan's ("Rate in the plan (%)", "Monthly amount in the plan"; a rate of 0 is fine), and a bill link of the
   debt's own is not offered. Unticking only takes the debt out of the plan.
-- **The plan's payment** is the sum of its open debts' monthly amounts. The plan section shows it, the date the plan is debt free, the interest inside the plan
+- **The plan's payment** is the sum of the monthly amounts of its open debts that still owe something (a $0.00 debt drops out). The plan section shows it, the date the plan is debt free, the interest inside the plan
   and each debt's rate, amount and payoff.
 - **The plan and the rest:** debts in the plan are never the target of extra money. When one of them is paid off, its amount rolls to the other open debts in the
   plan (highest plan rate first, then the smaller balance), never to the debts outside it. A household with no plan gets the same dates it did before.
@@ -177,15 +176,18 @@ Debts live in the `debts` table (migration 0048; the tag column, migration 0053)
 - Two presses at once on different request ids can both pass the check; the second is `stale` in SQL (the row changed), never a double write.
 - The audit history page lists debt changes under "Other".
 - The balance is typed by the owner (there is no bank link for it); the plan runs on the balance as entered.
+- Ending a debt management plan ends its bill first, then the plan. The plan's own write is refused in SQL while any debt in it is open; the check is repeated right before the bill is ended, and if a debt is put in the plan in between, the answer says the plan stays active and its bill has already ended (link a bill again under Change the plan).
 - Marking a debt paid off ends its recurring item first, then writes the debt. If the debt write then loses a race (the debt changed in between), the bill stays ended and the debt stays active; a retry finds the bill already ended and finishes the debt.
 - A debt's link to a bill is checked when it is made or changed. Once saved, a bill later removed on the Recurring page does not block edits to the debt; paying the debt off finds nothing to end.
 - **Debt tags:**
   - Only the line's own note counts (a person's note on a line never moves a debt, MR-270), so a bank line needs its note fixed to carry the tag.
-  - A line from before the tag was saved, or on the day the balance was typed, is not counted; a line after today waits.
+  - A line dated before the day the balance was typed is not counted, and a line after today waits. A line dated the typed day counts, so one logged on that day before the save and also in the typed number is counted twice (the line has no time of day to tell them apart).
+  - A `charged` or `pending` line counts like a posted one; only a Planned line waits.
+  - A line in a private envelope still moves a debt's balance; only numbers leave, nothing readable.
   - Money in raising a debt is an assumption about what a charge looks like in checking. A line that got into the table another way (the history import, the bank) is read
     the same way, but a note whose split doesn't add up moves nothing (the Ledger refuses to save one).
   - An overpaid debt shows $0.00 and is saved as $0.00 if the debt is changed.
-  - A word that a Settings spelling later gives to an envelope is read as the envelope's (the spelling check doesn't know debt tags).
+  - A debt's tag can't be a word that a Settings spelling already gives an envelope or a person (it is refused in words), but the Settings spelling check doesn't know debt tags: a spelling added later that matches a debt's tag is read as the envelope's.
   - Two admins saving the same new tag at once: the unique index holds, but the loser sees an error, not the words.
   - The mock Tags page's list of words doesn't show a debt's tag.
 - **Family loan:** a move dated on the day the balance was typed counts as already in that number, so a loan line added later for that same day isn't counted (also true after saving the debt again, which retypes the balance as of today). Saving from a stale form keeps the number it showed. An overpaid loan shows $0.00 here and is saved as $0.00 if the debt is edited. Two admins marking a family loan at once: the table's unique index holds, but the loser sees an error, not the words.

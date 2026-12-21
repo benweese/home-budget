@@ -109,11 +109,21 @@ describe("debtLiveCents (MR-485)", () => {
 		expect(debtLiveCents(card, [move("2026-12-05", -25_000), move("2026-12-08", 1_000)], today)).toBe(76_000);
 	});
 
-	it("does not count a move on the day the balance was typed, or after today", () => {
-		expect(debtLiveCents(card, [move("2026-12-01", -25_000)], today)).toBe(100_000);
+	it("counts a move on the day shown (a payment logged after the save), not the day before, nor after today", () => {
+		// Typed on Dec 1: the number is the balance before that day's lines, so a Dec 1 payment logged after the save counts.
+		expect(debtLiveCents(card, [move("2026-12-01", -25_000)], today)).toBe(75_000);
+		// A line from the day before is already in the typed number.
+		expect(debtLiveCents(card, [move("2026-11-30", -25_000)], today)).toBe(100_000);
 		expect(debtLiveCents(card, [move("2026-12-11", -25_000)], today)).toBe(100_000);
 		expect(debtLiveCents(card, [move("2026-12-02", -1)], today)).toBe(99_999);
 		expect(debtLiveCents(card, [move("2026-12-10", -1)], today)).toBe(99_999);
+	});
+
+	it("counts a payment dated today when the balance was saved today", () => {
+		const savedToday: Debt = { ...card, balanceAsOf: today };
+		expect(debtLiveCents(savedToday, [move("2026-12-10", -4_000), move("2026-12-09", -9_000)], today)).toBe(
+			96_000,
+		);
 	});
 
 	it("counts only the debt's own moves", () => {

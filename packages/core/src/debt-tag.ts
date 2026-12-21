@@ -5,7 +5,7 @@
  * ({@link familyLoanOwed}): a typed balance as of a day, plus the moves after that day up to today.
  */
 
-import type { IsoDate } from "./dates.ts";
+import { addDays, type IsoDate } from "./dates.ts";
 import type { Debt } from "./debts.ts";
 import { takenWordProblem, tidyTagName, tagNameProblem, type TagWord } from "./defined-tags.ts";
 import type { EntryStatus } from "./entries.ts";
@@ -47,8 +47,8 @@ export function debtTagMoves(entry: DebtTagEntry, vocabulary: TagVocabulary): De
 }
 
 /**
- * What a tagged debt owes on `today`: its typed balance as of its day, plus its moves dated after that day and up to today (a line
- * on the day the balance was typed is already in that number), held at $0.00 (a debt is never below zero). None for a debt that has
+ * What a tagged debt owes on `today`: its typed balance as of its day, plus its moves dated on that day or later and up to today (the
+ * number typed is what was owed before that day's lines; a line from the day before is already in it), held at $0.00 (a debt is never below zero). None for a debt that has
  * no tag or is paid off: its balance is what was typed.
  */
 export function debtLiveCents(
@@ -58,7 +58,13 @@ export function debtLiveCents(
 ): number | undefined {
 	if (debt.status !== "active" || debt.tag === undefined) return undefined;
 	const own = moves.filter((m) => m.debtId === debt.id);
-	const owed = familyLoanOwed([{ from: debt.balanceAsOf, cents: debt.balanceCents }], own, today);
+	// The shared helper counts moves strictly after `from`, so starting it a day early counts the day shown too: a payment dated that day and
+	// logged after the save counts, and a line from the day before (already in the typed number) does not.
+	const owed = familyLoanOwed(
+		[{ from: addDays(debt.balanceAsOf, -1), cents: debt.balanceCents }],
+		own,
+		today,
+	);
 	return owed === undefined ? undefined : Math.max(0, owed);
 }
 

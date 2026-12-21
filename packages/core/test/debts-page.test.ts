@@ -680,7 +680,7 @@ describe("a debt with a tag on the page (MR-484, MR-485)", () => {
 			asOfText: "Balance as of Dec 1, 2026 plus tagged Ledger lines",
 			tagText: "#examplecard",
 			tagHelp:
-				"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in.",
+				"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in. Lines dated the day shown or later count.",
 		});
 	});
 

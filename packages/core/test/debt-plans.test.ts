@@ -171,6 +171,14 @@ describe("planSummary (MR-482)", () => {
 		]);
 		expect(summary.monthlyPaymentCents).toBe(35_000);
 	});
+	it("the payment adds up only the enrolled debts that are open and owe something (a $0.00 one is dropped, as the run drops it)", () => {
+		const zero = enrolled("zero", 0, 1200, 12_000);
+		const summary = planSummary({ planId: "plan-1", debts: [a, b, zero], plan: run([a, b, zero]).plan });
+		expect(summary.monthlyPaymentCents).toBe(30_000);
+		expect(summary.debts.map((x) => x.debtId)).toEqual(["b", "a"]);
+		const onlyZero = planSummary({ planId: "plan-1", debts: [zero], plan: run([zero]).plan });
+		expect(onlyZero).toMatchObject({ status: "none", monthlyPaymentCents: 0 });
+	});
 	it("no enrolled debt that owes anything is status none, with no date", () => {
 		const summary = planSummary({ planId: "plan-1", debts: [o], plan: run([o]).plan });
 		expect(summary).toMatchObject({
@@ -190,10 +198,10 @@ describe("planSummary (MR-482)", () => {
 		expect(summary.debts.map((x) => x.debtId)).toEqual(["a"]);
 		expect(summary.months).toBe(2);
 	});
-	it("an enrolled debt with nothing owed adds to the payment but has no line or date", () => {
+	it("an enrolled debt with nothing owed adds nothing to the payment and has no line or date", () => {
 		const clear = enrolled("clear", 0, 0, 5_000);
 		const summary = planSummary({ planId: "plan-1", debts: [a, clear], plan: run([a, clear]).plan });
-		expect(summary.monthlyPaymentCents).toBe(25_000);
+		expect(summary.monthlyPaymentCents).toBe(20_000);
 		expect(summary.debts.map((x) => x.debtId)).toEqual(["a"]);
 	});
 	it("a tie on the day and the rate goes by name, then id", () => {

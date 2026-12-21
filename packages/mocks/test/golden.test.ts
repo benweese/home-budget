@@ -5253,7 +5253,7 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 
 	rule(
 		"MR-485",
-		"tagged lines after the typed day, up to today, move the live balance; $0.00 at least",
+		"tagged lines from the typed day on, up to today, move the live balance; $0.00 at least",
 		() => {
 			const moves = [
 				line("2026-12-01", -10_000, "Payment #examplecard"),
@@ -5262,11 +5262,11 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 				line("2026-12-08", -9_000, "Payment #examplecard", "planned"),
 				line("2026-12-11", -7_000, "Payment #examplecard"),
 			].flatMap((entry) => debtTagMoves(entry, vocabulary));
-			expect(debtLiveCents(store, moves, d("2026-12-10"))).toBe(33_000);
+			expect(debtLiveCents(store, moves, d("2026-12-10"))).toBe(23_000);
 			const card = debtsPage(
 				{
 					today: d("2026-12-10"),
-					debts: [{ ...store, balanceCents: 33_000 }],
+					debts: [{ ...store, balanceCents: 23_000 }],
 					extraCents: 0,
 					paychecksLeft: {},
 				},

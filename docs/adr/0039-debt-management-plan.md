@@ -15,7 +15,7 @@ household still has debts outside it. The Debts page needs to show both without 
 - **Enrolment is a column on the debt** (`debts.plan_id`), written by the existing add and change writes. An enrolled debt
   keeps its own rate and monthly amount fields, now holding what the agency gave: the plan rate and the plan amount.
   Only credit cards and loans with an end day can be enrolled, and an enrolled debt has no bill link of its own.
-- **The plan's payment is derived**: the sum of its open enrolled debts' amounts. Nothing is stored twice.
+- **The plan's payment is derived**: the sum of the amounts of its open enrolled debts that still owe something (a $0.00 debt is dropped, as the run drops it). Nothing is stored twice.
 - **Core maths (MR-480 to MR-483).** Enrolled debts are never payoff targets and take no extra money from the pool. Money an
   enrolled debt frees rolls to the other open enrolled debts (highest plan rate first, then smaller balance, then id), in
   avalanche and snowball alike, and never into the outside pool. A household with no plan gets exactly the numbers it had before.
