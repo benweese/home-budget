@@ -115,6 +115,16 @@ import type {
 	DebtPlanWriteResult,
 	DebtsResponse,
 	DebtWriteResult,
+	TaxesResponse,
+	TaxItemArchiveBody,
+	TaxItemCreateBody,
+	TaxItemEditBody,
+	TaxItemStatusBody,
+	TaxItemValuesBody,
+	TaxWriteResult,
+	TaxYearCreateBody,
+	TaxYearEditBody,
+	TaxYearResultBody,
 	FundCorrectionBody,
 	FundGoalBody,
 	FundGoalResult,
@@ -901,6 +911,34 @@ export interface DataSource {
 	addDebtPlan(body: DebtPlanCreateBody): Promise<DebtPlanWriteResult>;
 	editDebtPlan(id: string, body: DebtPlanEditBody): Promise<DebtPlanWriteResult>;
 	endDebtPlan(id: string, body: DebtPlanEndBody): Promise<DebtPlanWriteResult>;
+	/**
+	 * Everything the Taxes page reads (both roles, the household's one set of tax years): the snapshot core's `taxesPage` ran on, the
+	 * page for the viewer's role (`page.canEdit` says whether the buttons show), and by form id and for the year what to send back as
+	 * `basis` with a change. `taxYear` is the year to show; left out, the newest. A year that has not been started shows no year.
+	 * Everyone reads the checklist and the year's result; **only the admin's answer carries the numbers copied off the forms** (a Member's
+	 * has none, anywhere: the Worker strips them). Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	taxes(taxYear?: number): Promise<TaxesResponse>;
+	/**
+	 * Starts a tax year (admin only: a Member's call rejects with {@link DataSourceError} status 403). Its forms are copied from the
+	 * newest earlier year as expected, without their numbers. Comes back `saved` or `refused` (core's `taxYearCheck` words), both
+	 * answers and not errors. Hand in the `requestId` of the press so a retry writes once.
+	 */
+	startTaxYear(body: TaxYearCreateBody): Promise<TaxWriteResult>;
+	/** Changes (or, with "", clears) a year's appointment (admin only). `basis` is the page's `yearMeta.basis` as read. */
+	editTaxYear(body: TaxYearEditBody): Promise<TaxWriteResult>;
+	/** Types the year's result, refund or owed with whole cents, or clears it with `result: null` (admin only). Everyone reads it. */
+	saveTaxYearResult(body: TaxYearResultBody): Promise<TaxWriteResult>;
+	/** Adds a form to a year (admin only): expected, no numbers. Checked again by core's `taxItemCheck`. */
+	addTaxItem(body: TaxItemCreateBody): Promise<TaxWriteResult>;
+	/** Changes a form's name, holder and "where it lives" note (admin only; its kind never changes). `basis` is the form's `items[id].basis`. */
+	editTaxItem(id: string, body: TaxItemEditBody): Promise<TaxWriteResult>;
+	/** Moves a form one step: expected, received, entered (admin only). Entering needs the numbers saved (core's `moveTaxStatus`). */
+	moveTaxItem(id: string, body: TaxItemStatusBody): Promise<TaxWriteResult>;
+	/** Saves the numbers copied off a form (admin only), checked by core's `taxValuesCheck`; the status stays as it is. */
+	saveTaxValues(id: string, body: TaxItemValuesBody): Promise<TaxWriteResult>;
+	/** Removes a form from its year's list (admin only): the row stays on the server, so nothing is lost for good. */
+	removeTaxItem(id: string, body: TaxItemArchiveBody): Promise<TaxWriteResult>;
 	/**
 	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
 	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and

@@ -4343,6 +4343,328 @@
           "value": "(\"tags\".\"archived_at\" IS NULL OR (substr(\"tags\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"tags\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tags\".\"archived_at\", 1, 10)) IS substr(\"tags\".\"archived_at\", 1, 10)\n\t\tAND substr(\"tags\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tags\".\"archived_at\", 12, 8)) IS substr(\"tags\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"tags\".\"archived_at\") = 20 AND substr(\"tags\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tags\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"tags\".\"archived_at\", 20, 1) = '.' AND substr(\"tags\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tags\".\"archived_at\", 21, length(\"tags\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
         }
       }
+    },
+    "tax_items": {
+      "name": "tax_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "year_id": {
+          "name": "year_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "form_kind": {
+          "name": "form_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "holder": {
+          "name": "holder",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'expected'"
+        },
+        "where_it_lives": {
+          "name": "where_it_lives",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "values_json": {
+          "name": "values_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "carried_from": {
+          "name": "carried_from",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "tax_items_label_idx": {
+          "name": "tax_items_label_idx",
+          "columns": [
+            "year_id",
+            "form_kind",
+            "lower(\"label\")"
+          ],
+          "isUnique": true,
+          "where": "\"tax_items\".\"archived_at\" IS NULL"
+        },
+        "tax_items_year_idx": {
+          "name": "tax_items_year_idx",
+          "columns": [
+            "year_id",
+            "position"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "tax_items_year_id_tax_years_id_fk": {
+          "name": "tax_items_year_id_tax_years_id_fk",
+          "tableFrom": "tax_items",
+          "tableTo": "tax_years",
+          "columnsFrom": [
+            "year_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tax_items_created_by_people_id_fk": {
+          "name": "tax_items_created_by_people_id_fk",
+          "tableFrom": "tax_items",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "tax_items_form_kind": {
+          "name": "tax_items_form_kind",
+          "value": "\"tax_items\".\"form_kind\" IN ('w2', '1098', '1099-int', '1099-r', '5498', 'childcare', 'nest-529', 'ne-vehicle-tax')"
+        },
+        "tax_items_label": {
+          "name": "tax_items_label",
+          "value": "length(\"tax_items\".\"label\") BETWEEN 1 AND 60 AND \"tax_items\".\"label\" = trim(\"tax_items\".\"label\")"
+        },
+        "tax_items_holder": {
+          "name": "tax_items_holder",
+          "value": "length(\"tax_items\".\"holder\") BETWEEN 1 AND 64"
+        },
+        "tax_items_status": {
+          "name": "tax_items_status",
+          "value": "\"tax_items\".\"status\" IN ('expected', 'received', 'entered')"
+        },
+        "tax_items_where": {
+          "name": "tax_items_where",
+          "value": "length(\"tax_items\".\"where_it_lives\") <= 200"
+        },
+        "tax_items_values": {
+          "name": "tax_items_values",
+          "value": "(\"tax_items\".\"values_json\" IS NULL OR (json_valid(\"tax_items\".\"values_json\") AND json_extract(\"tax_items\".\"values_json\", '$.kind') IS \"tax_items\".\"form_kind\" AND length(\"tax_items\".\"values_json\") <= 4000)) AND (\"tax_items\".\"status\" <> 'entered' OR \"tax_items\".\"values_json\" IS NOT NULL)"
+        },
+        "tax_items_carried": {
+          "name": "tax_items_carried",
+          "value": "\"tax_items\".\"carried_from\" IN (0, 1)"
+        },
+        "tax_items_position": {
+          "name": "tax_items_position",
+          "value": "typeof(\"tax_items\".\"position\") = 'integer' AND \"tax_items\".\"position\" >= 0"
+        },
+        "tax_items_archived_at": {
+          "name": "tax_items_archived_at",
+          "value": "(\"tax_items\".\"archived_at\" IS NULL OR (substr(\"tax_items\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"tax_items\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tax_items\".\"archived_at\", 1, 10)) IS substr(\"tax_items\".\"archived_at\", 1, 10)\n\t\tAND substr(\"tax_items\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tax_items\".\"archived_at\", 12, 8)) IS substr(\"tax_items\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"tax_items\".\"archived_at\") = 20 AND substr(\"tax_items\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tax_items\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"tax_items\".\"archived_at\", 20, 1) = '.' AND substr(\"tax_items\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tax_items\".\"archived_at\", 21, length(\"tax_items\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "tax_items_created_at": {
+          "name": "tax_items_created_at",
+          "value": "(\"tax_items\".\"created_at\" IS NULL OR (substr(\"tax_items\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"tax_items\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tax_items\".\"created_at\", 1, 10)) IS substr(\"tax_items\".\"created_at\", 1, 10)\n\t\tAND substr(\"tax_items\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tax_items\".\"created_at\", 12, 8)) IS substr(\"tax_items\".\"created_at\", 12, 8)\n\t\tAND ((length(\"tax_items\".\"created_at\") = 20 AND substr(\"tax_items\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tax_items\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"tax_items\".\"created_at\", 20, 1) = '.' AND substr(\"tax_items\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tax_items\".\"created_at\", 21, length(\"tax_items\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"tax_items\".\"created_at\" IS NOT NULL"
+        },
+        "tax_items_updated_at": {
+          "name": "tax_items_updated_at",
+          "value": "(\"tax_items\".\"updated_at\" IS NULL OR (substr(\"tax_items\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"tax_items\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tax_items\".\"updated_at\", 1, 10)) IS substr(\"tax_items\".\"updated_at\", 1, 10)\n\t\tAND substr(\"tax_items\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tax_items\".\"updated_at\", 12, 8)) IS substr(\"tax_items\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"tax_items\".\"updated_at\") = 20 AND substr(\"tax_items\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tax_items\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"tax_items\".\"updated_at\", 20, 1) = '.' AND substr(\"tax_items\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tax_items\".\"updated_at\", 21, length(\"tax_items\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"tax_items\".\"updated_at\" IS NOT NULL"
+        }
+      }
+    },
+    "tax_years": {
+      "name": "tax_years",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "appointment_date": {
+          "name": "appointment_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "result_kind": {
+          "name": "result_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "result_cents": {
+          "name": "result_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "tax_years_year_idx": {
+          "name": "tax_years_year_idx",
+          "columns": [
+            "year"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "tax_years_created_by_people_id_fk": {
+          "name": "tax_years_created_by_people_id_fk",
+          "tableFrom": "tax_years",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "tax_years_year": {
+          "name": "tax_years_year",
+          "value": "typeof(\"tax_years\".\"year\") = 'integer' AND \"tax_years\".\"year\" BETWEEN 2000 AND 2100"
+        },
+        "tax_years_appointment": {
+          "name": "tax_years_appointment",
+          "value": "(\"tax_years\".\"appointment_date\" IS NULL OR (\"tax_years\".\"appointment_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"tax_years\".\"appointment_date\") IS \"tax_years\".\"appointment_date\"))"
+        },
+        "tax_years_result": {
+          "name": "tax_years_result",
+          "value": "(\"tax_years\".\"result_kind\" IS NULL AND \"tax_years\".\"result_cents\" IS NULL) OR (\"tax_years\".\"result_kind\" IS NOT NULL AND \"tax_years\".\"result_kind\" IN ('refund', 'owed') AND typeof(\"tax_years\".\"result_cents\") = 'integer' AND \"tax_years\".\"result_cents\" BETWEEN 0 AND 1000000000)"
+        },
+        "tax_years_archived_at": {
+          "name": "tax_years_archived_at",
+          "value": "(\"tax_years\".\"archived_at\" IS NULL OR (substr(\"tax_years\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"tax_years\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tax_years\".\"archived_at\", 1, 10)) IS substr(\"tax_years\".\"archived_at\", 1, 10)\n\t\tAND substr(\"tax_years\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tax_years\".\"archived_at\", 12, 8)) IS substr(\"tax_years\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"tax_years\".\"archived_at\") = 20 AND substr(\"tax_years\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tax_years\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"tax_years\".\"archived_at\", 20, 1) = '.' AND substr(\"tax_years\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tax_years\".\"archived_at\", 21, length(\"tax_years\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "tax_years_created_at": {
+          "name": "tax_years_created_at",
+          "value": "(\"tax_years\".\"created_at\" IS NULL OR (substr(\"tax_years\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"tax_years\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tax_years\".\"created_at\", 1, 10)) IS substr(\"tax_years\".\"created_at\", 1, 10)\n\t\tAND substr(\"tax_years\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tax_years\".\"created_at\", 12, 8)) IS substr(\"tax_years\".\"created_at\", 12, 8)\n\t\tAND ((length(\"tax_years\".\"created_at\") = 20 AND substr(\"tax_years\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tax_years\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"tax_years\".\"created_at\", 20, 1) = '.' AND substr(\"tax_years\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tax_years\".\"created_at\", 21, length(\"tax_years\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"tax_years\".\"created_at\" IS NOT NULL"
+        },
+        "tax_years_updated_at": {
+          "name": "tax_years_updated_at",
+          "value": "(\"tax_years\".\"updated_at\" IS NULL OR (substr(\"tax_years\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"tax_years\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tax_years\".\"updated_at\", 1, 10)) IS substr(\"tax_years\".\"updated_at\", 1, 10)\n\t\tAND substr(\"tax_years\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tax_years\".\"updated_at\", 12, 8)) IS substr(\"tax_years\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"tax_years\".\"updated_at\") = 20 AND substr(\"tax_years\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tax_years\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"tax_years\".\"updated_at\", 20, 1) = '.' AND substr(\"tax_years\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tax_years\".\"updated_at\", 21, length(\"tax_years\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"tax_years\".\"updated_at\" IS NOT NULL"
+        }
+      }
     }
   },
   "views": {},

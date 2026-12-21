@@ -24,6 +24,8 @@ export const ADMIN_ACTIONS = {
 	fundMoney:
 		"change a fund's money: money back from savings, giving money back, or correcting what it has left",
 	debts: "add or change a debt, mark one paid off, or set up, change or end a debt management plan",
+	taxes:
+		"start a tax year, set it aside, bring it back or delete it, type its result, or add, change, move, fill in or remove a tax form",
 } as const;
 
 export type AdminAction = keyof typeof ADMIN_ACTIONS;
@@ -57,6 +59,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		weeklyAmounts: admin,
 		fundMoney: admin,
 		debts: admin,
+		taxes: admin,
 	};
 }
 
@@ -194,6 +197,19 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/debts/plan", access: "admin", action: "debts" },
 	{ method: "PATCH", path: "/api/debts/plan/:id", access: "admin", action: "debts" },
 	{ method: "POST", path: "/api/debts/plan/:id/end", access: "admin", action: "debts" },
+	// The Taxes page (MR-446 to MR-456): everyone signed in reads the household's tax years, forms and numbers; every write is the admin's.
+	{ method: "GET", path: "/api/taxes", access: "any" },
+	{ method: "POST", path: "/api/taxes/years", access: "admin", action: "taxes" },
+	{ method: "PATCH", path: "/api/taxes/years", access: "admin", action: "taxes" },
+	{ method: "PATCH", path: "/api/taxes/years/result", access: "admin", action: "taxes" },
+	{ method: "POST", path: "/api/taxes/years/set-aside", access: "admin", action: "taxes" },
+	{ method: "POST", path: "/api/taxes/years/bring-back", access: "admin", action: "taxes" },
+	{ method: "POST", path: "/api/taxes/years/delete", access: "admin", action: "taxes" },
+	{ method: "POST", path: "/api/taxes/items", access: "admin", action: "taxes" },
+	{ method: "PATCH", path: "/api/taxes/items/:id", access: "admin", action: "taxes" },
+	{ method: "PATCH", path: "/api/taxes/items/:id/status", access: "admin", action: "taxes" },
+	{ method: "PATCH", path: "/api/taxes/items/:id/values", access: "admin", action: "taxes" },
+	{ method: "POST", path: "/api/taxes/items/:id/archive", access: "admin", action: "taxes" },
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },

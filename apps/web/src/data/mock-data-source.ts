@@ -170,6 +170,7 @@ import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockDebts, type MockDebts } from "./mock-debts.ts";
+import { createMockTaxes, type MockTaxes } from "./mock-taxes.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
 import { createMockPlanned } from "./mock-planned.ts";
 import { createMockBorrow } from "./mock-borrow.ts";
@@ -227,6 +228,8 @@ export interface MockDataSource extends DataSource {
 	envelopeAudit: MockEnvelopeEditor["envelopeAudit"];
 	planAudit: MockPlans["planAudit"];
 	debtAudit: MockDebts["debtAudit"];
+	/** What the Worker would write in the audit log for each Taxes change, in order: ids and words, never a number, a name or a note. */
+	taxAudit: MockTaxes["taxAudit"];
 	/** The money movements the Money movements page removed (archived, not deleted), oldest first. */
 	archivedMovements: MockMovements["archivedMovements"];
 	/**
@@ -1427,6 +1430,14 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			fail: () => (broken ? unreachable() : undefined),
 		}),
 		...debtsMock,
+		...createMockTaxes({
+			role,
+			start: options.taxes,
+			clock,
+			timeZone: reconcileStart.timeZone,
+			days,
+			fail: () => (broken ? unreachable() : undefined),
+		}),
 		...createMockMovements(role, options.movements, () => (broken ? unreachable() : undefined)),
 		...createMockBorrow(
 			role,
