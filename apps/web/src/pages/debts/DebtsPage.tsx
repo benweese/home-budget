@@ -586,20 +586,20 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 	const idOf = (field: string): string => `${titleId}-${field}`;
 	const items = (
 		[
-			["name", W.name],
-			["kind", W.kind],
-			["plan", W.name],
-			["balance", W.balance],
-			["apr", W.apr],
-			["minimum", W.minimum],
-			["endDate", W.endDate],
-			["promoDeadline", W.promoDeadline],
-			["deferredInterest", W.deferred],
-			["tag", W.tagLabel],
-			["familyLoan", W.familyLoan],
-			["recurring", W.recurring],
+			"name",
+			"kind",
+			"plan",
+			"balance",
+			"apr",
+			"minimum",
+			"endDate",
+			"promoDeadline",
+			"deferredInterest",
+			"tag",
+			"familyLoan",
+			"recurring",
 		] as const
-	).flatMap(([field]) => {
+	).flatMap((field) => {
 		const message = errors[field];
 		return message === undefined ? [] : [{ key: field, fieldId: idOf(field), message }];
 	});
@@ -656,8 +656,10 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 				{plan !== null && (
 					<div data-debts-focus="field:plan">
 						<CheckboxField
+							id={idOf("plan")}
 							label={W.inPlan(plan.name)}
-							hint={errors.plan ?? W.inPlanHint}
+							hint={W.inPlanHint}
+							error={errors.plan}
 							checked={input.inPlan}
 							onChange={(checked) => {
 								ui.onField("inPlan", checked);
@@ -780,8 +782,10 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 				{shows.familyLoan && (
 					<div data-debts-focus="field:familyLoan">
 						<CheckboxField
+							id={idOf("familyLoan")}
 							label={W.familyLoan}
-							hint={errors.familyLoan ?? W.familyLoanHint}
+							hint={W.familyLoanHint}
+							error={errors.familyLoan}
 							checked={input.tracksFamilyLoan}
 							onChange={(checked) => {
 								ui.onField("tracksFamilyLoan", checked);

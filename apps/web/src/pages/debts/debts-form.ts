@@ -145,7 +145,8 @@ export function debtFormOf(debt: Debt, recurringId: string | null): DebtFormInpu
 		name: debt.name,
 		kind: debt.kind,
 		balanceText: centsInputText(debt.balanceCents),
-		// A rate of 0 in the plan is a rate (the agency waived it), so it reads "0"; elsewhere a blank rate means none.
+		// A rate of 0 in the plan is a rate (the agency waived it), so it reads "0" (a plan debt needs a typed rate). Elsewhere 0% and a blank rate are the same
+		// thing ("none", saved as 0), so a 0% debt outside the plan reads blank and saving it again changes nothing.
 		aprText:
 			debt.kind === "informal"
 				? ""

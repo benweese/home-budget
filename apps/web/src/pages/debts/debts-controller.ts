@@ -391,6 +391,18 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 			moveFocus("status");
 			return;
 		}
+		if (read.inPlan && activePlanId() === undefined) {
+			// The box was ticked, but no plan is active now (it ended, or the list was read again without it). Saving would put the debt outside the plan
+			// without a word: refuse, say so and read the list again.
+			formRequest = undefined;
+			batch(() => {
+				closeForm();
+				notice.value = { kind: "stale", title: W.planGone, lines: [] };
+			});
+			await refresh();
+			moveFocus("status");
+			return;
+		}
 		const links = linkOptions.value;
 		// A debt in the plan has no bill of its own: enrolling it unlinks any it had, whether or not the list of bills could be read.
 		const recurringId = read.inPlan || current.input.recurringId === "" ? null : current.input.recurringId;

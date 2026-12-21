@@ -488,6 +488,36 @@ test("a refusal from the server is written on its field, in the server's words",
 	expect(root.querySelector(".debts-form")).not.toBeNull();
 });
 
+test("a refusal on the plan box marks the box invalid, words it under the box, and the summary link focuses it", async () => {
+	await open({ debts: "plan" }, "admin", 402, (s) => ({
+		...s,
+		addDebt: () =>
+			Promise.resolve({
+				result: "refused",
+				message: "Some of what you entered needs another look.",
+				errors: { plan: "The plan is no longer active.", name: "Give the debt a name." },
+				first: "plan",
+			}),
+	}));
+	await addButton().click();
+	await nameField().fill("Test Plan Card");
+	await inPlanBox().click();
+	await balanceField().fill("900");
+	await page.getByRole("textbox", { name: W.aprInPlan }).fill("5");
+	await page.getByRole("textbox", { name: W.minimumInPlan }).fill("40");
+	await saveButton().click();
+	await expect.element(inPlanBox()).toBeInvalid();
+	await expect
+		.element(inPlanBox())
+		.toHaveAccessibleDescription(`${W.inPlanHint} The plan is no longer active.`);
+	const link = page.getByRole("link", { name: "The plan is no longer active." });
+	const target = link.element().getAttribute("href")?.slice(1) ?? "";
+	expect(target).not.toBe("");
+	expect(document.getElementById(target)).toBe(inPlanBox().element());
+	await link.click();
+	expect(document.activeElement).toBe(inPlanBox().element());
+});
+
 test("a debt changed by someone else meanwhile (stale) says so and reads the list again", async () => {
 	const { root } = await open({}, "admin", 402, (s) => ({
 		...s,
@@ -943,7 +973,7 @@ for (const as of ["admin", "member"] as const) {
 		const store = card("Sample Store Card").first().element().textContent;
 		expect(store).toContain("Tag: #storecard");
 		expect(store).toContain(
-			"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in.",
+			"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in. Lines dated the day shown or later count.",
 		);
 		expect(store).toContain("Balance as of Dec 1, 2026 plus tagged Ledger lines");
 		const plain = card("Example Card").first().element().textContent;

@@ -52,7 +52,7 @@ export const DEBTS_WORDS = {
 	balance: "What is owed now",
 	balanceHint: "In dollars, as the statement says.",
 	balanceHintTagged:
-		"In dollars. With a tag, this is the typed balance plus the Ledger lines that carry the tag since that day. Saving it counts from today on.",
+		"In dollars, as it stood before today's tagged Ledger lines. With a tag, lines dated the day you save or later count on top of it; earlier lines are already in the number. Save, then log a payment dated today and it counts.",
 	tag: "Tag (optional)",
 	tagHint:
 		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out and raises it when money comes in. Lowercase letters and hyphens only.",
@@ -125,6 +125,8 @@ export const DEBTS_WORDS = {
 		"The plan's bill ends today. The plan stays on the list as ended and can't be changed after, and its debts stay as paid off.",
 	planEndYes: (name: string): string => `Yes, end the ${name} plan`,
 	planEndKeep: "Keep the plan",
+	planGone:
+		"The plan is no longer active, so the debt was not saved. The list is being read again; add the debt again if you still want it.",
 	planBasisMissing: "This plan may have changed, so it was not saved. The list is being read again.",
 	inPlan: (plan: string): string => `In the ${plan} plan`,
 	inPlanHint:

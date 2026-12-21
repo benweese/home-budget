@@ -750,6 +750,39 @@ describe("the debt management plan in the controller (MR-480 to MR-483)", () => 
 		expect(ctrl.page()?.plan?.debts.map((d) => d.name)).not.toContain("Plan Card");
 	});
 
+	it("a save ticked into a plan that is no longer active is refused with the stale notice and reads the list again, never saved outside the plan", async () => {
+		const source = planAdmin();
+		let planEnded = false;
+		const writes: string[] = [];
+		const ctrl = await started({
+			...source,
+			debts: (extra) =>
+				source
+					.debts(extra)
+					.then((r) =>
+						planEnded ? { ...r, snapshot: { ...r.snapshot, plan: undefined }, planMeta: null } : r,
+					),
+			addDebt: (body) => {
+				writes.push("add");
+				return source.addDebt(body);
+			},
+		});
+		ctrl.openAdd();
+		ctrl.setField("inPlan", true);
+		ctrl.setField("name", "Plan Card");
+		ctrl.setField("balanceText", "500");
+		ctrl.setField("aprText", "0");
+		ctrl.setField("minimumText", "25");
+		planEnded = true;
+		await ctrl.refresh();
+		expect(ctrl.page()?.plan).toBeNull();
+		await ctrl.save();
+		expect(writes).toEqual([]);
+		expect(ctrl.notice.value).toMatchObject({ kind: "stale", title: W.planGone });
+		expect(ctrl.form.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+
 	it("a debt form for a store deal ticked into the plan is refused on the plan field with focus on its box", async () => {
 		const source = planAdmin();
 		const ctrl = await started(source);

@@ -427,16 +427,18 @@ describe("the mock's debt tags (MR-484 to MR-487)", () => {
 		expect((await source.partnerSnapshot()).tagVocabulary.debts).toEqual([{ tag: "taggedcard", debtId: id }]);
 	});
 
-	it("a line after the typed day lowers it, the typed day's line and a line later than today don't, and it floors at $0.00", async () => {
+	it("a line on the typed day or later lowers it, a line from the day before and one later than today don't, and it floors at $0.00", async () => {
 		const source = admin();
 		const made = await source.addDebt({ requestId: rid(), debt: tagged });
 		const id = made.result === "saved" ? made.debtId : "";
-		// The balance was typed today (Dec 3): a line today is already in that number.
-		expect((await pay(source, "x #taggedcard", "100.00", "2026-12-03")).ok).toBe(true);
+		// The balance was typed today (Dec 3): a payment dated today, logged after the save, counts; one from the day before does not.
+		expect((await pay(source, "before #taggedcard", "40.00", "2026-12-02")).ok).toBe(true);
 		expect(await owed(source, id)).toBe(50_000);
+		expect((await pay(source, "x #taggedcard", "100.00", "2026-12-03")).ok).toBe(true);
+		expect(await owed(source, id)).toBe(40_000);
 		// A line later than today is Planned and waits.
 		expect((await pay(source, "later #taggedcard", "100.00", "2026-12-08")).ok).toBe(true);
-		expect(await owed(source, id)).toBe(50_000);
+		expect(await owed(source, id)).toBe(40_000);
 	});
 
 	it("saving a debt again with its live balance or a new tag starts the count from today", async () => {
