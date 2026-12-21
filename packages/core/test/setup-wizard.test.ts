@@ -471,10 +471,24 @@ describe("the Finish setting up notice", () => {
 		expect(setupBannerWords({ recurring: withPay, envelopes: envelopes([]) })?.body).toBe(
 			"Still to do: envelopes. The spend check is only as good as these.",
 		);
+	});
+
+	it("does not ask for another envelope when the only ones were closed", () => {
 		const closed = envelopes([custom({ closedOn: d("2026-11-01") })]);
-		expect(setupBannerWords({ recurring: withPay, envelopes: closed })?.body).toBe(
-			"Still to do: envelopes. The spend check is only as good as these.",
-		);
+		expect(setupBannerWords({ recurring: withPay, envelopes: closed })).toBeUndefined();
+		const f = facts({ envelopes: closed });
+		expect(f.customEnvelopes).toBe(0);
+		const step = setupProgress(f).steps.find((s) => s.id === "envelopes");
+		expect(step?.state).toBe("done");
+		expect(step?.summary).toBe("No open custom envelopes (earlier ones are closed).");
+		const hidden = envelopes([custom({ hidden: true, name: null })]);
+		expect(setupBannerWords({ recurring: withPay, envelopes: hidden })?.body).toContain("envelopes");
+		// Only custom and fund envelopes count: not a built-in one, and not a made one of another cadence.
+		const builtIn = envelopes([{ ...custom(), builtIn: true }]);
+		expect(setupBannerWords({ recurring: withPay, envelopes: builtIn })?.body).toContain("envelopes");
+		expect(facts({ envelopes: builtIn }).customEver).toBe(false);
+		const made = envelopes([{ ...custom(), cadence: "weekly" }]);
+		expect(facts({ envelopes: made }).customEver).toBe(false);
 	});
 
 	it("ignores a paycheck that has ended, like the wizard does", () => {
