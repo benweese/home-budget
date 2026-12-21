@@ -70,6 +70,7 @@ export default defineConfig({
 					{ text: "Reminders", link: "/reminders" },
 					{ text: "What if", link: "/what-if" },
 					{ text: "Debts", link: "/debts" },
+					{ text: "Taxes", link: "/taxes" },
 					{ text: "The Bill calendar", link: "/bill-calendar" },
 					{ text: "Report a problem", link: "/report-a-problem" },
 					{ text: "Bob", link: "/bob" },

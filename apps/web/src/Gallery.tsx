@@ -58,6 +58,7 @@ import { LineNoteContext } from "./pages/ledger/LineNote.tsx";
 import { galleryLineNoteStates } from "./gallery-line-note.ts";
 import { billCalendarStates } from "./gallery-bill-calendar.tsx";
 import { debtsStates } from "./gallery-debts.tsx";
+import { taxesStates } from "./gallery-taxes.tsx";
 import { plannedStates } from "./gallery-planned.tsx";
 import { remindersStates } from "./gallery-reminders.tsx";
 import { plansStates } from "./gallery-plans.tsx";
@@ -2400,6 +2401,26 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						link, an unread Recurring items list, changing a debt and a save on its way.
 					</p>
 					{debtsStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-taxes") && (
+				<section class="gallery-section" aria-labelledby="g-taxes">
+					<h2 id="g-taxes">Taxes page states</h2>
+					<p>
+						Loading, an error with Try again, no year yet (the admin offered the start, and a Member), a year
+						with no forms, the admin's list and a Member's read-only list with the reminders and the
+						worksheet, every form entered, reminders overdue, a week before the appointment and the January
+						kickoff, a write on its way, removing a form asking first, every notice, a list that may be out of
+						date, and the forms: the numbers off each of the eight kinds of form, a W-2 with saved numbers and
+						every kind of mistake, a refused save, add and change a form's details, start a tax year and the
+						appointment.
+					</p>
+					{taxesStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

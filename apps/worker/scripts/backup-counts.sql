@@ -34,3 +34,5 @@ SELECT 'flag_asks' AS table_name, count(*) AS row_count FROM flag_asks;
 SELECT 'entry_flag_marks' AS table_name, count(*) AS row_count FROM entry_flag_marks;
 SELECT 'occurrence_changes' AS table_name, count(*) AS row_count FROM occurrence_changes;
 SELECT 'debts' AS table_name, count(*) AS row_count FROM debts;
+SELECT 'tax_years' AS table_name, count(*) AS row_count FROM tax_years;
+SELECT 'tax_items' AS table_name, count(*) AS row_count FROM tax_items;

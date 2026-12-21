@@ -159,6 +159,7 @@ const EVERYDAY = [
 	"Envelopes",
 	"Savings plans",
 	"Debts",
+	"Taxes",
 	"Planned costs",
 	"Reminders",
 	"What if",

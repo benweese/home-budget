@@ -40,6 +40,9 @@ import {
 	RUN_OUTCOMES,
 	SCHEDULE_UNITS,
 	SHIFTS,
+	TAX_FORM_KINDS,
+	TAX_ITEM_STATUSES,
+	TAX_RESULT_KINDS,
 } from "./enums.ts";
 import type {
 	ActorKind,
@@ -523,6 +526,94 @@ export const debts = sqliteTable(
 		// A payment rule belongs to one debt, ever.
 		uniqueIndex("debts_recurring_idx").on(t.recurringId),
 		index("debts_status_idx").on(t.status),
+	],
+);
+
+/**
+ * A tax year the household keeps a checklist for (MR-446, MR-447): tax year 2025 is filed in 2026. `year` is unique (one row per year,
+ * so two copies of one press can only start it once). `appointment_date` is optional and is a day in the filing year. Edited in place
+ * (the appointment); set aside with `archived_at` (MR-455) and never deleted, except by the guarded delete of a set-aside year more than 4 tax years old (MR-456; the trigger wants its tombstone audit line). `updated_at` is the row's `basis`: a change made since the page read it is stale.
+ */
+export const taxYears = sqliteTable(
+	"tax_years",
+	{
+		id: text("id").primaryKey(),
+		year: integer("year").notNull(),
+		appointmentDate: text("appointment_date"),
+		/** What the finished return came to (MR-454): `refund` or `owed`, with whole cents. Both NULL until the admin types it. */
+		resultKind: text("result_kind"),
+		resultCents: integer("result_cents"),
+		archivedAt: text("archived_at"),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check("tax_years_year", sql`typeof(${t.year}) = 'integer' AND ${t.year} BETWEEN 2000 AND 2100`),
+		check("tax_years_appointment", sql`${isoDate(t.appointmentDate)}`),
+		check(
+			"tax_years_result",
+			sql`(${t.resultKind} IS NULL AND ${t.resultCents} IS NULL) OR (${t.resultKind} IS NOT NULL AND ${oneOf(t.resultKind, TAX_RESULT_KINDS)} AND typeof(${t.resultCents}) = 'integer' AND ${t.resultCents} BETWEEN 0 AND 1000000000)`,
+		),
+		check("tax_years_archived_at", isoTimestamp(t.archivedAt)),
+		check("tax_years_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("tax_years_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+		uniqueIndex("tax_years_year_idx").on(t.year),
+	],
+);
+
+/**
+ * One expected tax form of a year (MR-446 to MR-449): its kind, a label (the employer, bank or lender), whose it is (a person's id or
+ * `household`), where it stands, a note on where the paper or file lives, and the numbers copied off it as JSON (`values_json`, null
+ * until saved). The numbers are the household's own tax data: they are never written to the audit log or any log. A form can be
+ * `entered` only with numbers saved, and the numbers' kind is the form's kind. Edited in place; Remove sets `archived_at`; deleted only with its set-aside year (MR-456).
+ * `updated_at` is the row's `basis`. No field holds a Social Security number (core refuses text shaped like one before it gets here).
+ */
+export const taxItems = sqliteTable(
+	"tax_items",
+	{
+		id: text("id").primaryKey(),
+		yearId: text("year_id")
+			.notNull()
+			.references(() => taxYears.id),
+		formKind: text("form_kind").$type<(typeof TAX_FORM_KINDS)[number]>().notNull(),
+		label: text("label").notNull(),
+		holder: text("holder").notNull(),
+		status: text("status").$type<(typeof TAX_ITEM_STATUSES)[number]>().notNull().default("expected"),
+		whereItLives: text("where_it_lives").notNull().default(""),
+		valuesJson: text("values_json"),
+		carriedFrom: bool("carried_from").notNull().default(false),
+		/** The order the list shows (the order it was made in, last year's order kept when a year is copied). */
+		position: integer("position").notNull(),
+		archivedAt: text("archived_at"),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check("tax_items_form_kind", oneOf(t.formKind, TAX_FORM_KINDS)),
+		check("tax_items_label", sql`length(${t.label}) BETWEEN 1 AND 60 AND ${t.label} = trim(${t.label})`),
+		check("tax_items_holder", sql`length(${t.holder}) BETWEEN 1 AND 64`),
+		check("tax_items_status", oneOf(t.status, TAX_ITEM_STATUSES)),
+		check("tax_items_where", sql`length(${t.whereItLives}) <= 200`),
+		check(
+			"tax_items_values",
+			sql`(${t.valuesJson} IS NULL OR (json_valid(${t.valuesJson}) AND json_extract(${t.valuesJson}, '$.kind') IS ${t.formKind} AND length(${t.valuesJson}) <= 4000)) AND (${t.status} <> 'entered' OR ${t.valuesJson} IS NOT NULL)`,
+		),
+		check("tax_items_carried", sql`${t.carriedFrom} IN (0, 1)`),
+		check("tax_items_position", sql`typeof(${t.position}) = 'integer' AND ${t.position} >= 0`),
+		check("tax_items_archived_at", isoTimestamp(t.archivedAt)),
+		check("tax_items_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("tax_items_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+		// One live form per kind and label in a year (core's check ignores capitals and spaces; this is the plain-text twin).
+		uniqueIndex("tax_items_label_idx")
+			.on(t.yearId, t.formKind, sql`lower(${t.label})`)
+			.where(sql`${t.archivedAt} IS NULL`),
+		index("tax_items_year_idx").on(t.yearId, t.position),
 	],
 );
 
@@ -1397,4 +1488,6 @@ export const TABLES = [
 	entryFlagMarks,
 	occurrenceChanges,
 	debts,
+	taxYears,
+	taxItems,
 ] as const;

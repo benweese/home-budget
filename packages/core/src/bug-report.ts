@@ -147,6 +147,7 @@ export const REPORT_PAGES = [
 	"envelopes",
 	"plans",
 	"debts",
+	"taxes",
 	"planned-costs",
 	"reminders",
 	"what-if",

@@ -19,6 +19,7 @@ import type {
 	MovementsScenario,
 	PlansScenario,
 	DebtsScenario,
+	TaxesScenario,
 	PlannedScenario,
 	ReminderScenario,
 	SettingsScenario,
@@ -84,6 +85,8 @@ export interface MockOptions {
 	readonly plans?: PlansScenario;
 	/** Which debts the Debts page starts with (`?debts=list|empty|promo|never|kinds`); none = the usual household. */
 	readonly debts?: DebtsScenario;
+	/** Which tax years the Taxes page starts with (`?taxes=list|none|empty|done|owed|aside|old`); none = the usual household (2025 and 2024). */
+	readonly taxes?: TaxesScenario;
 	/** Which planned costs the Planned costs page starts with (`?planned=list|empty`); none = nothing planned, so every other page reads the ordinary household. */
 	readonly planned?: PlannedScenario;
 	/** Which reminders the Reminders page starts with (`?reminders=list|empty`); none = no reminders, so every other page reads the ordinary household. */
@@ -170,6 +173,17 @@ export const MOCK_DEBTS_STARTS = [
 	"kinds",
 ] as const satisfies readonly DebtsScenario[];
 
+/** The households the mock Taxes page can start with (`?taxes=...`). */
+export const MOCK_TAXES_STARTS = [
+	"list",
+	"none",
+	"empty",
+	"done",
+	"owed",
+	"aside",
+	"old",
+] as const satisfies readonly TaxesScenario[];
+
 /** The households the mock Savings plans page can start with (`?plans=...`). */
 export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies readonly PlansScenario[];
 
@@ -244,6 +258,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
 	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
 	const debts = MOCK_DEBTS_STARTS.find((s) => s === params.get("debts"));
+	const taxes = MOCK_TAXES_STARTS.find((s) => s === params.get("taxes"));
 	const planned = MOCK_PLANNED_STARTS.find((s) => s === params.get("planned"));
 	const reminders = MOCK_REMINDERS_STARTS.find((s) => s === params.get("reminders"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
@@ -288,6 +303,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 			: { envelopes }),
 		...(plans === undefined ? {} : { plans }),
 		...(debts === undefined ? {} : { debts }),
+		...(taxes === undefined ? {} : { taxes }),
 		...(planned === undefined ? {} : { planned }),
 		...(reminders === undefined ? {} : { reminders }),
 		...(movements === undefined ? {} : { movements }),
