@@ -84,27 +84,25 @@ describe("the demo's debt management plan scenario (MR-480 to MR-483)", () => {
 describe("households with no plan are paid off exactly as before the plan existed (MR-481)", () => {
 	// A fingerprint of the maths and the summary the page words, taken from the code as it stood before debt management plans. A change
 	// to any figure, date or sentence of a household with no plan changes the hash.
-	const BEFORE: Readonly<Record<string, string>> = {
-		"list:0": "1f95acde55ad3c6e",
-		"list:25000": "0228dc9cd78b689a",
-		"list:100000": "70e8f6d72d03d9f6",
-		"empty:0": "241d5788c8cdd9e5",
-		"empty:25000": "241d5788c8cdd9e5",
-		"empty:100000": "241d5788c8cdd9e5",
-		"promo:0": "249d2477a2e69240",
-		"promo:25000": "cf5936feccb1a233",
-		"promo:100000": "8beb6fdede2b4822",
-		"never:0": "de63614a2c3c1487",
-		"never:25000": "f803e40cef7d9eba",
-		"never:100000": "93de8e4045bc3bdd",
-		"kinds:0": "b33a02186cfc38f1",
-		"kinds:25000": "675842f6f56efa61",
-		"kinds:100000": "598441773da57236",
-	};
-	it.each(Object.entries(BEFORE))("%s", (key, expected) => {
-		const [scenario, extra] = key.split(":");
-		const extraCents = Number(extra);
-		const { debts, paychecksLeft } = debtsScenario(scenario as Parameters<typeof debtsScenario>[0]);
+	const BEFORE: readonly (readonly [Parameters<typeof debtsScenario>[0], number, string])[] = [
+		["list", 0, "1f95acde55ad3c6e"],
+		["list", 25000, "0228dc9cd78b689a"],
+		["list", 100000, "70e8f6d72d03d9f6"],
+		["empty", 0, "241d5788c8cdd9e5"],
+		["empty", 25000, "241d5788c8cdd9e5"],
+		["empty", 100000, "241d5788c8cdd9e5"],
+		["promo", 0, "249d2477a2e69240"],
+		["promo", 25000, "cf5936feccb1a233"],
+		["promo", 100000, "8beb6fdede2b4822"],
+		["never", 0, "de63614a2c3c1487"],
+		["never", 25000, "f803e40cef7d9eba"],
+		["never", 100000, "93de8e4045bc3bdd"],
+		["kinds", 0, "b33a02186cfc38f1"],
+		["kinds", 25000, "675842f6f56efa61"],
+		["kinds", 100000, "598441773da57236"],
+	];
+	it.each(BEFORE)("%s with %i extra", (scenario, extraCents, expected) => {
+		const { debts, paychecksLeft } = debtsScenario(scenario);
 		const result = simulatePayoff({ today: demoToday, debts, extraCents });
 		const page = debtsPage({ today: demoToday, debts, extraCents, paychecksLeft }, "admin");
 		const hash = createHash("sha256")
