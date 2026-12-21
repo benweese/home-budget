@@ -24,7 +24,7 @@ bounces the message back to whoever sent it.
   rejects mail that fails the sender domain's own DMARC policy before it reaches the Worker (it is not a check we can see or
   rely on for a domain with no policy); a forged bill still needs a labelled amount, a matching recurring item, a due date within
   10 days of that item's day and an amount within 50% or $100.00 of the last actual (anything else is only a "Check this bill"
-  line); a write changes one month, never the rule; and the write is a stub today (nothing is ever written). The caps below bound
+  line); a write changes one month, never the rule; and the write is the Ledger's own one-date edit (see below). The caps below bound
   what a flood can do.
 - **What if not:** a silent drop, never a reply (a reply tells a stranger the address works, and `setReject` is a bounce).
 - **Caps, per hour:** at most 20 audit lines of any kind (10 of them for dropped mail, so strangers can't use up the room for a
@@ -49,15 +49,18 @@ bounces the message back to whoever sent it.
   UPDATE), so the line is written **after** the post, with its answer: a crash between the two leaves a post and no line.
 - **Never throw:** every failure ends in an `error` audit line and a normal return, so mail is never bounced by a bug.
 - **One seam for the write:** `setOccurrenceAmount(env, recurringId, month, cents)` in `src/email/occurrence.ts` is the only
-  place a month is set. Per-occurrence overrides are on `main` now, but their writer records a signed-in person and is keyed by
-  the schedule's own date, and an email has neither; so it stays a stub that records a proposal and says nothing changed until the
-  owner decides how a system actor writes one (see the PR's question). Swapping in the real writer changes that one function.
+  place a month is set. It was a stub until the owner chose a reserved system person (**Decision, 2026-12-20**): the app
+  creates `system-bob-email` the first time a bill is set (no role, archived from the start, so no list, picker or count shows it, and it cannot sign in; no migration, so no seed or count has to know about it) as the
+  actor the change row and the request's work row need. The writer reads the Ledger as the household's admin, finds the item's one
+  planned date in the due date's month (`billOccurrenceInMonth` in core), runs `occurrenceEditCheck` and saves through the route's
+  `occurrenceWrite` with that actor and the message's id hash as the request id, so a retry writes once and the Put it back on the
+  Ledger undoes it. It writes nothing, and says why, when the date is not open, is one of several, or is already that amount.
 - **Check-then-act races, accepted:** the hour caps, the duplicate check and the line that follows are separate statements on
   D1, not one transaction. Two copies of the same message delivered at the same instant can both pass the duplicate check (two
-  Discord lines; once the real writer is on, the same amount is set twice, which is harmless), and a burst can overshoot a cap by
+  Discord lines; the same amount is set once more and the second is refused as already that amount), and a burst can overshoot a cap by
   a line or two. A message with no `Message-ID` is identified by a hash of its date, subject and size, so two different messages
   that agree on all three look like one: the second is ignored as a duplicate. Both are safe failures (nothing extra is written).
-- **No new table or migration:** audit lines are the record.
+- **No new table or migration:** audit lines are the record; the reserved person is written on first use.
 
 ## Consequences
 

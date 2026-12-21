@@ -650,6 +650,17 @@ describe("the lines the household reads", () => {
 		expect(billProposedLine("Water", "2027-01", -4_000)).toContain("Found Water for January 2027 at $40.00");
 		expect(billMonthWords("2026-13")).toBe("2026-13 2026");
 	});
+
+	it.each([
+		["none", "isn't open on the Lynx Ledger"],
+		["many", "more than one of its dates"],
+		["same", "already has that amount"],
+		["refused", "couldn't set that month"],
+	] as const)("says why a month was not set: %s", (why, words) => {
+		const line = billProposedLine("Water", "2027-01", -4_000, why);
+		expect(line).toContain(words);
+		expect(line).toContain("nothing was changed");
+	});
 });
 
 describe("the unmatched lines say what was looked for, never the email's words", () => {

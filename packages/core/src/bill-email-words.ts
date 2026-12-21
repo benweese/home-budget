@@ -52,9 +52,27 @@ export function billCheckLine(
 	return `Check this bill: ${name}${when} looks like ${size(cents)} (usually about ${size(expectedCents)}), but ${whyWords(why)}. Nothing was changed. If it is right, set it on the Lynx Ledger.`;
 }
 
-/** The line posted when a bill was found but one month can't be set from email yet. */
-export function billProposedLine(name: string, month: string, cents: number): string {
-	return `Found ${name} for ${billMonthWords(month)} at ${size(cents)} in your email. Setting one month from an email isn't switched on yet, so nothing was changed.`;
+/** Why a matched bill was not written: the date is not open (passed, has a transaction, skipped), more than one falls in the month, it is already that amount, or the check refused. */
+export type BillProposedWhy = "none" | "many" | "same" | "refused";
+
+/** The line posted when a bill was found but its month could not be set: says why, and that nothing was changed. */
+export function billProposedLine(
+	name: string,
+	month: string,
+	cents: number,
+	why: BillProposedWhy = "refused",
+): string {
+	const found = `Found ${name} for ${billMonthWords(month)} at ${size(cents)} in your email`;
+	if (why === "none") {
+		return `${found}, but that month's date isn't open on the Lynx Ledger (it has passed, has a transaction or was skipped), so nothing was changed. Set it by hand if it is right.`;
+	}
+	if (why === "many") {
+		return `${found}, but more than one of its dates falls in that month, so nothing was changed. Set the right one on the Lynx Ledger.`;
+	}
+	if (why === "same") {
+		return `${found}. The Lynx Ledger already has that amount for the month, so nothing was changed.`;
+	}
+	return `${found}, but I couldn't set that month just now, so nothing was changed. Set it on the Lynx Ledger.`;
 }
 
 export const BILL_UNREAD_LINE =

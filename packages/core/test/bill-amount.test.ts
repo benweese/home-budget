@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	BILL_NOT_FOUND,
 	OCCURRENCE_SET_MONTH_WORDS,
+	billOccurrenceInMonth,
 	nextBillOccurrence,
 	RULE_AMOUNT_QUESTION,
 	buildForecast,
@@ -308,5 +309,89 @@ describe("nextBillOccurrence (MR-258)", () => {
 			ok: false,
 			message: "Say which bill, like /bill Water 84.50.",
 		});
+	});
+});
+
+describe("billOccurrenceInMonth (MR-340)", () => {
+	const power: ForecastRecurring = {
+		id: "power",
+		name: "Cobweb Power",
+		amountCents: -9_000,
+		schedule: { ...monthly, day: 20 },
+		kind: "variable bill",
+	};
+	const snap = (items: ForecastRecurring[], overrides: OccurrenceOverride[] = []): LedgerSnapshot => {
+		const base = ledgerOf({ recurring: items });
+		return { ...base, ledger: { ...base.ledger, overrides } };
+	};
+
+	it("finds the one planned date of that item in that month", () => {
+		expect(billOccurrenceInMonth(snap([power]), "power", "2026-12", now)).toEqual({
+			ok: true,
+			ref: { itemId: "power", scheduled: d("2026-12-20") },
+			name: "Cobweb Power",
+			date: d("2026-12-20"),
+			amountCents: -9_000,
+		});
+		expect(billOccurrenceInMonth(snap([power]), "power", "2027-01", now)).toMatchObject({
+			ok: true,
+			ref: { scheduled: d("2027-01-20") },
+		});
+	});
+
+	it("finds nothing for another month, another item, a skipped date or a date already gone by", () => {
+		const skip: OccurrenceOverride = { itemId: "power", scheduled: d("2026-12-20"), action: "skip" };
+		expect(billOccurrenceInMonth(snap([power], [skip]), "power", "2026-12", now)).toEqual({
+			ok: false,
+			reason: "none",
+		});
+		expect(billOccurrenceInMonth(snap([power]), "water", "2026-12", now)).toEqual({
+			ok: false,
+			reason: "none",
+		});
+		expect(billOccurrenceInMonth(snap([power]), "power", "2026-11", now)).toEqual({
+			ok: false,
+			reason: "none",
+		});
+	});
+
+	it("keeps the name a person already gave that date, so a rewrite of the amount does not lose it", () => {
+		const renamed: OccurrenceOverride = {
+			itemId: "power",
+			scheduled: d("2026-12-20"),
+			action: "override",
+			name: "Power (winter)",
+		};
+		const found = billOccurrenceInMonth(snap([power], [renamed]), "power", "2026-12", now);
+		expect(found).toMatchObject({ ok: true, name: "Power (winter)" });
+	});
+
+	it("never picks one of exactly two dates in the month", () => {
+		const everyOther: ForecastRecurring = {
+			...power,
+			schedule: { unit: "week", every: 2, weekday: 5, start: d("2026-12-01"), shift: "none" },
+		};
+		const first = billOccurrenceInMonth(snap([everyOther]), "power", "2026-12", now);
+		expect(first).toEqual({ ok: false, reason: "many" });
+	});
+
+	it("never picks one of many dates in the month, and never a paycheck", () => {
+		const twice: ForecastRecurring = {
+			...power,
+			schedule: { unit: "week", every: 1, weekday: 5, start: d("2026-12-01"), shift: "none" },
+		};
+		expect(billOccurrenceInMonth(snap([twice]), "power", "2026-12", now)).toEqual({
+			ok: false,
+			reason: "many",
+		});
+		const pay: ForecastRecurring = {
+			id: "pay",
+			name: "Gallery pay",
+			amountCents: 145_000,
+			schedule: monthly,
+			paycheck: "paycheck",
+			kind: "income",
+		};
+		expect(billOccurrenceInMonth(snap([pay]), "pay", "2026-12", now)).toEqual({ ok: false, reason: "none" });
 	});
 });

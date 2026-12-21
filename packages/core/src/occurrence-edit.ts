@@ -452,3 +452,50 @@ export function nextBillOccurrence(snapshot: LedgerSnapshot, typed: string, now:
 		amountCents: next.line.amountCents,
 	};
 }
+
+export type BillInMonthResult =
+	| {
+			readonly ok: true;
+			readonly ref: OccurrenceRef;
+			readonly name: string;
+			readonly date: IsoDate;
+			readonly amountCents: number;
+	  }
+	| { readonly ok: false; readonly reason: "none" | "many" };
+
+/**
+ * The one planned date of one recurring item whose schedule day falls in `month` ("YYYY-MM"), among the dates still coming that no
+ * transaction stands for and no one has skipped. None (the date has passed, a transaction stands for it, it was skipped, or the item
+ * is not a bill) or more than one (a weekly-ish rule, or two lines in a month) is never guessed. Used by a forwarded bill (MR-340),
+ * which names the item and the month and not the date. Pure.
+ */
+export function billOccurrenceInMonth(
+	snapshot: LedgerSnapshot,
+	itemId: string,
+	month: string,
+	now: Date,
+): BillInMonthResult {
+	if (itemId === MORTGAGE_TRANSFER_ID) return { ok: false, reason: "none" };
+	const { forecast } = ledgerContext(snapshot, now);
+	const found = forecast.days.flatMap((day) =>
+		day.lines.flatMap((line) =>
+			line.kind === "recurring" &&
+			line.itemId === itemId &&
+			line.amountCents < 0 &&
+			line.paycheck === undefined &&
+			line.scheduled.startsWith(`${month}-`)
+				? [{ line, date: day.date }]
+				: [],
+		),
+	);
+	const only = found.at(0);
+	if (only === undefined) return { ok: false, reason: "none" };
+	if (found.length > 1) return { ok: false, reason: "many" };
+	return {
+		ok: true,
+		ref: { itemId, scheduled: only.line.scheduled },
+		name: only.line.name,
+		date: only.date,
+		amountCents: only.line.amountCents,
+	};
+}

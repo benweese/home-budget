@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { and, eq, like } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import type { Bindings } from "../../src/api/env.ts";
@@ -15,10 +15,12 @@ import {
 } from "../../src/email/audit.ts";
 import {
 	MAX_BILL_EMAIL_BYTES,
-	handleBillEmail,
+	handleBillEmail as handleReal,
+	type HandlerDeps,
 	loadBillItems,
 	type InboundEmail,
 } from "../../src/email/handler.ts";
+import { ensureSystemPerson } from "../../src/email/occurrence.ts";
 import app from "../../src/index.ts";
 import type { Fetch } from "../../src/simplefin/client.ts";
 import { localBindings, seedApi } from "../api/helpers.ts";
@@ -73,6 +75,20 @@ beforeAll(async () => {
 	} as never);
 	await db.insert(t.entries).values(entry);
 });
+
+// Most tests here are about the door, the reading and the posting, not the write: they use the proposal-only writer. The real one has
+// its own tests at the bottom of the file.
+const proposalOnly: NonNullable<HandlerDeps["setAmount"]> = async (_env, recurringId, month, cents, meta) => {
+	await createDb(env.DB)
+		.insert(t.auditLog)
+		.select(
+			sql`SELECT NULL, ${meta.at}, 'system', NULL, 'bill-email-proposal', ${BILL_EMAIL_TABLE}, ${meta.ref}, NULL,
+				${JSON.stringify({ recurringId, month, amountCents: cents })}, NULL`,
+		);
+	return { applied: false };
+};
+const handleBillEmail = (m: InboundEmail, e: Bindings, deps: HandlerDeps = {}) =>
+	handleReal(m, e, { setAmount: proposalOnly, ...deps });
 
 const streamOf = (text: string): ReadableStream<Uint8Array> => {
 	const bytes = new TextEncoder().encode(text);
@@ -154,7 +170,7 @@ describe("a bill from an allowed sender", () => {
 		const ref = await messageRef([m.headers.get("message-id") ?? "", ""]);
 		expect(await handleBillEmail(m, bindings(), { now: NOW })).toBe("proposed");
 		expect(said(spy)).toEqual([
-			"Found Cobweb Power & Light for December 2026 at $84.12 in your email. Setting one month from an email isn't switched on yet, so nothing was changed.",
+			"Found Cobweb Power & Light for December 2026 at $84.12 in your email, but I couldn't set that month just now, so nothing was changed. Set it on the Lynx Ledger.",
 		]);
 		const proposal = (await lines("bill-email-proposal")).find((r) => r.recordId === ref);
 		expect(proposal?.actorKind).toBe("system");
@@ -704,5 +720,75 @@ describe("the items it can match", () => {
 	test("an entry older than the look-back is not the 'last actual'", async () => {
 		const items = await loadBillItems(createDb(env.DB), "2028-12-10" as never);
 		expect(items.find((i) => i.id === POWER)?.lastActualCents).toBeUndefined();
+	});
+});
+
+describe("the real writer sets that month's amount (MR-340)", () => {
+	const changes = () =>
+		createDb(env.DB).select().from(t.occurrenceChanges).where(eq(t.occurrenceChanges.recurringId, POWER));
+
+	test("a normal bill changes that month's date only, as the reserved email person, and the rule stays", async () => {
+		const spy = spyFetch();
+		const m = mail();
+		expect(await handleReal(m, bindings(), { now: NOW })).toBe("set");
+		expect(said(spy)).toEqual([
+			"Set Cobweb Power & Light for December 2026 to $84.12 (from your email). To undo, put that month's line back to its usual amount on the Lynx Ledger.",
+		]);
+		const rows = await changes();
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({
+			action: "override",
+			occurrenceDate: "2026-12-15",
+			amountCents: -8_412,
+			changedBy: "system-bob-email",
+		});
+		const rule = await createDb(env.DB).select().from(t.recurring).where(eq(t.recurring.id, POWER)).get();
+		expect(rule?.amountCents).toBe(-8_000);
+		const audit = await createDb(env.DB)
+			.select()
+			.from(t.auditLog)
+			.where(and(eq(t.auditLog.action, "occurrence-edit"), eq(t.auditLog.recordId, `${POWER}|2026-12-15`)));
+		expect(audit).toHaveLength(1);
+		expect(audit[0]).toMatchObject({ actorKind: "person", actorId: "system-bob-email" });
+	});
+
+	test("the same amount again writes nothing and says it already has it", async () => {
+		const spy = spyFetch();
+		expect(await handleReal(mail(), bindings(), { now: NOW })).toBe("proposed");
+		expect(said(spy)).toEqual([
+			"Found Cobweb Power & Light for December 2026 at $84.12 in your email. The Lynx Ledger already has that amount for the month, so nothing was changed.",
+		]);
+		expect(await changes()).toHaveLength(1);
+	});
+
+	test("a month with no open date writes nothing and says so", async () => {
+		const spy = spyFetch();
+		const m = mail({ body: "Amount due: $84.13\nDue Dec 15, 2026" });
+		await ensureSystemPerson(createDb(env.DB), AT);
+		const before = (await changes()).length;
+		await createDb(env.DB).insert(t.occurrenceChanges).values({
+			requestId: "skip-test",
+			recurringId: POWER,
+			occurrenceDate: "2026-12-15",
+			action: "skip",
+			changedBy: "system-bob-email",
+			changedAt: "2026-12-01T00:00:00Z",
+		});
+		expect(await handleReal(m, bindings(), { now: NOW })).toBe("proposed");
+		expect(said(spy)[0]).toContain("isn't open on the Lynx Ledger");
+		expect(await changes()).toHaveLength(before + 1);
+	});
+
+	test("the reserved person is archived and has no login, so no list shows it", async () => {
+		await ensureSystemPerson(createDb(env.DB), AT);
+		await ensureSystemPerson(createDb(env.DB), AT);
+		const person = await createDb(env.DB)
+			.select()
+			.from(t.people)
+			.where(eq(t.people.id, "system-bob-email"))
+			.get();
+		expect(person?.role).toBeNull();
+		expect(person?.archivedAt).not.toBeNull();
+		expect(person?.accessSubject).toBeNull();
 	});
 });

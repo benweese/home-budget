@@ -297,7 +297,7 @@ export async function handleBillEmail(
 			await report("set", detail, billSetLine(name, found.month, signed));
 			return "set";
 		}
-		await report("proposed", detail, billProposedLine(name, found.month, signed));
+		await report("proposed", detail, billProposedLine(name, found.month, signed, result.why));
 		return "proposed";
 	} catch (error) {
 		// Never throw: a throw would bounce the message. Leave one best-effort line with the error's class name only.
