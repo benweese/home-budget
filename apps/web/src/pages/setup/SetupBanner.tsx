@@ -8,7 +8,7 @@ import { PATHS } from "../../paths.ts";
 import {
 	bannerDismissed,
 	dismissBanner,
-	tabDismissStore,
+	deviceDismissStore,
 	type DismissStore,
 } from "./setup-banner-dismiss.ts";
 import { SETUP_WORDS as W } from "./setup-words.ts";
@@ -36,25 +36,21 @@ export function SetupBannerView({ title, body, onDismiss }: SetupBannerProps & {
 	);
 }
 
+/** One store for every notice (one object, so the effect keyed on it never restarts). */
+const deviceStore = deviceDismissStore();
+
 /**
  * "Finish setting up", for the admin only, on Can I spend this? and the dashboard while a payday or the weekly amounts are missing.
  * It reads only the paychecks and the envelopes (each on its own, so one failed read never hides what the other found) after the
  * page has its own data, and says nothing when nothing is missing or nothing could be read: a notice must never get in the way
- * of the page. "Not now" puts it away for the tab. A Member's session never reads the admin's snapshots.
+ * of the page. "Not now" puts it away on this device until something different is missing. A Member's session never reads the admin's snapshots.
  */
-export function SetupBanner({
-	source,
-	store = tabDismissStore(),
-}: {
-	source: DataSource;
-	store?: DismissStore;
-}) {
+export function SetupBanner({ source, store = deviceStore }: { source: DataSource; store?: DismissStore }) {
 	const [words, setWords] = useState<SetupBannerProps | undefined>(undefined);
-	const [away, setAway] = useState(() => bannerDismissed(store));
+	const [away, setAway] = useState(false);
 	useEffect(() => {
 		let alive = true;
 		const run = async (): Promise<void> => {
-			if (bannerDismissed(store)) return;
 			const session = await source.session();
 			if (session.role !== "admin") return;
 			const [recurring, envelopes] = await Promise.allSettled([
@@ -65,7 +61,10 @@ export function SetupBanner({
 				recurring: recurring.status === "fulfilled" ? recurring.value : undefined,
 				envelopes: envelopes.status === "fulfilled" ? envelopes.value : undefined,
 			});
-			if (alive) setWords(found);
+			if (alive) {
+				setWords(found);
+				setAway(found !== undefined && bannerDismissed(store, found.body));
+			}
 		};
 		void run().catch(() => undefined);
 		return () => {
@@ -78,7 +77,7 @@ export function SetupBanner({
 			title={words.title}
 			body={words.body}
 			onDismiss={() => {
-				dismissBanner(store);
+				dismissBanner(store, words.body);
 				setAway(true);
 				// The button is gone: focus goes to the page's main area, not to the top of the document.
 				document.getElementById("main")?.focus();

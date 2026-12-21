@@ -117,6 +117,8 @@ export interface SetupFacts {
 	readonly weekly: readonly { readonly id: string; readonly name: string; readonly cents: number | null }[];
 	/** Open custom and fund envelopes the viewer can see. */
 	readonly customEnvelopes: number;
+	/** The household has made a custom or fund envelope at some point (open or closed). */
+	readonly customEver: boolean;
 	/** The settings the wizard asks for that have a value in force today. */
 	readonly settingsSet: readonly string[];
 	/** Required settings outside the wizard's list that still have no value, by name. */
@@ -149,6 +151,10 @@ const customCountOf = (envelopes: EnvelopesSnapshot): number =>
 	envelopes.envelopes.filter((e) => !e.builtIn && !e.hidden && e.closedOn === null && e.cadence === "custom")
 		.length;
 
+/** Any custom or fund envelope the viewer can see, closed ones too: a household that made one has been through this step. */
+const customEverOf = (envelopes: EnvelopesSnapshot): boolean =>
+	envelopes.envelopes.some((e) => !e.builtIn && !e.hidden && e.cadence === "custom");
+
 /** The facts from the four snapshots the pages already read. */
 export function setupFactsOf(input: {
 	readonly settings: SettingsSnapshot;
@@ -171,6 +177,7 @@ export function setupFactsOf(input: {
 		paychecks: paychecksOf(recurring),
 		weekly: weeklyOf(envelopes),
 		customEnvelopes: customCountOf(envelopes),
+		customEver: customEverOf(envelopes),
 		settingsSet: wanted.filter(has),
 		otherMissing: SETTING_SPECS.filter((s) => s.required && !wanted.includes(s.key) && !has(s.key)).map(
 			(s) => s.label,
@@ -235,7 +242,8 @@ export function missingRequiredSettings(facts: SetupFacts): readonly string[] {
 export function setupProgress(facts: SetupFacts): SetupProgress {
 	const missing = missingRequiredSettings(facts);
 	const unset = facts.weekly.filter((e) => e.cents === null);
-	const envelopesDone = facts.weekly.length > 0 ? unset.length === 0 : facts.customEnvelopes > 0;
+	const envelopesDone =
+		facts.weekly.length > 0 ? unset.length === 0 : facts.customEnvelopes > 0 || facts.customEver;
 	const bankState: SetupState = facts.bank.connected ? "done" : facts.bank.problem ? "attention" : "todo";
 	const states: Readonly<Record<Exclude<SetupStepId, "done">, { state: SetupState; summary: string }>> = {
 		welcome: {
@@ -264,7 +272,9 @@ export function setupProgress(facts: SetupFacts): SetupProgress {
 			state: envelopesDone ? "done" : "todo",
 			summary:
 				facts.weekly.length === 0
-					? `${plural(facts.customEnvelopes, "custom envelope", "custom envelopes")}.`
+					? facts.customEnvelopes === 0 && facts.customEver
+						? "No open custom envelopes (earlier ones are closed)."
+						: `${plural(facts.customEnvelopes, "custom envelope", "custom envelopes")}.`
 					: unset.length === 0
 						? `All ${String(facts.weekly.length)} weekly envelopes have an amount.`
 						: `${String(facts.weekly.length - unset.length)} of ${String(facts.weekly.length)} weekly envelopes have an amount.`,
@@ -337,7 +347,7 @@ export function setupBannerWords(input: {
 	if (recurring !== undefined && paychecksOf(recurring).length === 0) todo.push("paydays");
 	if (envelopes !== undefined) {
 		const weekly = weeklyOf(envelopes);
-		const done = weekly.length > 0 ? weekly.some((e) => e.cents !== null) : customCountOf(envelopes) > 0;
+		const done = weekly.length > 0 ? weekly.some((e) => e.cents !== null) : customEverOf(envelopes);
 		if (!done) todo.push("envelopes");
 	}
 	if (todo.length === 0) return undefined;

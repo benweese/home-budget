@@ -16,6 +16,8 @@ import {
 	bankLineWords,
 	cards as mockCards,
 	debtFixtures,
+	taxItemFixtures,
+	taxYearFixtures,
 	definedTagRecords,
 	entryRecords,
 	envelopes as mockEnvelopes,
@@ -72,6 +74,8 @@ export interface SeedRows {
 	readonly jobHealth: Insert<typeof t.jobHealth>[];
 	readonly auditLog: Insert<typeof t.auditLog>[];
 	readonly debts: Insert<typeof t.debts>[];
+	readonly taxYears: Insert<typeof t.taxYears>[];
+	readonly taxItems: Insert<typeof t.taxItems>[];
 }
 
 /** The day the seeded settings take effect (Settings are effective-dated). */
@@ -261,6 +265,31 @@ export function addamsSeedRows(): SeedRows {
 			createdAt: `2026-11-${String(i + 1).padStart(2, "0")}T15:00:00.000Z`,
 			updatedAt: `2026-11-${String(i + 1).padStart(2, "0")}T15:00:00.000Z`,
 		})),
+		taxYears: taxYearFixtures().map((year, i) => ({
+			id: year.id,
+			year: year.taxYear,
+			appointmentDate: year.appointmentDate ?? null,
+			resultKind: year.result?.kind ?? null,
+			resultCents: year.result?.cents ?? null,
+			createdBy: "gomez",
+			createdAt: `2026-12-${String(i + 1).padStart(2, "0")}T15:00:00.000Z`,
+			updatedAt: `2026-12-${String(i + 1).padStart(2, "0")}T15:00:00.000Z`,
+		})),
+		taxItems: taxItemFixtures().map(({ yearId, position, item }, i) => ({
+			id: item.id,
+			yearId,
+			formKind: item.formKind,
+			label: item.label,
+			holder: item.holder,
+			status: item.status,
+			whereItLives: item.whereItLives,
+			valuesJson: item.values === undefined ? null : JSON.stringify(item.values),
+			carriedFrom: item.carriedFrom,
+			position,
+			createdBy: "gomez",
+			createdAt: `2026-12-01T15:${String(i % 60).padStart(2, "0")}:00.000Z`,
+			updatedAt: `2026-12-01T15:${String(i % 60).padStart(2, "0")}:00.000Z`,
+		})),
 	};
 }
 
@@ -315,6 +344,8 @@ export function seedTables(rows: SeedRows = addamsSeedRows()): SeedTable[] {
 		seedTable(t.jobHealth, rows.jobHealth),
 		seedTable(t.auditLog, rows.auditLog),
 		seedTable(t.debts, rows.debts),
+		seedTable(t.taxYears, rows.taxYears),
+		seedTable(t.taxItems, rows.taxItems),
 	];
 }
 
