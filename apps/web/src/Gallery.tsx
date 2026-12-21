@@ -60,6 +60,7 @@ import { billCalendarStates } from "./gallery-bill-calendar.tsx";
 import { debtsStates } from "./gallery-debts.tsx";
 import { taxesStates } from "./gallery-taxes.tsx";
 import { plannedStates } from "./gallery-planned.tsx";
+import { remindersStates } from "./gallery-reminders.tsx";
 import { plansStates } from "./gallery-plans.tsx";
 import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
@@ -2437,6 +2438,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						every field wrong, filled in, changing a row, and a save on its way.
 					</p>
 					{plannedStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-reminders") && (
+				<section class="gallery-section" aria-labelledby="g-reminders">
+					<h2 id="g-reminders">Reminders page states</h2>
+					<p>
+						Loading, an error with Try again, none yet, one overdue and one due today beside coming and done
+						ones, nothing due, everything done, a full list, Remove asking first, every notice, a list that
+						may be out of date, and the form: nothing typed, every field wrong, filled in, changing a
+						reminder, and a save on its way.
+					</p>
+					{remindersStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

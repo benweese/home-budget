@@ -2665,6 +2665,111 @@ interactions.push(
 	},
 );
 
+// Reminders (/reminders): the shared list (overdue, due today, coming and done) for both people, none yet, the add form and every mistake on its
+// field, a reminder saved, a change, ticked off and put back, Remove asking first and removing, and the menu with its count.
+const REMINDERS = "reminders?as=admin&reminders=list";
+const onReminders =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { name: "To do", level: 2 }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "reminders: the list with an overdue, a due-today, a coming and a done one",
+		path: REMINDERS,
+		forced: true,
+		run: onReminders(),
+	},
+	{
+		name: "reminders: the Member's list",
+		path: "reminders?as=member&reminders=list",
+		forced: true,
+		run: onReminders(),
+	},
+	{
+		name: "reminders: no reminders yet",
+		path: "reminders?as=admin&reminders=empty",
+		run: async (p) => {
+			await p.getByRole("heading", { name: "No reminders yet" }).waitFor({ timeout: 10_000 });
+		},
+	},
+	{
+		name: "reminders: Add a reminder open",
+		path: REMINDERS,
+		forced: true,
+		run: onReminders(press("Add a reminder"), (p) =>
+			p.getByRole("heading", { name: "Add a reminder", level: 2 }).waitFor(),
+		),
+	},
+	{
+		name: "reminders: every mistake on its field, with the summary",
+		path: REMINDERS,
+		run: onReminders(press("Add a reminder"), press("Save"), (p) =>
+			p.getByRole("heading", { name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reminders: a reminder saved",
+		path: REMINDERS,
+		forced: true,
+		run: onReminders(
+			press("Add a reminder"),
+			async (p) => {
+				await p.getByLabel("What to remember").fill("Polish the chandelier");
+				await p.getByLabel("Day").fill("2026-12-09");
+			},
+			press("Save"),
+			(p) => p.getByText("Saved.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reminders: Change a reminder",
+		path: REMINDERS,
+		run: onReminders(press(/^Change: Renew the hearse parking permit/), (p) =>
+			p.getByRole("heading", { name: "Change this reminder", level: 2 }).waitFor(),
+		),
+	},
+	{
+		name: "reminders: Mark done, then Put back",
+		path: REMINDERS,
+		forced: true,
+		run: onReminders(
+			press(/^Mark done: Call the crypt insurance guy/),
+			(p) => p.getByText("Marked done.").first().waitFor({ timeout: 5_000 }),
+			press(/^Put back: Call the crypt insurance guy/),
+			(p) => p.getByText("Put back on the list.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reminders: Remove asks first",
+		path: REMINDERS,
+		run: onReminders(press(/^Remove: Renew the hearse parking permit/), (p) =>
+			p.getByText("Remove this reminder?").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reminders: Remove then Yes, remove it",
+		path: REMINDERS,
+		run: onReminders(
+			press(/^Remove: Renew the hearse parking permit/),
+			press(/^Yes, remove it: Renew the hearse parking permit/),
+			(p) => p.getByText("Removed.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reminders: the Menu lists Reminders with its count",
+		path: REMINDERS,
+		run: onReminders(async (p) => {
+			await openPageMenu(p);
+			await p
+				.getByRole("link", { name: /^Reminders/ })
+				.first()
+				.waitFor();
+		}),
+	},
+);
+
 // The docked Ask Bob box (under the heading of Can I spend this?, the Dashboard, the Ledger and Envelopes): its suggested questions in the
 // fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, and the Member's box.
 const dockField = (page) => page.getByRole("textbox", { name: "Ask Bob", exact: true });
@@ -3896,6 +4001,12 @@ const result = await runA11yChecks({
 				"planned-costs?as=admin&mock=loading",
 				"planned-costs?as=admin&mock=error",
 				"planned-costs",
+				"reminders?as=admin&reminders=list",
+				"reminders?as=member&reminders=list",
+				"reminders?as=admin&reminders=empty",
+				"reminders?as=admin&mock=loading",
+				"reminders?as=admin&mock=error",
+				"reminders",
 				"report?as=member",
 				"report?as=admin",
 				"report?as=member&bugreport=off",

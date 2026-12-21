@@ -78,6 +78,7 @@ test("after a switch the foot follows the new person, and the Account page's Man
 		"Debts",
 		"Taxes",
 		"Planned costs",
+		"Reminders",
 		"What if",
 		"Ask Bob",
 	];

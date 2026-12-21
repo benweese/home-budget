@@ -29,6 +29,7 @@ const LINKS: readonly NavLink[] = [
 	link("/envelopes", "Envelopes"),
 	link("/plans", "Savings plans"),
 	link("/planned-costs", "Planned costs"),
+	link("/reminders", "Reminders"),
 	link("/bob", "Ask Bob"),
 ];
 
@@ -50,6 +51,7 @@ test("the page list is ONE nav holding ONE flat list of links, in the order give
 		"Envelopes",
 		"Savings plans",
 		"Planned costs",
+		"Reminders",
 		"Ask Bob",
 	]);
 });
@@ -159,6 +161,7 @@ const EVERYDAY = [
 	"Debts",
 	"Taxes",
 	"Planned costs",
+	"Reminders",
 	"What if",
 	"Ask Bob",
 ];

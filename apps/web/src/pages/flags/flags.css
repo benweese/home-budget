@@ -189,6 +189,38 @@
 	font-weight: 700;
 }
 
+/* The Reminders due section of the dashboard's Flags card (MR-475): each row's status is a chip in words, wrapping beside or under its text. */
+.flag-reminders {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+	margin-top: var(--hb-space-3);
+	padding-top: var(--hb-space-3);
+	border-top: 1px solid var(--hb-color-border);
+}
+.flag-reminders-title {
+	margin: 0;
+}
+.flag-reminder-list {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	width: 100%;
+}
+.flag-reminder {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+.flag-reminder-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
 @media (forced-colors: active) {
 	.flag-item,
 	.flag-item--high,

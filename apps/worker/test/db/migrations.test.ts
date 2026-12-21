@@ -137,6 +137,7 @@ describe("the migrations", () => {
 			"accounts",
 			"reconcile_runs",
 			"planned_costs",
+			"reminders",
 		];
 		const expected = [
 			...history.map((n) => `${n}_no_delete`),
@@ -169,8 +170,10 @@ describe("the migrations", () => {
 			"planned_costs_archived_once",
 			"sale_events_tag_fixed",
 			"sale_events_created_fixed",
+			"reminders_created_fixed",
+			"reminders_archived_once",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(32);
+		expect(history).toHaveLength(33);
 	});
 });

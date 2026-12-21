@@ -78,6 +78,7 @@ import {
 	UNDO_NONE_WORDS,
 	UNDO_STALE_WORDS,
 	type PlannedCost,
+	type Reminder,
 } from "@home-budget/core";
 import {
 	pullNowDoneWords,
@@ -173,6 +174,7 @@ import { createMockDebts, type MockDebts } from "./mock-debts.ts";
 import { createMockTaxes, type MockTaxes } from "./mock-taxes.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
 import { createMockPlanned } from "./mock-planned.ts";
+import { createMockReminders } from "./mock-reminders.ts";
 import { createMockBorrow } from "./mock-borrow.ts";
 import { createMockMovements, type MockMovements } from "./mock-movements.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
@@ -217,6 +219,8 @@ export interface MockDataSource extends DataSource {
 	allSaleEvents: ReturnType<typeof createMockSaleEvents>["allSaleEvents"];
 	/** Every planned cost that is not removed, for tests to look at. */
 	allPlanned: () => readonly PlannedCost[];
+	/** Every reminder that is not removed, for tests to look at. */
+	allReminders: () => readonly Reminder[];
 	/** The recurring items the Recurring items page removed (archived, not deleted), oldest first. */
 	archivedRecurring: MockRecurring["archivedRecurring"];
 	/** The Aliases page's earlier entries as they are now (an apply changes them), and a way to change one after the question. */
@@ -471,6 +475,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			},
 		};
 	};
+
+	/** The free-form reminders (MR-471 to MR-474): a shared list, none until `?reminders=list`. */
+	const reminders = createMockReminders({
+		personId,
+		start: options.reminders,
+		clock,
+		days,
+		fail: () => (broken ? unreachable() : undefined),
+	});
 
 	/** The planned costs (MR-430): their needs that have a day are in every page's forecast; the page's own data reads the household as the mock shows it. */
 	const planned = createMockPlanned({
@@ -1315,6 +1328,11 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		savePlannedCost: (body) => planned.savePlannedCost(body),
 		removePlannedCost: (id, body) => planned.removePlannedCost(id, body),
 		allPlanned: () => planned.allPlanned(),
+		reminders: () => reminders.reminders(),
+		saveReminder: (body) => reminders.saveReminder(body),
+		setReminderDone: (id, body) => reminders.setReminderDone(id, body),
+		removeReminder: (id, body) => reminders.removeReminder(id, body),
+		allReminders: () => reminders.allReminders(),
 		...recurring,
 		...createMockFlags({
 			personId,

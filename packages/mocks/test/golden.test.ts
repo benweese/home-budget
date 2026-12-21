@@ -19,6 +19,17 @@ import {
 	recapMonthFromWords,
 	type RecapInput,
 	type RecapView,
+	REMINDER_MAX_ACTIVE,
+	REMINDER_TEXT_MAX,
+	reminderBasis,
+	reminderDoneCheck,
+	reminderFormCheck,
+	reminderPingText,
+	reminderSaveCheck,
+	remindersPage,
+	remindersToPing,
+	dueRemindersForFlags,
+	FLAGS_EMPTY_WITH_REMINDERS_TEXT,
 	buildChecklist,
 	einCheck,
 	isNewThisYear,
@@ -367,6 +378,7 @@ import {
 	ownerSettings,
 	partnerSnapshot,
 	plannedCostFixtures,
+	reminderFixtures,
 	recentSnapshot,
 	redLedgerSnapshot,
 	recurring,
@@ -7914,4 +7926,114 @@ describe("planned costs (MR-430 to MR-435)", () => {
 			},
 		});
 	});
+});
+
+describe("free-form reminders (MR-471 to MR-475)", () => {
+	const list = reminderFixtures("list");
+	const today = d("2026-12-03");
+	const pings = list.map((r) => ({ ...r, notified: false }));
+
+	rule(
+		"MR-471",
+		"a reminder is tidied text of at most 200 characters and a real day from today to two years ahead",
+		() => {
+			expect(reminderFormCheck({ text: "  Call   the insurance guy ", date: "2026-12-04" }, today)).toEqual({
+				ok: true,
+				request: { text: "Call the insurance guy", date: "2026-12-04" },
+			});
+			expect(reminderFormCheck({ text: "", date: "2026-12-02" }, today)).toMatchObject({
+				ok: false,
+				first: "text",
+				errors: {
+					text: "Enter what to remember, like Cancel the trial.",
+					date: "Pick today or a later day.",
+				},
+			});
+			expect(
+				reminderFormCheck({ text: "x".repeat(REMINDER_TEXT_MAX + 1), date: "2028-12-04" }, today),
+			).toMatchObject({
+				errors: { text: "Use at most 200 characters.", date: "Pick a day within two years." },
+			});
+			const full = Array.from({ length: REMINDER_MAX_ACTIVE }, (_, i) => ({
+				...(list.at(0) ?? fail()),
+				id: `r${String(i)}`,
+			}));
+			expect(reminderSaveCheck(full, { text: "One more", date: d("2026-12-04") }, today)).toMatchObject({
+				kind: "full",
+				message: "The list holds at most 200 reminders. Remove one first.",
+			});
+		},
+	);
+
+	rule(
+		"MR-472",
+		"open reminders are due on their day and overdue after it, oldest first; done ones are listed apart",
+		() => {
+			const page = remindersPage(list, today);
+			expect(page.open.map((r) => [r.text, r.statusText])).toEqual([
+				["Cancel the cauldron-polish trial", "Overdue by 5 days"],
+				["Call the crypt insurance guy", "Due today"],
+				["Renew the hearse parking permit", "Due in 8 days"],
+			]);
+			expect(page.done.map((r) => [r.text, r.statusText])).toEqual([
+				["Return the library book on poisons", "Done"],
+			]);
+			expect(page.dueText).toBe("2 due or overdue");
+			expect(page.countText).toBe("3 open, 1 done.");
+		},
+	);
+
+	rule(
+		"MR-473",
+		"anyone signed in may change any reminder; a tick is idempotent and a stale page is refused",
+		() => {
+			const trial = list.at(0) ?? fail();
+			const request = { id: trial.id, basis: reminderBasis(trial), text: trial.text, date: d("2026-12-05") };
+			expect(reminderSaveCheck(list, request, today)).toMatchObject({ ok: true, plan: { kind: "edit" } });
+			expect(reminderSaveCheck(list, { ...request, basis: "old" }, today)).toMatchObject({ kind: "stale" });
+			expect(reminderDoneCheck(list, { id: trial.id, done: true })).toEqual({
+				ok: true,
+				done: true,
+				changed: true,
+			});
+			expect(reminderDoneCheck(list, { id: "reminder-book", done: true })).toMatchObject({ changed: false });
+			expect(reminderDoneCheck(list, { id: "nope", done: true })).toMatchObject({ kind: "gone" });
+		},
+	);
+
+	rule("MR-474", "Bob pings once for each open reminder that is due, in one message", () => {
+		const due = remindersToPing(pings, today);
+		expect(due.map((r) => r.id)).toEqual(["reminder-trial", "reminder-insurance"]);
+		expect(reminderPingText(due, today)).toBe(
+			"2 reminders for today:\n• Cancel the cauldron-polish trial (was Sat, Nov 28)\n• Call the crypt insurance guy",
+		);
+		// Once pinged, a reminder is not pinged again, even the next day.
+		const after = pings.map((r) => ({ ...r, notified: true }));
+		expect(remindersToPing(after, d("2026-12-04"))).toEqual([]);
+	});
+
+	rule(
+		"MR-475",
+		"the Flags card lists the due reminders oldest first, five at most, and counts the rest",
+		() => {
+			expect(dueRemindersForFlags(list, today)).toEqual({
+				heading: "Reminders due",
+				rows: [
+					{ id: "reminder-trial", text: "Cancel the cauldron-polish trial", statusText: "Overdue by 5 days" },
+					{ id: "reminder-insurance", text: "Call the crypt insurance guy", statusText: "Due today" },
+				],
+				moreCount: 0,
+				moreText: "",
+			});
+			expect(dueRemindersForFlags([], today).rows).toEqual([]);
+			const many = Array.from({ length: 7 }, (_, i) => ({
+				...(list.at(1) ?? fail()),
+				id: `r${String(i)}`,
+			}));
+			const crowded = dueRemindersForFlags(many, today);
+			expect(crowded.rows).toHaveLength(5);
+			expect(crowded.moreText).toBe("And 2 more in Reminders.");
+			expect(FLAGS_EMPTY_WITH_REMINDERS_TEXT).toBe("No flags to answer.");
+		},
+	);
 });

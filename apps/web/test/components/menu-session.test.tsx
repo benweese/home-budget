@@ -87,6 +87,7 @@ const PAGES = [
 	"Debts",
 	"Taxes",
 	"Planned costs",
+	"Reminders",
 	"What if",
 	"Ask Bob",
 ];
@@ -106,7 +107,7 @@ async function openShell(path: string): Promise<HTMLElement> {
 test("the session can't be read: the page opens, the foot is a plain Account link, a quiet line says why, nothing is thrown", async () => {
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await expect.poll(() => menuTexts(root).length).toBe(12);
+	await expect.poll(() => menuTexts(root).length).toBe(13);
 	expect(menuTexts(root)).toEqual(UNKNOWN_MENU);
 	expect(root.querySelector(".site-person button")).toBeNull();
 	// A rejection nobody caught is reported at the end of the task that made it: one more turn of the event loop is enough.
@@ -141,9 +142,9 @@ test("once it works the session is not read again on every page change", async (
 	control.failing = false;
 	const root = await openShell("/spend");
 	// The shell knows its role. Reads so far: the shell's and the page's, both made when they mounted, and the shell's one read of
-	// the open flags (for the Dashboard link's count) once it knew the person.
+	// the open flags (for the Dashboard link's count) and one of the reminders (for the Reminders link's count) once it knew the person.
 	await expect.poll(() => menuTexts(root)).toEqual(ADMIN_MENU);
-	await expect.poll(() => control.calls).toBe(3);
+	await expect.poll(() => control.calls).toBe(4);
 	const before = control.calls;
 	navigate("/dashboard");
 	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();

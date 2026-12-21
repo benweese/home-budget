@@ -10,6 +10,7 @@
 import {
 	RULE_WORDS,
 	bigChargeReason,
+	dueRemindersForFlags,
 	doubleChargeReason,
 	flagsFor,
 	lookLaterReason,
@@ -25,6 +26,7 @@ import {
 	type FlagSubject,
 	type FlagsView,
 	type RawFlag,
+	type Reminder,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import {
@@ -222,6 +224,42 @@ function still(load: FlagsLoad, extra: (ctrl: FlagsController) => void = () => u
 const ready = (view: FlagsView): FlagsLoad => ({ kind: "ready", view });
 const card = (ctrl: FlagsController): ComponentChildren => <FlagsCard flags={ctrl} />;
 
+/** The Addams household's reminders on the gallery's Thursday: one overdue, one for today, one coming (never listed). */
+const gardenReminders = (more = 0): readonly Reminder[] => [
+	{
+		id: "gr-trial",
+		text: "Cancel the cauldron-polish trial",
+		date: day("2026-11-28"),
+		done: false,
+		createdBy: "gomez",
+	},
+	{
+		id: "gr-insurance",
+		text: "Call the crypt insurance guy",
+		date: day("2026-12-03"),
+		done: false,
+		createdBy: "morticia",
+	},
+	{
+		id: "gr-permit",
+		text: "Renew the hearse parking permit",
+		date: day("2026-12-11"),
+		done: false,
+		createdBy: "gomez",
+	},
+	...Array.from({ length: more }, (_, i) => ({
+		id: `gr-more-${String(i)}`,
+		text: `Water the nightshade, row ${String(i + 1)}`,
+		date: day("2026-12-02"),
+		done: false,
+		createdBy: "morticia",
+	})),
+];
+/** The card's "Reminders due" section for these reminders, on the gallery's Thursday. */
+const dueOn = (ctrl: FlagsController, reminders: readonly Reminder[]): void => {
+	ctrl.dueReminders.value = dueRemindersForFlags(reminders, day("2026-12-03"));
+};
+
 /** The Undo line after "It's fine". */
 const fineLine = (flag: Flag): DismissedLine => ({ flag, answer: "fine", text: FLAG_WORDS.fine(flag.title) });
 /** The Undo line after "Remind me in a week", on the gallery's Thursday (a week on: Thu, Dec 10). */
@@ -269,6 +307,30 @@ export function flagsStates(): readonly { title: string; node: ComponentChildren
 		{
 			title: "Card: nothing looks off, with when it was checked",
 			node: card(still(ready({ ...gomez, flags: [], moreCount: 0 }))),
+		},
+		{
+			title: "Card: nothing looks off, with reminders due",
+			node: card(
+				still(ready({ ...gomez, flags: [], moreCount: 0 }), (ctrl) => {
+					dueOn(ctrl, gardenReminders());
+				}),
+			),
+		},
+		{
+			title: "Card: Gomez's list with reminders due (overdue and today, with the link to Reminders)",
+			node: card(
+				still(ready(gomez), (ctrl) => {
+					dueOn(ctrl, gardenReminders());
+				}),
+			),
+		},
+		{
+			title: "Card: more reminders due than fit",
+			node: card(
+				still(ready({ ...gomez, flags: [], moreCount: 0 }), (ctrl) => {
+					dueOn(ctrl, gardenReminders(6));
+				}),
+			),
 		},
 		{
 			title: "Card: Gomez's list (Morticia's Private charge shows its amount and no name)",

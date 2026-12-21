@@ -16,6 +16,7 @@ export const PATHS = {
 	/** Taxes: both people read the checklist and the result, the admin alone sees the numbers and changes it; a wide screen only. */
 	taxes: "/taxes",
 	planned: "/planned-costs",
+	reminders: "/reminders",
 	whatIf: "/what-if",
 	/** Year in review: both people read it; reached from the Account page, never from the menu. */
 	yearReview: "/year-review",

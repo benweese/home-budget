@@ -46,6 +46,10 @@ import {
 	plannedCostsDataSchema,
 	plannedRemoveResultSchema,
 	plannedSaveResultSchema,
+	reminderDoneResultSchema,
+	reminderRemoveResultSchema,
+	reminderSaveResultSchema,
+	remindersDataSchema,
 	envelopeChangeResultSchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
@@ -151,6 +155,12 @@ import type {
 	PlannedRemoveResult,
 	PlannedSaveBody,
 	PlannedSaveResult,
+	ReminderDoneBody,
+	ReminderDoneResult,
+	ReminderRemoveBody,
+	ReminderRemoveResult,
+	ReminderSaveBody,
+	ReminderSaveResult,
 	EnvelopeChangeBody,
 	WeekChangeBody,
 	EnvelopeChangeResult,
@@ -216,6 +226,7 @@ import type {
 	CardsSnapshot,
 	TagsSnapshot,
 	PlannedCostsData,
+	RemindersData,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
 	InsightsView,
@@ -1060,6 +1071,44 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						basis: body.basis,
 					}),
 					plannedRemoveResultSchema,
+				),
+			),
+
+		reminders: (): Promise<RemindersData> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/reminders`), remindersDataSchema)),
+
+		saveReminder: (body: ReminderSaveBody): Promise<ReminderSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/reminders`, {
+						requestId: body.requestId,
+						...(body.id === undefined ? {} : { id: body.id }),
+						...(body.basis === undefined ? {} : { basis: body.basis }),
+						text: body.text,
+						date: body.date,
+					}),
+					reminderSaveResultSchema,
+				),
+			),
+
+		setReminderDone: (id: string, body: ReminderDoneBody): Promise<ReminderDoneResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/reminders/${encodeURIComponent(id)}/done`, {
+						requestId: body.requestId,
+						done: body.done,
+					}),
+					reminderDoneResultSchema,
+				),
+			),
+
+		removeReminder: (id: string, body: ReminderRemoveBody): Promise<ReminderRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/reminders/${encodeURIComponent(id)}/remove`, {
+						requestId: body.requestId,
+					}),
+					reminderRemoveResultSchema,
 				),
 			),
 
