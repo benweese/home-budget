@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.7.0](https://github.com/benweese/home-budget/compare/v1.6.0...v1.7.0) (2026-12-21)
+
+
+### Features
+
+* add free-form reminders ([#355](https://github.com/benweese/home-budget/issues/355)) ([a17872e](https://github.com/benweese/home-budget/commit/a17872e9894a4ddfe4355dbb58e0c05d369b9f01))
+* **core:** tax forms, yearly checklist and the H&R Block worksheet ([#354](https://github.com/benweese/home-budget/issues/354)) ([9389ff2](https://github.com/benweese/home-budget/commit/9389ff2aeb21f26dd785f20199df4b966f490b32))
+* move the family loan into Debts ([#352](https://github.com/benweese/home-budget/issues/352)) ([d90aaef](https://github.com/benweese/home-budget/commit/d90aaef54ec65910b96e4879a32dc0cd188436b1))
+* track a debt management plan and debt tags in Debts ([#363](https://github.com/benweese/home-budget/issues/363)) ([eed8469](https://github.com/benweese/home-budget/commit/eed84696a2ed7c57d3d29e676fa19f8937f7158b))
+* **web:** Taxes page with form entry, checklist and worksheet ([#357](https://github.com/benweese/home-budget/issues/357)) ([6b9d901](https://github.com/benweese/home-budget/commit/6b9d9019abd0430584e24ca59b5d83978a005658))
+* **worker:** set one month's amount from a forwarded bill ([#362](https://github.com/benweese/home-budget/issues/362)) ([0901cc4](https://github.com/benweese/home-budget/commit/0901cc46b5008b0a42d33d76be266c52927bcb9f))
+* **worker:** taxes API, tables and demo data ([#356](https://github.com/benweese/home-budget/issues/356)) ([8b31c74](https://github.com/benweese/home-budget/commit/8b31c7491153b597220b2ff1a9333219dc1ec9ef))
+
+
+### Bug fixes
+
+* **web:** stop setup asking for another envelope, make Not now stick ([#360](https://github.com/benweese/home-budget/issues/360)) ([cb99d44](https://github.com/benweese/home-budget/commit/cb99d44ecf9191155167d3f069695a9a76c859a7))
+* **worker:** read slash dates as US month/day and say why a Discord post failed ([#361](https://github.com/benweese/home-budget/issues/361)) ([9da2985](https://github.com/benweese/home-budget/commit/9da29851522750ac0a87dfb1905bb1bcc77a8d02))
+
 ## [1.6.0](https://github.com/benweese/home-budget/compare/v1.5.0...v1.6.0) (2026-12-19)
 
 
