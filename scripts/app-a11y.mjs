@@ -2215,6 +2215,222 @@ interactions.push(
 	},
 );
 
+// Taxes (/taxes, a wide screen only: a phone shows the "desktop only" card, which is all these check there): the Member's list, the admin's with its
+// buttons, reminders, no year yet, a year with no forms, every form entered, the numbers off a W-2 and a 1098, a mistake on its box, a form added,
+// its details changed, the appointment, starting the next year, Remove asking first, a form marked received, and a copied worksheet line.
+const TAXES = "taxes?as=admin";
+const onTaxes =
+	(...steps) =>
+	async (page) => {
+		if (!isWide(page)) {
+			await page
+				.getByRole("heading", { name: "This screen is desktop only", level: 2 })
+				.waitFor({ timeout: 10_000 });
+			return;
+		}
+		await page.getByRole("heading", { name: "Forms to collect", level: 2 }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const onTaxesYearless =
+	(...steps) =>
+	async (page) => {
+		if (!isWide(page)) {
+			await page
+				.getByRole("heading", { name: "This screen is desktop only", level: 2 })
+				.waitFor({ timeout: 10_000 });
+			return;
+		}
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "taxes: the Member's list, read only: the result and no numbers",
+		path: "taxes?as=member&taxes=owed",
+		forced: true,
+		run: onTaxes((p) =>
+			p
+				.getByText(
+					"Only the admin adds or changes a form, and only the admin sees the numbers copied off them.",
+				)
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: the result of the return typed, and its form with mistakes",
+		path: "taxes?as=admin&taxes=owed",
+		forced: true,
+		run: onTaxes(
+			press("Change the result of the return"),
+			(p) => p.getByLabel("What did the return come to?").selectOption(""),
+			(p) => p.getByLabel("Amount, in dollars").fill("lots"),
+			press("Save the result"),
+			(p) => p.getByText("Say whether it is a refund or an amount owed.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: a childcare form with no provider tax ID warns",
+		path: TAXES,
+		forced: true,
+		run: onTaxes(press("Enter the numbers: Sample Daycare"), (p) =>
+			p.getByText("No provider tax ID is saved.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: the admin's list, the reminders and the worksheet",
+		path: TAXES,
+		forced: true,
+		run: onTaxes((p) => p.getByRole("heading", { name: "Worksheet for H&R Block", level: 2 }).waitFor()),
+	},
+	{
+		name: "taxes: every form entered",
+		path: "taxes?as=admin&taxes=done",
+		run: onTaxes((p) =>
+			p.getByRole("heading", { name: "Worksheet for H&R Block", level: 2 }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: a year that is set aside (read only, with Bring it back)",
+		path: "taxes?as=admin&taxes=aside",
+		forced: true,
+		run: onTaxes(press("Read tax year 2024"), (p) =>
+			p.getByRole("button", { name: "Bring it back" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: deleting a year asks first, in the page",
+		path: "taxes?as=admin&taxes=old",
+		forced: true,
+		run: onTaxes(press("Read tax year 2019"), press("Delete this year for good"), (p) =>
+			p.getByText("Delete this tax year for good?").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: no tax year yet",
+		path: "taxes?as=admin&taxes=none",
+		forced: true,
+		run: onTaxesYearless((p) =>
+			p.getByRole("heading", { name: "No tax year yet", level: 2 }).waitFor({ timeout: 10_000 }),
+		),
+	},
+	{
+		name: "taxes: a year with no forms",
+		path: "taxes?as=admin&taxes=empty",
+		run: onTaxes((p) => p.getByRole("heading", { name: "No forms yet" }).waitFor()),
+	},
+	{
+		name: "taxes: the numbers off a W-2 with its box 12",
+		path: TAXES,
+		forced: true,
+		run: onTaxes(press("Enter the numbers: Sample Bakery"), press("Add a code"), (p) =>
+			p.getByLabel("Box 12 code 1", { exact: true }).waitFor(),
+		),
+	},
+	{
+		name: "taxes: the numbers off a 1098",
+		path: TAXES,
+		run: onTaxes(press("Change the numbers: Sample Mortgage Co"), (p) =>
+			p.getByLabel("Box 1: Mortgage interest received", { exact: true }).waitFor(),
+		),
+	},
+	{
+		name: "taxes: a mistake on its box",
+		path: TAXES,
+		forced: true,
+		run: onTaxes(
+			press("Enter the numbers: Sample Retirement Plan"),
+			(p) => p.getByLabel("Payer name", { exact: true }).fill(""),
+			(p) => p.getByLabel("Box 1: Gross distribution", { exact: true }).fill("lots"),
+			press("Save the numbers"),
+			(p) => p.getByText("Type the payer's name.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: numbers saved and marked entered",
+		path: TAXES,
+		run: onTaxes(
+			press("Enter the numbers: Sample County Notice"),
+			(p) => p.getByLabel("Total paid", { exact: true }).fill("1000"),
+			(p) => p.getByLabel("Portion that is tax", { exact: true }).fill("600"),
+			press("Save the numbers"),
+			press("Mark received: Sample County Notice"),
+			press("Mark entered: Sample County Notice"),
+			(p) => p.getByText("Entered").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: Mark entered unavailable, with its reason",
+		path: TAXES,
+		forced: true,
+		run: onTaxes((p) =>
+			p.getByText("Save the numbers from the form before marking it entered.").first().waitFor(),
+		),
+	},
+	{
+		name: "taxes: a form added",
+		path: TAXES,
+		run: onTaxes(
+			press("Add a form"),
+			(p) => p.getByLabel("Name", { exact: true }).fill("Sample Hospital"),
+			press("Save the form"),
+			(p) => p.getByRole("heading", { name: "Sample Hospital" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: Add a form with a mistake on its field",
+		path: TAXES,
+		forced: true,
+		run: onTaxes(press("Add a form"), press("Save the form"), (p) =>
+			p.getByText("Type a name for this form, like the employer's name.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: a form's details changed",
+		path: TAXES,
+		run: onTaxes(press("Change details: Sample Bakery"), (p) =>
+			p.getByRole("heading", { name: "Change this form's details" }).waitFor(),
+		),
+	},
+	{
+		name: "taxes: the appointment",
+		path: TAXES,
+		run: onTaxes(press("Set or change the appointment"), (p) =>
+			p.getByLabel("Day of the appointment").waitFor(),
+		),
+	},
+	{
+		name: "taxes: start the next year",
+		path: TAXES,
+		forced: true,
+		run: onTaxes(press("Start tax year 2026"), (p) =>
+			p.getByRole("heading", { name: "Start a tax year" }).waitFor(),
+		),
+	},
+	{
+		name: "taxes: Remove asks first",
+		path: TAXES,
+		forced: true,
+		run: onTaxes(press("Remove: Sample Daycare"), (p) =>
+			p.getByText("Remove this form from the list?").waitFor(),
+		),
+	},
+	{
+		name: "taxes: a form marked received",
+		path: TAXES,
+		run: onTaxes(press("Mark received: Sample Retirement Plan"), (p) =>
+			p.getByText("Saved.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "taxes: another year",
+		path: "taxes?as=member",
+		run: onTaxes(
+			(p) => p.getByLabel("Tax year", { exact: true }).selectOption("2024"),
+			press("Show this year"),
+			(p) => p.getByRole("heading", { name: "Taxes 2024", level: 2 }).waitFor({ timeout: 5_000 }),
+		),
+	},
+);
+
 // Savings plans (/plans): the Member's list, the Admin's (the private plan as an amount only), the form open, every mistake on its field, a Check with its options, a plan saved, nothing fitting, Close asking first and closing, money set aside, and the menu.
 const PLANS = "plans?as=member";
 const onPlans =

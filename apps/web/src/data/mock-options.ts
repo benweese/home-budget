@@ -84,7 +84,7 @@ export interface MockOptions {
 	readonly plans?: PlansScenario;
 	/** Which debts the Debts page starts with (`?debts=list|empty|promo|never|kinds`); none = the usual household. */
 	readonly debts?: DebtsScenario;
-	/** Which tax years the Taxes page starts with (`?taxes=list|none|empty|done|owed`); none = the usual household (2025 and 2024). */
+	/** Which tax years the Taxes page starts with (`?taxes=list|none|empty|done|owed|aside|old`); none = the usual household (2025 and 2024). */
 	readonly taxes?: TaxesScenario;
 	/** Which planned costs the Planned costs page starts with (`?planned=list|empty`); none = nothing planned, so every other page reads the ordinary household. */
 	readonly planned?: PlannedScenario;
@@ -177,6 +177,8 @@ export const MOCK_TAXES_STARTS = [
 	"empty",
 	"done",
 	"owed",
+	"aside",
+	"old",
 ] as const satisfies readonly TaxesScenario[];
 
 /** The households the mock Savings plans page can start with (`?plans=...`). */

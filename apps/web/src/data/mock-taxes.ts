@@ -12,6 +12,9 @@
 import {
 	buildChecklist,
 	dateInZone,
+	TAX_YEAR_ASIDE_WORDS,
+	taxYearAsideCheck,
+	taxYearDeleteCheck,
 	moveTaxStatus,
 	parseIsoDate,
 	taxesPage,
@@ -32,6 +35,7 @@ import {
 	TAX_REFUSED_WORDS,
 	TAX_STALE_WORDS,
 	TAX_YEAR_GONE_WORDS,
+	type TaxYearAsideBody,
 	type TaxesResponse,
 	type TaxItemArchiveBody,
 	type TaxItemCreateBody,
@@ -57,6 +61,9 @@ export interface MockTaxes {
 	moveTaxItem(id: string, body: TaxItemStatusBody): Promise<TaxWriteResult>;
 	saveTaxValues(id: string, body: TaxItemValuesBody): Promise<TaxWriteResult>;
 	removeTaxItem(id: string, body: TaxItemArchiveBody): Promise<TaxWriteResult>;
+	setTaxYearAside(body: TaxYearAsideBody): Promise<TaxWriteResult>;
+	bringTaxYearBack(body: TaxYearAsideBody): Promise<TaxWriteResult>;
+	deleteTaxYear(body: TaxYearAsideBody): Promise<TaxWriteResult>;
 	/** What the Worker would write in the audit log, in order: fixed words and ids, never a number, a name or a note. */
 	taxAudit(): readonly string[];
 }
@@ -78,6 +85,8 @@ interface HeldYear {
 	/** What the return came to, once the admin has typed it. */
 	readonly result: TaxResult | undefined;
 	readonly version: number;
+	/** Set aside: off the year list, read-only (MR-455). */
+	readonly archived: boolean;
 	/** False for a year only kept so "new this year" has something to compare with (the `done` household). */
 	readonly listed: boolean;
 	readonly items: readonly HeldItem[];
@@ -101,6 +110,7 @@ function startYears(snapshot: TaxesSnapshot, days: number): HeldYear[] {
 			appointmentDate: own?.appointmentDate === undefined ? undefined : shiftDay(own.appointmentDate, days),
 			result: own?.result,
 			version: 1,
+			archived: false,
 			listed: true,
 			items: heldOf(own?.items ?? (prior ? (shown.priorItems ?? []) : [])),
 		});
@@ -111,8 +121,22 @@ function startYears(snapshot: TaxesSnapshot, days: number): HeldYear[] {
 			appointmentDate: undefined,
 			result: undefined,
 			version: 1,
+			archived: false,
 			listed: false,
 			items: heldOf(shown.priorItems),
+		});
+	}
+	// The years set aside (the shown one, when it is, carries the items).
+	for (const taxYear of snapshot.archivedYears ?? []) {
+		const own = shown?.taxYear === taxYear ? shown : undefined;
+		years.push({
+			taxYear,
+			appointmentDate: own?.appointmentDate === undefined ? undefined : shiftDay(own.appointmentDate, days),
+			result: own?.result,
+			version: 1,
+			archived: true,
+			listed: true,
+			items: heldOf(own?.items ?? []),
 		});
 	}
 	return years;
@@ -172,6 +196,12 @@ export function createMockTaxes(options: {
 	const stale = (): TaxWriteResult => ({ result: "stale", message: TAX_STALE_WORDS });
 	const itemGone = (): TaxWriteResult => ({ result: "gone", message: TAX_GONE_WORDS });
 	const yearGone = (): TaxWriteResult => ({ result: "gone", message: TAX_YEAR_GONE_WORDS });
+	const setAside = (): TaxWriteResult => ({
+		result: "refused",
+		message: TAX_YEAR_ASIDE_WORDS,
+		errors: {},
+		first: null,
+	});
 
 	const write = (run: () => TaxWriteResult): Promise<TaxWriteResult> => {
 		try {
@@ -202,19 +232,25 @@ export function createMockTaxes(options: {
 			const failed = fail();
 			if (failed !== undefined) return failed;
 			const listed = years.filter((y) => y.listed);
-			const newest = listed.reduce<HeldYear | undefined>(
+			const live = listed.filter((y) => !y.archived);
+			// The newest live year is shown when none is asked for; a year set aside only when it is asked for.
+			const newest = live.reduce<HeldYear | undefined>(
 				(best, y) => (best === undefined || y.taxYear > best.taxYear ? y : best),
 				undefined,
 			);
 			const shown = taxYear === undefined ? newest : listed.find((y) => y.taxYear === taxYear);
 			const prior = shown === undefined ? undefined : earlierOf(shown.taxYear);
 			const snapshot: TaxesSnapshot = {
-				years: listed.map((y) => y.taxYear),
+				years: live.map((y) => y.taxYear),
+				...(listed.some((y) => y.archived)
+					? { archivedYears: listed.filter((y) => y.archived).map((y) => y.taxYear) }
+					: {}),
 				...(shown === undefined
 					? {}
 					: {
 							year: {
 								taxYear: shown.taxYear,
+								...(shown.archived ? { archived: true } : {}),
 								...(shown.appointmentDate === undefined
 									? {}
 									: { appointmentDate: parseIsoDate(shown.appointmentDate) }),
@@ -257,6 +293,7 @@ export function createMockTaxes(options: {
 						appointmentDate: checked.appointmentDate,
 						result: undefined,
 						version: 1,
+						archived: false,
 						listed: true,
 						items: carried.map((draft, n) => ({
 							item: { ...draft, id: `tax-item-${body.requestId}-${String(n)}` },
@@ -281,6 +318,7 @@ export function createMockTaxes(options: {
 				if (again !== undefined) return again;
 				const held = years.find((y) => y.taxYear === body.taxYear && y.listed);
 				if (held === undefined) return yearGone();
+				if (held.archived) return setAside();
 				if (yearBasis(held) !== body.basis) return stale();
 				const checked = taxYearCheck(
 					{ taxYear: body.taxYear, appointmentDate: body.appointmentDate },
@@ -310,6 +348,7 @@ export function createMockTaxes(options: {
 				if (again !== undefined) return again;
 				const held = years.find((y) => y.taxYear === body.taxYear && y.listed);
 				if (held === undefined) return yearGone();
+				if (held.archived) return setAside();
 				if (yearBasis(held) !== body.basis) return stale();
 				const checked = body.result === null ? undefined : taxResultCheck(body.result);
 				if (checked !== undefined && !checked.ok) return refused(checked.errors, checked.first);
@@ -327,6 +366,7 @@ export function createMockTaxes(options: {
 				if (again !== undefined) return again;
 				const year = years.find((y) => y.taxYear === body.taxYear && y.listed);
 				if (year === undefined) return yearGone();
+				if (year.archived) return setAside();
 				const checked = taxItemCheck(body.item, {
 					peopleIds: people.map((p) => p.id),
 					existing: liveItems(year),
@@ -355,6 +395,7 @@ export function createMockTaxes(options: {
 				if (again !== undefined) return again;
 				const found = find(id);
 				if (found === undefined) return itemGone();
+				if (found.year.archived) return setAside();
 				if (itemBasis(found.held) !== body.basis) return stale();
 				if (body.item.formKind !== found.held.item.formKind) {
 					return refused(
@@ -390,6 +431,7 @@ export function createMockTaxes(options: {
 				if (again !== undefined) return again;
 				const found = find(id);
 				if (found === undefined) return itemGone();
+				if (found.year.archived) return setAside();
 				if (itemBasis(found.held) !== body.basis) return stale();
 				const moved = moveTaxStatus(found.held.item, body.to);
 				if (!moved.ok) return refused({ status: moved.message }, "status");
@@ -407,6 +449,7 @@ export function createMockTaxes(options: {
 				if (again !== undefined) return again;
 				const found = find(id);
 				if (found === undefined) return itemGone();
+				if (found.year.archived) return setAside();
 				if (itemBasis(found.held) !== body.basis) return stale();
 				if (!valuesFitItem(found.held.item, body.values)) {
 					return refused({ formKind: "These numbers are for another kind of form." }, "formKind");
@@ -427,10 +470,60 @@ export function createMockTaxes(options: {
 				if (again !== undefined) return again;
 				const found = find(id);
 				if (found === undefined) return itemGone();
+				if (found.year.archived) return setAside();
 				if (itemBasis(found.held) !== body.basis) return stale();
 				replaceItem(id, (h) => ({ ...h, removed: true, version: h.version + 1 }));
 				audit.push(`archive ${id}`);
 				return remember(body.requestId, request, { result: "saved", message: SAVED, itemId: id });
+			}),
+
+		setTaxYearAside: (body) =>
+			guard() ??
+			write(() => {
+				const request = JSON.stringify(["year-set-aside", body.taxYear, body.basis]);
+				const again = replay(body.requestId, request);
+				if (again !== undefined) return again;
+				const held = years.find((y) => y.taxYear === body.taxYear && y.listed);
+				if (held === undefined) return yearGone();
+				if (yearBasis(held) !== body.basis) return stale();
+				const checked = taxYearAsideCheck("set-aside", held.archived);
+				if (!checked.ok) return refused({ taxYear: checked.message }, "taxYear");
+				replaceYear(body.taxYear, (y) => ({ ...y, archived: true, version: y.version + 1 }));
+				audit.push(`archive tax-year-${String(body.taxYear)}`);
+				return remember(body.requestId, request, { result: "saved", message: SAVED, taxYear: body.taxYear });
+			}),
+
+		bringTaxYearBack: (body) =>
+			guard() ??
+			write(() => {
+				const request = JSON.stringify(["year-bring-back", body.taxYear, body.basis]);
+				const again = replay(body.requestId, request);
+				if (again !== undefined) return again;
+				const held = years.find((y) => y.taxYear === body.taxYear && y.listed);
+				if (held === undefined) return yearGone();
+				if (yearBasis(held) !== body.basis) return stale();
+				const checked = taxYearAsideCheck("bring-back", held.archived);
+				if (!checked.ok) return refused({ taxYear: checked.message }, "taxYear");
+				replaceYear(body.taxYear, (y) => ({ ...y, archived: false, version: y.version + 1 }));
+				audit.push(`restore tax-year-${String(body.taxYear)}`);
+				return remember(body.requestId, request, { result: "saved", message: SAVED, taxYear: body.taxYear });
+			}),
+
+		deleteTaxYear: (body) =>
+			guard() ??
+			write(() => {
+				const request = JSON.stringify(["year-delete", body.taxYear, body.basis]);
+				const again = replay(body.requestId, request);
+				if (again !== undefined) return again;
+				const held = years.find((y) => y.taxYear === body.taxYear && y.listed);
+				if (held === undefined) return yearGone();
+				if (yearBasis(held) !== body.basis) return stale();
+				const checked = taxYearDeleteCheck(held.taxYear, held.archived, today);
+				if (!checked.ok) return refused({ taxYear: checked.message }, "taxYear");
+				years = years.filter((y) => y.taxYear !== body.taxYear);
+				// The tombstone: the year number and the word, never a form, a label or a figure.
+				audit.push(`delete tax-year-${String(body.taxYear)}`);
+				return remember(body.requestId, request, { result: "saved", message: SAVED, taxYear: body.taxYear });
 			}),
 
 		taxAudit: () => audit,

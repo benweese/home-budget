@@ -3,7 +3,7 @@
 A place to keep each year's tax forms in one list, tick them off as they arrive, say where each one lives, and keep the few numbers
 a photo can't carry, for H&R Block ([MR-444 to MR-456](./money-rules)). **Budget Bob never works out a tax**, keeps no
 Social Security number and stores no PDF: it mirrors what the forms say so the typing is quick and nothing is missed. The pure
-rules and the page's words are in `packages/core/src/tax/`; the saved list and its API are in the Worker (below); the page comes in a later change.
+rules and the page's words are in `packages/core/src/tax/`; the saved list and its API are in the Worker (below); the page is in the web app (`apps/web/src/pages/taxes/`).
 
 ## In plain words
 
@@ -25,6 +25,19 @@ rules and the page's words are in `packages/core/src/tax/`; the saved list and i
 - **A year can be set aside** (admin only): "Set this year aside" makes it read-only and moves it out of the year list into a **Set aside** group; "Bring it back" undoes that. Nothing is deleted ([MR-455](./money-rules)).
 - **A year can be deleted for good** (admin only) only once it is set aside **and more than 4 tax years old** (in 2030, tax year 2025 can go, 2026 cannot). The page asks first, in plain words. The year and all its forms are removed and checked gone; the change history keeps only that the year was deleted, who did it and when ([MR-456](./money-rules)). The plan's encrypted export (a passphrase, a hash and a re-check of the saved file) and a typed confirmation are **not built**: the 4-year wait and the set-aside step are the safeguards here.
 
+## The page
+
+**Menu > Taxes** on a wide screen (a tablet turned sideways, or a computer). A phone shows a card that says the page needs a wider screen and never reads the numbers.
+
+- **Reminders** are on top, each with its state in words (coming up, due now, overdue) and the forms it is about.
+- **The year at a glance** counts the forms by status, names the appointment and says the year's **result**: "Refund: $1,425.00" or "Owed: −$380.00" (money out is red with a minus, MR-160), or that it isn't typed yet. The admin types or clears it with **Type the result of the return** (refund or owed, and the dollars). The admin can set or change the appointment, start the next year (the words say last year's forms come along as expected) and switch to an earlier year to look it up.
+- **Forms to collect** is one card for each form: its kind, whose it is, its status in words (expected, received, entered), **new this year** or **carried from last year**, and **where it lives**. The admin moves a form one step with a button (Mark entered stays unavailable, with its reason beside it, until the numbers are saved), enters or changes its numbers, changes its name, holder or where-it-lives note, or removes it (after being asked in the page).
+- **Enter the numbers** is one screen for each kind of form, with a labelled box for each box on the paper form ("Box 1: Wages, tips, other compensation"; the W-2's box 12 is a list of code and amount lines). Type dollars the way the form prints them; a box left blank is $0.00. A mistake is said on its own box in the same words the server uses, and anything shaped like a Social Security number is refused in every name and note.
+- **The worksheet** (the admin only, "Worksheet for H&R Block") is short: only what a photo can't carry (the childcare provider's details, the Nebraska motor vehicle tax and NEST 529 contributions), section by section in a best-guess, **unverified** order that the page says so about. Each row has a **Copy** button that puts the value on the clipboard as it is typed into H&R Block (no dollar sign or comma). A form not entered yet is listed as "not entered yet". The photo forms (W-2, 1098, 1099-INT, 1099-R, 5498) are on the checklist but not on the worksheet.
+- **Set this year aside** (the admin only) takes a year out of the year switcher and files it under **Set aside**, where it can still be read but not changed. **Bring it back** reverses that. A set-aside year that is more than 4 tax years old also offers **Delete this year for good**: the page asks first in plain words ("Yes, delete tax year N for good" or "Keep it set aside"), the delete takes the year's forms with it, and what stays is one line in the audit with the year number, who and when (MR-455, MR-456). A member sees the Set aside group but no buttons.
+- A member reads the checklist, the reminders and the result, and sees **no numbers**: no "Enter the numbers", no worksheet and no figure from a form, and no button at all. A childcare form saved with no provider tax ID carries a warning in words on its card and on the entry screen (and, for the admin, on its worksheet row).
+- If someone else changed a form first, the page says so in words and reads the list again; a form that was removed says so too.
+
 ## What is never stored
 
 - A **Social Security number**. There is no field for one, and every text field refuses anything shaped like one (`ddd-dd-dddd`,
@@ -44,12 +57,12 @@ types the result, moves a form along or removes it.
 ## Saving it
 
 The years and forms are saved in two tables (`tax_years`, `tax_items`) and read and written through `/api/taxes`. Starting a year
-copies last year's forms as expected, with their notes and no numbers. **The numbers are the household's own tax data**: both
-people can read them on the page, but they never go into an audit line, a log, a reminder or a count (the change history says that
+copies last year's forms as expected, with their notes and no numbers. **The numbers are the household's own tax data**: only
+the admin reads them (the Worker strips them from a member's answer), and they never go into an audit line, a log, a reminder or a count (the change history says that
 a form changed, never what it held). A removed form stays in the table with the moment it was removed.
 
 ## For developers
 
 `packages/core/src/tax/`: `text.ts` (what text may hold, `looksLikeSsn`), `forms.ts` (the eight forms and `taxValuesCheck`),
 `checklist.ts` (years, items, status, carrying forward), `reminders.ts` (`remindersFor`), `worksheet.ts` (`worksheetFor`),
-`result.ts` (`taxResultCheck`), `year-actions.ts` (set a year aside, bring it back, delete it), `page.ts` (`taxesPage`, `taxesSnapshotFor`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The demo's mock (`?taxes=list|none|empty|done|owed`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.
+`result.ts` (`taxResultCheck`), `year-actions.ts` (set a year aside, bring it back, delete it), `page.ts` (`taxesPage`, `taxesSnapshotFor`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The page: `docs/dev/web-pages.md` ("Taxes page"). The demo's mock (`?taxes=list|none|empty|done|owed|aside|old`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.
