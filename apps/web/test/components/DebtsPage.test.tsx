@@ -901,10 +901,11 @@ test("the debt form has the plan box: it relabels rate and amount, hides the bil
 	await open({ debts: "plan" }, "admin");
 	await addButton().click();
 	await expect.element(inPlanBox()).toBeVisible();
-	const kinds = () =>
-		[...(page.getByRole("combobox", { name: W.kind }).element() as HTMLSelectElement).options].map(
-			(o) => o.text,
-		);
+	const kinds = () => {
+		const select = page.getByRole("combobox", { name: W.kind }).element();
+		if (!(select instanceof HTMLSelectElement)) throw new Error("the kind field is not a select");
+		return [...select.options].map((o) => o.text);
+	};
 	const before = kinds().length;
 	await inPlanBox().click();
 	await expect.element(page.getByRole("textbox", { name: W.aprInPlan })).toBeVisible();
