@@ -51,6 +51,12 @@ export const DEBTS_WORDS = {
 	kind: "What kind of debt is it?",
 	balance: "What is owed now",
 	balanceHint: "In dollars, as the statement says.",
+	balanceHintTagged:
+		"In dollars. With a tag, this is the typed balance plus the Ledger lines that carry the tag since that day. Saving it counts from today on.",
+	tag: "Tag (optional)",
+	tagHint:
+		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out and raises it when money comes in. Lowercase letters and hyphens only.",
+	tagLabel: "Tag",
 	apr: "Yearly rate (%)",
 	aprHint: "For example 24.99. Use 0 if there is none.",
 	aprHintOptional: "Optional. Leave blank if there is none.",

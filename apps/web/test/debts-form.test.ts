@@ -28,6 +28,7 @@ const filled = (kind: DebtKind): DebtFormInput => ({
 	recurringId: "",
 	tracksFamilyLoan: false,
 	inPlan: false,
+	tag: "",
 });
 
 describe("the form shows exactly the fields core's check accepts for each kind", () => {
@@ -149,6 +150,7 @@ describe("debtFormOf", () => {
 			recurringId: "recurring-1",
 			tracksFamilyLoan: false,
 			inPlan: false,
+			tag: "",
 		});
 		expect(debtFormRead(form)).toEqual({
 			ok: true,
@@ -258,5 +260,72 @@ describe("a debt in the debt management plan (MR-480)", () => {
 		expect(blankDebtForm().inPlan).toBe(false);
 		const read = debtFormRead(filled("revolving"));
 		expect(read).toMatchObject({ ok: true, inPlan: false });
+	});
+});
+
+describe("the tag field (MR-484)", () => {
+	const card = (tag: string): DebtFormInput => ({ ...filled("revolving"), tag });
+
+	it("starts blank, and a saved debt starts from its own tag", () => {
+		expect(blankDebtForm().tag).toBe("");
+		const saved: Debt = {
+			id: "d",
+			name: "Example Card",
+			kind: "revolving",
+			balanceCents: 10_000,
+			balanceAsOf: parseIsoDate("2026-12-01"),
+			aprBp: 2400,
+			minimumCents: 500,
+			deferredInterestCents: 0,
+			status: "active",
+			tag: "examplecard",
+		};
+		expect(debtFormOf(saved, null).tag).toBe("examplecard");
+		expect(debtFormOf({ ...saved, tag: undefined }, null).tag).toBe("");
+	});
+
+	it("sends the tag as typed for core to tidy, and none when blank or only spaces", () => {
+		const read = debtFormRead(card(" #ExampleCard "));
+		expect(read.ok && read.input.tag).toBe(" #ExampleCard ");
+		const none = debtFormRead(card("  "));
+		expect(none.ok && "tag" in none.input).toBe(false);
+		expect(debtFormRead(card("")).ok).toBe(true);
+	});
+
+	it("shows core's words under the tag field for a word a note can't read", () => {
+		const read = debtFormRead(card("card2"));
+		expect(read).toMatchObject({ ok: false, first: "tag" });
+		expect(!read.ok && read.errors.tag).toContain("lowercase letters and hyphens");
+	});
+
+	it("shows core's words for the family loan with a tag", () => {
+		const read = debtFormRead({
+			...filled("informal"),
+			aprText: "",
+			endDate: "",
+			promoDeadline: "",
+			deferredText: "",
+			minimumText: "",
+			tracksFamilyLoan: true,
+			tag: "family",
+		});
+		expect(read).toMatchObject({ ok: false, first: "tag" });
+		expect(!read.ok && read.errors.tag).toContain("takes no tag");
+	});
+
+	it("takes a tag on every kind", () => {
+		for (const kind of DEBT_KINDS) {
+			const shows = DEBT_FORM_FIELDS[kind];
+			const read = debtFormRead({
+				...filled(kind),
+				aprText: shows.apr === "none" ? "" : "10",
+				endDate: shows.endDate === "none" ? "" : "2030-01-31",
+				promoDeadline: shows.promoDeadline ? "2027-06-30" : "",
+				deferredText: shows.deferred ? "5" : "",
+				minimumText: kind === "informal" ? "" : "20",
+				tag: "somecard",
+			});
+			expect(read.ok, kind).toBe(true);
+		}
 	});
 });

@@ -156,7 +156,8 @@ export function debtsScenario(scenario: DebtsScenario = "list"): {
 			return { debts, paychecksLeft: {} };
 		}
 		case "plan": {
-			// Two cards and a loan are enrolled in the plan at their lowered rates and the amounts the agency applies; the demo's card,
+			// Two cards and a loan are enrolled in the plan at their lowered rates and the amounts the agency applies, each with a tag (MR-484), so one
+			// payment noted `#storecard:120 #medicalcard:65 #personalloan` is split across them (MR-486); the demo's card,
 			// the auto loan, the family loan and the paid-off plan sit beside them, outside it.
 			const outside = base.filter((debt) =>
 				["debt-001", "debt-002", "debt-005", "debt-006"].includes(debt.id),
@@ -173,6 +174,7 @@ export function debtsScenario(scenario: DebtsScenario = "list"): {
 					deferredInterestCents: 0,
 					status: "active",
 					planId: DEMO_PLAN_ID,
+					tag: "storecard",
 				},
 				{
 					id: "debt-008",
@@ -185,6 +187,7 @@ export function debtsScenario(scenario: DebtsScenario = "list"): {
 					deferredInterestCents: 0,
 					status: "active",
 					planId: DEMO_PLAN_ID,
+					tag: "medicalcard",
 				},
 				{
 					id: "debt-009",
@@ -198,6 +201,7 @@ export function debtsScenario(scenario: DebtsScenario = "list"): {
 					deferredInterestCents: 0,
 					status: "active",
 					planId: DEMO_PLAN_ID,
+					tag: "personalloan",
 				},
 			];
 			return { debts: [...outside, ...enrolled], paychecksLeft: {}, plan: demoDebtPlan() };

@@ -29,6 +29,23 @@ the arithmetic. The pure maths and the page's words are in `packages/core`, the 
   balance starts it over from today. Only one active debt can be the family loan. A store or Apple card is a debt entered by hand
   and never a ledger line.
 
+## A debt's tag
+
+A debt may have a **tag**, so Ledger payments and charges tagged with it move that debt's live balance, the way the family loan's tagged lines move its balance
+([MR-484 to MR-487](./money-rules)). It is the same idea as an envelope's tag: a word typed after `#` in a note.
+
+- **Set it** (admin) in the add or change form: **Tag (optional)**, a hint under it and the word without the `#`. It has the tag list's shape (lower case letters and
+  hyphens, up to 30 characters). It must mean nothing else yet: an envelope's, a fund's, a person's, `#none`, a word on the tag list or another debt's is refused in
+  plain words under the field, and a private envelope's word is refused without saying what it is. A paid-off debt keeps its tag. **The family loan takes none.**
+- **Live balance:** a tagged debt shows **the balance that was typed plus the tagged Ledger lines dated after the day it was typed, up to today**. Money out of
+  checking with the tag is a payment and lowers it; money in raises it (an assumption: a charge or the reversal of a payment). A line on the typed day is already in
+  the number, a Planned line and a line after today wait, and the page holds the balance at $0.00. The card says "Balance as of Dec 1, 2026 plus tagged Ledger lines",
+  shows the tag and one line on what it does.
+- **One payment, many debts:** a note splits an amount by tag as it does for envelopes: `Agency payment #plana:120 #planb` on $200.00 puts $120.00 on Plan A and $80.00
+  on Plan B (the bare tag takes the rest, the parts must add up). A debt's tag in a split takes its part out of the envelopes, like `#none`.
+- **The payoff plan and the plan summary run on the live balance**, so a payment tagged today shortens the date at once.
+- **Saving the debt again** with the live number (or a changed tag) starts the count over from today; a line from before the tag was set is never pulled in.
+
 ## A debt management plan
 
 A debt management plan is one monthly payment to an agency, which splits it across the cards and loans in the plan at lowered rates
@@ -75,6 +92,8 @@ A debt management plan is one monthly payment to an agency, which splits it acro
 - `packages/core/src/debts-payoff.ts`: `simulatePayoff` and the plan it returns.
 - `packages/core/src/debts-page.ts`: `debtsPage`, the page's view model, for an admin or a member.
 - Tests: `packages/core/test/debts*.test.ts`, and the golden fixtures for MR-420 to MR-425 in `packages/mocks/test/golden.test.ts`.
+- `packages/core/src/debt-tag.ts`: `debtTagMoves` (what a line does to each debt it names), `debtLiveCents` (the live balance, reusing `familyLoanOwed`), `debtTagProblem`, `debtTagWords`.
+  The split reader is `readNoteTags` with `vocabulary.debts` (`packages/core/src/tags.ts`).
 - `packages/core/src/debt-plans.ts`: `debtPlanCheck`, `planSummary`, `planBillWords`.
 - Decisions: [ADR 0038](./adr/0038-debts-and-the-payoff-plan-in-core), [ADR 0039](./adr/0039-debt-management-plan).
 
@@ -108,6 +127,9 @@ buttons that add or change a debt.
 - The page is `apps/web/src/pages/debts/`: `debts-controller.ts` (signals over the data source), `DebtsPage.tsx` (a pure `DebtsView` that the gallery's
   `g-debts` states and the component tests draw), `debts-form.ts` (the typed text into cents and basis points, then core's `debtCheck`; which fields each kind
   shows is `DEBT_FORM_FIELDS`, and a test holds it to what `debtCheck` accepts) and `debts-words.ts`.
+- The form has a **Tag (optional)** field on every kind (`debts-form.ts`: `tag`), and the card draws `row.tagText` ("Tag: #storecard") and `row.tagHelp` under the balance line.
+  The mock (`mock-debts.ts`) reads the Ledger's lines (`readLedger`) with the debts' tags added to the note reader, so a line typed in the mock Ledger moves a mock debt; the
+  `plan` household's three enrolled debts carry the tags `storecard`, `medicalcard` and `personalloan`.
 - The data source has `debts(extraCents)`, `addDebt`, `editDebt` and `markDebtPaidOff`. The mock (`data/mock-debts.ts`) uses the same core checks as the
   Worker and `?debts=list|empty|promo|never|kinds|plan` picks a household (`plan` has an active plan with three debts in it). The shared contract test runs the same cases against the mock and the Worker.
 - The extra money is typed on the page, and `debtsPage` runs again on the snapshot the Worker returned, so the plan moves without a request; the next read
@@ -118,7 +140,7 @@ buttons that add or change a debt.
 
 ## The API (Worker)
 
-Debts live in the `debts` table (migration 0048). All routes sit under `/api/debts`; the shapes are the schemas in
+Debts live in the `debts` table (migration 0048; the tag column, migration 0053). All routes sit under `/api/debts`; the shapes are the schemas in
 `packages/core/src/debts-api-wire.ts`, imported from `@home-budget/core/wire`.
 
 | Route                          | Who              | Body                                           | Answer                      |
@@ -157,4 +179,13 @@ Debts live in the `debts` table (migration 0048). All routes sit under `/api/deb
 - The balance is typed by the owner (there is no bank link for it); the plan runs on the balance as entered.
 - Marking a debt paid off ends its recurring item first, then writes the debt. If the debt write then loses a race (the debt changed in between), the bill stays ended and the debt stays active; a retry finds the bill already ended and finishes the debt.
 - A debt's link to a bill is checked when it is made or changed. Once saved, a bill later removed on the Recurring page does not block edits to the debt; paying the debt off finds nothing to end.
+- **Debt tags:**
+  - Only the line's own note counts (a person's note on a line never moves a debt, MR-270), so a bank line needs its note fixed to carry the tag.
+  - A line from before the tag was saved, or on the day the balance was typed, is not counted; a line after today waits.
+  - Money in raising a debt is an assumption about what a charge looks like in checking. A line that got into the table another way (the history import, the bank) is read
+    the same way, but a note whose split doesn't add up moves nothing (the Ledger refuses to save one).
+  - An overpaid debt shows $0.00 and is saved as $0.00 if the debt is changed.
+  - A word that a Settings spelling later gives to an envelope is read as the envelope's (the spelling check doesn't know debt tags).
+  - Two admins saving the same new tag at once: the unique index holds, but the loser sees an error, not the words.
+  - The mock Tags page's list of words doesn't show a debt's tag.
 - **Family loan:** a move dated on the day the balance was typed counts as already in that number, so a loan line added later for that same day isn't counted (also true after saving the debt again, which retypes the balance as of today). Saving from a stale form keeps the number it showed. An overpaid loan shows $0.00 here and is saved as $0.00 if the debt is edited. Two admins marking a family loan at once: the table's unique index holds, but the loser sees an error, not the words.

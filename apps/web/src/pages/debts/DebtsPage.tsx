@@ -498,6 +498,14 @@ function DebtCard({
 			{row.summary !== row.kindLabel && <p class="debts-line debts-muted">{row.summary}</p>}
 			{row.asOfText !== "" && <p class="debts-line debts-muted">{row.asOfText}</p>}
 			{row.planText !== "" && <p class="debts-line debts-in-plan">{row.planText}</p>}
+			{row.tagText !== "" && (
+				<>
+					<p class="debts-line debts-tag">
+						{W.tagLabel}: {row.tagText}
+					</p>
+					<p class="debts-line debts-muted">{row.tagHelp}</p>
+				</>
+			)}
 			<dl class="debts-facts">
 				{row.facts.map((fact) => (
 					<div key={fact.term} class="debts-fact">
@@ -587,6 +595,7 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 			["endDate", W.endDate],
 			["promoDeadline", W.promoDeadline],
 			["deferredInterest", W.deferred],
+			["tag", W.tagLabel],
 			["familyLoan", W.familyLoan],
 			["recurring", W.recurring],
 		] as const
@@ -660,7 +669,7 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 					<TextField
 						id={idOf("balance")}
 						label={W.balance}
-						hint={W.balanceHint}
+						hint={editing && input.tag.trim() !== "" ? W.balanceHintTagged : W.balanceHint}
 						value={input.balanceText}
 						inputMode="decimal"
 						error={errors.balance}
@@ -754,6 +763,20 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 						/>
 					</div>
 				)}
+				<div data-debts-focus="field:tag">
+					<TextField
+						id={idOf("tag")}
+						label={W.tag}
+						hint={W.tagHint}
+						value={input.tag}
+						maxLength={31}
+						verbatim
+						error={errors.tag}
+						onInput={(value) => {
+							ui.onField("tag", value);
+						}}
+					/>
+				</div>
 				{shows.familyLoan && (
 					<div data-debts-focus="field:familyLoan">
 						<CheckboxField

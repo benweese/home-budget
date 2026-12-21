@@ -789,3 +789,105 @@ describe("the debt management plan in the controller (MR-480 to MR-483)", () => 
 		expect(ctrl.focusTarget.value.id).toBe("field:plan");
 	});
 });
+
+describe("a debt's tag in the controller (MR-484 to MR-487)", () => {
+	const planAdmin = () => createMockDataSource({ as: "admin", now: demoNow, debts: "plan" });
+	const pay = (source: DataSource, note: string, amountText: string, requestId: string) =>
+		source.addTransaction({
+			direction: "out",
+			amountText,
+			note,
+			date: "2026-12-03",
+			envelopeId: "",
+			private: false,
+			requestId,
+		});
+	const owedOf = (ctrl: Awaited<ReturnType<typeof started>>, name: string): string | undefined =>
+		ctrl.page()?.active.find((r) => r.name === name)?.balanceText;
+
+	it("the plan household's debts carry tags; the card says so, with the balance line and a line on what the tag does", async () => {
+		const ctrl = await started(planAdmin());
+		const row = ctrl.page()?.active.find((r) => r.name === "Sample Store Card");
+		expect(row).toMatchObject({
+			tagText: "#storecard",
+			asOfText: "Balance as of Dec 1, 2026 plus tagged Ledger lines",
+		});
+		expect(ctrl.page()?.active.find((r) => r.name === "Example Card")?.tagText).toBe("");
+	});
+
+	it("a tag typed in the add form is saved, shown, and a word that means something else is said under the field", async () => {
+		const ctrl = await started(admin());
+		ctrl.openAdd();
+		fillCard(ctrl);
+		ctrl.setField("tag", "groceries");
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.tag).toBe(
+			"#groceries is already an envelope's tag, and that meaning stays. Pick another word.",
+		);
+		expect(ctrl.focusTarget.value.id).toBe("field:tag");
+		// Typing in the field takes its mistake away; a free word saves.
+		ctrl.setField("tag", "Brand-New");
+		expect(ctrl.form.value?.errors.tag).toBeUndefined();
+		await ctrl.save();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved" });
+		expect(ctrl.page()?.active.find((r) => r.name === "Test Card")?.tagText).toBe("#brand-new");
+	});
+
+	it("a tag already on another debt, or on the tag list, is refused from the server's check too", async () => {
+		const ctrl = await started(planAdmin());
+		ctrl.openAdd();
+		fillCard(ctrl);
+		ctrl.setField("tag", "storecard");
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.tag).toBe("Another debt already uses #storecard. Pick another word.");
+		ctrl.setField("tag", "bill");
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.tag).toBe("#bill is already on the tag list. Pick another word.");
+	});
+
+	it("the change form starts from the tag, and a debt can keep its own tag", async () => {
+		const ctrl = await started(planAdmin());
+		const id = ctrl.page()?.active.find((r) => r.name === "Sample Medical Card")?.id ?? "";
+		ctrl.openEdit(id);
+		expect(ctrl.form.value?.input.tag).toBe("medicalcard");
+		await ctrl.save();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved" });
+		expect(ctrl.page()?.active.find((r) => r.id === id)?.tagText).toBe("#medicalcard");
+	});
+
+	it("the family loan can't take a tag: the words are under the tag field", async () => {
+		const ctrl = await started(admin());
+		ctrl.openAdd();
+		ctrl.setField("kind", "informal");
+		ctrl.setField("name", "Relative");
+		ctrl.setField("balanceText", "100");
+		ctrl.setField("tracksFamilyLoan", true);
+		ctrl.setField("tag", "relative");
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.tag).toContain("takes no tag");
+	});
+
+	it("one payment tagged in the Ledger lowers each debt it names, and the plan's date moves", async () => {
+		const source = planAdmin();
+		const ctrl = await started(source);
+		const owedBefore = owedOf(ctrl, "Sample Store Card");
+		const before = ctrl.page()?.plan?.months;
+		// The balance was typed on Dec 1; a line on today (Dec 3) counts.
+		const saved = await pay(source, "Agency #storecard:1200 #medicalcard", "2000.00", "tag-pay-1");
+		expect(saved.ok, JSON.stringify(saved)).toBe(true);
+		await ctrl.refresh();
+		expect(owedBefore).toBe("$3,200.00");
+		expect(owedOf(ctrl, "Sample Store Card")).toBe("$2,000.00");
+		expect(owedOf(ctrl, "Sample Medical Card")).toBe("$700.00");
+		expect(ctrl.page()?.plan?.months).toBeLessThan(before ?? 0);
+	});
+
+	it("a split that doesn't add up is refused by the Ledger and moves nothing", async () => {
+		const source = planAdmin();
+		const ctrl = await started(source);
+		const saved = await pay(source, "Too much #storecard:1500 #medicalcard:1500", "2000.00", "tag-pay-2");
+		expect(saved.ok).toBe(false);
+		await ctrl.refresh();
+		expect(owedOf(ctrl, "Sample Store Card")).toBe("$3,200.00");
+	});
+});

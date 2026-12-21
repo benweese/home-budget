@@ -422,7 +422,10 @@ test("the form has a visible label on every field and only the fields the kind h
 	await kind.selectOptions("managed_plan");
 	await expect.element(rateField()).toBeVisible();
 	for (const input of root.querySelectorAll("input, select")) {
-		expect(root.querySelector(`label[for="${input.id}"]`), input.outerHTML).not.toBeNull();
+		expect(
+			input.closest("label") ?? root.querySelector(`label[for="${input.id}"]`),
+			input.outerHTML,
+		).not.toBeNull();
 	}
 });
 
@@ -927,4 +930,141 @@ test("the plan's buttons are 44px high and the section makes no animation", asyn
 	for (const el of root.querySelectorAll<HTMLElement>(".debts-plan *")) {
 		expect(getComputedStyle(el).animationName, el.className).toBe("none");
 	}
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A debt's tag (MR-484 to MR-487)
+
+const tagField = () => page.getByRole("textbox", { name: W.tag });
+
+for (const as of ["admin", "member"] as const) {
+	test(`${as}: a tagged debt's card shows the tag, one line on what it does, and a balance line that says tagged Ledger lines count`, async () => {
+		const { root } = await open({ debts: "plan" }, as);
+		const store = card("Sample Store Card").first().element().textContent;
+		expect(store).toContain("Tag: #storecard");
+		expect(store).toContain(
+			"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in.",
+		);
+		expect(store).toContain("Balance as of Dec 1, 2026 plus tagged Ledger lines");
+		const plain = card("Example Card").first().element().textContent;
+		expect(plain).not.toContain("Tag:");
+		expect(plain).not.toContain("tagged Ledger lines");
+		expect(root.querySelectorAll(".debts-tag")).toHaveLength(3);
+	});
+}
+
+test("a paid-off debt shows no tag line", async () => {
+	await open({ debts: "plan" }, "admin");
+	const store = card("Sample Appliance Plan").first().element().textContent;
+	expect(store).not.toContain("Tag:");
+});
+
+test("the form has a visible Tag field with its hint, on every kind", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	const kind = page.getByRole("combobox", { name: W.kind });
+	for (const value of ["revolving", "installment", "promo_purchase", "managed_plan", "informal"]) {
+		await kind.selectOptions(value);
+		await expect.element(tagField()).toBeVisible();
+		await expect.element(tagField()).toHaveAccessibleDescription(W.tagHint);
+	}
+	for (const input of root.querySelectorAll("input, select")) {
+		expect(
+			input.closest("label") ?? root.querySelector(`label[for="${input.id}"]`),
+			input.outerHTML,
+		).not.toBeNull();
+	}
+});
+
+test("a tag typed in the form is saved, and the card shows it", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	await nameField().fill("Tagged Card");
+	await balanceField().fill("500");
+	await rateField().fill("19.99");
+	await paymentField().fill("25");
+	await tagField().fill("Tagged-Card");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved.")).toBeVisible();
+	expect(card("Tagged Card").first().element().textContent).toContain("Tag: #tagged-card");
+	expect(root.querySelectorAll(".debts-tag")).toHaveLength(1);
+});
+
+test("a word that means something else is written under the Tag field and listed at the top, and typing clears it", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	await nameField().fill("Clash Card");
+	await balanceField().fill("500");
+	await rateField().fill("19.99");
+	await paymentField().fill("25");
+	await tagField().fill("groceries");
+	await saveButton().click();
+	const words = "#groceries is already an envelope's tag, and that meaning stays. Pick another word.";
+	await expect.element(tagField()).toHaveAccessibleDescription(/is already an envelope.s tag/);
+	expect(root.textContent).toContain(words);
+	await expect.element(tagField()).toHaveAttribute("aria-invalid", "true");
+	expect(document.activeElement?.id).toBe(tagField().element().id);
+	await tagField().fill("clashcard");
+	expect(root.textContent).not.toContain(words);
+});
+
+test("Change starts from the saved tag, and the balance hint says the number counts the tagged lines", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	await page.getByRole("button", { name: `${W.edit} Sample Store Card` }).click();
+	await expect.element(tagField()).toHaveValue("storecard");
+	expect(root.textContent).toContain(W.balanceHintTagged);
+	await tagField().fill("");
+	expect(root.textContent).not.toContain(W.balanceHintTagged);
+});
+
+test("the family loan can't take a tag: the server's words are on the Tag field", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	await page.getByRole("combobox", { name: W.kind }).selectOptions("informal");
+	await nameField().fill("Relative");
+	await balanceField().fill("100");
+	await page.getByRole("checkbox", { name: W.familyLoan }).click();
+	await tagField().fill("relative");
+	await saveButton().click();
+	expect(root.textContent).toContain(
+		"The family loan moves by the Money movements words, so it takes no tag.",
+	);
+});
+
+for (const { label, width } of [
+	{ label: "320px", width: 320 },
+	{ label: "402px", width: 402 },
+	{ label: "desktop 1280px", width: 1280 },
+] as const) {
+	test(`${label}: tagged cards and the tag form never scroll sideways`, async () => {
+		const { root } = await open({ debts: "plan" }, "admin", width);
+		const html = document.documentElement;
+		expect(html.scrollWidth, "list").toBeLessThanOrEqual(html.clientWidth);
+		await page.getByRole("button", { name: `${W.edit} Sample Store Card` }).click();
+		expect(html.scrollWidth, "form").toBeLessThanOrEqual(html.clientWidth);
+		for (const el of root.querySelectorAll<HTMLElement>(".debts-tag, .debts-form *")) {
+			if (!el.checkVisibility()) continue;
+			expect(el.getBoundingClientRect().right, el.className).toBeLessThanOrEqual(html.clientWidth + 1);
+		}
+	});
+}
+
+test("at 300% text on a 320px phone the tagged cards and the tag form don't scroll sideways", async () => {
+	document.documentElement.style.setProperty("font-size", "300%", "important");
+	try {
+		await open({ debts: "plan" }, "admin", 320);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		await page.getByRole("button", { name: `${W.edit} Sample Store Card` }).click();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	} finally {
+		document.documentElement.style.removeProperty("font-size");
+	}
+});
+
+test("the tag line is plain text in the text colour, so forced colours changes nothing it says", async () => {
+	await open({ debts: "plan" }, "member");
+	const line = page.getByText("Tag: #storecard").first().element();
+	expect(getComputedStyle(line).animationName).toBe("none");
+	expect(getComputedStyle(line).transitionDuration).toBe("0s");
+	expect(line.querySelector("img, svg")).toBeNull();
 });

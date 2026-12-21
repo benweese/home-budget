@@ -90,6 +90,7 @@ const FORM_FIELDS: ReadonlySet<DebtWriteField> = new Set([
 	"endDate",
 	"promoDeadline",
 	"deferredInterest",
+	"tag",
 	"familyLoan",
 	"plan",
 	"recurring",
@@ -107,6 +108,7 @@ const KEY_OF = {
 	recurringId: "recurring",
 	tracksFamilyLoan: "familyLoan",
 	inPlan: "plan",
+	tag: "tag",
 } as const satisfies Record<keyof DebtFormInput, DebtWriteField>;
 
 /** Whether the form has a control for `field` with this kind (and this list of payments), so focus can land on it. */

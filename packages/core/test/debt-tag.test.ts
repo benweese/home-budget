@@ -168,6 +168,12 @@ describe("debtTagProblem (MR-484)", () => {
 		expect(debtTagProblem("sample-card", context)).toBe(
 			"Another debt already uses #sample-card. Pick another word.",
 		);
+		// The other debt's tag is spelled with a hyphen, and the word typed without: notes read them as one.
+		const hyphenated = { ...context, otherDebtTags: ["sample-card"] };
+		expect(debtTagProblem("samplecard", hyphenated)).toBe(
+			"Another debt already uses #samplecard. Pick another word.",
+		);
+		expect(debtTagProblem("SAMPLE-CARD", hyphenated)).toContain("Another debt already uses");
 	});
 
 	it("refuses a word that could not be read in a note", () => {

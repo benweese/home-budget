@@ -36,6 +36,8 @@ export interface DebtFormInput {
 	readonly tracksFamilyLoan: boolean;
 	/** In the household's debt management plan (a credit card or a loan only): the rate and payment are then the plan's. */
 	readonly inPlan: boolean;
+	/** The word a Ledger note types after `#` to move this balance (MR-484), as typed; "" for none. */
+	readonly tag: string;
 }
 
 export type DebtFormErrors = Readonly<Partial<Record<DebtField, string>>>;
@@ -114,6 +116,7 @@ export const DEBT_FORM_ORDER: readonly DebtField[] = [
 	"endDate",
 	"promoDeadline",
 	"deferredInterest",
+	"tag",
 	"familyLoan",
 ];
 
@@ -129,6 +132,7 @@ export const blankDebtForm = (): DebtFormInput => ({
 	recurringId: "",
 	tracksFamilyLoan: false,
 	inPlan: false,
+	tag: "",
 });
 
 /** The kinds the form offers: all of them, or only a credit card and a loan once the debt is in the plan. */
@@ -157,6 +161,7 @@ export function debtFormOf(debt: Debt, recurringId: string | null): DebtFormInpu
 		recurringId: recurringId ?? "",
 		tracksFamilyLoan: debt.tracksFamilyLoan === true,
 		inPlan: debt.planId !== undefined,
+		tag: debt.tag ?? "",
 	};
 }
 
@@ -210,6 +215,7 @@ export function debtFormRead(form: DebtFormInput): DebtFormRead {
 		...(!shows.promoDeadline || form.promoDeadline === "" ? {} : { promoDeadline: form.promoDeadline }),
 		...(deferredInterestCents === undefined ? {} : { deferredInterestCents }),
 		...(shows.familyLoan && form.tracksFamilyLoan ? { tracksFamilyLoan: true } : {}),
+		...(form.tag.trim() === "" ? {} : { tag: form.tag }),
 	};
 	const inPlan = form.inPlan;
 	const checked = debtCheck({ ...input, inPlan });

@@ -36,7 +36,8 @@ export interface DebtTagEntry {
 export function debtTagMoves(entry: DebtTagEntry, vocabulary: TagVocabulary): DebtTagMove[] {
 	if (entry.status === "planned" || entry.amountCents === 0) return [];
 	if ((vocabulary.debts ?? []).length === 0) return [];
-	const tags = readNoteTags(entry.note, Math.abs(entry.amountCents), vocabulary);
+	// `readNoteTags` reads the size of the amount, so the sign is only for the direction below.
+	const tags = readNoteTags(entry.note, entry.amountCents, vocabulary);
 	const sign = entry.amountCents < 0 ? -1 : 1;
 	return (tags.debtParts ?? []).map((part) => ({
 		debtId: part.debtId,

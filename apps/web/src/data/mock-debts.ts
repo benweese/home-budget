@@ -10,13 +10,19 @@
 import {
 	addDays,
 	debtCheck,
+	debtLiveCents,
 	debtPlanCheck,
 	debtsPage,
+	debtTagMoves,
+	debtTagProblem,
+	debtTagWords,
 	planBillWords,
 	type Debt,
 	type DebtPlan,
 	type DebtsSnapshot,
+	type DebtTagEntry,
 	type RecurringRecord,
+	type TagVocabulary,
 } from "@home-budget/core";
 import {
 	DEBT_GONE_WORDS,
@@ -41,7 +47,7 @@ import {
 	type DebtWriteResult,
 } from "@home-budget/core/wire";
 import { dateInZone } from "@home-budget/core";
-import { debtsScenario, shiftDay, type DebtsScenario } from "@home-budget/mocks";
+import { debtsScenario, definedTagRecords, shiftDay, tagWords, type DebtsScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
 export interface MockDebts {
@@ -55,6 +61,8 @@ export interface MockDebts {
 	endDebtPlan(id: string, body: DebtPlanEndBody): Promise<DebtPlanWriteResult>;
 	/** What the Worker would write in the audit log, in order: fixed words, never a name or an amount. */
 	debtAudit(): readonly string[];
+	/** The debts' tags as the Ledger's note reader takes them (MR-484): a debt's tag in a note is a part of a split. */
+	debtTagWords(): readonly { readonly tag: string; readonly debtId: string }[];
 }
 
 const USED = "That request id was already used for something else. Make a new request.";
@@ -121,6 +129,8 @@ export function createMockDebts(options: {
 	readonly days: number;
 	/** The recurring items now (a debt may link one that is a bill). */
 	readonly recurringItems: () => readonly RecurringRecord[];
+	/** The Ledger's lines now and the tags its notes are read with (without the debts' own): a tagged line moves a debt (MR-485). */
+	readonly ledger?: () => { readonly entries: readonly DebtTagEntry[]; readonly vocabulary: TagVocabulary };
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
 }): MockDebts {
@@ -139,8 +149,31 @@ export function createMockDebts(options: {
 
 	const activePlan = (): HeldPlan | undefined => plans.find((p) => p.plan.status === "active");
 
+	/** The debts as the page works them out: a tagged debt is live, the typed balance plus its tagged Ledger lines since (MR-485). */
+	const liveDebts = (): readonly Debt[] => {
+		const ledger = options.ledger?.();
+		const words = debtTagWords(rows.map((r) => r.debt));
+		if (ledger === undefined || words.length === 0) return rows.map((r) => r.debt);
+		const vocabulary: TagVocabulary = { ...ledger.vocabulary, debts: words };
+		const moves = ledger.entries.flatMap((entry) => debtTagMoves(entry, vocabulary));
+		return rows.map((r) => {
+			const live = debtLiveCents(r.debt, moves, today);
+			return live === undefined ? r.debt : { ...r.debt, balanceCents: live };
+		});
+	};
+
+	/** Why the tag can't be used (the same words as the Worker's), or undefined. The words and the tag list are the mock's own. */
+	const tagProblem = (debtId: string | undefined, tag: string): string | undefined =>
+		debtTagProblem(tag, {
+			words: tagWords(),
+			definedNames: definedTagRecords().map((r) => r.name),
+			otherDebtTags: rows.flatMap((r) =>
+				r.debt.id === debtId || r.debt.tag === undefined ? [] : [r.debt.tag],
+			),
+		});
+
 	const snapshotOf = (extraCents: number): DebtsSnapshot => {
-		const debts = rows.map((r) => r.debt);
+		const debts = liveDebts();
 		const paychecksLeft: Record<string, number> = {};
 		for (const debt of debts) {
 			if (debt.status !== "active" || debt.kind !== "promo_purchase" || debt.promoDeadline === undefined)
@@ -299,6 +332,10 @@ export function createMockDebts(options: {
 				}
 				if (checked.debt.tracksFamilyLoan === true && familyLoanTaken(undefined))
 					return refused({ familyLoan: FAMILY_LOAN_TAKEN }, "familyLoan");
+				if (checked.debt.tag !== undefined) {
+					const problem = tagProblem(undefined, checked.debt.tag);
+					if (problem !== undefined) return refused({ tag: problem }, "tag");
+				}
 				const recurringId = body.recurringId ?? null;
 				if (recurringId !== null) {
 					const problem = linkProblem(recurringId, undefined);
@@ -346,6 +383,10 @@ export function createMockDebts(options: {
 				if (!checked.ok) return refused(checked.errors, checked.first);
 				if (checked.debt.tracksFamilyLoan === true && familyLoanTaken(id))
 					return refused({ familyLoan: FAMILY_LOAN_TAKEN }, "familyLoan");
+				if (checked.debt.tag !== undefined) {
+					const problem = tagProblem(id, checked.debt.tag);
+					if (problem !== undefined) return refused({ tag: problem }, "tag");
+				}
 				const link = body.recurringId === undefined ? held.recurringId : body.recurringId;
 				const ownBill = planBillWords(plan !== null, link !== null);
 				if (ownBill !== undefined) return refused({ recurring: ownBill }, "recurring");
@@ -361,8 +402,11 @@ export function createMockDebts(options: {
 					debt: {
 						id,
 						...withoutInPlan(checked.debt),
-						// The day moves only when the balance was typed in again (the Worker does the same).
-						balanceAsOf: held.debt.balanceCents === checked.debt.balanceCents ? held.debt.balanceAsOf : today,
+						// The day moves only when the balance was typed in again or the tag changed (the Worker does the same).
+						balanceAsOf:
+							held.debt.balanceCents === checked.debt.balanceCents && held.debt.tag === checked.debt.tag
+								? held.debt.balanceAsOf
+								: today,
 						status: "active",
 						...planFields(plan),
 					},
@@ -505,5 +549,6 @@ export function createMockDebts(options: {
 			}),
 
 		debtAudit: () => audit,
+		debtTagWords: () => debtTagWords(rows.map((r) => r.debt)),
 	};
 }

@@ -35,7 +35,8 @@ type DebtsScenario =
 	| "planNoBill"
 	| "planNever"
 	| "planEmpty"
-	| "planPaid";
+	| "planPaid"
+	| "tagged";
 
 const PLAN: DebtPlan = {
 	id: "plan1",
@@ -51,6 +52,7 @@ const enrolled = (
 	balanceCents: number,
 	aprBp: number,
 	minimumCents: number,
+	tag?: string,
 ): Debt => ({
 	id,
 	name,
@@ -63,12 +65,13 @@ const enrolled = (
 	deferredInterestCents: 0,
 	status: "active",
 	planId: "plan1",
+	...(tag === undefined ? {} : { tag }),
 });
 
 const planDebts = (): readonly Debt[] => [
-	enrolled("p1", "Sample Store Card", "revolving", 320_000, 899, 12_000),
-	enrolled("p2", "Sample Medical Card", "revolving", 150_000, 0, 6_500),
-	enrolled("p3", "Sample Personal Loan", "installment", 540_000, 799, 18_000),
+	enrolled("p1", "Sample Store Card", "revolving", 320_000, 899, 12_000, "storecard"),
+	enrolled("p2", "Sample Medical Card", "revolving", 150_000, 0, 6_500, "medicalcard"),
+	enrolled("p3", "Sample Personal Loan", "installment", 540_000, 799, 18_000, "personalloan"),
 ];
 
 const base = (): readonly Debt[] => [
@@ -187,6 +190,12 @@ function debtsScenario(scenario: DebtsScenario): {
 				],
 				paychecksLeft: {},
 				plan: PLAN,
+			};
+		case "tagged":
+			// The card was typed at $2,450.00 on Dec 1; tagged payments since lowered it to the live balance shown.
+			return {
+				debts: all.map((x) => (x.id === "d1" ? { ...x, balanceCents: 211_000, tag: "examplecard" } : x)),
+				paychecksLeft: { d3: 6 },
 			};
 		case "empty":
 			return { debts: [], paychecksLeft: {} };
@@ -392,6 +401,11 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 			node: page(admin),
 		},
 		{ title: "Debts: a Member's list (read only)", node: page(member) },
+		{
+			title: "Debts: a tagged card, its balance live (the admin)",
+			node: page(read("tagged", "admin")),
+		},
+		{ title: "Debts: a tagged card, its balance live (a Member)", node: page(read("tagged", "member")) },
 		{ title: "Debts: one of every kind, all active", node: page(read("kinds", "admin")) },
 		{
 			title: "Debts: store deal reminders at 30 days and past the deadline",
@@ -518,6 +532,67 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 		{
 			title: "Form: the Recurring items list couldn't be read",
 			node: page(admin, { form: newForm(blankDebtForm()), links: "unread" }),
+		},
+		{
+			title: "Form: a tag typed on a credit card",
+			node: page(admin, {
+				form: newForm(
+					typed({
+						name: "Example Card",
+						balanceText: "2450",
+						aprText: "23.99",
+						minimumText: "75",
+						tag: "examplecard",
+					}),
+				),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: the tag is a word that means something else",
+			node: page(admin, {
+				form: newForm(
+					typed({
+						name: "Example Card",
+						balanceText: "2450",
+						aprText: "23.99",
+						minimumText: "75",
+						tag: "groceries",
+					}),
+					{ tag: "#groceries is already an envelope's tag, and that meaning stays. Pick another word." },
+				),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: the family loan can't have a tag",
+			node: page(admin, {
+				form: newForm(
+					typed({
+						name: "Uncle Fester",
+						kind: "informal",
+						balanceText: "500",
+						tracksFamilyLoan: true,
+						tag: "fester",
+					}),
+					{
+						tag: "The family loan moves by the Money movements words, so it takes no tag. Leave this blank, or untick the family loan.",
+					},
+				),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: changing a tagged card (its balance counts the tagged lines)",
+			node: (() => {
+				const tagged = read("tagged", "admin").debts.find((x) => x.id === "d1");
+				return tagged === undefined
+					? null
+					: page(read("tagged", "admin"), {
+							form: { mode: { kind: "edit", id: tagged.id }, input: debtFormOf(tagged, null), errors: {} },
+							links: LINKS,
+						});
+			})(),
 		},
 		{
 			title: "Form: changing a debt",

@@ -445,3 +445,35 @@ describe("readNoteTags with debt tags (MR-486)", () => {
 		expect("debtParts" in read("x #examplecard", -100)).toBe(false);
 	});
 });
+
+describe("a debt's tag next to other words (MR-484, MR-486)", () => {
+	const both: TagVocabulary = {
+		...vocabulary,
+		debts: [
+			{ tag: "games", debtId: "debt-games" },
+			{ tag: "dup-card", debtId: "debt-first" },
+			{ tag: "dupcard", debtId: "debt-second" },
+		],
+	};
+
+	it("an envelope's tag wins a word a debt also has, so it never moves the debt", () => {
+		const tags = readNoteTags("x #games:30", -10_000, both);
+		expect(tags.debtParts).toBeUndefined();
+		expect(readNoteTags("x #games", -10_000, both).envelopeParts).toEqual([
+			{ envelopeId: "env-games", cents: 10_000 },
+		]);
+	});
+
+	it("two debts with the same word (as notes read it): the first one has it", () => {
+		expect(readNoteTags("x #dupcard", -10_000, both).debtParts).toEqual([
+			{ debtId: "debt-first", cents: 10_000 },
+		]);
+	});
+
+	it("other spellings of an envelope's tag are added and the debts' tags go along", () => {
+		const out = withTagAliases(both, { snacks: ["munchies"] }).vocabulary;
+		expect(out.debts).toEqual(both.debts);
+		expect(out.envelopes.some((e) => e.tag === "munchies")).toBe(true);
+		expect("debts" in withTagAliases(vocabulary, {}).vocabulary).toBe(false);
+	});
+});

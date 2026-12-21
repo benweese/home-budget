@@ -11,6 +11,7 @@ import {
 	takenWordProblem,
 	tidyTagLabel,
 	tidyTagName,
+	wordOwnerText,
 	unlistedNoteTags,
 	type DefinedTag,
 	type TagUsageEntry,
@@ -384,5 +385,20 @@ describe("tagUsage", () => {
 	it("breaks a tie by name", () => {
 		const usage = tagUsage([entry("2026-12-02", -1, "#subscription #bill")], defined, range);
 		expect(usage.rows.map((r) => r.name)).toEqual(["bill", "subscription"]);
+	});
+});
+
+describe("a debt's word (MR-484)", () => {
+	it("is a word that already means something, said as a debt's tag", () => {
+		expect(wordOwnerText("debt")).toBe("a debt's tag");
+		expect(takenWordProblem("examplecard", [{ tag: "examplecard", kind: "debt" }])).toBe(
+			"#examplecard is already a debt's tag, and that meaning stays. Pick another word.",
+		);
+		expect(wordOwnerText("fund")).toBe("a fund's tag");
+	});
+
+	it("reads in a note as a debt's tag, not an envelope's", () => {
+		const out = resolveNoteTags("Paid #examplecard:20", [], [{ tag: "examplecard", kind: "debt" }]);
+		expect(out).toEqual([{ text: "#examplecard:20", name: "examplecard", kind: "debt" }]);
 	});
 });
