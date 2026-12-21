@@ -382,6 +382,27 @@ describe("the audit line says what Discord answered", () => {
 		expect(await postOf(m, "bill-email-proposed")).toBe(post);
 	});
 
+	test.each([
+		["http-429", answer(429)],
+		["http-404", answer(404)],
+		["network", () => Promise.reject(new Error("down"))],
+		["timeout", () => Promise.reject(new DOMException("slow", "TimeoutError"))],
+	] as const)("a failed post says why: %s", async (why, send) => {
+		const m = mail();
+		await handleBillEmail(m, bindings(), { now: NOW, send });
+		const ref = await refOf(m);
+		const row = (await lines("bill-email-proposed")).find((r) => r.recordId === ref);
+		expect(JSON.parse(row?.after ?? "null")).toMatchObject({ post: "failed", postWhy: why });
+	});
+
+	test("a post that went out has no reason", async () => {
+		const m = mail();
+		await handleBillEmail(m, bindings(), { now: NOW, send: answer(204) });
+		const ref = await refOf(m);
+		const row = (await lines("bill-email-proposed")).find((r) => r.recordId === ref);
+		expect(JSON.parse(row?.after ?? "null")).not.toHaveProperty("postWhy");
+	});
+
 	test("it is the same line, not a second one, and the amounts and ids stay", async () => {
 		const m = mail();
 		await handleBillEmail(m, bindings(), { now: NOW, send: answer(204) });

@@ -25,6 +25,8 @@ import {
 	PLAN_GONE_WORDS,
 	type DebtInput,
 	plannedBasis,
+	reminderBasis,
+	type Reminder,
 	type PlannedCost,
 	type PlanFields,
 	NO_FILTERS,
@@ -33,7 +35,7 @@ import {
 	movableOrder,
 	WEEKLY_LOCKED,
 } from "@home-budget/core";
-import type { PlannedSaveBody } from "@home-budget/core/wire";
+import type { PlannedSaveBody, ReminderSaveBody } from "@home-budget/core/wire";
 import {
 	dashboardSnapshotSchema,
 	debtsResponseSchema,
@@ -3394,6 +3396,24 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					() => member.moveTaxItem(id, { requestId: requestId(), basis, to: "received" }),
 					() => member.saveTaxValues(id, { requestId: requestId(), basis, values: nest() }),
 					() => member.removeTaxItem(id, { requestId: requestId(), basis }),
+					() =>
+						member.setTaxYearAside({
+							requestId: requestId(),
+							taxYear: 2025,
+							basis: before.yearMeta?.basis ?? "",
+						}),
+					() =>
+						member.bringTaxYearBack({
+							requestId: requestId(),
+							taxYear: 2025,
+							basis: before.yearMeta?.basis ?? "",
+						}),
+					() =>
+						member.deleteTaxYear({
+							requestId: requestId(),
+							taxYear: 2025,
+							basis: before.yearMeta?.basis ?? "",
+						}),
 				];
 				for (const write of writes) {
 					const error = await caught(write);
@@ -3403,6 +3423,107 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const after = await read2025(admin);
 				expect(after.snapshot.year?.items).toEqual(before.snapshot.year?.items);
 				expect(after.snapshot.year?.appointmentDate).toEqual(before.snapshot.year?.appointmentDate);
+			});
+
+			it("a year is set aside (read-only, listed apart), brought back, and deleted only when set aside and more than 4 tax years old", async () => {
+				const source = await world.open("gomez");
+				// Tax year 2012 (14 years old) and 2022 (exactly 4 years old on the demo's 2026 day): each is started, given a form, set aside.
+				for (const taxYear of [2012, 2022]) {
+					expect(await source.startTaxYear({ requestId: requestId(), taxYear })).toMatchObject({
+						result: "saved",
+						taxYear,
+					});
+					const made = await source.addTaxItem({
+						requestId: requestId(),
+						taxYear,
+						item: form(unique(`Contract Aside ${String(taxYear)} `)),
+					});
+					expect(made.result).toBe("saved");
+				}
+				const meta = async (taxYear: number) => (await source.taxes(taxYear)).yearMeta?.basis ?? "";
+				const req = (taxYear: number) => async () => ({
+					requestId: requestId(),
+					taxYear,
+					basis: await meta(taxYear),
+				});
+				// Not set aside yet: delete is refused, in words, however old.
+				const notYet = await source.deleteTaxYear(await req(2012)());
+				expect(notYet).toMatchObject({ result: "refused", first: "taxYear" });
+				expect(notYet.result === "refused" ? notYet.errors.taxYear : "").toContain(
+					"Set tax year 2012 aside first",
+				);
+				expect(await source.setTaxYearAside(await req(2012)())).toMatchObject({
+					result: "saved",
+					taxYear: 2012,
+				});
+				const aside = await source.taxes(2012);
+				expect(aside.snapshot.years).not.toContain(2012);
+				expect(aside.snapshot.archivedYears).toContain(2012);
+				expect(aside.page).toMatchObject({ archived: true, canEdit: false });
+				expect(Object.keys(aside.page.yearActions ?? {}).sort()).toEqual(["bringBack", "delete"]);
+				expect(aside.page.reminders).toEqual([]);
+				// Setting aside twice, and changing anything on a year set aside, is refused in words and writes nothing.
+				expect(await source.setTaxYearAside(await req(2012)())).toMatchObject({
+					result: "refused",
+					first: "taxYear",
+				});
+				const late = await source.addTaxItem({
+					requestId: requestId(),
+					taxYear: 2012,
+					item: form("Contract Late"),
+				});
+				expect(late).toMatchObject({
+					result: "refused",
+					message: "This tax year is set aside. Bring it back to change it.",
+				});
+				const itemId = aside.snapshot.year?.items.at(0)?.id ?? "";
+				expect(
+					await source.moveTaxItem(itemId, {
+						requestId: requestId(),
+						basis: aside.items[itemId]?.basis ?? "",
+						to: "received",
+					}),
+				).toMatchObject({ result: "refused" });
+				expect(await source.editTaxYear({ ...(await req(2012)()), appointmentDate: "" })).toMatchObject({
+					result: "refused",
+				});
+				// A member still reads it, with no buttons.
+				if (world.shared === true) {
+					const member = await (await world.open("morticia")).taxes(2012);
+					expect(member.page).toMatchObject({ archived: true, canEdit: false });
+					expect(member.page.yearActions).toBeUndefined();
+				}
+				// Bring it back, and it is on the list again and can change.
+				expect(await source.bringTaxYearBack(await req(2012)())).toMatchObject({ result: "saved" });
+				expect(await source.bringTaxYearBack(await req(2012)())).toMatchObject({ result: "refused" });
+				const back = await source.taxes(2012);
+				expect(back.snapshot.years).toContain(2012);
+				expect(back.page).toMatchObject({ archived: false, canEdit: true });
+				// Exactly 4 tax years old: refused. Then 14 years old, set aside again: deleted, forms and all.
+				await source.setTaxYearAside(await req(2022)());
+				const four = await source.deleteTaxYear(await req(2022)());
+				expect(four.result === "refused" ? four.errors.taxYear : "").toContain("can be deleted from 2027 on");
+				expect((await source.taxes(2022)).snapshot.year?.taxYear).toBe(2022);
+				await source.setTaxYearAside(await req(2012)());
+				const stale = await source.deleteTaxYear({
+					requestId: requestId(),
+					taxYear: 2012,
+					basis: `${await meta(2012)}-old`,
+				});
+				expect(stale.result).toBe("stale");
+				const deletion = await req(2012)();
+				expect(await source.deleteTaxYear(deletion)).toMatchObject({ result: "saved", taxYear: 2012 });
+				// The same press again answers the same; the year and its forms are gone from every read.
+				expect(await source.deleteTaxYear(deletion)).toMatchObject({ result: "saved", taxYear: 2012 });
+				const gone = await source.taxes(2012);
+				expect(gone.snapshot.year).toBeUndefined();
+				expect(gone.snapshot.archivedYears ?? []).not.toContain(2012);
+				expect(gone.snapshot.years).not.toContain(2012);
+				expect(
+					await source.deleteTaxYear({ requestId: requestId(), taxYear: 2012, basis: "none" }),
+				).toMatchObject({
+					result: "gone",
+				});
 			});
 
 			it("the appointment is changed and cleared with the year's basis, a day in the wrong year is refused, and an old basis is stale", async () => {
@@ -3626,6 +3747,128 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(
 					await source.removePlannedCost(mine.id, { requestId: requestId(), basis: plannedBasis(mine) }),
 				).toMatchObject({ kind: "gone" });
+			});
+		});
+
+		describe("the Reminders page: the household shares one list (MR-471 to MR-474)", () => {
+			let n = 0;
+			const requestId = (): string => `contract-reminder-${unique("r")}-${String(++n)}`;
+			const day = (iso: string) => parseIsoDate(iso);
+			const save = (source: DataSource, over: Partial<ReminderSaveBody> = {}) =>
+				source.saveReminder({
+					requestId: requestId(),
+					text: unique("Cancel the trial "),
+					date: day("2026-12-20"),
+					...over,
+				});
+			const added = async (source: DataSource, over: Partial<ReminderSaveBody> = {}): Promise<Reminder> => {
+				const answer = await save(source, over);
+				if (answer.kind !== "saved") throw new Error(`not saved: ${JSON.stringify(answer)}`);
+				const found = (await source.reminders()).reminders.find((r) => r.id === answer.id);
+				if (found === undefined) throw new Error("not listed");
+				return found;
+			};
+
+			it("reads the household's day and the list, with who added each", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const mine = await added(source, { text: unique("Shared ") });
+					const read = await source.reminders();
+					expect(read.today).toBe(dateInZone(source.now(), "America/New_York"));
+					expect(read.reminders.find((r) => r.id === mine.id)).toEqual(mine);
+					expect(mine).toMatchObject({ done: false, createdBy: who });
+				}
+			});
+
+			it("refuses a mistake with core's words, and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.reminders()).reminders.length;
+				expect(await save(source, { text: "  ", date: day("2020-01-01") })).toMatchObject({
+					kind: "refused",
+					first: "text",
+					errors: { date: "Pick today or a later day." },
+				});
+				expect((await source.reminders()).reminders.length).toBe(before);
+			});
+
+			it("a person changes a reminder; a stale page, a gone row and an unchanged save are answers", async () => {
+				const gomez = await world.open("gomez");
+				const row = await added(gomez);
+				const body = (r: Reminder, over: Partial<ReminderSaveBody> = {}): ReminderSaveBody => ({
+					requestId: requestId(),
+					id: r.id,
+					basis: reminderBasis(r),
+					text: r.text,
+					date: r.date,
+					...over,
+				});
+				expect(await gomez.saveReminder(body(row, { text: unique("Reworded ") }))).toMatchObject({
+					kind: "saved",
+					change: "edited",
+				});
+				expect(await gomez.saveReminder(body(row, { date: day("2026-12-22") }))).toMatchObject({
+					kind: "stale",
+				});
+				expect(await gomez.saveReminder(body(row, { id: "reminder-never-there" }))).toMatchObject({
+					kind: "gone",
+				});
+				const now = (await gomez.reminders()).reminders.find((r) => r.id === row.id);
+				if (now === undefined) throw new Error("not listed");
+				expect(await gomez.saveReminder(body(now))).toMatchObject({ kind: "saved", change: "same" });
+			});
+
+			it("a repeat of one press writes once; the same id for another request is a 409", async () => {
+				const source = await world.open("gomez");
+				const body: ReminderSaveBody = {
+					requestId: requestId(),
+					text: unique("Press once "),
+					date: day("2026-12-21"),
+				};
+				const a = await source.saveReminder(body);
+				expect(await source.saveReminder(body)).toEqual(a);
+				expect((await source.reminders()).reminders.filter((r) => r.text === body.text).length).toBe(1);
+				await expect(source.saveReminder({ ...body, text: unique("Other ") })).rejects.toMatchObject({
+					status: 409,
+				});
+			});
+
+			it("ticks a reminder off and puts it back; ticking what is ticked changes nothing; a repeat writes once", async () => {
+				const source = await world.open("morticia");
+				const row = await added(source);
+				const press = { requestId: requestId(), done: true };
+				const a = await source.setReminderDone(row.id, press);
+				expect(a).toEqual({ kind: "done", done: true, changed: true });
+				expect(await source.setReminderDone(row.id, press)).toEqual(a);
+				expect((await source.reminders()).reminders.find((r) => r.id === row.id)?.done).toBe(true);
+				expect(await source.setReminderDone(row.id, { requestId: requestId(), done: true })).toEqual({
+					kind: "done",
+					done: true,
+					changed: false,
+				});
+				expect(await source.setReminderDone(row.id, { requestId: requestId(), done: false })).toEqual({
+					kind: "done",
+					done: false,
+					changed: true,
+				});
+				expect((await source.reminders()).reminders.find((r) => r.id === row.id)?.done).toBe(false);
+				expect(
+					await source.setReminderDone("reminder-never-there", { requestId: requestId(), done: true }),
+				).toMatchObject({
+					kind: "gone",
+				});
+			});
+
+			it("remove takes a reminder off the list; a second remove is gone; a repeat writes once", async () => {
+				const source = await world.open("gomez");
+				const row = await added(source);
+				const press = { requestId: requestId() };
+				const a = await source.removeReminder(row.id, press);
+				expect(a).toEqual({ kind: "removed" });
+				expect(await source.removeReminder(row.id, press)).toEqual(a);
+				expect((await source.reminders()).reminders.some((r) => r.id === row.id)).toBe(false);
+				expect(await source.removeReminder(row.id, { requestId: requestId() })).toMatchObject({
+					kind: "gone",
+				});
 			});
 		});
 

@@ -1,0 +1,107 @@
+/* The Reminders page (both people read and write it): what is due, then the open reminders and the ones done.
+   One column in reading order on a phone; from 40rem the cards sit two across. Colours, sizes and spacing come from the tokens; no
+   animation; no inline styles (the CSP). */
+
+.reminders {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.reminders > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.reminders-body,
+.reminders-main,
+.reminders-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 80rem;
+}
+.reminders-body > *,
+.reminders-main > *,
+.reminders-section > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.reminders-main[hidden] {
+	display: none;
+}
+.reminders-muted {
+	color: var(--hb-color-text-muted);
+	margin: 0;
+}
+.reminders-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.reminders-list {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.reminders-card {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.reminders-card > * {
+	margin: 0;
+	min-width: 0;
+}
+.reminders-text {
+	overflow-wrap: anywhere;
+}
+.reminders-when {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2);
+}
+.reminders-day {
+	font-weight: 600;
+}
+.reminders-line {
+	margin: 0;
+}
+.reminders-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}
+.reminders-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	max-width: 36rem;
+}
+.reminders-form > * {
+	margin: 0;
+}
+.reminders-notice-box:empty {
+	display: none;
+}
+.reminders-working {
+	margin: 0;
+}
+.reminders-stale {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.reminders-empty > * {
+	margin: 0 0 var(--hb-space-2);
+}

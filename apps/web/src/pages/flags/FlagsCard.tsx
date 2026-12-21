@@ -1,10 +1,20 @@
-import { FLAG_SEVERITY_WORDS, formatDay, formatMoney, type Flag, type FlagsView } from "@home-budget/core";
+import {
+	FLAGS_EMPTY_WITH_REMINDERS_TEXT,
+	FLAG_SEVERITY_WORDS,
+	formatDay,
+	formatMoney,
+	type Flag,
+	type FlagsRemindersView,
+	type FlagsView,
+} from "@home-budget/core";
 import { useId } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
 import { Chip } from "../../components/Chip.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { LinkButton } from "../../components/LinkButton.tsx";
 import { Money } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
+import { PATHS } from "../../paths.ts";
 import type { FlagsController, FlagsLoad } from "./flags-controller.ts";
 import { useFlagFocus } from "./use-flag-focus.ts";
 
@@ -223,10 +233,41 @@ export function FlagsBody({ load, flags }: FlagsBodyProps) {
 	return <FlagsReady view={load.view} flags={flags} />;
 }
 
+/**
+ * The open reminders that are due or overdue (MR-475): their words and how late in words, oldest first, the rest counted, and the way
+ * to the Reminders page. Read-only: a tick-off is on that page.
+ */
+function DueReminders({ due }: { due: FlagsRemindersView }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	return (
+		<section class="flag-reminders" aria-labelledby={labelledBy}>
+			<h3 id={titleId} class="flag-reminders-title">
+				{due.heading}
+			</h3>
+			<ul class="flag-reminder-list">
+				{due.rows.map((row) => (
+					<li key={row.id} class="flag-reminder">
+						<Chip tone="caution" icon="alert">
+							{row.statusText}
+						</Chip>{" "}
+						<span class="flag-reminder-text">{row.text}</span>
+					</li>
+				))}
+			</ul>
+			{due.moreText !== "" && <p class="flag-more">{due.moreText}</p>}
+			<LinkButton href={PATHS.reminders} internal>
+				Open Reminders
+			</LinkButton>
+		</section>
+	);
+}
+
 function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }) {
 	const lines = flags.dismissedLines.value;
 	const ruleLines = flags.ruleLines.value;
 	const failure = flags.failure.value;
+	const due = flags.dueReminders.value;
 	return (
 		<>
 			{failure !== undefined && !view.flags.some((flag) => flag.id === failure.flagId) && (
@@ -239,7 +280,7 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 				<div class="flag-empty">
 					<p class="flag-empty-words">
 						<Icon name="check" />
-						<span>{view.emptyText}</span>
+						<span>{due === undefined ? view.emptyText : FLAGS_EMPTY_WITH_REMINDERS_TEXT}</span>
 					</p>
 					<p class="dash-widget-sub">{view.checkedText}</p>
 				</div>
@@ -256,6 +297,7 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 					<p class="dash-widget-sub">{view.checkedText}</p>
 				</>
 			)}
+			{due !== undefined && <DueReminders due={due} />}
 			{ruleLines.length > 0 && (
 				<ul class="flag-undo-list" aria-label="Recurring amounts updated just now">
 					{ruleLines.map((line) => (

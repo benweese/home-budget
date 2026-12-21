@@ -16,7 +16,7 @@ export const BADGE_MAX = 99;
  * "<count> <words>" to a screen reader. The admin's editors, Settings and Log out are not here: the foot's one link goes to the
  * Account page, which lists them.
  *
- * A page that needs a wide screen (`desktopOnly`; none today) is left out below 56rem.
+ * A page that needs a wide screen (`desktopOnly`: Taxes) is left out below 56rem.
  */
 export function SidebarNav({
 	links,

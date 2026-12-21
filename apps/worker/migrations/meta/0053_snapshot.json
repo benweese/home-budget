@@ -4066,6 +4066,111 @@
         }
       }
     },
+    "reminders": {
+      "name": "reminders",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "due_on": {
+          "name": "due_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "done_at": {
+          "name": "done_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "notified_at": {
+          "name": "notified_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "reminders_created_by_people_id_fk": {
+          "name": "reminders_created_by_people_id_fk",
+          "tableFrom": "reminders",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "reminders_text": {
+          "name": "reminders_text",
+          "value": "length(trim(\"reminders\".\"text\")) BETWEEN 1 AND 200"
+        },
+        "reminders_due": {
+          "name": "reminders_due",
+          "value": "\"reminders\".\"due_on\" IS NOT NULL AND (\"reminders\".\"due_on\" IS NULL OR (\"reminders\".\"due_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"reminders\".\"due_on\") IS \"reminders\".\"due_on\"))"
+        },
+        "reminders_done_at": {
+          "name": "reminders_done_at",
+          "value": "(\"reminders\".\"done_at\" IS NULL OR (substr(\"reminders\".\"done_at\", 11, 1) = 'T'\n\t\tAND substr(\"reminders\".\"done_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"reminders\".\"done_at\", 1, 10)) IS substr(\"reminders\".\"done_at\", 1, 10)\n\t\tAND substr(\"reminders\".\"done_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"reminders\".\"done_at\", 12, 8)) IS substr(\"reminders\".\"done_at\", 12, 8)\n\t\tAND ((length(\"reminders\".\"done_at\") = 20 AND substr(\"reminders\".\"done_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"reminders\".\"done_at\") BETWEEN 22 AND 30 AND substr(\"reminders\".\"done_at\", 20, 1) = '.' AND substr(\"reminders\".\"done_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"reminders\".\"done_at\", 21, length(\"reminders\".\"done_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "reminders_notified_at": {
+          "name": "reminders_notified_at",
+          "value": "(\"reminders\".\"notified_at\" IS NULL OR (substr(\"reminders\".\"notified_at\", 11, 1) = 'T'\n\t\tAND substr(\"reminders\".\"notified_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"reminders\".\"notified_at\", 1, 10)) IS substr(\"reminders\".\"notified_at\", 1, 10)\n\t\tAND substr(\"reminders\".\"notified_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"reminders\".\"notified_at\", 12, 8)) IS substr(\"reminders\".\"notified_at\", 12, 8)\n\t\tAND ((length(\"reminders\".\"notified_at\") = 20 AND substr(\"reminders\".\"notified_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"reminders\".\"notified_at\") BETWEEN 22 AND 30 AND substr(\"reminders\".\"notified_at\", 20, 1) = '.' AND substr(\"reminders\".\"notified_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"reminders\".\"notified_at\", 21, length(\"reminders\".\"notified_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "reminders_created_at": {
+          "name": "reminders_created_at",
+          "value": "(\"reminders\".\"created_at\" IS NULL OR (substr(\"reminders\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"reminders\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"reminders\".\"created_at\", 1, 10)) IS substr(\"reminders\".\"created_at\", 1, 10)\n\t\tAND substr(\"reminders\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"reminders\".\"created_at\", 12, 8)) IS substr(\"reminders\".\"created_at\", 12, 8)\n\t\tAND ((length(\"reminders\".\"created_at\") = 20 AND substr(\"reminders\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"reminders\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"reminders\".\"created_at\", 20, 1) = '.' AND substr(\"reminders\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"reminders\".\"created_at\", 21, length(\"reminders\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "reminders_archived_at": {
+          "name": "reminders_archived_at",
+          "value": "(\"reminders\".\"archived_at\" IS NULL OR (substr(\"reminders\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"reminders\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"reminders\".\"archived_at\", 1, 10)) IS substr(\"reminders\".\"archived_at\", 1, 10)\n\t\tAND substr(\"reminders\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"reminders\".\"archived_at\", 12, 8)) IS substr(\"reminders\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"reminders\".\"archived_at\") = 20 AND substr(\"reminders\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"reminders\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"reminders\".\"archived_at\", 20, 1) = '.' AND substr(\"reminders\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"reminders\".\"archived_at\", 21, length(\"reminders\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
     "roll_state": {
       "name": "roll_state",
       "columns": {

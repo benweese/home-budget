@@ -46,6 +46,10 @@ import {
 	plannedCostsDataSchema,
 	plannedRemoveResultSchema,
 	plannedSaveResultSchema,
+	reminderDoneResultSchema,
+	reminderRemoveResultSchema,
+	reminderSaveResultSchema,
+	remindersDataSchema,
 	envelopeChangeResultSchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
@@ -123,6 +127,7 @@ import type {
 	DebtWriteResult,
 	TaxesResponse,
 	TaxItemArchiveBody,
+	TaxYearAsideBody,
 	TaxItemCreateBody,
 	TaxItemEditBody,
 	TaxItemStatusBody,
@@ -155,6 +160,12 @@ import type {
 	PlannedRemoveResult,
 	PlannedSaveBody,
 	PlannedSaveResult,
+	ReminderDoneBody,
+	ReminderDoneResult,
+	ReminderRemoveBody,
+	ReminderRemoveResult,
+	ReminderSaveBody,
+	ReminderSaveResult,
 	EnvelopeChangeBody,
 	WeekChangeBody,
 	EnvelopeChangeResult,
@@ -220,6 +231,7 @@ import type {
 	CardsSnapshot,
 	TagsSnapshot,
 	PlannedCostsData,
+	RemindersData,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
 	InsightsView,
@@ -1067,6 +1079,44 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
+		reminders: (): Promise<RemindersData> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/reminders`), remindersDataSchema)),
+
+		saveReminder: (body: ReminderSaveBody): Promise<ReminderSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/reminders`, {
+						requestId: body.requestId,
+						...(body.id === undefined ? {} : { id: body.id }),
+						...(body.basis === undefined ? {} : { basis: body.basis }),
+						text: body.text,
+						date: body.date,
+					}),
+					reminderSaveResultSchema,
+				),
+			),
+
+		setReminderDone: (id: string, body: ReminderDoneBody): Promise<ReminderDoneResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/reminders/${encodeURIComponent(id)}/done`, {
+						requestId: body.requestId,
+						done: body.done,
+					}),
+					reminderDoneResultSchema,
+				),
+			),
+
+		removeReminder: (id: string, body: ReminderRemoveBody): Promise<ReminderRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/reminders/${encodeURIComponent(id)}/remove`, {
+						requestId: body.requestId,
+					}),
+					reminderRemoveResultSchema,
+				),
+			),
+
 		saveTag: (body: TagSaveBody): Promise<TagSaveResult> =>
 			call(async () => parsed(await sendJson(`${base}/api/tags`, tagSaveJson(body)), tagSaveResultSchema)),
 
@@ -1364,7 +1414,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
-		// The Taxes routes: one read (the year in the query) and seven admin writes. A refusal, a stale form and a gone one are 200
+		// The Taxes routes: one read (the year in the query) and ten admin writes. A refusal, a stale form and a gone one are 200
 		// answers; a Member's write is a 403 the Worker gives before it reads the body.
 		taxes: (taxYear?: number): Promise<TaxesResponse> =>
 			call(async () =>
@@ -1423,6 +1473,19 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					taxWriteResultSchema,
 				),
 			),
+
+		setTaxYearAside: (body: TaxYearAsideBody): Promise<TaxWriteResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/taxes/years/set-aside`, body), taxWriteResultSchema),
+			),
+
+		bringTaxYearBack: (body: TaxYearAsideBody): Promise<TaxWriteResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/taxes/years/bring-back`, body), taxWriteResultSchema),
+			),
+
+		deleteTaxYear: (body: TaxYearAsideBody): Promise<TaxWriteResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/taxes/years/delete`, body), taxWriteResultSchema)),
 
 		// The Envelopes routes, the same way (by path, the id URL-encoded by hand).
 		envelopesEditorSnapshot: (): Promise<EnvelopesSnapshot> =>

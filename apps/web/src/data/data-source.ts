@@ -25,6 +25,7 @@ import type {
 	RecapView,
 	TagsSnapshot,
 	PlannedCostsData,
+	RemindersData,
 	IsoDate,
 	RecurringSnapshot,
 	EnvelopesSnapshot,
@@ -96,6 +97,12 @@ import type {
 	PlannedRemoveResult,
 	PlannedSaveBody,
 	PlannedSaveResult,
+	ReminderDoneBody,
+	ReminderDoneResult,
+	ReminderRemoveBody,
+	ReminderRemoveResult,
+	ReminderSaveBody,
+	ReminderSaveResult,
 	TagArchiveResult,
 	TagSaveBody,
 	TagSaveResult,
@@ -117,6 +124,7 @@ import type {
 	DebtWriteResult,
 	TaxesResponse,
 	TaxItemArchiveBody,
+	TaxYearAsideBody,
 	TaxItemCreateBody,
 	TaxItemEditBody,
 	TaxItemStatusBody,
@@ -653,6 +661,19 @@ export interface DataSource {
 	savePlannedCost(body: PlannedSaveBody): Promise<PlannedSaveResult>;
 	/** Removes (archives) one planned cost, with the same answers as a save (`gone`, `stale`, `not yours`) and the same request-id rule. */
 	removePlannedCost(id: string, body: PlannedRemoveBody): Promise<PlannedRemoveResult>;
+	/** The household's free-form reminders (both roles, MR-471 to MR-474) and the household's day: the page, the sidebar's count. */
+	reminders(): Promise<RemindersData>;
+	/**
+	 * Saves one reminder (both roles; the list is shared): a new row, or the row named by `id` with the `basis` the person saw. The server
+	 * checks again on its own rows: a form that isn't good comes back `refused` with core's per-field words, a row that changed since is
+	 * `stale`, one that isn't there `gone`, and a full list `full`. A repeat of one request id answers the same and writes once; the same
+	 * id for another request rejects with a 409.
+	 */
+	saveReminder(body: ReminderSaveBody): Promise<ReminderSaveResult>;
+	/** Ticks a reminder off (`done` true) or puts it back; ticking what is already ticked is `changed: false`. Same request-id rule. */
+	setReminderDone(id: string, body: ReminderDoneBody): Promise<ReminderDoneResult>;
+	/** Removes (archives) one reminder, `gone` when it isn't there. Same request-id rule. */
+	removeReminder(id: string, body: ReminderRemoveBody): Promise<ReminderRemoveResult>;
 	/**
 	 * Saves one tag row (admin only): a new row, or the row named by `id` (with the `basis` the person saw; only its label and note
 	 * change). The server checks again on its own rows: a form that isn't good comes back `refused` with core's per-field words, a
@@ -939,6 +960,18 @@ export interface DataSource {
 	saveTaxValues(id: string, body: TaxItemValuesBody): Promise<TaxWriteResult>;
 	/** Removes a form from its year's list (admin only): the row stays on the server, so nothing is lost for good. */
 	removeTaxItem(id: string, body: TaxItemArchiveBody): Promise<TaxWriteResult>;
+	/**
+	 * Sets a whole tax year aside (admin only; MR-455): it leaves the year list, shows in the "Set aside" group and is read-only until
+	 * it is brought back. `basis` is the page's `yearMeta.basis`. Comes back `saved`, `stale`, `gone` or `refused` (already set aside).
+	 */
+	setTaxYearAside(body: TaxYearAsideBody): Promise<TaxWriteResult>;
+	/** Brings a year that is set aside back onto the year list (admin only; MR-455). */
+	bringTaxYearBack(body: TaxYearAsideBody): Promise<TaxWriteResult>;
+	/**
+	 * Deletes a tax year for good (admin only; MR-456): only a year that is set aside and more than 4 tax years old, otherwise
+	 * `refused` in words. Its forms go with it and only a tombstone (who, when, the year number) is kept. `stale` and `gone` as the rest.
+	 */
+	deleteTaxYear(body: TaxYearAsideBody): Promise<TaxWriteResult>;
 	/**
 	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
 	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and

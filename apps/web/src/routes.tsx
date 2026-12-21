@@ -25,7 +25,10 @@ import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
 import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
 import { DebtsPage } from "./pages/debts/DebtsPage.tsx";
+import { TaxesPage } from "./pages/taxes/TaxesPage.tsx";
+import { DesktopOnly } from "./components/DesktopOnly.tsx";
 import { PlannedPage } from "./pages/planned/PlannedPage.tsx";
+import { RemindersPage } from "./pages/reminders/RemindersPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
 import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
 import { YearReviewPage } from "./pages/year-review/YearReviewPage.tsx";
@@ -392,6 +395,48 @@ export function DebtsRoute({ load = getDataSource }: { load?: () => Promise<Data
 	);
 }
 
+/** Reminders: both people share one list, so it needs no role here. */
+export function RemindersRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <RemindersPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Reminders</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
+ * Taxes: both people read the checklist and the result, the admin alone the numbers (the Worker answers the role in `page.canEdit` and strips a member's numbers), so it needs no role here. It is a
+ * wide-screen page: below 56rem the "This screen is desktop only" card is shown and the page's data is never read.
+ */
+export function TaxesRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	return (
+		<DesktopOnly title="Taxes">
+			{state.kind === "ready" ? (
+				<TaxesPage source={state.value} />
+			) : (
+				<div class="route-note">
+					<h1 class="page-title">Taxes</h1>
+					<LoadStatus
+						state={state.kind}
+						title="Couldn't load the page"
+						message="Check the connection and try again."
+						onRetry={retry}
+					/>
+				</div>
+			)}
+		</DesktopOnly>
+	);
+}
+
 /** Planned costs: both people use it (the adder or the admin changes a row), so it needs no role here. */
 export function PlannedCostsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -681,10 +726,25 @@ export const routes: readonly Route[] = [
 		render: () => <DebtsRoute />,
 	},
 	{
+		path: PATHS.taxes,
+		title: "Taxes",
+		nav: "Taxes",
+		desktopOnly: true,
+		render: () => <TaxesRoute />,
+	},
+	{
 		path: PATHS.planned,
 		title: "Planned costs",
 		nav: "Planned costs",
 		render: () => <PlannedCostsRoute />,
+	},
+	{
+		path: PATHS.reminders,
+		title: "Reminders",
+		nav: "Reminders",
+		// The count of open reminders that are due or overdue (`reminders-count.ts`): "2" drawn, ", 2 due" in words.
+		badgeNoun: "due",
+		render: () => <RemindersRoute />,
 	},
 	{
 		path: PATHS.whatIf,

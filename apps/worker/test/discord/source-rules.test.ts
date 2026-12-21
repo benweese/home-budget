@@ -59,14 +59,16 @@ describe("where the Discord bot's secrets are touched", () => {
 		]);
 		// The brief is built in discord/brief.ts (no network at all) and sent from jobs/brief.ts; the low-balance alert is worded in
 		// discord/low-balance.ts (no network either) and sent from jobs/low-balance.ts; the monthly recap is worded in discord/recap.ts and sent from
-		// jobs/recap.ts. Those three jobs are the only callers of sendText.
+		// jobs/recap.ts; the reminders' ping is sent from jobs/reminders.ts (its words are core's `reminderPingText`). Those four jobs are the only callers of sendText.
 		expect(codeFilesWith(/\bsendText\(/)).toEqual([
-			"email/handler.ts",
 			"jobs/brief.ts",
 			"jobs/low-balance.ts",
 			"jobs/recap.ts",
+			"jobs/reminders.ts",
 			"notify/discord.ts",
 		]);
+		// The bill email handler is the one caller of sendTextWhy (the same post, with the reason it failed).
+		expect(codeFilesWith(/\bsendTextWhy\(/)).toEqual(["email/handler.ts", "notify/discord.ts"]);
 		expect(
 			codeFilesWith(/\bfetch\b/).filter(
 				(file) =>
@@ -75,7 +77,8 @@ describe("where the Discord bot's secrets are touched", () => {
 					file === "discord/low-balance.ts" ||
 					file === "jobs/low-balance.ts" ||
 					file === "discord/recap.ts" ||
-					file === "jobs/recap.ts",
+					file === "jobs/recap.ts" ||
+					file === "jobs/reminders.ts",
 			),
 		).toEqual([]);
 		for (const file of [
@@ -85,6 +88,7 @@ describe("where the Discord bot's secrets are touched", () => {
 			"jobs/low-balance.ts",
 			"discord/recap.ts",
 			"jobs/recap.ts",
+			"jobs/reminders.ts",
 		]) {
 			const text = files.find(([name]) => name === file)?.[1] ?? "";
 			expect(text, file).not.toMatch(/\bconsole\s*\./);

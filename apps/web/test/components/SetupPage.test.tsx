@@ -234,7 +234,7 @@ test("the banner never reads the bank or the settings, and one failed read does 
 	expect(asked).toEqual([]);
 });
 
-test("Not now puts the notice away for the tab, hands focus to the page, and it is back in a new tab", async () => {
+test("Not now puts the notice away on this device, hands focus to the page, and it is back only when something else is missing", async () => {
 	await page.viewport(402, 844);
 	const store = fakeStore();
 	const main = document.createElement("main");
@@ -246,12 +246,14 @@ test("Not now puts the notice away for the tab, hands focus to the page, and it 
 	await page.getByRole("button", { name: W.bannerDismiss }).click();
 	expect(root.textContent).toBe("");
 	expect(document.activeElement).toBe(main);
-	expect(store.read()).toBe("1");
-	// The same tab, another page: still away. A new tab (a new store): back.
+	expect(store.read()).toContain("paydays and envelopes");
+	// Another page, the same device: still away. Another thing missing (a different store value): back.
 	const again = mount(<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} store={store} />);
 	await new Promise((r) => setTimeout(r, 200));
 	expect(again.textContent).toBe("");
-	mount(<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} store={fakeStore()} />);
+	const other = fakeStore();
+	other.write("Still to do: paydays. The spend check is only as good as these.");
+	mount(<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} store={other} />);
 	await expect.element(page.getByText("Finish setting up")).toBeVisible();
 	main.remove();
 });

@@ -980,6 +980,36 @@ export const plannedCosts = sqliteTable(
 );
 
 /**
+ * Free-form reminders (MR-471 to MR-474): a line of text and a day, shared by the household. `done_at` is when someone ticked it off
+ * (null while open), `notified_at` when Bob pinged Discord for it (null until then; a changed day clears it so it pings again), and
+ * `archived_at` is a remove. Edited in place, never deleted; whether it is due or overdue is worked out from today, never stored. Its
+ * triggers are migration 0051's.
+ */
+export const reminders = sqliteTable(
+	"reminders",
+	{
+		id: text("id").primaryKey(),
+		text: text("text").notNull(),
+		dueOn: text("due_on").notNull(),
+		doneAt: text("done_at"),
+		notifiedAt: text("notified_at"),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("reminders_text", sql`length(trim(${t.text})) BETWEEN 1 AND 200`),
+		check("reminders_due", sql`${t.dueOn} IS NOT NULL AND ${isoDate(t.dueOn)}`),
+		check("reminders_done_at", isoTimestamp(t.doneAt)),
+		check("reminders_notified_at", isoTimestamp(t.notifiedAt)),
+		check("reminders_created_at", isoTimestamp(t.createdAt)),
+		check("reminders_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/**
  * Sale events (MR-440): a one-off sale with a first and a last day (both included), a budget in whole cents and the `#word` a note
  * writes to draw it down. Nothing about an entry changes: the event only reads the notes. The word never changes once saved (a
  * trigger holds it) and may be used again by a later event once the days don't overlap (the Worker checks that on its own rows). A
@@ -1495,6 +1525,7 @@ export const TABLES = [
 	cards,
 	tags,
 	saleEvents,
+	reminders,
 	plannedCosts,
 	accounts,
 	reconcileRuns,

@@ -21,6 +21,7 @@ import type {
 	DebtsScenario,
 	TaxesScenario,
 	PlannedScenario,
+	ReminderScenario,
 	SettingsScenario,
 } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
@@ -84,10 +85,12 @@ export interface MockOptions {
 	readonly plans?: PlansScenario;
 	/** Which debts the Debts page starts with (`?debts=list|empty|promo|never|kinds|plan`); none = the usual household. */
 	readonly debts?: DebtsScenario;
-	/** Which tax years the Taxes page starts with (`?taxes=list|none|empty|done|owed`); none = the usual household (2025 and 2024). */
+	/** Which tax years the Taxes page starts with (`?taxes=list|none|empty|done|owed|aside|old`); none = the usual household (2025 and 2024). */
 	readonly taxes?: TaxesScenario;
 	/** Which planned costs the Planned costs page starts with (`?planned=list|empty`); none = nothing planned, so every other page reads the ordinary household. */
 	readonly planned?: PlannedScenario;
+	/** Which reminders the Reminders page starts with (`?reminders=list|empty`); none = no reminders, so every other page reads the ordinary household. */
+	readonly reminders?: ReminderScenario;
 	/** `?tax=off`: a household whose sales tax rate is 0, so the checks add no tax and the page has no "No sales tax" box (MR-182). */
 	readonly tax?: "off";
 	/** `?place=omaha-ne`: the household's default tax place (an id from core's table of tax places); none = the app's default. */
@@ -178,10 +181,15 @@ export const MOCK_TAXES_STARTS = [
 	"empty",
 	"done",
 	"owed",
+	"aside",
+	"old",
 ] as const satisfies readonly TaxesScenario[];
 
 /** The households the mock Savings plans page can start with (`?plans=...`). */
 export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies readonly PlansScenario[];
+
+/** The lists the mock Reminders page can start with (`?reminders=...`). */
+export const MOCK_REMINDERS_STARTS = ["list", "empty"] as const satisfies readonly ReminderScenario[];
 
 /** The lists the mock Planned costs page can start with (`?planned=...`). */
 export const MOCK_PLANNED_STARTS = ["list", "empty"] as const satisfies readonly PlannedScenario[];
@@ -253,6 +261,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const debts = MOCK_DEBTS_STARTS.find((s) => s === params.get("debts"));
 	const taxes = MOCK_TAXES_STARTS.find((s) => s === params.get("taxes"));
 	const planned = MOCK_PLANNED_STARTS.find((s) => s === params.get("planned"));
+	const reminders = MOCK_REMINDERS_STARTS.find((s) => s === params.get("reminders"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
 	const setup = MOCK_SETUP_STARTS.find((s) => s === params.get("setup"));
@@ -297,6 +306,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(debts === undefined ? {} : { debts }),
 		...(taxes === undefined ? {} : { taxes }),
 		...(planned === undefined ? {} : { planned }),
+		...(reminders === undefined ? {} : { reminders }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),
 		...(yearReview === undefined ? {} : { yearReview }),

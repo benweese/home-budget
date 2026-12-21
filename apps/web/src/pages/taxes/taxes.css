@@ -1,0 +1,287 @@
+/* The Taxes page (both people read it, the admin changes it): reminders first, then the year at a glance, the forms to collect, and the
+   worksheet to type into H&R Block. Desktop first (a phone shows the "desktop only" card), but nothing scrolls sideways at 320px
+   or 402px or at large text: every grid track can shrink, long names wrap, and breakpoints are in rem. Every status has words; a
+   reminder's state is a border and words, never colour alone. Colours, sizes and spacing come from the tokens; no animation; no inline
+   styles (the CSP). */
+
+.taxes {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.taxes > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.taxes-body,
+.taxes-main,
+.taxes-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.taxes-body {
+	width: 100%;
+	max-width: 80rem;
+}
+.taxes-section {
+	gap: var(--hb-space-3);
+}
+.taxes-main[hidden] {
+	display: none;
+}
+.taxes-body > *,
+.taxes-main > *,
+.taxes-section > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.taxes-muted {
+	color: var(--hb-color-text-muted);
+	margin: 0;
+}
+
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.taxes-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.taxes-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.taxes-working {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.taxes-stale {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+
+.taxes-glance,
+.taxes-start {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	max-width: 56rem;
+	justify-items: start;
+}
+.taxes-glance > *,
+.taxes-start > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+}
+.taxes-headline {
+	font-size: var(--hb-text-lg);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.taxes-result {
+	font-size: var(--hb-text-lg);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.taxes-year-picker {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--hb-space-2);
+}
+
+.taxes-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.taxes-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+	}
+}
+.taxes-card,
+.taxes-reminder {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.taxes-card > *,
+.taxes-reminder > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.taxes-reminder[data-state="overdue"] {
+	border-top: 4px solid var(--hb-color-bad);
+}
+.taxes-reminder[data-state="due"] {
+	border-top: 4px solid var(--hb-color-tight);
+}
+.taxes-name,
+.taxes-line {
+	overflow-wrap: anywhere;
+}
+.taxes-name:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.taxes-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+.taxes-add {
+	justify-self: start;
+}
+.taxes-empty {
+	display: grid;
+	gap: var(--hb-space-2);
+	max-width: 40rem;
+	justify-items: start;
+}
+.taxes-empty > * {
+	margin: 0;
+}
+.taxes-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.taxes-actions > span {
+	max-width: 100%;
+}
+.taxes-confirm {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.taxes-confirm > * {
+	margin: 0;
+}
+
+.taxes-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	max-width: 40rem;
+}
+.taxes-form > *,
+.taxes-fields > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.taxes-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.taxes-box12 {
+	display: grid;
+	gap: var(--hb-space-2);
+	border: 1px solid var(--hb-color-border);
+	padding: var(--hb-space-3);
+	min-width: 0;
+	margin: 0;
+}
+.taxes-box12 > * {
+	margin: 0;
+	min-width: 0;
+}
+.taxes-box12-line {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+@media (min-width: 40rem) {
+	.taxes-box12-line {
+		grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) auto;
+		align-items: end;
+	}
+}
+
+/* The worksheet: one card for each section of the worksheet, a row for each box with its Copy button. */
+.taxes-ws-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	max-width: 56rem;
+}
+.taxes-ws-section > * {
+	margin: 0;
+	min-width: 0;
+}
+.taxes-ws-form {
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.taxes-ws-form > * {
+	margin: 0;
+}
+.taxes-ws-rows {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	margin: 0;
+}
+.taxes-ws-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-1) var(--hb-space-3);
+}
+.taxes-ws-row dt {
+	color: var(--hb-color-text-muted);
+	overflow-wrap: anywhere;
+}
+.taxes-ws-row dd {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2);
+	overflow-wrap: anywhere;
+}
+.taxes-ws-warning {
+	flex: 1 1 100%;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-weight: 600;
+}
+.taxes-ws-value {
+	user-select: all;
+	overflow-wrap: anywhere;
+}
+.taxes-ws-totals ul,
+.taxes-ws-missing ul {
+	margin: 0;
+	padding-inline-start: 1.25rem;
+	display: grid;
+	gap: var(--hb-space-1);
+}
+
+/* The year's own buttons (set aside, bring back, delete) sit under the glance, spaced like the other action rows. */
+.taxes-year-actions {
+	display: grid;
+	gap: var(--hb-space-2);
+	margin-block-start: var(--hb-space-3);
+}

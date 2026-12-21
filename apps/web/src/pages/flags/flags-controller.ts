@@ -11,14 +11,21 @@ import {
 	formatDay,
 	formatMoney,
 	recurringBasis,
+	dueRemindersForFlags,
 	remindInAWeek,
 	ruleAmountRequest,
 	type Flag,
+	type FlagsRemindersView,
 	type FlagsView,
 	type IsoDate,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
+import {
+	readRemindersShared,
+	remindersGeneration,
+	reportDueReminders,
+} from "../reminders/reminders-count.ts";
 import { flagsGeneration, readFlagsShared, reportOpenFlags } from "./flags-count.ts";
 
 /** What the controller reads and writes through. */
@@ -29,7 +36,13 @@ export type FlagsSource = Pick<
 	/** A Member's "Ask the admin to update it" on a price that went up (MR-282) needs this; a source without it offers no such button. */
 	Partial<Pick<DataSource, "askAdminToUpdateFlag">> &
 	/** The admin's "Yes, update the recurring amount" on a price that went up (MR-256), and "Yes, it ended" on a bill that probably ended (MR-390), need these; a source without them offers no such button. */
-	Partial<Pick<DataSource, "session" | "recurringSnapshot" | "saveRecurring" | "endRecurring">>;
+	Partial<Pick<DataSource, "session" | "recurringSnapshot" | "saveRecurring" | "endRecurring">> &
+	/** The dashboard card's "Reminders due" section (MR-475) reads the household's reminders; a source without it shows no section. */
+	Partial<Pick<DataSource, "reminders">>;
+
+/** A source that can read the reminders. */
+const readsReminders = (source: FlagsSource): source is FlagsSource & Pick<DataSource, "reminders"> =>
+	source.reminders !== undefined;
 
 export type FlagsLoad =
 	| { readonly kind: "loading" }
@@ -113,6 +126,11 @@ export function createFlagsController(
 	const load = signal<FlagsLoad>({ kind: "loading" });
 	/** Flags answered in this visit, newest first, each with an Undo. */
 	const dismissedLines = signal<readonly DismissedLine[]>([]);
+	/**
+	 * The open reminders that are due or overdue (MR-475), once {@link startReminders} has read them; `undefined` while the read is
+	 * out, when it failed, when this source has none to read, and when nothing is due: the card then draws no section.
+	 */
+	const dueReminders = signal<FlagsRemindersView | undefined>(undefined);
 	/** Ids of flags with a press in flight (the buttons wait). */
 	const busy = signal<ReadonlySet<string>>(new Set());
 	/** The last thing said, for a status line (announced politely). */
@@ -208,6 +226,26 @@ export function createFlagsController(
 			markSaid.value = new Map();
 		} catch (error) {
 			load.value = { kind: "error", message: messageOf(error, FLAG_WORDS.unreadable) };
+		}
+	};
+
+	/**
+	 * Reads the reminders for the card's "Reminders due" section (the dashboard's only: a Ledger line has no use for them). It joins a
+	 * read that is already out (the shell's, for the sidebar's count) and tells that count what it read. A failure shows nothing and
+	 * says nothing: the Reminders page has its own words for it.
+	 */
+	const startReminders = async (): Promise<void> => {
+		dueReminders.value = undefined;
+		if (!readsReminders(source)) return;
+		const since = remindersGeneration();
+		try {
+			const data = await readRemindersShared(source);
+			if (since !== remindersGeneration()) return;
+			reportDueReminders(data, since);
+			const view = dueRemindersForFlags(data.reminders, data.today);
+			dueReminders.value = view.rows.length === 0 ? undefined : view;
+		} catch {
+			dueReminders.value = undefined;
 		}
 	};
 
@@ -539,6 +577,8 @@ export function createFlagsController(
 	return {
 		load,
 		start,
+		startReminders,
+		dueReminders,
 		refresh,
 		dismiss,
 		remind,

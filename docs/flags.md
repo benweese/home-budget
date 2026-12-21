@@ -17,7 +17,10 @@ list is MR-240 to MR-250, MR-280 to MR-282, MR-380 and MR-390 to MR-391 ([Money 
 - **The dashboard's Flags card** (both people, on by default; it can be moved, resized or hidden like any card). It lists the
   flags highest first: "Check soon", "Worth a look" or "Just so you know" in words (an icon repeats it, colour never carries it
   alone), the title, the reason, the amount and the two answers. With nothing raised it says "Nothing looks off." and when it was checked.
-  More than 25 raised shows the highest 25 and "And N more."
+  More than 25 raised shows the highest 25 and "And N more." Below the flags it also lists the **reminders that are due or overdue**
+  under "Reminders due" (MR-475): each says "Due today" or "Overdue by 2 days" in words, oldest first, at most five with the rest
+  counted ("And 3 more in Reminders."), and an **Open Reminders** link. It only shows them: ticking off is on the Reminders page. With
+  none due the section is absent; with no flags but reminders due the card says "No flags to answer." instead of "Nothing looks off." The section follows the flags read: while that is loading or failed, it is not shown.
 - **A Lynx Ledger line.** A flag that is about one charge (bigger than usual, a double charge, a new subscription) also sits
   under that line as "Flag: bigger than usual" (and so on). It is a native disclosure: open it for the reason and the two answers. The
   flags about a bill that is missing or an envelope are on the card only, because no single line is theirs. A line can carry more than one

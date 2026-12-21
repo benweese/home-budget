@@ -18,6 +18,7 @@ import { accountFoot, matchRoute, navLinks, routeParam } from "./route-match.ts"
 import { navCounts } from "./nav-counts.ts";
 import { DockContext } from "./pages/bob/dock-context.ts";
 import { clearOpenFlags, readOpenFlags } from "./pages/flags/flags-count.ts";
+import { clearDueReminders, readDueReminders } from "./pages/reminders/reminders-count.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
@@ -115,9 +116,11 @@ export function App() {
 	useEffect(() => {
 		if (!signedIn) {
 			clearOpenFlags();
+			clearDueReminders();
 			return;
 		}
 		void readOpenFlags(getDataSource);
+		void readDueReminders(getDataSource);
 	}, [signedIn, epoch]);
 
 	useEffect(() => {

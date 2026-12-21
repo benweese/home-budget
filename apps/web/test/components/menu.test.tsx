@@ -61,7 +61,9 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/envelopes",
 		"/plans",
 		"/debts",
+		"/taxes",
 		"/planned-costs",
+		"/reminders",
 		"/what-if",
 		"/bob",
 		"/reconcile",
@@ -112,7 +114,9 @@ test("the sidebar's list is the everyday pages, in the order the owner chose, fo
 		["/envelopes", "Envelopes"],
 		["/plans", "Savings plans"],
 		["/debts", "Debts"],
+		["/taxes", "Taxes"],
 		["/planned-costs", "Planned costs"],
+		["/reminders", "Reminders"],
 		["/what-if", "What if"],
 		["/bob", "Ask Bob"],
 	]);
@@ -211,7 +215,7 @@ test("Envelopes is in the menu for both roles, on a phone and on a wide screen",
 	expect(envelopes?.desktopOnly).toBeUndefined();
 });
 
-test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Household setup, Money movements and Settings, and every one of them fits a phone", () => {
+test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Household setup, Money movements and Settings, and every one of them fits a phone (Taxes, for everyone, is the one that doesn't)", () => {
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
@@ -223,7 +227,8 @@ test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Hous
 		["/money-movements", "admin"],
 		["/settings", "admin"],
 	]);
-	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual([]);
+	// Taxes is the one wide-screen page (a phone shows its "desktop only" card, and the Menu leaves it out).
+	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual(["/taxes"]);
 });
 
 test("every address the app links to is a real route", () => {
@@ -246,12 +251,16 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"Envelopes",
 		"Savings plans",
 		"Debts",
+		"Taxes",
 		"Planned costs",
+		"Reminders",
 		"What if",
 		"Ask Bob",
 	]);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		"page",
+		null,
+		null,
 		null,
 		null,
 		null,
@@ -270,7 +279,9 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"/envelopes?as=admin",
 		"/plans?as=admin",
 		"/debts?as=admin",
+		"/taxes?as=admin",
 		"/planned-costs?as=admin",
+		"/reminders?as=admin",
 		"/what-if?as=admin",
 		"/bob?as=admin",
 	]);
@@ -308,6 +319,8 @@ test("desktop, admin: on a Manage page no page link is marked, and the foot link
 	await page.viewport(1280, 900);
 	const root = await readyShell("/cards", "?as=admin");
 	expect(visibleNavLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
+		null,
 		null,
 		null,
 		null,
@@ -368,7 +381,9 @@ test("desktop, member: the same pages, no Reconcile, editors, Settings or Manage
 		"Envelopes",
 		"Savings plans",
 		"Debts",
+		"Taxes",
 		"Planned costs",
+		"Reminders",
 		"What if",
 		"Ask Bob",
 	]);
@@ -408,6 +423,7 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 		"Savings plans",
 		"Debts",
 		"Planned costs",
+		"Reminders",
 		"What if",
 		"Ask Bob",
 	]);
@@ -417,9 +433,9 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 	// One navigation, not a second copy of it.
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	await page.viewport(1280, 900);
-	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
+	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages and Taxes, which needs the width.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(10);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(12);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".tab-bar")).toBeNull();
 });
@@ -449,7 +465,7 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
-	for (let i = 0; i < 10; i++) {
+	for (let i = 0; i < 12; i++) {
 		await userEvent.tab();
 		walked.push(pageName(document.activeElement?.textContent));
 	}
@@ -461,7 +477,9 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 		"Envelopes",
 		"Savings plans",
 		"Debts",
+		"Taxes",
 		"Planned costs",
+		"Reminders",
 		"What if",
 		"Ask Bob",
 		// The foot link: the name, a hidden comma and the second line.

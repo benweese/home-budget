@@ -724,29 +724,37 @@ describe("parseBillEmail: credits and negative figures are never owed", () => {
 	});
 });
 
-describe("parseBillEmail: ambiguous numeric dates are no date", () => {
+describe("parseBillEmail: numeric dates are US month/day", () => {
 	const due = (text: string) => {
 		const r = parseBillEmail(`Amount due $10.00. ${text}`);
 		return r.ok ? r.due : "unread";
 	};
-	test.each(["Due 03/04/2026", "Due 03/04", "Due 3/4/26", "Pay by 12/11/2026", "Due 01/12"])(
-		"%s names no date",
-		(text) => {
-			expect(due(text)).toBeUndefined();
-		},
-	);
 	test.each([
+		["Due 03/04/2026", { month: 3, day: 4, year: 2026 }],
+		["Due 03/04", { month: 3, day: 4 }],
+		["Due 3/4/26", { month: 3, day: 4, year: 2026 }],
+		["Pay by 12/11/2026", { month: 12, day: 11, year: 2026 }],
+		["Due 01/12", { month: 1, day: 12 }],
+		[
+			"Your payment of $10.00 for account 0000 is due on 02/05/2027. Autopay follows.",
+			{ month: 2, day: 5, year: 2027 },
+		],
 		["Due 03/13/2026", { month: 3, day: 13, year: 2026 }],
 		["Due 13/03/2026", undefined],
+		["Due 31/12/2026", undefined],
 		["Due 12/15", { month: 12, day: 15 }],
 		["Due 03/03/2026", { month: 3, day: 3, year: 2026 }],
 		["Due 2026-03-04", { month: 3, day: 4, year: 2026 }],
 		["Due Mar 4, 2026", { month: 3, day: 4, year: 2026 }],
+		["Due 02/30/2026", undefined],
 	])("%s", (text, expected) => {
 		expect(due(text)).toEqual(expected);
 	});
-	test("an ambiguous date beside a clear one gives no date at all", () => {
-		expect(due("Due 03/04/2026. Pay by Mar 4, 2026.")).toBeUndefined();
+	test("a slash date and the same day spelled out are one date", () => {
+		expect(due("Due 03/04/2026. Pay by Mar 4, 2026.")).toEqual({ month: 3, day: 4, year: 2026 });
+	});
+	test("a slash date and a different day spelled out are no date", () => {
+		expect(due("Due 03/04/2026. Pay by Apr 3, 2026.")).toBeUndefined();
 	});
 });
 

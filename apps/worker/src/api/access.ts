@@ -276,6 +276,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Sale events (MR-440 to MR-443): everyone reads what is left of each budget; only the Admin adds or changes one. See routes/sale-events.ts.
 	{ method: "GET", path: "/api/sale-events", access: "any" },
 	{ method: "POST", path: "/api/sale-events", access: "admin", action: "saleEvents" },
+	// Reminders (MR-471 to MR-474): the household's shared list; any signed-in person reads, adds, changes, ticks off and removes. See routes/reminders.ts.
+	{ method: "GET", path: "/api/reminders", access: "any" },
+	{ method: "POST", path: "/api/reminders", access: "any" },
+	{ method: "POST", path: "/api/reminders/:id/done", access: "any" },
+	{ method: "POST", path: "/api/reminders/:id/remove", access: "any" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	// The Money movements page (MR-122): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/money-movements/snapshot", access: "admin", action: "movements" },
