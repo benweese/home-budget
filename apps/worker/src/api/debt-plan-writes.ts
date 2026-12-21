@@ -12,7 +12,9 @@
  * - **End:** refused while any debt enrolled in it is still active (the page says "mark every debt in it paid off first"). It ends
  *   the plan's bill with the Recurring page's own writers, as paying off a debt does (`endPayment`: its last day is today, or it is
  *   removed when it has not started), then sets the plan's status and day. The bill is ended first, so if the plan's own write loses a
- *   race a retry finds the bill already ended and finishes the plan (the same known limit as a debt marked paid off).
+ *   race a retry finds the bill already ended and finishes the plan (the same known limit as a debt marked paid off). The open-debt
+ *   check is made again right before the bill is ended, and if a debt was put in the plan after that (the plan's own write is guarded
+ *   in SQL and refuses), the answer says the plan stays active with its bill already ended, so the page never claims a plain "stale".
  */
 
 import { debtPlanCheck, type IsoDate } from "@home-budget/core";
@@ -20,6 +22,7 @@ import {
 	DEBT_PLAN_ENDED_WORDS,
 	DEBT_PLAN_GONE_WORDS,
 	DEBT_PLAN_OPEN_WORDS,
+	DEBT_PLAN_STALE_BILL_ENDED_WORDS,
 	DEBT_PLAN_STALE_WORDS,
 	DEBT_PLAN_TAKEN_WORDS,
 	debtPlanWriteResultSchema,
@@ -293,6 +296,8 @@ export async function endPlan(
 	requestId: string,
 	planId: string,
 	basis: string,
+	/** A seam for the tests: runs after the bill was ended and before the plan's own write, where a race would land. */
+	betweenWrites?: () => Promise<void>,
 ): Promise<DebtPlanWriteResult> {
 	const hash = await sha256(JSON.stringify(["plan-end", planId, basis]));
 	const first = await replayOf(db, requestId, viewer, hash);
@@ -301,18 +306,21 @@ export async function endPlan(
 	if (row === undefined) return { result: "gone", message: DEBT_PLAN_GONE_WORDS };
 	if (row.status === "ended") return refusedWith(DEBT_PLAN_ENDED_WORDS);
 	if (row.updatedAt !== basis) return { result: "stale", message: DEBT_PLAN_STALE_WORDS };
-	const open = await db
-		.select({ id: t.debts.id })
-		.from(t.debts)
-		.where(and(eq(t.debts.planId, planId), eq(t.debts.status, "active")))
-		.get();
-	if (open !== undefined) return refusedWith(DEBT_PLAN_OPEN_WORDS);
+	const hasOpenDebt = async (): Promise<boolean> =>
+		(await db
+			.select({ id: t.debts.id })
+			.from(t.debts)
+			.where(and(eq(t.debts.planId, planId), eq(t.debts.status, "active")))
+			.get()) !== undefined;
+	if (await hasOpenDebt()) return refusedWith(DEBT_PLAN_OPEN_WORDS);
 
 	const common: Common = { db, clock, viewer, requestId };
 	let billEnded = false;
 	if (row.recurringId !== null) {
 		const item = (await loadRecurringSnapshot(db, clock)).items.find((i) => i.id === row.recurringId);
 		if (item !== undefined) {
+			// The bill is the one thing that can't be taken back: look once more right before ending it.
+			if (await hasOpenDebt()) return refusedWith(DEBT_PLAN_OPEN_WORDS);
 			const ended = await endPayment(common, item);
 			if (ended === "changed") return { result: "stale", message: DEBT_PLAN_STALE_WORDS };
 			billEnded = ended === "ended";
@@ -322,6 +330,7 @@ export async function endPlan(
 	const at = clock.now.toISOString();
 	const today: IsoDate = clock.today;
 	const answer: DebtPlanWriteResult = { result: "saved", planId, message: SAVED, billEnded };
+	await betweenWrites?.();
 	const done = await runBatch(common, hash, [
 		auditWhen(
 			db,
@@ -353,7 +362,10 @@ export async function endPlan(
 	]);
 	if (isResult(done)) return done;
 	const changed = done.at(1);
-	return Array.isArray(changed) && changed.length > 0
-		? answer
-		: { result: "stale", message: DEBT_PLAN_STALE_WORDS };
+	if (Array.isArray(changed) && changed.length > 0) return answer;
+	// The plan's own write lost a race (a debt was put in the plan, or the plan changed). If the bill was already ended, say so.
+	return {
+		result: "stale",
+		message: billEnded ? DEBT_PLAN_STALE_BILL_ENDED_WORDS : DEBT_PLAN_STALE_WORDS,
+	};
 }

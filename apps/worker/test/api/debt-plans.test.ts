@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
+import { parseIsoDate } from "@home-budget/core";
 import {
+	DEBT_PLAN_STALE_BILL_ENDED_WORDS,
 	debtPlanWriteResultSchema,
 	debtsResponseSchema,
 	debtWriteResultSchema,
@@ -9,6 +11,8 @@ import {
 	type DebtsResponse,
 	type DebtWriteResult,
 } from "@home-budget/core/wire";
+import { endPlan as endPlanWrite } from "../../src/api/debt-plan-writes.ts";
+import { createDb } from "../../src/db/index.ts";
 import { call, refused, seedApi, type Who } from "./helpers.ts";
 
 seedApi();
@@ -599,6 +603,41 @@ describe("POST /api/debts/plan/:id/end", () => {
 		expect((await rows(`SELECT status FROM debt_plans WHERE id = '${planId}'`)).at(0)).toEqual({
 			status: "active",
 		});
+	});
+
+	test("a debt put in the plan after the bill was ended: the plan stays active and the answer says its bill has already ended", async () => {
+		const response = await read();
+		const planId = response.snapshot.plan?.id ?? "";
+		const oldBill = response.planMeta?.recurringId ?? "";
+		const enrolled: string[] = [];
+		const result = await endPlanWrite(
+			createDb(env.DB),
+			{
+				now: new Date("2026-12-03T15:00:00Z"),
+				today: parseIsoDate("2026-12-03"),
+				timeZone: "America/Chicago",
+				overridden: true,
+			},
+			{ id: "gomez", name: "Gomez", role: "admin" },
+			requestId(),
+			planId,
+			await planBasis(),
+			async () => {
+				// The gap: after the bill ended, before the plan's own write.
+				enrolled.push(await saved(await addDebt({ ...CARD, name: "Late Card" }, { planId })));
+			},
+		);
+		expect(result).toEqual({ result: "stale", message: DEBT_PLAN_STALE_BILL_ENDED_WORDS });
+		expect((await recurringRow(oldBill))?.["end_date"]).toBe(TODAY);
+		expect((await rows(`SELECT status FROM debt_plans WHERE id = '${planId}'`)).at(0)).toEqual({
+			status: "active",
+		});
+		// Put it right for the next test: pay the late debt off and link a new bill.
+		const late = enrolled.at(0) ?? "";
+		await debtAnswer(await payOff(late, await basisOf(late)));
+		const fresh = await bill();
+		const relinked = await planAnswer(await editPlan(planId, await planBasis(), { recurringId: fresh }));
+		expect(relinked.result).toBe("saved");
 	});
 
 	test("ends the plan and its bill today with the Recurring page's own writer; the plan stays on file", async () => {

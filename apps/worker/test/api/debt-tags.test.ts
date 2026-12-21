@@ -146,6 +146,20 @@ describe("a debt's tag (MR-484)", () => {
 		expect(await refusedTag({ ...CARD, tag: "private" })).toContain("can't be used");
 	});
 
+	test("another spelling Settings gives an envelope's tag is refused too, and one of a private envelope's without naming it", async () => {
+		await env.DB.prepare(
+			"INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('tag_aliases', '2026-02-02', ?, 'Other spellings of note tags (JSON)', '')",
+		)
+			.bind(JSON.stringify({ groceries: ["grocer-spelling"], hushword: ["hush-spelling"] }))
+			.run();
+		expect(await refusedTag({ ...CARD, tag: "grocer-spelling" })).toBe(
+			"#grocer-spelling is already an envelope's tag, and that meaning stays. Pick another word.",
+		);
+		const hidden = await refusedTag({ ...CARD, tag: "hush-spelling" });
+		expect(hidden).toBe("#hush-spelling can't be used as a tag. Pick another word.");
+		expect(hidden).not.toMatch(/hushword|envelope/);
+	});
+
 	test("a word that can't be read in a note is refused on the tag field", async () => {
 		expect(await refusedTag({ ...CARD, tag: "card2" })).toContain("lowercase letters and hyphens");
 		expect(await refusedTag({ ...CARD, tag: "x".repeat(31) })).toBe("Use at most 30 characters.");
@@ -198,7 +212,8 @@ describe("a debt's tag (MR-484)", () => {
 describe("the live balance (MR-485)", () => {
 	test("counts tagged lines dated after the typed day, up to today, and floors at $0.00", async () => {
 		const id = await added({ ...CARD, name: "Live Card", tag: "livecard", balanceCents: 50_000 });
-		await line("2026-12-03", -10_000, "Same day #livecard"); // on the typed day: already in the number
+		await line("2026-12-02", -11_000, "Day before #livecard"); // the day before the typed day: already in the number
+		await line("2026-12-03", -10_000, "Same day #livecard"); // on the typed day, logged after the save: counts
 		await line("2026-12-04", -20_000, "Payment #livecard"); // counts
 		await line("2026-12-06", 3_000, "Charge side #livecard"); // money in raises
 		await line("2026-12-08", -9_000, "Planned #livecard", "planned"); // a plan, not a payment
@@ -207,11 +222,11 @@ describe("the live balance (MR-485)", () => {
 		await line("2026-12-05", -4_000, "Other debt #otherword"); // no such tag
 		await line("2026-12-05", -2_000, "Look-alike #livecards"); // a different word
 		const live = await debtOf(id, "gomez", NOW_DEC10);
-		expect(live).toMatchObject({ balanceCents: 28_000, balanceAsOf: "2026-12-03", tag: "livecard" });
+		expect(live).toMatchObject({ balanceCents: 18_000, balanceAsOf: "2026-12-03", tag: "livecard" });
 		// Before the 10th, today's line has not happened yet.
-		expect((await debtOf(id, "gomez", "2026-12-09T15:00:00Z")).balanceCents).toBe(33_000);
+		expect((await debtOf(id, "gomez", "2026-12-09T15:00:00Z")).balanceCents).toBe(23_000);
 		// The Member reads the same number.
-		expect((await debtOf(id, "morticia", NOW_DEC10)).balanceCents).toBe(28_000);
+		expect((await debtOf(id, "morticia", NOW_DEC10)).balanceCents).toBe(18_000);
 		await line("2026-12-09", -90_000, "Overpaid #livecard");
 		expect((await debtOf(id, "gomez", NOW_DEC10)).balanceCents).toBe(0);
 		expect((await read("gomez", NOW_DEC10)).page.active.find((r) => r.id === id)?.balanceText).toBe("$0.00");
@@ -271,6 +286,29 @@ describe("the live balance (MR-485)", () => {
 			result: "saved",
 		});
 		expect((await debtOf(id, "gomez", NOW_DEC10)).balanceAsOf).toBe("2026-12-10");
+	});
+
+	test("a payment dated today, logged after the save, counts; the day before (already in the typed number) does not", async () => {
+		const id = await added({ ...CARD, name: "Same Day Card", tag: "sameday" });
+		const basis = (await read("gomez", NOW_DEC10)).meta[id]?.basis ?? "";
+		// Typed again on Dec 10: the number is what was owed before that day's lines.
+		const saved = await call(`/api/debts/${id}`, {
+			as: "gomez",
+			method: "PATCH",
+			now: NOW_DEC10,
+			body: {
+				requestId: requestId(),
+				basis,
+				debt: { ...CARD, name: "Same Day Card", tag: "sameday", balanceCents: 40_000 },
+			},
+		});
+		expect(await answer(saved)).toMatchObject({ result: "saved" });
+		await line("2026-12-09", -6_000, "Yesterday, already typed in #sameday");
+		await line("2026-12-10", -5_000, "Paid after the save #sameday");
+		expect(await debtOf(id, "gomez", NOW_DEC10)).toMatchObject({
+			balanceCents: 35_000,
+			balanceAsOf: "2026-12-10",
+		});
 	});
 });
 
