@@ -11,7 +11,7 @@ import type { Fetch } from "../../src/simplefin/client.ts";
 import { TEST_KEY } from "../simplefin/keys.ts";
 import { call, seedApi } from "../api/helpers.ts";
 
-// A line the bank still shows pending stays the person's (MR-496): an edited amount holds, a removed one isn't added
+// A line the bank still shows pending stays the person's (MR-499): an edited amount holds, a removed one isn't added
 // again, and the bank wins once it posts. Real pulls against the seeded D1; the tests run in order on one database.
 seedApi();
 

@@ -3277,7 +3277,7 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 	});
 
 	rule(
-		"MR-496",
+		"MR-499",
 		"a pending line stays the person's: an edited amount holds and a removed one isn't added again; once it posts the bank wins",
 		() => {
 			const roost: ReconcileEntry = {

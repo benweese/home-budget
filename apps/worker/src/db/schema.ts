@@ -1340,7 +1340,7 @@ export const flagDismissals = sqliteTable(
 
 /**
  * The bank lines seen pending, by the bank's own id (an opaque id: no amount, date or name), and the entry each one is
- * (MR-496): a pull puts a known line back on its own entry whatever a person has changed there, and never adds again a
+ * (MR-499): a pull puts a known line back on its own entry whatever a person has changed there, and never adds again a
  * pending line whose entry a person removed (`removed_at`). `run_id` is the live pull that last paired it, so "Undo the
  * last reconcile" can forget that pairing. Working data like `roll_state`: rows are updated and deleted. No foreign key to
  * entries: a Ledger Remove deletes an entry for real.

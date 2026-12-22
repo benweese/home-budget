@@ -20,7 +20,7 @@
  *
  * The add form's own rules do the field checks (`checkLedgerFields`), so an add and an edit can't drift. A day that is posted
  * and locked takes no transaction moved onto it. Remove is for anything not Posted, and is a real delete (MR-117); a removed
- * pending line is not added again while the bank still shows it pending (MR-496).
+ * pending line is not added again while the bank still shows it pending (MR-499).
  */
 
 import type { IsoDate } from "./dates.ts";

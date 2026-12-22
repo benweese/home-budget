@@ -66,7 +66,7 @@ export interface LiveWrites {
 	readonly stored: ReadonlyMap<string, StoredEntry>;
 	readonly oldRollState: ReadonlyMap<string, RollState>;
 	readonly nextRollState: ReadonlyMap<string, RollState>;
-	/** Bank lines newly paired with an entry: pending ones, and removed ones that have posted (MR-496). */
+	/** Bank lines newly paired with an entry: pending ones, and removed ones that have posted (MR-499). */
 	readonly links: readonly { readonly bankLineId: string; readonly entryId: string }[];
 	readonly accounts: readonly AccountMatch[];
 }
@@ -178,7 +178,7 @@ const changeRowAfterUpdate = (
 	);
 
 /**
- * Remembers that a bank line is this entry (MR-496). Written only while the entry is there, so a Remove that got in
+ * Remembers that a bank line is this entry (MR-499). Written only while the entry is there, so a Remove that got in
  * first keeps its mark; the old row for the line goes first (no upserts here).
  */
 const linkRows = (

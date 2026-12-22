@@ -61,7 +61,7 @@ export interface PullInput {
 	 */
 	readonly skippedBankLines?: ReadonlySet<string>;
 	/**
-	 * The bank lines the record already knows by their id (MR-496): each goes back to its own entry, and one whose entry a
+	 * The bank lines the record already knows by their id (MR-499): each goes back to its own entry, and one whose entry a
 	 * person removed is not added again while it is still pending. Leave it out and every line is matched afresh.
 	 */
 	readonly bankLinks?: readonly BankLink[];
@@ -142,7 +142,7 @@ export interface PullResult {
 	/** The roll state to keep for the next run: replaces the stored one. */
 	readonly nextRollState: ReadonlyMap<string, RollState>;
 	/**
-	 * Pending lines paired with an entry they weren't known as: to be remembered (MR-496). A line that becomes a new entry
+	 * Pending lines paired with an entry they weren't known as: to be remembered (MR-499). A line that becomes a new entry
 	 * is not listed; whoever saves the add knows its id.
 	 */
 	readonly links: readonly { readonly bankLineId: string; readonly entryId: string }[];

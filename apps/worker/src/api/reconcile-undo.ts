@@ -219,7 +219,7 @@ export function undoStatements(
 					guard,
 				),
 			),
-		// What this run paired on the lines just taken back is forgotten, so the next pull matches them afresh (MR-496).
+		// What this run paired on the lines just taken back is forgotten, so the next pull matches them afresh (MR-499).
 		db
 			.delete(t.bankLinks)
 			.where(

@@ -334,7 +334,7 @@ interface UndoPayload {
 	readonly row: EntryRow;
 	readonly parts: readonly { readonly envelopeId: string; readonly cents: number }[];
 	readonly undone: string;
-	/** A remove only: the bank lines that were this entry, and its roll state (MR-496, MR-155). */
+	/** A remove only: the bank lines that were this entry, and its roll state (MR-499, MR-155). */
 	readonly bankLines?: readonly string[];
 	readonly roll?: { readonly origin: string | null; readonly vanishedOn: string | null } | undefined;
 }
@@ -669,7 +669,7 @@ export async function persistRemove(db: Db, w: RemoveWrite): Promise<boolean> {
 			still,
 		),
 		requestRow(db, { requestId, kind: "remove", viewer, entryId: id, answer: w.answer, at }, still),
-		// The bank's pending line for it is not added again (MR-496). Only the bank's own id is kept.
+		// The bank's pending line for it is not added again (MR-499). Only the bank's own id is kept.
 		db
 			.update(t.bankLinks)
 			.set({ removedAt: at })

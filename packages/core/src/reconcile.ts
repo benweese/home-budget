@@ -50,7 +50,7 @@ export interface RecordEntry {
 }
 
 /**
- * A bank line the record already knows by the bank's own id (MR-496): which entry it was while pending, and whether a
+ * A bank line the record already knows by the bank's own id (MR-499): which entry it was while pending, and whether a
  * person has since removed that entry.
  */
 export interface BankLink {
@@ -302,7 +302,7 @@ function partsAddingUp<T extends { readonly item: BankItem }>(
 
 /**
  * Matches bank items to entries, each item used once. First, a line the record already knows by the bank's id (`known`,
- * MR-496) goes to its own entry whatever the amount, the name or the day say now, so a pending amount a person changed
+ * MR-499) goes to its own entry whatever the amount, the name or the day say now, so a pending amount a person changed
  * is held instead of the line being added again; same sign only, and an entry with several known lines takes them only
  * while all are pending (once one posts, the passes below decide). Then four passes. In passes 1, 2 and 4, pairs are taken
  * closest dates first (then the earlier bank item, then the earlier entry):

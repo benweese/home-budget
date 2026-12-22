@@ -96,7 +96,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			})
 			.from(t.reconcileChanges)
 			.where(and(eq(t.reconcileChanges.kind, "added"), eq(t.reconcileChanges.undone, "reverted"))),
-		// Which entry each bank line was last pending as, and the ones a person removed (MR-496).
+		// Which entry each bank line was last pending as, and the ones a person removed (MR-499).
 		db.select().from(t.bankLinks),
 	]);
 	const lastGoodLive = dayOf(healthRows.at(0)?.lastGoodLiveRunAt, timeZone);

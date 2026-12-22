@@ -86,7 +86,7 @@ calls them. Core still decides every check; the Worker persists only a plan that
 
 ## Addendum, 2026-12-22: editable until posted
 
-A line stays the person's until the bank posts it (MR-115, MR-117, MR-496): a bank line's amount opens and Remove covers
+A line stays the person's until the bank posts it (MR-115, MR-117, MR-499): a bank line's amount opens and Remove covers
 Pending. So that the next pull does not undo that, `bank_links` remembers which entry each pending line is, by the bank's
 own id, and marks the ones a person removed. It holds no amount or words. Chosen over a column on `entries`, which could
 not outlive a real delete or hold the two lines of a split. A posted line is the bank's again.
