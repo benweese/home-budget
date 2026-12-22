@@ -8,7 +8,7 @@
  */
 
 import type { IsoDate } from "./dates.ts";
-import type { PayoffPlan } from "./debts-payoff.ts";
+import type { PayoffPlan, PlanRolloverOrder } from "./debts-payoff.ts";
 import type { Debt } from "./debts.ts";
 
 /** The longest a plan's name may be. */
@@ -21,6 +21,8 @@ export interface DebtPlan {
 	readonly status: "active" | "ended";
 	/** The day an ended plan was ended. */
 	readonly endedAt?: IsoDate | undefined;
+	/** Who gets the money a debt in the plan frees when it is paid off (MR-488). The agency decides, so the admin picks the one that matches. Left out = smallest balance first. */
+	readonly rolloverOrder?: PlanRolloverOrder | undefined;
 	/** One bill on the Recurring items list pays the plan. Its name is not here: only the admin reads that list. */
 	readonly billLinked: boolean;
 }
@@ -36,6 +38,18 @@ export function debtPlanCheck(input: { readonly name: string }): DebtPlanNameChe
 		return { ok: false, error: `Keep the name to ${String(DEBT_PLAN_NAME_MAX)} characters or fewer.` };
 	return { ok: true, name };
 }
+
+/** The rollover orders in words, for the form and the plan's card. */
+export const PLAN_ROLLOVER_WORDS: Readonly<Record<PlanRolloverOrder, { label: string; text: string }>> = {
+	smallest_balance: {
+		label: "Smallest balance first",
+		text: "When a debt in the plan is paid off, its payment goes to the debt in the plan with the smallest balance.",
+	},
+	highest_rate: {
+		label: "Highest rate first",
+		text: "When a debt in the plan is paid off, its payment goes to the debt in the plan with the highest rate.",
+	},
+};
 
 /** Said when a debt in the plan also carries a bill of its own: the plan's bill is the payment. */
 export const PLAN_OWN_BILL_WORDS =

@@ -152,7 +152,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-taxes")).toBe(60);
 	expect(count("g-planned")).toBe(20);
 	expect(count("g-reminders")).toBe(19);
-	expect(count("g-bill-calendar")).toBe(9);
+	expect(count("g-bill-calendar")).toBe(13);
 	expect(count("g-values")).toBe(56);
 	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(67);

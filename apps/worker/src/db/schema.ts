@@ -23,6 +23,7 @@ import {
 	BOB_CHANNELS,
 	CADENCE_KINDS,
 	DEBT_KINDS,
+	DEBT_PLAN_ROLLOVER_ORDERS,
 	DEBT_PLAN_STATUSES,
 	DEBT_STATUSES,
 	ENTRY_SOURCES,
@@ -472,10 +473,16 @@ export const debtPlans = sqliteTable(
 			.references(() => people.id),
 		createdAt: text("created_at").notNull(),
 		updatedAt: text("updated_at").notNull(),
+		/** Who gets the money a debt in the plan frees when it is paid off (MR-488). Last, as the migration adds it (ALTER TABLE ADD). */
+		rolloverOrder: text("rollover_order")
+			.$type<(typeof DEBT_PLAN_ROLLOVER_ORDERS)[number]>()
+			.notNull()
+			.default("smallest_balance"),
 	},
 	(t) => [
 		check("debt_plans_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
 		check("debt_plans_status", oneOf(t.status, DEBT_PLAN_STATUSES)),
+		check("debt_plans_rollover_order", oneOf(t.rolloverOrder, DEBT_PLAN_ROLLOVER_ORDERS)),
 		check(
 			"debt_plans_ended_at",
 			sql`${isoDate(t.endedAt)} AND ((${t.status} = 'ended') = (${t.endedAt} IS NOT NULL))`,

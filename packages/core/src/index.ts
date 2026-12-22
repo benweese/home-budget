@@ -402,6 +402,7 @@ export {
 	debtPlanCheck,
 	PLAN_OWN_BILL_WORDS,
 	planBillWords,
+	PLAN_ROLLOVER_WORDS,
 	planSummary,
 	type DebtPlan,
 	type DebtPlanNameCheck,
@@ -411,6 +412,8 @@ export {
 export {
 	monthsText,
 	PAYOFF_MAX_MONTHS,
+	PLAN_ROLLOVER_ORDERS,
+	type PlanRolloverOrder,
 	simulatePayoff,
 	type PayoffClear,
 	type PayoffInput,
@@ -2031,6 +2034,14 @@ export {
 	type UpcomingBillsOptions,
 } from "./upcoming-bills.ts";
 export { WEEK_AHEAD_DAYS, weekAhead, weekAheadSentence, type WeekAhead } from "./week-ahead.ts";
+export {
+	PRIVATE_BILL_NAME,
+	WEEK_CARD_BILLS,
+	weekAheadCard,
+	type WeekAheadCard,
+	type WeekCardBill,
+	type WeekCardDay,
+} from "./week-ahead-card.ts";
 export * from "./what-if.ts";
 export * from "./what-if-cuts.ts";
 export * from "./what-if-query.ts";
