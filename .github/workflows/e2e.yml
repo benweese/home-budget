@@ -27,7 +27,8 @@ jobs:
   e2e:
     name: e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # The Chromium run takes about 18 to 21 minutes and a slow runner adds a third (it hit 25 twice): leave headroom.
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
