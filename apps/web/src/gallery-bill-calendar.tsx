@@ -7,6 +7,8 @@
 import {
 	billCalendar,
 	parseIsoDate,
+	weekAhead,
+	weekAheadCard,
 	PRIVATE_DESCRIPTION,
 	type ForecastEntry,
 	type ForecastRecurring,
@@ -16,6 +18,7 @@ import type { ComponentChildren } from "preact";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { BillCalendarView, TABLE_FROM_REM } from "./pages/bill-calendar/BillCalendarPage.tsx";
 import { BILL_CALENDAR_WORDS as W } from "./pages/bill-calendar/bill-calendar-words.ts";
+import { WeekAheadCardView } from "./pages/dashboard/week-ahead-widget.tsx";
 import { useRemWide } from "./use-match-media.ts";
 
 const d = parseIsoDate;
@@ -98,6 +101,24 @@ export interface CalendarState {
 	readonly node: ComponentChildren;
 }
 
+/** The dashboard's This week card over the same made-up bills (a card box, as on the dashboard). */
+const weekCard = (
+	opening: number,
+	bills = true,
+	extra: readonly ForecastRecurring[] = [],
+): ComponentChildren => {
+	const base = snapshot(opening, bills);
+	const week = weekAhead(
+		{ ...base, ledger: { ...base.ledger, recurring: [...base.ledger.recurring, ...extra] } },
+		NOW,
+	);
+	return (
+		<div class="dash-w">
+			<WeekAheadCardView card={weekAheadCard(week)} />
+		</div>
+	);
+};
+
 export function billCalendarStates(): readonly CalendarState[] {
 	const none = (): void => undefined;
 	return [
@@ -130,6 +151,18 @@ export function billCalendarStates(): readonly CalendarState[] {
 		{
 			title: "Bill calendar: a month beyond the forecast",
 			node: frame(<Agenda month="2027-04" opening={400_000} />),
+		},
+		{ title: "This week card: bills, balance above the cushion", node: weekCard(400_000) },
+		{ title: "This week card: a day under the cushion and one below zero", node: weekCard(-20_000) },
+		{ title: "This week card: nothing due", node: weekCard(400_000, false) },
+		{
+			title: "This week card: more bills than it lists",
+			node: weekCard(400_000, true, [
+				monthly("x1", "Phone", 4, -5_000),
+				monthly("x2", "Internet", 6, -7_000),
+				monthly("x3", "Streaming", 7, -1_500),
+				monthly("x4", "Gym", 8, -3_000),
+			]),
 		},
 	];
 }

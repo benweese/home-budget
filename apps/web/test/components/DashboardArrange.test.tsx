@@ -102,6 +102,7 @@ test("Edit dashboard shows the toolbar, the hint, a button on every card and the
 		"Last few months",
 		"Tag totals",
 		"Year in review",
+		"This week",
 	]);
 	await vi.waitFor(() => {
 		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(10);
