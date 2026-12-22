@@ -235,6 +235,72 @@ describe("saving a gift", () => {
 		expect(JSON.stringify(await data("gomez"))).not.toContain("Fester surprise fund");
 	});
 
+	/** Morticia's gift from her private fund, as Gomez reads it (an opaque fund id). */
+	const hiddenFundGift = async (item: string): Promise<ChristmasGift> => {
+		await sql(
+			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
+			 SELECT 'secret-fund', 'Fester surprise fund', 'secretfund', 'fund', 'custom', '2026-12-01', '2026-12-31', 15000, 1, 0, 'morticia', '2026-12-01T00:00:00Z'
+			 WHERE NOT EXISTS (SELECT 1 FROM envelopes WHERE id = 'secret-fund')`,
+		);
+		const mine = await made1("morticia", { item, buyer: "fund", fundId: "secret-fund" });
+		const seen = await giftOf(mine.id, "gomez");
+		if (seen === undefined) throw new Error("gone");
+		expect(seen.fundId).toBe("private-1");
+		return seen;
+	};
+	const fundOf = async (id: string) =>
+		(
+			await env.DB.prepare("SELECT fund_id FROM christmas_gifts WHERE id = ?")
+				.bind(id)
+				.first<{ fund_id: string | null }>()
+		)?.fund_id;
+
+	test.each([
+		["changes", "Change the fund", { buyer: "fund", fundId: "fester" }, "fester"],
+		["clears", "Clear the fund", { buyer: "santa", fundId: null }, null],
+	])("another person %s the private fund of a gift", async (_verb, item, over, stored) => {
+		const seen = await hiddenFundGift(item);
+		expect(await saved("gomez", { id: seen.id, basis: christmasBasis(seen), item, ...over })).toMatchObject({
+			kind: "saved",
+			change: "edited",
+		});
+		expect(await fundOf(seen.id)).toBe(stored);
+	});
+
+	test("another person removes a gift that has a private fund", async () => {
+		const seen = await hiddenFundGift("Remove the hidden one");
+		const res = await remove("gomez", seen.id, {
+			requestId: requestId(),
+			year: 2026,
+			basis: christmasBasis(seen),
+		});
+		expect(await res.json()).toEqual({ kind: "removed" });
+		expect(await giftOf(seen.id)).toMatchObject({ archived: true });
+	});
+
+	test("no audit line keeps the words of a gift, new, edited or removed", async () => {
+		const words = { recipient: "Grandmama", item: "Cauldron", note: "Behind the iron maiden" };
+		const gift = await made1("gomez", words);
+		const rid = requestId();
+		const change = body({
+			...words,
+			requestId: rid,
+			id: gift.id,
+			basis: christmasBasis(gift),
+			plannedCents: 1,
+		});
+		const first = await (await post("gomez", change)).json();
+		expect(await (await post("gomez", change)).json()).toEqual(first);
+		const now = await giftOf(gift.id);
+		if (now === undefined) throw new Error("gone");
+		await remove("gomez", gift.id, { requestId: requestId(), year: 2026, basis: christmasBasis(now) });
+		const lines = await env.DB.prepare("SELECT before, after FROM audit_log WHERE record_id = ?")
+			.bind(gift.id)
+			.all<{ before: string | null; after: string }>();
+		expect(lines.results).toHaveLength(3);
+		for (const word of Object.values(words)) expect(JSON.stringify(lines.results)).not.toContain(word);
+	});
+
 	test("a full season and a race past the limit write nothing", async () => {
 		const rows = await count("christmas_gifts");
 		const db = createDb(env.DB);

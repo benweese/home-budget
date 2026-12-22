@@ -74,6 +74,12 @@ export async function seasonRowsOf(db: Db, year: number): Promise<ChristmasSeaso
 	return { year, closed: closed !== undefined, gifts: rows.map((row) => giftFromRow(row, none, new Map())) };
 }
 
+/** A stored gift (`seasonRowsOf`) as this viewer was sent it: a fund they may not see has its opaque id. */
+export const giftAsSeen =
+	(privacy: Privacy) =>
+	(gift: ChristmasGift): ChristmasGift =>
+		gift.fundId === undefined ? gift : { ...gift, fundId: privacy.id(gift.fundId) };
+
 /** The fund envelopes a viewer may pick, by name (another person's private one is not offered). */
 export const fundsFor = (envelopes: readonly Envelope[], viewer: Viewer): { id: string; name: string }[] =>
 	envelopes.flatMap((e) => {

@@ -400,6 +400,14 @@ export interface ChristmasSeasonRows {
 }
 
 /**
+ * A stored gift as the person asking reads it (a fund they may not see has another id there). A page's basis was made from that, so it is
+ * checked against that; what is written is still the stored gift.
+ */
+export type ChristmasSeenAs = (gift: ChristmasGift) => ChristmasGift;
+
+const asStored: ChristmasSeenAs = (gift) => gift;
+
+/**
  * Decides a save on the Worker's own rows: the fields again (a person's page may be old or wrong), the season open, the gift there and
  * as the page read it, the list below its limit, and a fund the viewer may use (or the one the gift already has).
  */
@@ -408,6 +416,7 @@ export function christmasSaveCheck(
 	fundIds: ReadonlySet<string>,
 	request: ChristmasSaveRequest,
 	today: IsoDate,
+	seenAs: ChristmasSeenAs = asStored,
 ): ChristmasSaveCheck {
 	if (request.year !== season.year) {
 		return { ok: false, kind: "gone", message: CHRISTMAS_GONE_WORDS };
@@ -449,7 +458,7 @@ export function christmasSaveCheck(
 		return { ok: false, kind: "refused", errors: { fund: CHRISTMAS_FUND_WORDS }, first: "fund" };
 	}
 	if (stored !== undefined) {
-		if (request.basis !== christmasBasis(stored)) {
+		if (request.basis !== christmasBasis(seenAs(stored))) {
 			return { ok: false, kind: "stale", message: CHRISTMAS_STALE_WORDS };
 		}
 		const before = christmasFieldsOf(stored);
@@ -475,13 +484,14 @@ export type ChristmasRemoveCheck =
 export function christmasRemoveCheck(
 	season: ChristmasSeasonRows,
 	request: ChristmasRemoveRequest,
+	seenAs: ChristmasSeenAs = asStored,
 ): ChristmasRemoveCheck {
 	const stored = season.gifts.find((g) => g.id === request.id);
 	if (stored === undefined || stored.archived) {
 		return { ok: false, kind: "gone", message: CHRISTMAS_GONE_WORDS };
 	}
 	if (season.closed) return { ok: false, kind: "closed", message: CHRISTMAS_CLOSED_WORDS };
-	if (request.basis !== christmasBasis(stored)) {
+	if (request.basis !== christmasBasis(seenAs(stored))) {
 		return { ok: false, kind: "stale", message: CHRISTMAS_STALE_WORDS };
 	}
 	return { ok: true, before: christmasFieldsOf(stored) };

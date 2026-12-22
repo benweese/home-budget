@@ -75,7 +75,7 @@ const giftIs = (id: string, f: ChristmasFields) =>
 
 interface Common {
 	readonly requestId: string;
-	/** What was asked, as `replayChristmas` compares it. */
+	/** A hash of what was asked, as `replayChristmas` compares it: never the words themselves. */
 	readonly request: string;
 	readonly viewer: Viewer;
 	readonly clock: Clock;

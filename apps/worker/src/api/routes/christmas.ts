@@ -2,11 +2,11 @@
  * The Christmas page's routes (MR-488 to MR-492): one season's data, a gift saved or removed, a budget set, for anyone signed in; closing
  * a season is the admin's (a Member gets 403 before the body is read). Core decides every write (`christmasSaveCheck` and the others) on
  * the Worker's own rows, so the words and the limits are the page's; `christmas-writes.ts` persists only what passed. A check that doesn't
- * pass is 200 data (`refused`, `stale`, `gone`, `closed`, `full`) and writes nothing. Every write is idempotent on its `requestId`.
+ * pass is 200 data (`refused`, `stale`, `gone`, `closed`, `full`) and writes nothing. Every write is idempotent on its `requestId`;
+ * what was asked is kept only as a hash, so no words of a gift reach the audit log.
  */
 
 import {
-	christmasBasis,
 	christmasBudgetCheck,
 	christmasCloseCheck,
 	christmasRemoveCheck,
@@ -35,7 +35,7 @@ import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import * as t from "../../db/schema.ts";
 import { requireAdmin } from "../auth.ts";
-import { fundsFor, loadChristmas, seasonRowsOf } from "../christmas-data.ts";
+import { fundsFor, giftAsSeen, loadChristmas, seasonRowsOf } from "../christmas-data.ts";
 import {
 	giftIdFor,
 	persistBudget,
@@ -45,6 +45,7 @@ import {
 	persistNewGift,
 	replayChristmas,
 } from "../christmas-writes.ts";
+import { sha256 } from "../debt-writes.ts";
 import type { AppEnv } from "../env.ts";
 import { loadHousehold } from "../load.ts";
 import { idParam, validate } from "../schemas.ts";
@@ -65,7 +66,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 		const db = c.get("db");
 		const viewer = c.get("viewer");
 		const clock = c.get("clock");
-		const request = JSON.stringify(["save", body]);
+		const request = await sha256(JSON.stringify(["save", body]));
 		const first = await replayChristmas(db, requestId, viewer, request, christmasSaveResultSchema);
 		if (first !== undefined) return c.json(first);
 
@@ -74,19 +75,11 @@ export const christmasRoutes = new Hono<AppEnv>()
 		const fundIds = new Set(fundsFor(household.envelopes, viewer).map((f) => f.id));
 		// A gift whose fund is another person's private one is sent with an opaque id: the same id sent back keeps the fund it has.
 		const privacy = privacyFor(household, viewer);
-		const stored = season.gifts.find((g) => g.id === body.id);
-		const storedFund = stored?.fundId;
+		const storedFund = season.gifts.find((g) => g.id === body.id)?.fundId;
 		const keepsHidden =
-			stored !== undefined &&
-			storedFund !== undefined &&
-			privacy.hides(storedFund) &&
-			body.fundId === privacy.id(storedFund);
-		// The page's basis was made from the gift as this viewer read it (the opaque fund id): it is checked as that, then swapped for the real one.
-		const asked =
-			keepsHidden && body.basis === christmasBasis({ ...stored, fundId: privacy.id(storedFund) })
-				? { ...body, fundId: storedFund, basis: christmasBasis(stored) }
-				: body;
-		const checked = christmasSaveCheck(season, fundIds, asked, clock.today);
+			storedFund !== undefined && privacy.hides(storedFund) && body.fundId === privacy.id(storedFund);
+		const asked = keepsHidden ? { ...body, fundId: storedFund } : body;
+		const checked = christmasSaveCheck(season, fundIds, asked, clock.today, giftAsSeen(privacy));
 		if (!checked.ok) {
 			const answer: ChristmasSaveResult =
 				checked.kind === "refused"
@@ -150,10 +143,15 @@ export const christmasRoutes = new Hono<AppEnv>()
 			const db = c.get("db");
 			const viewer = c.get("viewer");
 			const clock = c.get("clock");
-			const request = JSON.stringify(["remove", id, year, basis]);
+			const request = await sha256(JSON.stringify(["remove", id, year, basis]));
 			const first = await replayChristmas(db, requestId, viewer, request, christmasRemoveResultSchema);
 			if (first !== undefined) return c.json(first);
-			const checked = christmasRemoveCheck(await seasonRowsOf(db, year), { id, basis });
+			const household = await loadHousehold(db, { entriesFrom: clock.today });
+			const checked = christmasRemoveCheck(
+				await seasonRowsOf(db, year),
+				{ id, basis },
+				giftAsSeen(privacyFor(household, viewer)),
+			);
 			if (!checked.ok) {
 				const answer: ChristmasRemoveResult = { kind: checked.kind, message: checked.message };
 				return c.json(answer);
@@ -181,7 +179,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 		const db = c.get("db");
 		const viewer = c.get("viewer");
 		const clock = c.get("clock");
-		const request = JSON.stringify(["budget", year, buyer, cents]);
+		const request = await sha256(JSON.stringify(["budget", year, buyer, cents]));
 		const first = await replayChristmas(db, requestId, viewer, request, christmasBudgetResultSchema);
 		if (first !== undefined) return c.json(first);
 		const season = await seasonRowsOf(db, year);
@@ -220,7 +218,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 			const db = c.get("db");
 			const viewer = c.get("viewer");
 			const clock = c.get("clock");
-			const request = JSON.stringify(["close", year]);
+			const request = await sha256(JSON.stringify(["close", year]));
 			const first = await replayChristmas(db, requestId, viewer, request, christmasCloseResultSchema);
 			if (first !== undefined) return c.json(first);
 			const checked = christmasCloseCheck(await seasonRowsOf(db, year));
