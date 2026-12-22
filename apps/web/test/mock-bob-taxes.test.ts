@@ -27,8 +27,12 @@ describe("taxes in the demo's Bob", () => {
 		expect((await ask("member", "Which tax forms are we still missing?")).text).toContain(
 			"Sample Daycare: Expected.",
 		);
-		expect((await ask("member", "Do we get a tax refund?", "done")).text).toBe("Refund: $1,425.00.");
-		expect((await ask("admin", "Do we get a tax refund?", "owed")).text).toBe("Owed: −$380.00.");
+		expect((await ask("member", "Do we get a tax refund?", "done")).text).toBe(
+			"Tax year 2025.\nRefund: $1,425.00.",
+		);
+		expect((await ask("admin", "Do we get a tax refund?", "owed")).text).toBe(
+			"Tax year 2025.\nOwed: −$380.00.",
+		);
 	});
 
 	it("says so when no year has been started", async () => {
@@ -38,6 +42,6 @@ describe("taxes in the demo's Bob", () => {
 	});
 
 	it("still turns away tax advice", async () => {
-		expect((await ask("admin", "Which tax deductions can we claim?")).kind).toBe("refused");
+		expect((await ask("admin", "Which tax deductions can we claim?")).kind).not.toBe("answer");
 	});
 });

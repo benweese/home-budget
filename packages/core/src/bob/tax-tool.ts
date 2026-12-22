@@ -50,28 +50,37 @@ function formFacts(page: TaxesPage): readonly BobFact[] {
 
 function reminderFacts(page: TaxesPage): readonly BobFact[] {
 	if (page.reminders.length === 0) return [fact("Reminders", "There are no tax reminders right now")];
-	return page.reminders.slice(0, BOB_TAX_REMINDERS_LISTED).map((r) => fact(r.title, r.text));
+	// A reminder names forms by their typed labels: no dollar sign survives, so a label can't pass for an amount.
+	return page.reminders
+		.slice(0, BOB_TAX_REMINDERS_LISTED)
+		.map((r) => fact(r.title, r.text.replaceAll("$", "")));
 }
 
 /** The facts for the Taxes page as one person reads it. */
 export function taxesFacts(page: TaxesPage, call: TaxCall): readonly BobFact[] {
 	if (page.taxYear === undefined) return [fact("Taxes", page.emptyText)];
 	const topic = call.topic ?? "overview";
-	if (topic === "forms") return formFacts(page);
-	if (topic === "result") return [resultFact(page)];
-	if (topic === "reminders") return reminderFacts(page);
+	// Every answer opens with the year it is about: only the newest one is read, so a question about another year can't pass for it.
+	const year = fact("Tax year", `Tax year ${String(page.taxYear)}`);
+	if (topic === "forms") return [year, ...formFacts(page)];
+	if (topic === "result") return [year, resultFact(page)];
+	if (topic === "reminders") return [year, ...reminderFacts(page)];
 	return [
-		fact("Tax year", `Tax year ${String(page.taxYear)}`),
+		year,
 		fact("Forms", page.countText),
 		fact("Appointment", page.appointmentText),
 		resultFact(page),
-		...page.reminders.slice(0, 1).map((r) => fact(r.title, r.text)),
+		...page.reminders.slice(0, 1).map((r) => fact(r.title, r.text.replaceAll("$", ""))),
 	];
 }
 
 /** Whether the question says the topic a call picked ("overview" needs no word), so a model can't make a topic up. */
 export function taxesProblem(call: BobToolCall, question: string): string | undefined {
 	if (call.tool !== "taxes") return undefined;
+	// A property or car tax bill ("when is the property tax due") is about the bills, not the Taxes page.
+	if (/\b(?:property|school|vehicle|car|county|bills?|payments?|installments?)\b/i.test(question)) {
+		return "topic-not-in-question";
+	}
 	const topic = call.topic ?? "overview";
 	if (topic === "overview") return undefined;
 	const says =

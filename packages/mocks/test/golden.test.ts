@@ -8384,10 +8384,11 @@ describe("Bob and the taxes (MR-488)", () => {
 			// The Member hears the same, with the page's own "not known yet" until the admin types the result.
 			expect(say("morticia", "list").split("\n")[3]).toBe("Result of the return: not known yet.");
 			// A typed result is money as the app writes it: a refund in, an amount owed out.
-			expect(say("morticia", "done", "result")).toBe("Refund: $1,425.00.");
-			expect(say("morticia", "owed", "result")).toBe("Owed: \u2212$380.00.");
+			expect(say("morticia", "done", "result")).toBe("Tax year 2025.\nRefund: $1,425.00.");
+			expect(say("morticia", "owed", "result")).toBe("Tax year 2025.\nOwed: \u2212$380.00.");
 			// The forms still to enter, and only those.
 			expect(say("morticia", "list", "forms").split("\n")).toEqual([
+				"Tax year 2025.",
 				"5 forms are not entered yet.",
 				"Sample Bakery: Received.",
 				"Sample Retirement Plan: Expected.",
@@ -8395,8 +8396,7 @@ describe("Bob and the taxes (MR-488)", () => {
 				"Sample Daycare: Expected.",
 				"Sample County Notice: Expected.",
 			]);
-			// Questions about the record go through; advice about taxes is still turned away.
-			expect(refusalFor("Which tax forms are we still missing?")).toBeUndefined();
+			// A tax question is still turned away by the refusal check; only a chip's exact wording goes round it.
 			expect(refusalFor("Which tax deductions can we claim?")?.kind).toBe("refused");
 		},
 	);

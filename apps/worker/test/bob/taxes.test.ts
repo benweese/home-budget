@@ -57,10 +57,10 @@ describe("taxes chips and typed questions", () => {
 		expect(model.seen).toEqual([]);
 	});
 
-	test("a record question that is no chip goes to the model, which may pick the tool and a topic the question says", async () => {
+	test("a form question with no tax word that is no chip goes to the model, which may pick the tool and a topic the question says", async () => {
 		const answer = await askBob(
 			bindings(),
-			{ asker: morticia, question: "Is the W-2 for our taxes in yet?", channel: "app" },
+			{ asker: morticia, question: "Is the W-2 in yet?", channel: "app" },
 			NOW,
 			{ model: scripted('{"tool":"taxes","args":{"topic":"forms"}}') },
 		);
@@ -72,7 +72,7 @@ describe("taxes chips and typed questions", () => {
 	test("a topic the question never said is not kept", async () => {
 		const answer = await askBob(
 			bindings(),
-			{ asker: gomez, question: "Is the W-2 for our taxes in yet?", channel: "app" },
+			{ asker: gomez, question: "Is the W-2 in yet?", channel: "app" },
 			NOW,
 			{ model: scripted('{"tool":"taxes","args":{"topic":"result"}}') },
 		);
@@ -84,6 +84,9 @@ describe("taxes chips and typed questions", () => {
 		"Should we file our taxes early?",
 		"Will we get a tax refund?",
 		"Estimate our taxes for this year",
+		"Are we going to owe taxes?",
+		"Add a charge of $50 for tax forms",
+		"I want to buy a $900 TV with our tax refund by June 30",
 	])("still turns away %s, and the model is never asked", async (question) => {
 		const model = scripted();
 		const answer = await askBob(bindings(), { asker: gomez, question, channel: "app" }, NOW, { model });

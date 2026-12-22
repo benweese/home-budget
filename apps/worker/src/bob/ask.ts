@@ -375,8 +375,12 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 	const question = squash(input.question);
 	if (question === "") return { kind: "refused", text: BOB_EMPTY_QUESTION_WORDS };
 	if (question.length > BOB_QUESTION_MAX) return { kind: "refused", text: BOB_QUESTION_TOO_LONG_WORDS };
-	// A plain spend question may say "no tax"; every other question that talks tax is refused, as before.
-	const refusal = bobRefusalFor(question);
+	// A plain spend question may say "no tax"; every other question that talks tax is refused. The one way past is a whole question
+	// that is one of the taxes chips' own wordings (MR-488): it is answered from the Taxes page with no model, so nothing else (no
+	// advice, no other tool, no write) can ride on a question with a tax word in it.
+	const wording = bobChipFor(question, input.asker.role);
+	const refusal =
+		wording !== undefined && bobChipTool(wording) === "taxes" ? undefined : bobRefusalFor(question);
 	if (refusal !== undefined) return refusal;
 
 	const db = createDb(env.DB);
