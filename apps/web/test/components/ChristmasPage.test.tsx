@@ -220,3 +220,12 @@ test("long words with no spaces never make the page scroll sideways at 320px", a
 	await expect.element(page.getByText(W.saved)).toBeVisible();
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 });
+
+test("Christmas Bob is on the page as decoration and fits a phone", async () => {
+	const { root } = await open();
+	await ready();
+	const bob = root.querySelector<HTMLImageElement>("img.christmas-bob");
+	expect(bob?.getAttribute("src")).toBe("/brand/bob-christmas.png");
+	expect(bob?.getAttribute("alt")).toBe("");
+	expect(bob?.getBoundingClientRect().width).toBeLessThanOrEqual(root.clientWidth);
+});

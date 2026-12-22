@@ -35,6 +35,11 @@
 .christmas-main[hidden] {
 	display: none;
 }
+.christmas-bob {
+	justify-self: center;
+	height: auto;
+	width: min(9rem, 50%);
+}
 .christmas-muted {
 	color: var(--hb-color-text-muted);
 	margin: 0;

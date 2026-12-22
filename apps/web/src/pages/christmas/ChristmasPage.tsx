@@ -669,6 +669,7 @@ export function ChristmasPage({ source }: { source: DataSource }) {
 	return (
 		<div class="christmas">
 			<h1 class="page-title">{W.title}</h1>
+			<img class="christmas-bob" src="/brand/bob-christmas.png" alt="" width="286" height="416" />
 			<p class="christmas-muted">{W.intro}</p>
 			<ChristmasBody ctrl={ctrl} />
 		</div>
