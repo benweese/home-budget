@@ -537,7 +537,8 @@ export function createTaxesController(
 		if (current.kind !== "values" || state.kind !== "done" || !mayEdit()) return;
 		const found = suggestionOf(state, current.formKind);
 		const field = TAX_FORM_FIELDS[current.formKind].find((f) => f.key === found?.fieldKey);
-		if (found === undefined || field === undefined) return;
+		// Nothing ticked is not an amount: the box keeps what it had.
+		if (found === undefined || field === undefined || state.ticked.size === 0) return;
 		const text = centsInputText(taxPrefillTotal(found.names, state.ticked));
 		batch(() => {
 			setValue(field.key, field.error, text);

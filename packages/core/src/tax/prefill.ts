@@ -17,7 +17,7 @@
 import { cleanPromptText, jsonText } from "../aliases-cleanup.ts";
 import type { BobMessage } from "../bob/types.ts";
 import { canonicalKey } from "../merchants.ts";
-import type { TaxFormKind } from "./forms.ts";
+import { TAX_MAX_CENTS, type TaxFormKind } from "./forms.ts";
 
 /** Most distinct names the model is shown (the biggest spending first); the rest are counted in `omitted`. */
 export const TAX_PREFILL_MAX_NAMES = 120;
@@ -92,7 +92,7 @@ export interface TaxPrefillInput {
 export function taxPrefillInput(lines: readonly TaxPrefillLine[], taxYear: number): TaxPrefillInput {
 	const from = `${String(taxYear)}-01-01`;
 	const to = `${String(taxYear)}-12-31`;
-	const groups = new Map<string, { name: string; count: number; totalCents: number; first: string }>();
+	const groups = new Map<string, { name: string; count: number; totalCents: number }>();
 	for (const entry of [...lines].sort((a, b) =>
 		a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1,
 	)) {
@@ -102,7 +102,7 @@ export function taxPrefillInput(lines: readonly TaxPrefillLine[], taxYear: numbe
 		if (key === "") continue;
 		const seen = groups.get(key);
 		if (seen === undefined) {
-			groups.set(key, { name, count: 1, totalCents: -entry.amountCents, first: entry.date });
+			groups.set(key, { name, count: 1, totalCents: -entry.amountCents });
 		} else {
 			seen.count += 1;
 			seen.totalCents -= entry.amountCents;
@@ -227,15 +227,13 @@ export function parseTaxPrefill(
 	const proposals = targets.flatMap((target): TaxPrefillProposal[] => {
 		const names = chosen.get(target.kind);
 		if (names === undefined) return [];
-		return [
-			{
-				formKind: target.kind,
-				fieldKey: target.fieldKey,
-				label: target.label,
-				names,
-				totalCents: taxPrefillTotal(names, new Set(names.map((n) => n.ref))),
-			},
-		];
+		const totalCents = taxPrefillTotal(names, new Set(names.map((n) => n.ref)));
+		// More than a form's box may hold (the form's own limit): never offered, counted as dropped.
+		if (totalCents > TAX_MAX_CENTS) {
+			dropped += 1;
+			return [];
+		}
+		return [{ formKind: target.kind, fieldKey: target.fieldKey, label: target.label, names, totalCents }];
 	});
 	return { ok: true, proposals, dropped };
 }

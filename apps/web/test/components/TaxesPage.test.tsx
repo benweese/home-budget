@@ -1051,13 +1051,22 @@ test("Bob's suggestion lists the places as ticked boxes with their totals, adds 
 	expect(root.textContent).not.toContain("Numbers saved: Sample Daycare");
 });
 
-test("unticking the place takes it out of the total", async () => {
+test("unticking the place takes it out of the total, and with nothing ticked 'Use this amount' says why", async () => {
 	await openDaycare();
 	await button(W.suggestButton).click();
+	await expect.element(page.getByText(W.suggestFound(1, "$3,120.00"))).toBeVisible();
 	await page.getByRole("checkbox", { name: /Little Lynx Day Care/ }).click();
 	await expect.element(page.getByText(W.suggestTotal("$0.00"))).toBeVisible();
-	await button(W.suggestUse).click();
-	await expect.element(field(/Amount paid/)).toHaveValue("0.00");
+	await expect.element(button(W.suggestUse)).toHaveAttribute("aria-disabled", "true");
+	await expect.element(page.getByText(W.suggestNothingTicked)).toBeVisible();
+	await expect.element(field(/Amount paid/)).toHaveValue("");
+});
+
+test("the suggestion says it covers every payment of the year, not just this form, and the total is a live status", async () => {
+	const { root } = await openDaycare();
+	await button(W.suggestButton).click();
+	await expect.element(page.getByText(W.suggestCoversAll)).toBeVisible();
+	expect(root.querySelector('p[role="status"]')?.textContent).toContain("Total of the ticked places");
 });
 
 test("while Bob reads it says so, in words, and the button is busy", async () => {

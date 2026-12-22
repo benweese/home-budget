@@ -1115,18 +1115,21 @@ describe("Bob's suggested amount", () => {
 		expect(rowOf(ctrl, "Sample Daycare").hasValues).toBe(true);
 	});
 
-	it("unticking a place changes the total, and unticking them all puts $0.00", async () => {
+	it("unticking every place leaves the box as it was, and ticking again lets it fill", async () => {
 		const ctrl = await open("Sample Daycare");
 		await ctrl.suggest();
 		const state = ctrl.prefill.value;
 		if (state.kind !== "done" || state.result.kind !== "proposal") throw new Error("no proposal");
 		const ref = state.result.proposals.at(0)?.names.at(0)?.ref ?? "";
+		ctrl.setValue("amountPaidCents", "amountPaid", "12.00");
 		ctrl.tick(ref, false);
 		ctrl.useSuggestion();
-		expect(boxOf(ctrl, "amountPaidCents")).toBe("0.00");
-		ctrl.tick(ref, true);
+		expect(boxOf(ctrl, "amountPaidCents")).toBe("12.00");
 		const again = ctrl.prefill.value;
 		expect(again.kind === "done" && again.used).toBe(false);
+		ctrl.tick(ref, true);
+		ctrl.useSuggestion();
+		expect(boxOf(ctrl, "amountPaidCents")).toBe("3120.00");
 	});
 
 	it("a form Bob can't help with, a Member and a busy press do nothing", async () => {

@@ -91,6 +91,11 @@ export const TAXES_WORDS = {
 	suggestPlace: (count: number, money: string): string =>
 		`${String(count)} ${count === 1 ? "payment" : "payments"}, ${money}`,
 	suggestTotal: (money: string): string => `Total of the ticked places: ${money}`,
+	suggestFound: (places: number, money: string): string =>
+		`Bob suggests ${String(places)} ${places === 1 ? "place" : "places"}, ${money} in all.`,
+	suggestCoversAll:
+		"This is every payment to these places this year, not only this form. With two forms of the same kind, split it yourself.",
+	suggestNothingTicked: "Tick at least one place first.",
 	suggestUse: "Use this amount",
 	suggestUsed: "Filled in. Check it, then save.",
 	suggestNone: "Bob didn't find payments that look like this form. Type the amount yourself.",

@@ -144,6 +144,17 @@ describe("parseTaxPrefill", () => {
 		expect(read.ok && read.dropped).toBe(3);
 	});
 
+	it("drops a proposal whose sum is more than a form's box may hold, instead of offering it", () => {
+		const big = taxPrefillInput(
+			[line("a", "2026-01-01", "Huge Care", 600_000_000), line("b", "2026-01-02", "Vast Care", 600_000_000)],
+			2026,
+		);
+		const reply = JSON.stringify({ groups: [{ form: "childcare", names: big.names.map((n) => n.ref) }] });
+		expect(parseTaxPrefill(reply, big, targets)).toEqual({ ok: true, proposals: [], dropped: 1 });
+		const one = JSON.stringify({ groups: [{ form: "childcare", names: ["n1"] }] });
+		expect(parseTaxPrefill(one, big, targets)).toMatchObject({ ok: true, dropped: 0 });
+	});
+
 	it("merges two groups of one form and keeps the first claim on a name", () => {
 		const reply = JSON.stringify({
 			groups: [

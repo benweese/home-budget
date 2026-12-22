@@ -43,6 +43,10 @@ import {
 	taxesSnapshotFor,
 	taxYearActionsFor,
 	taxYearAsideCheck,
+	parseTaxPrefill,
+	taxPrefillInput,
+	taxPrefillTargets,
+	taxPrefillTotal,
 	taxYearDeleteCheck,
 	taxYearCheck,
 	taxesPage,
@@ -5329,7 +5333,7 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 	});
 });
 
-describe("Taxes (MR-444 to MR-456)", () => {
+describe("Taxes (MR-444 to MR-456, MR-488)", () => {
 	// Built from parts: no Social Security shaped run sits in the source.
 	const ssn = ["123", "45", "6789"].join("-");
 	const ein = ["12", "3456789"].join("-");
@@ -5671,6 +5675,42 @@ describe("Taxes (MR-444 to MR-456)", () => {
 		});
 		expect(taxYearActionsFor(2026, true, today).delete?.blockedText).toContain("can be deleted from 2031 on");
 	});
+
+	rule(
+		"MR-488",
+		"Bob names places and the app adds up their payments; a number Bob adds is never read",
+		() => {
+			const paid = (id: string, date: string, text: string, amountCents: number) => ({
+				id,
+				date,
+				text,
+				amountCents,
+			});
+			const input = taxPrefillInput(
+				[
+					...["01", "02", "03", "04", "05", "06"].map((m) =>
+						paid(`care-${m}`, `2025-${m}-05`, "Little Lynx Day Care", -52_000),
+					),
+					paid("grocer", "2025-02-01", "Corner Grocer", -21_000),
+					paid("refund", "2025-03-01", "Little Lynx Day Care", 5_000),
+					paid("older", "2024-12-31", "Little Lynx Day Care", -52_000),
+				],
+				2025,
+			);
+			const care = input.names.find((n) => n.name === "Little Lynx Day Care");
+			const targets = taxPrefillTargets(["childcare"]);
+			const reply = (group: object): string => JSON.stringify({ groups: [group] });
+			const read = parseTaxPrefill(reply({ form: "childcare", names: [care?.ref] }), input, targets);
+			expect(read.ok && read.proposals.map((p) => p.totalCents)).toEqual([312_000]);
+			expect(taxPrefillTotal(care === undefined ? [] : [care], new Set())).toBe(0);
+			const withNumber = parseTaxPrefill(
+				reply({ form: "childcare", names: [care?.ref], total: 1 }),
+				input,
+				targets,
+			);
+			expect(withNumber).toEqual({ ok: true, proposals: [], dropped: 1 });
+		},
+	);
 });
 
 describe("the monthly recap (MR-410 to MR-416)", () => {

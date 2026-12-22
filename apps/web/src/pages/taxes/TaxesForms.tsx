@@ -90,6 +90,7 @@ function SuggestBox({
 }) {
 	const { state } = prefill;
 	const headingId = useId();
+	const labelledBy = useLabelledBy(headingId);
 	const found =
 		state.kind === "done" && state.result.kind === "proposal"
 			? state.result.proposals.find((p) => p.formKind === screen.formKind)
@@ -104,12 +105,15 @@ function SuggestBox({
 					? W.suggestNone
 					: "";
 	return (
-		<section class="taxes-suggest" aria-labelledby={headingId}>
+		<section class="taxes-suggest" aria-labelledby={labelledBy}>
 			<h3 id={headingId}>{W.suggestHeading}</h3>
 			<p class="taxes-muted">{W.suggestHint}</p>
 			<div role="status">
 				{state.kind === "working" && <p class="taxes-working">{W.suggestWorking}</p>}
 				{words !== "" && <p>{words}</p>}
+				{found !== undefined && state.kind === "done" && !state.used && (
+					<p>{W.suggestFound(found.names.length, formatMoney(found.totalCents))}</p>
+				)}
 				{state.kind === "done" && state.used && <p>{W.suggestUsed}</p>}
 			</div>
 			{found !== undefined && state.kind === "done" && (
@@ -127,13 +131,19 @@ function SuggestBox({
 							}}
 						/>
 					))}
-					<p>
+					<p role="status">
 						<strong>{W.suggestTotal(formatMoney(total))}</strong>
 					</p>
+					<p class="taxes-muted">{W.suggestCoversAll}</p>
 					{state.result.kind === "proposal" && state.result.omitted > 0 && (
 						<p class="taxes-muted">{W.suggestOmitted(state.result.looked, state.result.omitted)}</p>
 					)}
-					<Button onPress={prefill.onUse}>{W.suggestUse}</Button>
+					<Button
+						onPress={prefill.onUse}
+						{...(state.ticked.size === 0 ? { unavailableReason: W.suggestNothingTicked } : {})}
+					>
+						{W.suggestUse}
+					</Button>
 				</fieldset>
 			)}
 			<div class="taxes-actions">
