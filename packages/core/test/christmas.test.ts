@@ -57,7 +57,7 @@ const season = (gifts: ChristmasGift[], closed = false): ChristmasSeasonRows => 
 	gifts,
 });
 
-describe("days till Christmas (MR-490)", () => {
+describe("days till Christmas (MR-493)", () => {
 	it("counts to Dec 25 of this year until the day is over", () => {
 		expect(daysUntilChristmas(d("2026-12-03"))).toBe(22);
 		expect(daysUntilChristmas(d("2026-12-24"))).toBe(1);
@@ -88,7 +88,7 @@ describe("days till Christmas (MR-490)", () => {
 	});
 });
 
-describe("the form (MR-488)", () => {
+describe("the form (MR-491)", () => {
 	it("tidies and accepts a gift", () => {
 		const checked = christmasFormCheck(
 			form({ recipient: "  Pugsley   Addams ", plannedText: "$1,200.50", note: " wrap it " }),
@@ -192,14 +192,14 @@ describe("the form (MR-488)", () => {
 	});
 });
 
-describe("a gift's cost (MR-488)", () => {
+describe("a gift's cost (MR-491)", () => {
 	it("is the real price when known, else the planned one", () => {
 		expect(giftCostCents(gift({ id: "a", plannedCents: 5_000 }))).toBe(5_000);
 		expect(giftCostCents(gift({ id: "a", plannedCents: 5_000, actualCents: 4_000 }))).toBe(4_000);
 	});
 });
 
-describe("saving a gift (MR-492)", () => {
+describe("saving a gift (MR-495)", () => {
 	const funds = new Set(["env-fund"]);
 	const stored = gift({ id: "g1" });
 	const edit = (over: Record<string, unknown> = {}) => ({
@@ -343,7 +343,7 @@ describe("saving a gift (MR-492)", () => {
 	});
 });
 
-describe("removing a gift (MR-492)", () => {
+describe("removing a gift (MR-495)", () => {
 	const stored = gift({ id: "g1" });
 	it("archives a gift that is as the page read it", () => {
 		expect(christmasRemoveCheck(season([stored]), { id: "g1", basis: christmasBasis(stored) })).toMatchObject(
@@ -369,7 +369,7 @@ describe("removing a gift (MR-492)", () => {
 	});
 });
 
-describe("budgets (MR-489)", () => {
+describe("budgets (MR-492)", () => {
 	it("reads typed text, allowing $0.00", () => {
 		expect(christmasBudgetText("300")).toEqual({ cents: 30_000 });
 		expect(christmasBudgetText("0")).toEqual({ cents: 0 });
@@ -397,7 +397,7 @@ describe("budgets (MR-489)", () => {
 	});
 });
 
-describe("closing a season (MR-491)", () => {
+describe("closing a season (MR-494)", () => {
 	it("keeps bought gifts and archives the rest", () => {
 		const gifts = [
 			gift({ id: "a", purchasedOn: d("2026-11-20") }),
@@ -422,7 +422,7 @@ describe("closing a season (MR-491)", () => {
 	});
 });
 
-describe("the page (MR-489, MR-490)", () => {
+describe("the page (MR-492, MR-493)", () => {
 	const data = (over: Partial<ChristmasData> = {}): ChristmasData => ({
 		today,
 		year: 2026,

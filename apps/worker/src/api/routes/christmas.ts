@@ -1,5 +1,5 @@
 /**
- * The Christmas page's routes (MR-488 to MR-492): one season's data, a gift saved or removed, a budget set, for anyone signed in; closing
+ * The Christmas page's routes (MR-491 to MR-495): one season's data, a gift saved or removed, a budget set, for anyone signed in; closing
  * a season is the admin's (a Member gets 403 before the body is read). Core decides every write (`christmasSaveCheck` and the others) on
  * the Worker's own rows, so the words and the limits are the page's; `christmas-writes.ts` persists only what passed. A check that doesn't
  * pass is 200 data (`refused`, `stale`, `gone`, `closed`, `full`) and writes nothing. Every write is idempotent on its `requestId`;

@@ -4097,7 +4097,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
-		describe("the Christmas page: both people keep a gift list, the admin closes a year (MR-488 to MR-492)", () => {
+		describe("the Christmas page: both people keep a gift list, the admin closes a year (MR-491 to MR-495)", () => {
 			let n = 0;
 			const requestId = (): string => `contract-xmas-${unique("x")}-${String(++n)}`;
 			const save = (source: DataSource, over: Partial<ChristmasSaveBody> = {}) =>
