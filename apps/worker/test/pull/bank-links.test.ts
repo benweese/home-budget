@@ -197,3 +197,58 @@ describe("a removed pending charge stays removed until it posts", () => {
 		expect((await links()).filter((l) => l.bankLineId === "p-ink")).toEqual([]);
 	});
 });
+
+const parts = async (id: string) =>
+	(await db().select().from(t.entryParts).where(eq(t.entryParts.entryId, id))).map((p) => p.cents);
+
+describe("an envelope follows the bank's amount", () => {
+	test("posting at another amount moves the envelope's part with it, and Undo the last reconcile puts it back", async () => {
+		const line = pending("p-wax", "-22.22", "CANDLE WAX CO");
+		await pull([line]);
+		const id = (await ofCents(-2_222)).at(0)?.id ?? "";
+		const answer = await press(`/api/ledger/transactions/${id}`, "PATCH", {
+			amountText: "25.00",
+			note: "Candles",
+			date: "2026-12-03",
+			envelopeId: "shopping",
+			status: "pending",
+			private: false,
+		});
+		expect(answer.ok, JSON.stringify(answer)).toBe(true);
+		await pull([line]);
+		expect(await parts(id)).toEqual([2_500]);
+		await pull([posted("p-wax", "-22.22", "CANDLE WAX CO")]);
+		expect(await byId(id)).toMatchObject({ amountCents: -2_222, status: "posted" });
+		expect(await parts(id)).toEqual([2_222]);
+		const run =
+			(await db().select().from(t.reconcileRuns).orderBy(t.reconcileRuns.startedAt)).at(-1)?.id ?? "";
+		expect((await press("/api/reconcile/undo", "POST", { runId: run })).kind).toBe("done");
+		expect(await byId(id)).toMatchObject({ amountCents: -2_500, status: "pending" });
+		expect(await parts(id)).toEqual([2_500]);
+	});
+});
+
+describe("Undo of a Remove after the bank has posted the line", () => {
+	test("is refused, so the charge is not counted twice", async () => {
+		const line = pending("p-bone", "-33.33", "BONEYARD SUPPLY");
+		await pull([line]);
+		const id = (await ofCents(-3_333)).at(0)?.id ?? "";
+		const removed = await press(`/api/ledger/transactions/${id}/remove`, "POST");
+		await pull([posted("p-bone", "-33.33", "BONEYARD SUPPLY")]);
+		const undone = await press(`/api/ledger/undo/${removed.undoId ?? ""}`, "POST");
+		expect(undone.kind, JSON.stringify(undone)).toBe("refused");
+		expect((await ofCents(-3_333)).map((e) => e.status)).toEqual(["posted"]);
+	});
+
+	test("Undo keeps the roll state of the line it puts back", async () => {
+		const line = pending("p-moss", "-44.44", "MOSS AND MIRE");
+		await pull([line]);
+		const id = (await ofCents(-4_444)).at(0)?.id ?? "";
+		await db().insert(t.rollState).values({ entryId: id, origin: "2026-12-01" });
+		const removed = await press(`/api/ledger/transactions/${id}/remove`, "POST");
+		expect((await press(`/api/ledger/undo/${removed.undoId ?? ""}`, "POST")).kind).toBe("undone");
+		expect(await db().select().from(t.rollState).where(eq(t.rollState.entryId, id))).toEqual([
+			{ entryId: id, origin: "2026-12-01", vanishedOn: null },
+		]);
+	});
+});

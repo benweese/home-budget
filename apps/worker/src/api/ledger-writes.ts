@@ -334,6 +334,9 @@ interface UndoPayload {
 	readonly row: EntryRow;
 	readonly parts: readonly { readonly envelopeId: string; readonly cents: number }[];
 	readonly undone: string;
+	/** A remove only: the bank lines that were this entry, and its roll state (MR-496, MR-155). */
+	readonly bankLines?: readonly string[];
+	readonly roll?: { readonly origin: string | null; readonly vanishedOn: string | null } | undefined;
 }
 
 const nullable = <S extends z.ZodType>(schema: S) => z.union([schema, z.null()]);
@@ -374,6 +377,8 @@ const undoPayload = z.object({
 	row: entryRowSchema,
 	parts: z.array(z.object({ envelopeId: z.string(), cents: z.number().int() })),
 	undone: z.string(),
+	bankLines: z.array(z.string()).default([]),
+	roll: z.object({ origin: nullable(z.string()), vanishedOn: nullable(z.string()) }).optional(),
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -630,11 +635,18 @@ export async function persistRemove(db: Db, w: RemoveWrite): Promise<boolean> {
 	const id = before.row.id;
 	const at = stamp(clock);
 	const still = stillSql(id, before.row.updatedAt);
+	const [links, rolls] = await db.batch([
+		db.select().from(t.bankLinks).where(eq(t.bankLinks.entryId, id)),
+		db.select().from(t.rollState).where(eq(t.rollState.entryId, id)),
+	]);
+	const roll = rolls.at(0);
 	const payload: UndoPayload = {
 		removed: true,
 		row: before.row,
 		parts: before.parts.map((p) => ({ envelopeId: p.envelopeId, cents: p.cents })),
 		undone: w.undone,
+		bankLines: links.map((l) => l.bankLineId),
+		roll: roll === undefined ? undefined : { origin: roll.origin, vanishedOn: roll.vanishedOn },
 	};
 	const deleted = await batchLast(db, [
 		purge(db, clock),
@@ -767,11 +779,16 @@ export async function undoLedgerChange(
 	const dropUndo = db.delete(t.ledgerWork).where(eq(t.ledgerWork.key, undoKey(undoId)));
 	if (copy.removed) {
 		if (now !== undefined) return refuse(LEDGER_UNDO_STALE, entryId);
+		// A pull has since given one of its bank lines to another transaction (it posted): bringing this back would count it twice.
+		const mine = await db.select().from(t.bankLinks).where(eq(t.bankLinks.entryId, entryId));
+		const waiting = new Set(mine.filter((l) => l.removedAt !== null).map((l) => l.bankLineId));
+		if (!copy.bankLines.every((id) => waiting.has(id))) return refuse(LEDGER_UNDO_STALE, entryId);
 		try {
 			await runBatch(db, [
 				purge(db, clock),
 				db.insert(t.entries).values({ ...old, updatedAt: at }),
 				...partRows(db, entryId, copy.parts, sql`1`),
+				...(copy.roll === undefined ? [] : [db.insert(t.rollState).values({ entryId, ...copy.roll })]),
 				// Its bank line is its own again.
 				db.update(t.bankLinks).set({ removedAt: null }).where(eq(t.bankLinks.entryId, entryId)),
 				auditLine(

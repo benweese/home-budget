@@ -400,6 +400,17 @@ describe("the edit form: other states", () => {
 		expect(form("c", s).remove.consequence).toContain("The bank's pending line isn't added again.");
 	});
 
+	it("a bank line that posted and was set back to Charged says it comes straight back", () => {
+		const s = ledgerOf({
+			entries: [row("c", "2026-12-02", -100, { note: "X" })],
+			facts: [bank("c", { postedOn: d("2026-12-02") })],
+		});
+		expect(form("c", s).remove.consequence).toContain(
+			"The bank has already posted it, so the next bank check adds it again.",
+		);
+		expect(form("c", s).remove.consequence).not.toContain("pending line");
+	});
+
 	it("a Posted line the bank sent but hasn't confirmed keeps the bank's amount, with no Remove", () => {
 		const s = ledgerOf({
 			entries: [row("p", "2026-12-02", -100, { status: "posted", note: "X" })],

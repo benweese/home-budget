@@ -120,6 +120,8 @@ export const BANK_UNPOSTED_AMOUNT_HINT =
 export const REMOVE_BANK_WORDS =
 	" The bank's pending line isn't added again. If the bank posts it, it shows up then.";
 export const REMOVE_PENDING_WORDS = " If the bank posts it, it shows up then.";
+export const REMOVE_POSTED_AGAIN_WORDS =
+	" The bank has already posted it, so the next bank check adds it again.";
 export const SPLIT_HINT = "This one is split across envelopes, which isn't changed on this page.";
 export const RECURRING_NOTE_HINT = "Changes this one entry only, not the recurring item.";
 export const NEEDS_NOTE_HINT = 'Add a few words about what it was, like "Venmo - dinner".';
@@ -518,7 +520,9 @@ export function ledgerEditForm(
 				`It leaves the balance${direction === "out" ? " and its envelope" : ""}, and it is deleted for good. ` +
 				"You can undo this right after, but not later." +
 				(bank && entry.status !== "posted"
-					? REMOVE_BANK_WORDS
+					? facts.postedOn === undefined
+						? REMOVE_BANK_WORDS
+						: REMOVE_POSTED_AGAIN_WORDS
 					: entry.status === "pending"
 						? REMOVE_PENDING_WORDS
 						: "") +

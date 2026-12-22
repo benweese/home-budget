@@ -302,7 +302,13 @@ export function pullReconcile(input: PullInput): PullResult {
 		moves: roll.moves.map((m) => ({ entryId: m.entryId, to: m.to, reason: m.reason })),
 		nextRollState: roll.nextState,
 		links: [...match.matched, ...match.amountDiffers]
-			.filter((p) => p.bank.pending && p.bank.id.trim() !== "" && known.get(p.bank.id) !== p.entry.id)
+			.filter(
+				(p) =>
+					p.bank.id.trim() !== "" &&
+					known.get(p.bank.id) !== p.entry.id &&
+					// A posted line is only remembered when it takes over from a removed pending one.
+					((p.bank.pending && p.entry.status !== "posted") || removed.has(p.bank.id)),
+			)
 			.map((p) => ({ bankLineId: p.bank.id, entryId: p.entry.id })),
 	};
 }

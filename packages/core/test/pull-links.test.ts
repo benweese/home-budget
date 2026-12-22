@@ -199,6 +199,25 @@ describe("a pull remembers which entry a pending line is", () => {
 	});
 });
 
+describe("what a pull does not remember", () => {
+	it("is a pending line paired with an entry the bank already posted and locked", () => {
+		const result = run({
+			bankItems: [pending("b1", -4_500)],
+			entries: [entry("e1", -4_500, { status: "posted", confirmed: true })],
+		});
+		expect(result.links).toEqual([]);
+	});
+
+	it("except a removed line that has posted and found an entry: the removal is spent", () => {
+		const result = run({
+			bankItems: [posted("b1", -4_500)],
+			entries: [entry("typed", -4_500, { status: "charged", source: "typed" })],
+			bankLinks: [link("b1", "gone", true)],
+		});
+		expect(result.links).toEqual([{ bankLineId: "b1", entryId: "typed" }]);
+	});
+});
+
 describe("a removed pending charge", () => {
 	const removed = [link("b1", "gone", true)];
 
