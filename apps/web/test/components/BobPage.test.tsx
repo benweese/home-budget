@@ -77,6 +77,9 @@ test("first visit: a heading, what Bob does, the suggested questions as buttons,
 		"Did my raise go to savings?",
 		"Which envelopes do I keep going over?",
 		"What were my best and worst weeks?",
+		"How are our taxes coming along?",
+		"Which tax forms are we still missing?",
+		"Do we get a tax refund?",
 		"Can you plan savings for something?",
 	]);
 	// Native buttons that are 44px targets, in a real list.
@@ -127,6 +130,9 @@ test("the member is offered every question, the same as the admin", async () => 
 		"Did my raise go to savings?",
 		"Which envelopes do I keep going over?",
 		"What were my best and worst weeks?",
+		"How are our taxes coming along?",
+		"Which tax forms are we still missing?",
+		"Do we get a tax refund?",
 		"Can you plan savings for something?",
 	]);
 });
@@ -501,7 +507,7 @@ test("Tab goes through the suggested questions, then the field, then the button,
 	const first = root.querySelector<HTMLElement>(".bob-chip-list button");
 	first?.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 18; i++) {
+	for (let i = 0; i < 21; i++) {
 		await userEvent.tab();
 		walked.push(
 			document.activeElement instanceof HTMLInputElement
@@ -509,7 +515,7 @@ test("Tab goes through the suggested questions, then the field, then the button,
 				: document.activeElement?.textContent,
 		);
 	}
-	expect(walked.slice(0, 17)).toEqual([
+	expect(walked.slice(0, 20)).toEqual([
 		"How much is in checking today?",
 		"Why is the tightest day so low?",
 		"When is the next payday?",
@@ -526,9 +532,12 @@ test("Tab goes through the suggested questions, then the field, then the button,
 		"Did my raise go to savings?",
 		"Which envelopes do I keep going over?",
 		"What were my best and worst weeks?",
+		"How are our taxes coming along?",
+		"Which tax forms are we still missing?",
+		"Do we get a tax refund?",
 		"Can you plan savings for something?",
 	]);
-	expect(walked.slice(17)).toEqual([`[${W.formLabel}]`, W.submit]);
+	expect(walked.slice(20)).toEqual([`[${W.formLabel}]`, W.submit]);
 });
 
 test("a chip is pressed with the keyboard: Enter and Space both ask", async () => {

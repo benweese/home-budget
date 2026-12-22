@@ -20,7 +20,7 @@ done (`apps/worker/src/bob/`, the route, the daily cap). The screen and the Disc
    request to write never does (`bob-grammar-order.test.ts`), so the order only decides which is tried first: the spend check.
 3. **Free text** goes through `answerQuestion`:
    1. `refusalFor` turns away tax, investing, retirement and anything that tries to change Bob's rules, with fixed words and
-      no model call.
+      no model call. The taxes chips' own wordings are the one way past (see "Taxes" below).
    2. The model picks **one tool** and replies with one JSON object (`parseToolCall` reads it strictly).
    3. The tool runs on the asker's own snapshot and returns **facts**: sentences with every figure already written.
    4. The model words the facts in one to three sentences (`explainPrompt`).
@@ -98,6 +98,7 @@ that isn't in the facts. Four things limit what a name or note can do:
 | `flags`             | The open warning flags, highest first, in their own words                                | flags            | both |
 | `explain_flag`      | Why a flag was raised: the rule, the numbers, what clears it                             | flags            | both |
 | `year_review`       | The year in review: the year in a few lines, or one insight                              | year in review   | both |
+| `taxes`             | The Taxes page: how the forms are coming, forms missing, the typed result, the reminders | taxes page       | both |
 
 **Both people get every tool and every chip** (the owner's rule: "let her have all the Bob questions"), in the app and in Discord. What
 differs is the asker's _view_, never the tool list:
@@ -128,6 +129,24 @@ differs is the asker's _view_, never the tool list:
 - A tool never sees the question: the same snapshot and call always give the same facts.
 - `can_i_spend` calls `partnerCheck` and says "The check says yes / ask Gomez / no". It echoes the amount, never text the
   asker typed, and says nothing was added or moved.
+
+## Taxes (MR-490)
+
+The `taxes` tool (`packages/core/src/bob/tax-tool.ts`) reads the Taxes page back: the year's counts and appointment, the forms not yet
+entered, what the return came to, and the reminders. Topics are `overview` (default), `forms`, `result` and `reminders`; a model's topic is
+kept only when the question says it (`taxesProblem`). Three chips (`taxes-status`, `taxes-forms`, `taxes-result`) and their other wordings
+answer with no model. Only a question that names a form and no tax ("is the W-2 in yet?") reaches the model or `guessToolCall`; the words are
+the page's own (`explain` is false: a form's name is typed by the household).
+
+- **Both people get the same facts.** The Worker builds the page for the asker (`loadTaxesResponse`), and **drops the worksheet** before Bob
+  holds it (the tool drops it again): the page itself carries no box value, so **no number from a form ever reaches Bob**, for the admin
+  either. A Member reads the checklist and the typed result, exactly as on the page.
+- **Records, not advice.** `refusalFor` still turns away every question with a tax word. The Worker lets through only a whole question
+  that is a taxes chip's wording, so no advice, other tool or write can ride on it. To answer a new way of asking, add it to the chip's `also`.
+- **Where it is wired.** Chips and typed questions in the app and in Discord (`/bob` calls the same `askBob`); the demo answers the chips from
+  the Taxes mock. Only the newest tax year is read.
+- **The tests:** `packages/core/test/bob-taxes-tool.test.ts` (worked facts, who sees what, the refusal table), the golden fixture MR-490
+  and `apps/worker/test/bob/taxes.test.ts` (the real D1 rows, both people, Discord).
 
 ## Year in review questions, with no model (MR-301)
 
