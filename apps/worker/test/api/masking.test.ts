@@ -95,6 +95,11 @@ describe("a private envelope", () => {
 			"/api/recap",
 			"/api/recap?month=2026-12",
 			"/api/recap?owner=morticia",
+			// The spending breakdown: it leaves the household, so a private envelope's words must never be in it.
+			"/api/breakdown",
+			"/api/breakdown?fund=fester",
+			"/api/breakdown?fund=trains",
+			"/api/breakdown?fund=surprise",
 		];
 		for (const [as, secret] of [
 			["morticia", /train|trains/i],

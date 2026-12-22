@@ -6,7 +6,7 @@
  * core result type the Worker's own re-check produces.
  */
 
-import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
+import { type BreakdownPage, type BreakdownQuery, LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
 	AuditFilter,
 	AuditHistoryPage,
@@ -1022,6 +1022,12 @@ export interface DataSource {
 	 * has not started or a person who is not in the household included); "no history yet" is an answer, not an error.
 	 */
 	getRecap(ask?: RecapAsk): Promise<RecapView>;
+	/**
+	 * The spending breakdown's one read (MR-510 to MR-512), both roles: the funds and tags that can be picked and, when one is
+	 * asked for, its lines and totals, made by core for the person asking. It reaches back as far as the history does. Rejects with
+	 * {@link DataSourceError} when it can't be read; a pick that isn't offered is an answer (`notFound`), not an error.
+	 */
+	breakdown(query?: BreakdownQuery): Promise<BreakdownPage>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

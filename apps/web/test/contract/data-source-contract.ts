@@ -2140,6 +2140,45 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				).toBe(0);
 			});
 
+			it("a spending breakdown lists a tag's lines and totals them, and a fund's for both people", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const before = await source.breakdown();
+					expect(before.funds.map((f) => f.id)).toContain("fester");
+					expect(before.report).toBeUndefined();
+					const fund = await source.breakdown({ pick: { kind: "fund", id: "fester" } });
+					expect(fund.report?.title).toBe("Uncle Fester's gift");
+					expect(fund.report?.figures.at(0)).toEqual({ label: "Started with", cents: 25_000 });
+					expect((await source.breakdown({ pick: { kind: "fund", id: "groceries" } })).notFound).toBe(true);
+				}
+				const source = await world.open("gomez");
+				const added = await post(source, "Shoe stall #sandcastles", { date: "2026-12-03" });
+				expect(added.ok).toBe(true);
+				const page = await source.breakdown({ pick: { kind: "tag", tag: "sandcastles" } });
+				expect(page.tags.map((t) => t.label)).toContain("#sandcastles");
+				expect(page.report?.lines.map((l) => [l.name, l.amountCents])).toEqual([["Shoe stall", -640]]);
+				expect(page.report?.figures).toEqual([{ label: "Total", cents: 640 }]);
+				const later = await source.breakdown({
+					pick: { kind: "tag", tag: "sandcastles" },
+					from: parseIsoDate("2026-12-04"),
+				});
+				expect(later.report?.lines).toEqual([]);
+			});
+
+			it("a spending breakdown never offers a tag from another person's Private line", async () => {
+				const her = await world.open("morticia");
+				const added = await post(her, "Locket #moonstones", { private: true, date: "2026-12-03" });
+				expect(added.ok).toBe(true);
+				const admin = await world.open("gomez");
+				const page = await admin.breakdown({ pick: { kind: "tag", tag: "moonstones" } });
+				expect(page.notFound).toBe(true);
+				expect(JSON.stringify(page)).not.toContain("moonstones");
+				expect(JSON.stringify(page)).not.toContain("Locket");
+				expect(
+					(await her.breakdown({ pick: { kind: "tag", tag: "moonstones" } })).report?.lines,
+				).toHaveLength(1);
+			});
+
 			it("another person's Private line is found as Private transaction, never by its words; its maker finds it by them", async () => {
 				const her = await world.open("morticia");
 				const note = unique("search secret ");

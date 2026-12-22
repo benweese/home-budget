@@ -19,6 +19,7 @@ import {
 	planBorrow,
 	plannedNeedsOf,
 	taxesPage,
+	breakdownPage,
 } from "@home-budget/core";
 import {
 	addChargeResultSchema,
@@ -125,6 +126,9 @@ import {
 	undoResultSchema,
 	recapViewSchema,
 	yearReviewViewSchema,
+	breakdownPageSchema,
+	breakdownParamsOf,
+	breakdownQuerySchema,
 	borrowCommitBodySchema,
 	borrowCommitResultSchema,
 	borrowPlanSchema,
@@ -2047,6 +2051,35 @@ describe("receipts on the wire (MR-502)", () => {
 		] as const) {
 			for (const answer of answers) expect(schema.parse(answer)).toEqual(answer);
 			expect(schema.safeParse({ kind: "other" }).success).toBe(false);
+		}
+	});
+});
+
+describe("the spending breakdown", () => {
+	it("goes out and comes back the same, the report and the choices alike", () => {
+		const snapshot = ledgerSnapshot("gomez");
+		const now = new Date("2026-12-03T15:00:00Z");
+		for (const query of [
+			{},
+			{ pick: { kind: "fund", id: "fester" } },
+			{ pick: { kind: "fund", id: "no" } },
+		] as const) {
+			const page = breakdownPage(snapshot, now, query);
+			expect(breakdownPageSchema.parse(overTheWire(page))).toEqual(page);
+		}
+	});
+
+	it("carries the query both ways", () => {
+		for (const query of [
+			{},
+			{ pick: { kind: "fund", id: "fester" }, from: parseIsoDate("2026-11-01") },
+			{
+				pick: { kind: "tag", tag: "sandals" },
+				from: parseIsoDate("2026-11-01"),
+				to: parseIsoDate("2026-11-01"),
+			},
+		] as const) {
+			expect(breakdownQuerySchema.parse(breakdownParamsOf(query))).toEqual(query);
 		}
 	});
 });

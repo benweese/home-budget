@@ -2160,3 +2160,17 @@ export {
 } from "./reminders.ts";
 export * from "./receipts.ts";
 export * from "./receipt-read.ts";
+export {
+	BREAKDOWN_TAG_MAX,
+	BREAKDOWN_WORDS,
+	breakdownAmountText,
+	breakdownName,
+	breakdownPage,
+	type BreakdownFigure,
+	type BreakdownLine,
+	type BreakdownLineKind,
+	type BreakdownPage,
+	type BreakdownPick,
+	type BreakdownQuery,
+	type BreakdownReport,
+} from "./breakdown.ts";
