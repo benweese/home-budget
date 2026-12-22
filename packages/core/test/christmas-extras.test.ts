@@ -7,6 +7,7 @@ import {
 	christmasEntryFormFor,
 	christmasEntryRemoveCheck,
 	christmasEntrySaveCheck,
+	christmasLinks,
 	christmasPage,
 	parseIsoDate,
 	type ChristmasData,
@@ -337,5 +338,89 @@ describe("the December plans (MR-501)", () => {
 			store: "",
 			number: "n",
 		});
+	});
+});
+
+describe("edges (MR-496 to MR-501)", () => {
+	const base = {
+		today,
+		year: 2026,
+		years: [2026],
+		gifts: [],
+		people: [],
+		budgets: [],
+		funds: [],
+		viewerRole: "admin" as const,
+		cards: [],
+		receipts: [],
+		plans: [],
+	};
+
+	it("keeps a plan to change or remove, and says no with ok false", () => {
+		const stored: ChristmasEntry = { list: "plan", day: 19, time: null, what: "Bake cookies", done: false };
+		const basis = christmasEntryBasis(stored);
+		const edit = christmasEntrySaveCheck(rows(), {
+			id: "t1",
+			basis,
+			year: 2026,
+			entry: { ...stored, done: true },
+		});
+		expect(edit).toMatchObject({ ok: true, plan: { kind: "edit", id: "t1" } });
+		expect(christmasEntryRemoveCheck(rows(), { list: "plan", id: "t1", basis })).toMatchObject({ ok: true });
+		for (const refusal of [
+			christmasEntrySaveCheck(rows(), { id: "t9", basis, year: 2026, entry: stored }),
+			christmasEntrySaveCheck(rows(), { id: "t1", basis: "old", year: 2026, entry: stored }),
+			christmasEntrySaveCheck(rows(), { year: 2025, entry: stored }),
+			christmasEntrySaveCheck(rows({ closed: true }), { year: 2026, entry: stored }),
+			christmasEntryRemoveCheck(rows(), { list: "plan", id: "t9", basis }),
+			christmasEntryRemoveCheck(rows(), { list: "plan", id: "t1", basis: "old" }),
+			christmasEntryRemoveCheck(rows({ closed: true }), { list: "plan", id: "t1", basis }),
+		]) {
+			expect(refusal.ok).toBe(false);
+		}
+	});
+
+	it("takes a receipt of exactly the most", () => {
+		const receipt = { list: "receipt" as const, item: "x", store: "", number: "" };
+		expect(christmasEntryFormCheck({ ...receipt, totalText: "1000000.00" })).toMatchObject({ ok: true });
+	});
+
+	it("shows a card as it is, in name order", () => {
+		const view = christmasPage({
+			...base,
+			cards: [
+				{ id: "b", name: "Lurch", delivery: "email" },
+				{
+					id: "a",
+					name: "cousin Itt",
+					delivery: "shipping",
+					address: "1 Example Lane",
+					fromBuyer: "santa",
+					note: "n",
+				},
+			],
+		});
+		expect(view.cards.rows.map((r) => r.name)).toEqual(["cousin Itt", "Lurch"]);
+		expect(view.cards.rows[0]).toMatchObject({
+			deliveryLabel: "Shipping",
+			address: "1 Example Lane",
+			fromLabel: "Santa",
+			note: "n",
+		});
+		expect(view.cards.rows[1]).toMatchObject({ deliveryLabel: "Email" });
+		expect(view.cards.rows[1]).not.toHaveProperty("address");
+		expect(view.cards.rows[1]).not.toHaveProperty("fromLabel");
+	});
+
+	it("says nothing is left, not over, when spending meets the budget", () => {
+		expect(christmasPage(base).dashboard.leftLabel).toBe("Left to spend");
+	});
+
+	it("takes a port that is a number and a domain ending of two letters or more", () => {
+		expect(christmasLinks("example.com:8080/x")).toEqual({ links: ["https://example.com:8080/x"] });
+		expect(christmasLinks("example.co")).toEqual({ links: ["https://example.co"] });
+		for (const bad of ["example.com:abc", "example.com:123456", "example.com:1:2", "example.c"]) {
+			expect(christmasLinks(bad), bad).toHaveProperty("problem");
+		}
 	});
 });

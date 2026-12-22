@@ -192,22 +192,23 @@ export async function loadChristmas(
 	requested: number | undefined,
 ): Promise<ChristmasData> {
 	const year = requested ?? upcomingChristmasYear(clock.today);
-	const [gifts, budgets, seasons, allYears, household, people, cards, receipts, plans, listYears] = await Promise.all([
-		db
-			.select()
-			.from(t.christmasGifts)
-			.where(eq(t.christmasGifts.year, year))
-			.orderBy(asc(t.christmasGifts.id)),
-		db.select().from(t.christmasBudgets).where(eq(t.christmasBudgets.year, year)),
-		db.select().from(t.christmasSeasons),
-		db.selectDistinct({ year: t.christmasGifts.year }).from(t.christmasGifts),
-		loadHousehold(db, { entriesFrom: clock.today }),
-		peopleOf(db, year),
-		cardsOf(db),
-		receiptsOf(db, year),
-		plansOf(db, year),
-		listYearsOf(db),
-	]);
+	const [gifts, budgets, seasons, allYears, household, people, cards, receipts, plans, listYears] =
+		await Promise.all([
+			db
+				.select()
+				.from(t.christmasGifts)
+				.where(eq(t.christmasGifts.year, year))
+				.orderBy(asc(t.christmasGifts.id)),
+			db.select().from(t.christmasBudgets).where(eq(t.christmasBudgets.year, year)),
+			db.select().from(t.christmasSeasons),
+			db.selectDistinct({ year: t.christmasGifts.year }).from(t.christmasGifts),
+			loadHousehold(db, { entriesFrom: clock.today }),
+			peopleOf(db, year),
+			cardsOf(db),
+			receiptsOf(db, year),
+			plansOf(db, year),
+			listYearsOf(db),
+		]);
 	const privacy = privacyFor(household, viewer);
 	const fundNames = new Map(household.everyEnvelope.map((e) => [e.id, e.name]));
 	const closedOn = seasons.find((s) => s.year === year)?.closedOn;
