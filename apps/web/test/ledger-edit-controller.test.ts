@@ -349,9 +349,9 @@ describe("the guards on Add, Remove and Keep it", () => {
 		expect(ctrl.eNotice.value).toBeUndefined();
 	});
 
-	it("a Pending transaction says why it can't be removed instead of asking", async () => {
+	it("a locked transaction says why it can't be removed instead of asking", async () => {
 		const { ctrl } = await ready();
-		ctrl.openEntry(entryOf(ctrl, "The Raven's Roost", "2026-12-02"));
+		ctrl.openEntry(entryOf(ctrl, "Graveside Grocer", "2026-12-01"));
 		ctrl.askRemove();
 		expect(ctrl.confirmRemove.value).toBe(false);
 		expect(ctrl.eNotice.value).toMatchObject({ kind: "problem" });
@@ -393,7 +393,7 @@ describe("the guards on Add, Remove and Keep it", () => {
 });
 
 describe("the page reads again without a form open", () => {
-	it("an Add leaves no edit line behind, and Remove pressed for a Pending transaction sends nothing", async () => {
+	it("an Add leaves no edit line behind, and Remove pressed for a locked transaction sends nothing", async () => {
 		const sent: string[] = [];
 		const { ctrl } = await ready((m) => ({
 			...m,
@@ -408,7 +408,7 @@ describe("the page reads again without a form open", () => {
 		await ctrl.add();
 		expect(ctrl.notice.value?.kind).toBe("added");
 		expect(ctrl.eNotice.value).toBeUndefined();
-		ctrl.openEntry(entryOf(ctrl, "The Raven's Roost", "2026-12-02"));
+		ctrl.openEntry(entryOf(ctrl, "Graveside Grocer", "2026-12-01"));
 		await ctrl.removeIt();
 		expect(sent).toHaveLength(0);
 		expect(ctrl.confirmRemove.value).toBe(false);

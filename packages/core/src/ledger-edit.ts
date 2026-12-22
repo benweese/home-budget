@@ -6,7 +6,8 @@
  * What is open, by state (MR-115):
  *
  * - **Open** (Planned, Charged, Pending, or Posted and not yet confirmed by the bank): amount, what it is, day, envelope,
- *   status (Planned, Charged or Pending by hand, never Posted) and Private. A bank-sourced entry's amount is the bank's: read-only. Income has no
+ *   status (Planned, Charged or Pending by hand, never Posted) and Private. A bank-sourced entry's amount can be changed until
+ *   it posts; once Posted it is the bank's: read-only. Income has no
  *   envelope. Which way the money goes (out or in) is not changed by editing. A recurring item's entry changes that one entry
  *   only. An entry split across envelopes keeps its split: its amount and envelope are read-only.
  * - **Locked** (Posted and confirmed by the bank): read-only, except Private, the note when the entry needed one or has no
@@ -18,7 +19,8 @@
  * - **Withheld** (Private, and ticked by someone else): read-only. Only the person who ticked Private can untick it.
  *
  * The add form's own rules do the field checks (`checkLedgerFields`), so an add and an edit can't drift. A day that is posted
- * and locked takes no transaction moved onto it. Remove is for Planned and Charged only, and is a real delete (MR-117).
+ * and locked takes no transaction moved onto it. Remove is for anything not Posted, and is a real delete (MR-117); a removed
+ * pending line is not added again while the bank still shows it pending (MR-496).
  */
 
 import type { IsoDate } from "./dates.ts";
@@ -71,9 +73,9 @@ export const EDIT_CLOSE = "Close";
 export const REMOVE_LABEL = "Remove this transaction";
 export const REMOVE_YES = "Yes, remove it";
 export const REMOVE_NO = "Keep it";
-/** Under the buttons of a Pending or Posted entry, which has no Remove. */
+/** Under the buttons of a Posted entry, which has no Remove. */
 export const REMOVE_NOT_OFFERED =
-	"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.";
+	"Posted transactions can't be removed. To remove one, set it back to Charged first.";
 /** What the lock banner says to the admin (MR-140): the button is right below. */
 export const UNLOCK_WORDS_ADMIN = "Unlock it with the button below only to change its amount or day.";
 /** What the lock banner says to everyone else: who can, by name. */
@@ -111,6 +113,13 @@ export const STATUS_HINT =
 /** Added for a Pending entry the bank brought in. */
 export const PENDING_BANK_HINT = " If it drops off the bank's feed, the bank moves it back to Charged.";
 export const BANK_AMOUNT_HINT = "The bank sets this amount.";
+/** Under the amount of a bank line that hasn't posted: it can be changed for now. */
+export const BANK_UNPOSTED_AMOUNT_HINT =
+	"The bank sent this amount. You can change it until it posts, and then the bank's amount wins.";
+/** Added to the Remove question: what the bank does next with a line it sent, or one marked Pending by hand. */
+export const REMOVE_BANK_WORDS =
+	" The bank's pending line isn't added again. If the bank posts it, it shows up then.";
+export const REMOVE_PENDING_WORDS = " If the bank posts it, it shows up then.";
 export const SPLIT_HINT = "This one is split across envelopes, which isn't changed on this page.";
 export const RECURRING_NOTE_HINT = "Changes this one entry only, not the recurring item.";
 export const NEEDS_NOTE_HINT = 'Add a few words about what it was, like "Venmo - dinner".';
@@ -166,8 +175,8 @@ const signed = (cents: number): string => signedMoney(cents).text;
 export const canChangePrivate = (facts: LedgerEntryFacts, viewerId: string): boolean =>
 	facts.privateBy === undefined || facts.privateBy === viewerId;
 
-/** Only Planned and Charged transactions are removed, and a bank-confirmed Posted one never is. */
-export const canRemoveStatus = (status: EntryStatus): boolean => status === "planned" || status === "charged";
+/** Anything that hasn't posted can be removed: Planned, Charged and Pending. */
+export const canRemoveStatus = (status: EntryStatus): boolean => status !== "posted";
 
 // ---------------------------------------------------------------------------------------------------------------
 // The form
@@ -259,7 +268,7 @@ export interface LedgerEditForm {
 	readonly remove: {
 		readonly available: boolean;
 		readonly label: string;
-		/** Why there is no Remove (Pending or Posted); none when it is offered, or when locked or withheld say it already. */
+		/** Why there is no Remove (Posted); none when it is offered, or when locked or withheld say it already. */
 		readonly reason?: string;
 		/** "Remove Raven Eats, -$45.00?" and what it does. */
 		readonly question: string;
@@ -326,6 +335,8 @@ export function ledgerEditForm(
 	const noteOpen =
 		mode === "locked" && (adminFix || view.needsNote || facts.neededNote === true || isNameless(entry.note));
 	const bank = facts.source === "bank";
+	// The bank's amount is fixed only once it has posted (MR-115).
+	const bankAmount = bank && entry.status === "posted";
 	// A line whose day can't change (locked, or unlocked and still the bank's) is offered what covered its own day (MR-141).
 	// Money in is offered only "No envelope" and the funds (MR-135).
 	const allOptions =
@@ -437,14 +448,16 @@ export function ledgerEditForm(
 		facts: readOnlyFacts,
 		...(banner === undefined ? {} : { banner }),
 		amount: {
-			editable: mode === "open" && !bank && !split && !unlocked,
+			editable: mode === "open" && !bankAmount && !split && !unlocked,
 			hint: unlocked
 				? UNLOCKED_AMOUNT_HINT
-				: bank
+				: bankAmount
 					? BANK_AMOUNT_HINT
 					: split
 						? SPLIT_HINT
-						: (hints?.amountHint ?? ""),
+						: bank
+							? BANK_UNPOSTED_AMOUNT_HINT
+							: (hints?.amountHint ?? ""),
 		},
 		note: {
 			editable: mode === "open" || noteOpen,
@@ -504,6 +517,11 @@ export function ledgerEditForm(
 			consequence:
 				`It leaves the balance${direction === "out" ? " and its envelope" : ""}, and it is deleted for good. ` +
 				"You can undo this right after, but not later." +
+				(bank && entry.status !== "posted"
+					? REMOVE_BANK_WORDS
+					: entry.status === "pending"
+						? REMOVE_PENDING_WORDS
+						: "") +
 				(view.recurring ? " The recurring item stays, so this day shows it as planned again." : ""),
 			yesLabel: REMOVE_YES,
 			noLabel: REMOVE_NO,
@@ -778,9 +796,8 @@ export function ledgerEditCheck(
 	const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
 	const { id: currentEnvelope, split } = envelopeOf(entry);
 	const ctx = ledgerContext(snapshot, now);
-	const bank = facts.source === "bank";
-	// The bank's amount and a split are kept as they are; everything else is the person's to change.
-	const keepAmount = bank || split || unlocked;
+	// A posted bank amount and a split are kept as they are; everything else is the person's to change.
+	const keepAmount = (facts.source === "bank" && entry.status === "posted") || split || unlocked;
 	const pickable = (
 		direction === "in" ? incomeEnvelopeOptions(ctx.home.envelopeOptions) : ctx.home.envelopeOptions
 	).some((o) => o.value === currentEnvelope);
@@ -1117,8 +1134,8 @@ export type LedgerRemoveResult =
 export const REMOVE_LOCKED = "That one is locked: the bank confirmed it, so it can't be removed.";
 
 /**
- * Checks a remove (MR-117): only Planned and Charged, never a bank-confirmed Posted one, never someone else's Private one.
- * A Pending or Posted transaction says to set it back to Charged first.
+ * Checks a remove (MR-117): anything not Posted, never a bank-confirmed Posted one, never someone else's Private one.
+ * A Posted transaction says to set it back to Charged first.
  */
 export function ledgerRemoveCheck(snapshot: LedgerSnapshot, entryId: string): LedgerRemoveResult {
 	const entry = findEntry(snapshot, entryId);

@@ -3,7 +3,8 @@
  * the run, its pull-log lines, and, for a live run, the entries it adds and changes with an audit line each, the roll
  * state, the bank's balances and the job-health row. A dry run saves the run, the log lines and the health row only.
  *
- * Nothing is replaced or deleted: entries are inserted or updated (guarded on the `updated_at` the pull read, so a
+ * Nothing of the record is replaced or deleted (`bank_links`, which only says which entry a bank line is, is rewritten):
+ * entries are inserted or updated (guarded on the `updated_at` the pull read, so a
  * change a person made in between wins and the pull's change to that entry is skipped), and an audit line follows each.
  * Audit lines and the run row hold counts, ids and dates, never the bank's text.
  */
@@ -65,6 +66,8 @@ export interface LiveWrites {
 	readonly stored: ReadonlyMap<string, StoredEntry>;
 	readonly oldRollState: ReadonlyMap<string, RollState>;
 	readonly nextRollState: ReadonlyMap<string, RollState>;
+	/** Pending lines paired with an entry they weren't known as (MR-496). */
+	readonly links: readonly { readonly bankLineId: string; readonly entryId: string }[];
 	readonly accounts: readonly AccountMatch[];
 }
 
@@ -171,6 +174,25 @@ const changeRowAfterUpdate = (
 			WHERE EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND updated_at = ${at})`,
 	);
 
+/**
+ * Remembers that a pending bank line is this entry (MR-496). Written only while the entry is there, so a Remove that got in
+ * first keeps its mark; the old row for the line goes first (no upserts here).
+ */
+const linkRows = (
+	db: Db,
+	run: string,
+	link: { readonly bankLineId: string; readonly entryId: string },
+): BatchItem<"sqlite">[] => {
+	const there = sql`EXISTS (SELECT 1 FROM entries WHERE id = ${link.entryId} AND archived_at IS NULL)`;
+	return [
+		db.delete(t.bankLinks).where(and(eq(t.bankLinks.bankLineId, link.bankLineId), there)),
+		db.insert(t.bankLinks).select(
+			sql`SELECT ${link.bankLineId}, ${link.entryId}, ${run}, NULL WHERE ${there}
+				AND NOT EXISTS (SELECT 1 FROM bank_links WHERE bank_line_id = ${link.bankLineId})`,
+		),
+	];
+};
+
 const facts = (e: {
 	date: IsoDate;
 	amountCents: number;
@@ -258,8 +280,12 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 					bankLineId: add.bank.id,
 				}),
 			);
+			if (add.bank.pending && add.bank.id.trim() !== "") {
+				statements.push(...linkRows(db, run.id, { bankLineId: add.bank.id, entryId: id }));
+			}
 			added++;
 		});
+		for (const link of live.links) statements.push(...linkRows(db, run.id, link));
 
 		// One UPDATE per changed entry: the bank's change (status, amount, confirmation) and the roll's day together.
 		const moveTo = new Map(live.moves.map((m) => [m.entryId, m.to]));

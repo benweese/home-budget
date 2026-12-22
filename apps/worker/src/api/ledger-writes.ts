@@ -4,8 +4,8 @@
  * what its plan says, in one `db.batch`. Every statement after the first is conditional on the entry still being as it
  * was read (its `updated_at`), so a change that lost a race leaves nothing behind, not even its audit line.
  *
- * Remove is a real delete (ADR 0020): the rows go (the database lets a Planned or Charged entry the bank has not confirmed
- * go, and nothing else). The audit line says only that a change happened, in fixed words (`LEDGER_AUDIT_NOTES`): never an
+ * Remove is a real delete (ADR 0020): the rows go (the database lets a Planned, Charged or Pending entry the bank has not
+ * confirmed go, and nothing else). The audit line says only that a change happened, in fixed words (`LEDGER_AUDIT_NOTES`): never an
  * amount, a description or a name.
  *
  * The two kinds of short-lived rows live in `ledger_work` (never history, purged here on every write):
@@ -657,6 +657,11 @@ export async function persistRemove(db: Db, w: RemoveWrite): Promise<boolean> {
 			still,
 		),
 		requestRow(db, { requestId, kind: "remove", viewer, entryId: id, answer: w.answer, at }, still),
+		// The bank's pending line for it is not added again (MR-496). Only the bank's own id is kept.
+		db
+			.update(t.bankLinks)
+			.set({ removedAt: at })
+			.where(and(eq(t.bankLinks.entryId, id), still)),
 		db.delete(t.rollState).where(and(eq(t.rollState.entryId, id), still)),
 		db.delete(t.entryParts).where(and(eq(t.entryParts.entryId, id), still)),
 		db
@@ -665,7 +670,7 @@ export async function persistRemove(db: Db, w: RemoveWrite): Promise<boolean> {
 				and(
 					eq(t.entries.id, id),
 					still,
-					sql`${t.entries.status} IN ('planned', 'charged') AND ${t.entries.confirmed} = 0`,
+					sql`${t.entries.status} IN ('planned', 'charged', 'pending') AND ${t.entries.confirmed} = 0`,
 				),
 			)
 			.returning({ id: t.entries.id }),
@@ -767,6 +772,8 @@ export async function undoLedgerChange(
 				purge(db, clock),
 				db.insert(t.entries).values({ ...old, updatedAt: at }),
 				...partRows(db, entryId, copy.parts, sql`1`),
+				// Its bank line is its own again.
+				db.update(t.bankLinks).set({ removedAt: null }).where(eq(t.bankLinks.entryId, entryId)),
 				auditLine(
 					db,
 					{ at, actorId: viewer.id, action: "restore", entryId, words: LEDGER_AUDIT_NOTES.restore },

@@ -26,6 +26,7 @@ import {
 	reconcileCounts,
 	reconcileMatch,
 	type BankItem,
+	type BankLink,
 	type MatchContext,
 	type ReconcileCounts,
 	type ReconcileWindow,
@@ -59,6 +60,11 @@ export interface PullInput {
 	 * one is left out, and it is not counted as missing.
 	 */
 	readonly skippedBankLines?: ReadonlySet<string>;
+	/**
+	 * The bank lines the record already knows by their id (MR-496): each goes back to its own entry, and one whose entry a
+	 * person removed is not added again while it is still pending. Leave it out and every line is matched afresh.
+	 */
+	readonly bankLinks?: readonly BankLink[];
 	readonly today: IsoDate;
 	/** The first day the run reports on. */
 	readonly windowFrom: IsoDate;
@@ -135,6 +141,11 @@ export interface PullResult {
 	readonly moves: readonly PullMove[];
 	/** The roll state to keep for the next run: replaces the stored one. */
 	readonly nextRollState: ReadonlyMap<string, RollState>;
+	/**
+	 * Pending lines paired with an entry they weren't known as: to be remembered (MR-496). A line that becomes a new entry
+	 * is not listed; whoever saves the add knows its id.
+	 */
+	readonly links: readonly { readonly bankLineId: string; readonly entryId: string }[];
 }
 
 /** The run's day range: from the window start through today, or the latest posted day when later. */
@@ -189,7 +200,9 @@ export function pullReconcile(input: PullInput): PullResult {
 	};
 	// The whole record is passed in, but a run only looks at a few weeks of it: nothing further away can pair, roll or
 	// vanish (those only touch entries inside the window).
-	const entries = entriesInReach(input.bankItems, input.entries, window, input.words);
+	const links = input.bankLinks ?? [];
+	const known = new Map(links.filter((l) => !l.removed).map((l) => [l.bankLineId, l.entryId]));
+	const entries = entriesInReach(input.bankItems, input.entries, window, input.words, known);
 	const named = canonicalizeAll(
 		input.bankItems.map((b) => ({ id: b.id, amountCents: b.amountCents, description: b.description })),
 		entries.map((e) => ({ id: e.id, amountCents: e.amountCents, note: e.note })),
@@ -199,14 +212,18 @@ export function pullReconcile(input: PullInput): PullResult {
 	);
 	const items = withCanonical(input.bankItems, named.bank);
 	const records = withCanonical(entries, named.entries);
-	const match = reconcileMatch(items, records, window, ctx);
+	const match = reconcileMatch(items, records, window, ctx, known);
 	const plan = reconcilePlan(items, match, window, ctx, input.paycheckWords);
 	const roll = rollPlan(items, match, input.today, input.rollState, {
 		rollCapDays: input.rollCapDays,
 		paycheckWords: input.paycheckWords,
 	});
 
-	const kept = withoutSkippedAdds(plan.adds, input.skippedBankLines);
+	// A pending line whose entry a person removed stays out; once the bank posts it, it comes in like any other line.
+	const removed = new Set(links.filter((l) => l.removed).map((l) => l.bankLineId));
+	const kept = withoutSkippedAdds(plan.adds, input.skippedBankLines).filter(
+		(a) => !(a.bank.pending && removed.has(a.bank.id)),
+	);
 	const adds = kept.map((add): PullAdd => {
 		const cents = add.entry.amountCents;
 		const resolution = resolveMerchant(add.note, input.aliases, input.movements, {
@@ -284,5 +301,8 @@ export function pullReconcile(input: PullInput): PullResult {
 		skipped,
 		moves: roll.moves.map((m) => ({ entryId: m.entryId, to: m.to, reason: m.reason })),
 		nextRollState: roll.nextState,
+		links: [...match.matched, ...match.amountDiffers]
+			.filter((p) => p.bank.pending && p.bank.id.trim() !== "" && known.get(p.bank.id) !== p.entry.id)
+			.map((p) => ({ bankLineId: p.bank.id, entryId: p.entry.id })),
 	};
 }

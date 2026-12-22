@@ -12,6 +12,7 @@ SELECT 'plan_deposits' AS table_name, count(*) AS row_count FROM plan_deposits;
 SELECT 'entries' AS table_name, count(*) AS row_count FROM entries;
 SELECT 'entry_parts' AS table_name, count(*) AS row_count FROM entry_parts;
 SELECT 'roll_state' AS table_name, count(*) AS row_count FROM roll_state;
+SELECT 'bank_links' AS table_name, count(*) AS row_count FROM bank_links;
 SELECT 'ledger_work' AS table_name, count(*) AS row_count FROM ledger_work;
 SELECT 'aliases' AS table_name, count(*) AS row_count FROM aliases;
 SELECT 'money_movements' AS table_name, count(*) AS row_count FROM money_movements;

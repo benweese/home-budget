@@ -196,8 +196,8 @@ test("each state of the Lynx Ledger has a caption, and the Danger zone says its 
 	const edits = states.slice(13, 27).map((s) => s.querySelector(".ledger-edit")?.textContent ?? "");
 	expect(edits.filter((f) => f !== "").length).toBe(14);
 	expect(edits[0]).toContain("Edit transaction: Sample market");
-	expect(edits[1]).toContain("The bank sets this amount.");
-	expect(edits[1]).toContain("Pending and Posted transactions can't be removed.");
+	expect(edits[1]).toContain("You can change it until it posts");
+	expect(edits[1]).toContain("Remove this transaction");
 	expect(edits[3]).toContain("The note stays open because it needed one");
 	expect(edits[6]).toContain("Only Wednesday can undo it.");
 	expect(edits[7]).toContain("Income has no envelope.");

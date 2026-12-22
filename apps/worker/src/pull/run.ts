@@ -81,7 +81,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 	const household = await loadHousehold(db);
 	const { today, timeZone } = clockAt(now, false, household.settingRows);
 	const settings = householdSettings(household.settingRows, today);
-	const [aliasRows, cardRows, accountRows, rollRows, healthRows, undoneAdds] = await db.batch([
+	const [aliasRows, cardRows, accountRows, rollRows, healthRows, undoneAdds, linkRows] = await db.batch([
 		db.select().from(t.aliases).where(isNull(t.aliases.archivedAt)).orderBy(asc(t.aliases.id)),
 		db.select().from(t.cards).where(isNull(t.cards.archivedAt)).orderBy(asc(t.cards.id)),
 		db.select().from(t.accounts).where(isNull(t.accounts.archivedAt)).orderBy(asc(t.accounts.id)),
@@ -96,6 +96,8 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			})
 			.from(t.reconcileChanges)
 			.where(and(eq(t.reconcileChanges.kind, "added"), eq(t.reconcileChanges.undone, "reverted"))),
+		// Which entry each bank line was last pending as, and the ones a person removed (MR-496).
+		db.select().from(t.bankLinks),
 	]);
 	const lastGoodLive = dayOf(healthRows.at(0)?.lastGoodLiveRunAt, timeZone);
 	const from = reconcileWindowStart(today, lastGoodLive);
@@ -195,6 +197,11 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 		const result = pullReconcile({
 			bankItems: lines(checking.bank),
 			skippedBankLines: skippedBankLines(undoneAdds),
+			bankLinks: linkRows.map((l) => ({
+				bankLineId: l.bankLineId,
+				entryId: l.entryId,
+				removed: l.removedAt !== null,
+			})),
 			entries,
 			aliases: aliasRows.map(aliasFromRow),
 			movements: household.movementRows,
@@ -269,6 +276,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 							stored,
 							oldRollState: oldRoll,
 							nextRollState: result.nextRollState,
+							links: result.links,
 							accounts: matches,
 						},
 					}

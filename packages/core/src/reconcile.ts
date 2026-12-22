@@ -49,6 +49,17 @@ export interface RecordEntry {
 	readonly canonical?: string;
 }
 
+/**
+ * A bank line the record already knows by the bank's own id (MR-496): which entry it was while pending, and whether a
+ * person has since removed that entry.
+ */
+export interface BankLink {
+	readonly bankLineId: string;
+	readonly entryId: string;
+	/** A person removed the entry on the Ledger: the line is never added again while the bank still shows it pending. */
+	readonly removed: boolean;
+}
+
 /** The household's matching tables and words. */
 export interface MatchContext {
 	readonly aliases: readonly AliasRow[];
@@ -290,8 +301,11 @@ function partsAddingUp<T extends { readonly item: BankItem }>(
 }
 
 /**
- * Matches bank items to entries in four passes, each item used once. In passes 1, 2 and 4, pairs are taken closest
- * dates first (then the earlier bank item, then the earlier entry):
+ * Matches bank items to entries, each item used once. First, a line the record already knows by the bank's id (`known`,
+ * MR-496) goes to its own entry whatever the amount, the name or the day say now, so a pending amount a person changed
+ * is held instead of the line being added again; same sign only, and an entry with several known lines takes them only
+ * while all are pending (once one posts, the passes below decide). Then four passes. In passes 1, 2 and 4, pairs are taken
+ * closest dates first (then the earlier bank item, then the earlier entry):
  * 1. same amount and same merchant (`exact`);
  * 2. same amount (`amount`);
  * 3. 2–3 bank items from one source, same sign, adding up to an entry to the cent (`split`). Entries are taken in
@@ -305,12 +319,14 @@ function partsAddingUp<T extends { readonly item: BankItem }>(
  * @param entries The record's entries around the window.
  * @param window The days to report on, and today.
  * @param ctx The household's matching tables and words.
+ * @param known The entry id each bank line id was last pending as.
  */
 export function reconcileMatch<T extends RecordEntry>(
 	bankItems: readonly BankItem[],
 	entries: readonly T[],
 	window: ReconcileWindow,
 	ctx: MatchContext,
+	known: ReadonlyMap<string, string> = new Map(),
 ): ReconcileMatch<T> {
 	const bank = bankItems.map((item, index) => ({ item, index, used: false }));
 	const record = entries.map((entry, index) => ({ entry, index, used: false }));
@@ -365,6 +381,28 @@ export function reconcileMatch<T extends RecordEntry>(
 			take(p.b, p.e, p.gapDays);
 		}
 	};
+
+	// The lines already known by their id, before anything can take their entry or them.
+	const byId = new Map(record.map((e) => [e.entry.id, e]));
+	const mine = new Map<Rec, Bank[]>();
+	for (const b of bank) {
+		const e = byId.get(known.get(b.item.id) ?? "");
+		if (e === undefined || Math.sign(b.item.amountCents) !== Math.sign(e.entry.amountCents)) continue;
+		mine.set(e, [...(mine.get(e) ?? []), b]);
+	}
+	for (const [e, list] of mine) {
+		if (list.length > 1 && !list.every((b) => b.item.pending)) continue;
+		const day = dayNumber(e.entry.date);
+		e.used = true;
+		for (const b of list) {
+			b.used = true;
+			const gapDays = Math.min(...(days.at(b.index) ?? []).map((d) => Math.abs(d - day)));
+			const pair = { bank: b.item, entry: e.entry, gapDays };
+			if (list.length > 1) matched.push({ ...pair, how: "split", parts: list.length });
+			else if (b.item.amountCents === e.entry.amountCents) matched.push({ ...pair, how: "exact" });
+			else amountDiffers.push({ ...pair, diffCents: b.item.amountCents - e.entry.amountCents });
+		}
+	}
 
 	pass(
 		(item, entry) => item.amountCents === entry.amountCents && sameMerchant(item, entry, ctx),
@@ -422,13 +460,15 @@ export function reconcileMatch<T extends RecordEntry>(
 /**
  * The entries a match can see: those dated within the tolerance of a bank item's days (or of the window), kept in
  * their order. Matching never pairs an entry further away, and `extra` lists only entries inside the window, so the
- * rest only cost time. A household's whole record can be thousands of entries; one run looks at a few weeks.
+ * rest only cost time. A household's whole record can be thousands of entries; one run looks at a few weeks. An entry a
+ * bank item is already known as (`known`) is kept however far off it sits.
  */
 export function entriesInReach<T extends RecordEntry>(
 	bankItems: readonly BankItem[],
 	entries: readonly T[],
 	window: ReconcileWindow,
 	words: BankLineWords,
+	known: ReadonlyMap<string, string> = new Map(),
 ): T[] {
 	const all = [
 		dayNumber(window.from),
@@ -437,9 +477,10 @@ export function entriesInReach<T extends RecordEntry>(
 	];
 	const lo = Math.min(...all) - RECONCILE_TOLERANCE_DAYS;
 	const hi = Math.max(...all) + RECONCILE_TOLERANCE_DAYS;
+	const linked = new Set(bankItems.map((item) => known.get(item.id)));
 	return entries.filter((e) => {
 		const day = dayNumber(e.date);
-		return day >= lo && day <= hi;
+		return (day >= lo && day <= hi) || linked.has(e.id);
 	});
 }
 

@@ -303,7 +303,7 @@ describe("editing a household transaction", () => {
 		expect(await at("2026-12-04")).toBe(before - 3_210);
 	});
 
-	it("keeps the bank's amount on a bank row, and lets a Pending one be set back to Charged by hand", async () => {
+	it("changes the amount on a Pending bank row, and lets it be set back to Charged by hand", async () => {
 		const source = createMockDataSource({ now: demoNow, as: "admin" });
 		const roost = await entryNamed(source, "The Raven's Roost", "2026-12-02");
 		const result = await source.editTransaction(
@@ -317,7 +317,7 @@ describe("editing a household transaction", () => {
 		);
 		expect(result.ok).toBe(true);
 		expect((await statusOn(source, roost.id)).entry).toMatchObject({
-			amountCents: -2_650,
+			amountCents: -100,
 			status: "charged",
 		});
 	});
@@ -563,11 +563,10 @@ describe("removing and Undo", () => {
 		expect(JSON.stringify(source.ledgerAudit())).not.toMatch(/Hardware|32\.10|3210/);
 	});
 
-	it("says why a Pending, a Posted-by-hand and a locked row can't be removed, and writes nothing", async () => {
+	it("says why a Posted-by-hand and a locked row can't be removed, and writes nothing", async () => {
 		const source = createMockDataSource({ now: demoNow, as: "admin" });
 		const before = (await source.ledgerSnapshot()).ledger.entries.length;
 		for (const [note, date] of [
-			["The Raven's Roost", "2026-12-02"],
 			["Fester's Bulb Barn", "2026-11-30"],
 			["Graveside Grocer", "2026-12-01"],
 		] as const) {

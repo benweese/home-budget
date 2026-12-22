@@ -330,7 +330,7 @@ describe("entries", () => {
 	});
 
 	test("are archived, not deleted: archived_at can be set, a DELETE is refused", async () => {
-		const row = entry({ status: "pending" });
+		const row = entry({ status: "posted" });
 		await db.insert(t.entries).values(row);
 		await db.update(t.entries).set({ archivedAt: TS }).where(eq(t.entries.id, row.id));
 		expect((await db.select().from(t.entries).where(eq(t.entries.id, row.id)))[0]?.archivedAt).toBe(TS);
@@ -340,14 +340,16 @@ describe("entries", () => {
 		expect(await failure(() => sqlRun("DELETE FROM entries"))).toMatch(/archived, never deleted/);
 	});
 
-	test("the one delete: a Planned or Charged entry the bank has not confirmed (the Lynx Ledger's Remove)", async () => {
+	test("the one delete: a Planned, Charged or Pending entry the bank has not confirmed (the Lynx Ledger's Remove)", async () => {
 		const planned = entry({ status: "planned" });
 		const charged = entry({ status: "charged" });
+		const pending = entry({ status: "pending" });
 		const posted = entry({ status: "posted", confirmed: true });
 		const unconfirmedPosted = entry({ status: "posted" });
-		await db.insert(t.entries).values([planned, charged, posted, unconfirmedPosted]);
+		await db.insert(t.entries).values([planned, charged, pending, posted, unconfirmedPosted]);
 		await db.delete(t.entries).where(eq(t.entries.id, planned.id));
 		await db.delete(t.entries).where(eq(t.entries.id, charged.id));
+		await db.delete(t.entries).where(eq(t.entries.id, pending.id));
 		for (const row of [posted, unconfirmedPosted]) {
 			expect(await failure(() => db.delete(t.entries).where(eq(t.entries.id, row.id)))).toMatch(
 				/archived, never deleted/,
@@ -398,10 +400,10 @@ describe("no delete path", () => {
 	});
 
 	test("the seed covers every table that has the guard", () => {
-		// Three working tables carry no guard; debt_plans starts empty (its guard test is debt-plans-constraints.test.ts); fund_corrections, plan_deposits, bob_proposals, reconcile_changes and reconcile_undos have no
+		// Four working tables carry no guard (bank_links too); debt_plans starts empty (its guard test is debt-plans-constraints.test.ts); fund_corrections, plan_deposits, bob_proposals, reconcile_changes and reconcile_undos have no
 		// seeded row, so each has its own guard test (fund_corrections below, plan_deposits in plans.test.ts, bob_proposals in
 		// bob/proposals.test.ts, reconcile_changes and reconcile_undos in pull/undo.test.ts); sale_events and reminders start empty (api/sale-events.test.ts, db/reminders-constraints.test.ts).
-		expect(protectedTables).toHaveLength(t.TABLES.length - 11);
+		expect(protectedTables).toHaveLength(t.TABLES.length - 12);
 		expect(t.TABLES.map((x) => getTableName(x))).toEqual(expect.arrayContaining(protectedTables));
 	});
 
