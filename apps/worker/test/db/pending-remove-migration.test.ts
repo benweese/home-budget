@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
 
-// Migration 0057 lets a Pending line be removed and links the bank lines pulls had already added. The test DB is already
+// Migration 0056 lets a Pending line be removed and links the bank lines pulls had already added. The test DB is already
 // migrated, so the backfill statement is run again over rows made here.
 const migration = env.TEST_MIGRATIONS.find((m) => m.name.includes("pending_remove"));
 const run = (sql: string): Promise<unknown> => env.DB.prepare(sql).run();
@@ -12,7 +12,7 @@ const entry = (id: string, status: string, confirmed: number): Promise<unknown> 
 		 VALUES ('${id}', '2026-12-02', -900, '${status}', 'bank', ${String(confirmed)}, 'Line', 'household', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
 	);
 
-describe("migration 0057: a pending line can be removed, and known ones are linked", () => {
+describe("migration 0056: a pending line can be removed, and known ones are linked", () => {
 	test("the database lets a Pending row go and still refuses a Posted one", async () => {
 		await entry("m57-pending", "pending", 0);
 		await entry("m57-posted", "posted", 0);
