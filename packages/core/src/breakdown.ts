@@ -1,5 +1,5 @@
 /**
- * A spending breakdown to send to someone outside the household (MR-510 to MR-512): one fund's spending, or every line that
+ * A spending breakdown to send to someone outside the household (MR-510 to MR-513): one fund's spending, or every line that
  * carries one tag, with its totals. The page draws it and turns it into a PDF, so what is in the report is all that can leave:
  * no balance, no other envelope, no tag, no bank digits, nothing about who in the household did what.
  *
@@ -22,6 +22,7 @@ import {
 import type { ForecastEntry } from "./forecast.ts";
 import type { FindExtra } from "./ledger-find.ts";
 import { textWithLineNote } from "./line-note.ts";
+import { RECEIPT_MATCH_CENTS, type Receipt, type ReceiptFileType } from "./receipts.ts";
 import { NO_ENVELOPE_TAG, noteTags, partCents, tagKey } from "./tags.ts";
 
 export const BREAKDOWN_WORDS = {
@@ -62,6 +63,20 @@ export interface BreakdownLine {
 	readonly partOfLarger: boolean;
 }
 
+/** A checked receipt of one line in the report (MR-513). The words are the line's own, never what was read off the receipt. */
+export interface BreakdownReceipt {
+	readonly id: string;
+	readonly lineId: string;
+	readonly name: string;
+	readonly dayText: string;
+	/** The line's share in the report, signed. */
+	readonly amountCents: number;
+	/** The photo or PDF to attach; null for one typed in by hand. */
+	readonly file: ReceiptFileType | null;
+	/** The receipt covers more than this report does, so its picture shows other spending. */
+	readonly showsMore: boolean;
+}
+
 /** One total, as a size (never negative): the label says which way it went. */
 export interface BreakdownFigure {
 	readonly label: string;
@@ -78,6 +93,8 @@ export interface BreakdownReport {
 	readonly figures: readonly BreakdownFigure[];
 	/** Planned lines in the period: money not spent yet, so they are not in the report. */
 	readonly plannedLeftOut: number;
+	/** In the lines' order. */
+	readonly receipts: readonly BreakdownReceipt[];
 }
 
 export interface BreakdownPage {
@@ -218,6 +235,42 @@ const sizeOf = (lines: readonly BreakdownLine[], kind: BreakdownLineKind): numbe
 
 const periodText = (from: IsoDate, to: IsoDate): string => `${dayText(from)} to ${dayText(to)}`;
 
+/** How much a receipt's picture is about: its total, or its lines and tax when they come to more, as a size. */
+function covers(receipt: Receipt): number {
+	const items = receipt.lines.reduce((sum, l) => sum + l.cents, receipt.taxCents ?? 0);
+	return Math.max(Math.abs(receipt.totalCents ?? 0), Math.abs(items));
+}
+
+/** The receipts of the report's lines (MR-513): confirmed ones only, and none of a line the viewer can't read. */
+function receiptsOf(
+	lines: readonly BreakdownLine[],
+	snapshot: LedgerSnapshot,
+	read: Reader,
+	receipts: readonly Receipt[],
+): BreakdownReceipt[] {
+	const entries = new Map(snapshot.ledger.entries.map((e) => [e.id, e]));
+	const confirmed = receipts
+		.filter((r) => r.status === "confirmed")
+		.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+	return lines.flatMap((line) => {
+		const entry = entries.get(line.id);
+		if (entry === undefined || read(entry).hidden) return [];
+		const own = confirmed.filter((r) => r.entryId === line.id);
+		// Together, since two slips of one charge can each fit under it and still show more than it between them.
+		const together = own.reduce((sum, r) => sum + (r.file === null ? 0 : covers(r)), 0);
+		const showsMore = line.partOfLarger || together > Math.abs(line.amountCents) + RECEIPT_MATCH_CENTS;
+		return own.map((r) => ({
+			id: r.id,
+			lineId: line.id,
+			name: line.name,
+			dayText: line.dayText,
+			amountCents: line.amountCents,
+			file: r.file,
+			showsMore,
+		}));
+	});
+}
+
 type FundEnvelope = Envelope & { readonly cadence: { readonly kind: "custom" } };
 
 const isFund = (envelope: Envelope): envelope is FundEnvelope =>
@@ -230,6 +283,7 @@ function fundReport(
 	fund: FundEnvelope,
 	today: IsoDate,
 	query: BreakdownQuery,
+	receipts: readonly Receipt[],
 ): BreakdownReport {
 	const { start, end, cents: startCents } = fund.cadence;
 	const to = earlier(query.to ?? today, today);
@@ -285,6 +339,7 @@ function fundReport(
 			tally < 0 ? { label: "Over by", cents: -tally } : { label: "Left", cents: tally },
 		],
 		plannedLeftOut,
+		receipts: receiptsOf(lines, snapshot, read, receipts),
 	};
 }
 
@@ -326,6 +381,7 @@ function tagReport(
 	label: string,
 	today: IsoDate,
 	query: BreakdownQuery,
+	receipts: readonly Receipt[],
 ): BreakdownReport | undefined {
 	const to = earlier(query.to ?? today, today);
 	const lines: BreakdownLine[] = [];
@@ -366,6 +422,7 @@ function tagReport(
 			total,
 		],
 		plannedLeftOut,
+		receipts: receiptsOf(lines, snapshot, read, receipts),
 	};
 }
 
@@ -407,6 +464,7 @@ export function breakdownPage(
 	now: Date,
 	query: BreakdownQuery,
 	extras: readonly FindExtra[] = [],
+	receipts: readonly Receipt[] = [],
 ): BreakdownPage {
 	const today = dateInZone(now, snapshot.timeZone);
 	const read = readerOf(snapshot, extras);
@@ -431,10 +489,11 @@ export function breakdownPage(
 	if (pick.kind === "fund") {
 		const fund = funds.find((e) => e.id === pick.id);
 		if (fund === undefined) return { ...page, notFound: true };
-		return { ...page, report: fundReport(snapshot, read, fund, today, query) };
+		return { ...page, report: fundReport(snapshot, read, fund, today, query, receipts) };
 	}
 	const key = tagKey(pick.tag.replace(/^#+/, ""));
 	const label = tags.get(key);
-	const report = label === undefined ? undefined : tagReport(snapshot, read, key, label, today, query);
+	const report =
+		label === undefined ? undefined : tagReport(snapshot, read, key, label, today, query, receipts);
 	return report === undefined ? { ...page, notFound: true } : { ...page, report };
 }

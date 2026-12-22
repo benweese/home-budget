@@ -1,5 +1,5 @@
 /**
- * The spending breakdown on the wire (MR-510 to MR-512): the request (a query string) and its answer. The Worker checks the
+ * The spending breakdown on the wire (MR-510 to MR-513): the request (a query string) and its answer. The Worker checks the
  * request and the page parses the answer; core's `breakdownPage` decides, the wire only carries.
  */
 
@@ -9,9 +9,11 @@ import {
 	type BreakdownLine,
 	type BreakdownPage,
 	type BreakdownQuery,
+	type BreakdownReceipt,
 	type BreakdownReport,
 } from "./breakdown.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { RECEIPT_FILE_TYPES } from "./receipts.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
@@ -73,12 +75,23 @@ const lineSchema: z.ZodType<BreakdownLine> = z.object({
 	partOfLarger: z.boolean(),
 });
 
+const receiptSchema: z.ZodType<BreakdownReceipt> = z.object({
+	id: z.string(),
+	lineId: z.string(),
+	name: z.string(),
+	dayText: z.string(),
+	amountCents: z.number().int(),
+	file: z.enum(RECEIPT_FILE_TYPES).nullable(),
+	showsMore: z.boolean(),
+});
+
 const reportSchema: z.ZodType<BreakdownReport> = z.object({
 	title: z.string(),
 	periodText: z.string(),
 	lines: z.array(lineSchema),
 	figures: z.array(z.object({ label: z.string(), cents: z.number().int() })),
 	plannedLeftOut: z.number().int().min(0),
+	receipts: z.array(receiptSchema),
 });
 
 export const breakdownPageSchema: z.ZodType<BreakdownPage> = z.object({

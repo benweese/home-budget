@@ -18,6 +18,21 @@ export const BREAKDOWN_PAGE_WORDS = {
 	lines: "Lines",
 	noLines: "Nothing was spent in these days.",
 	part: "Part of a larger purchase",
+	attach: "Attach receipt",
+	attachFor: (name: string, day: string, amount: string, n: number, of: number) =>
+		`for ${name}, ${day}, ${amount}${of === 1 ? "" : `, ${String(n)} of ${String(of)}`}`,
+	showsMore: "This receipt shows more than this report is about.",
+	typedReceipt: "Typed-in receipt, no photo to attach",
+	noReceipt: "No checked receipt",
+	attaching: (n: number) =>
+		n === 0
+			? "No receipts will be attached."
+			: `${String(n)} ${n === 1 ? "receipt" : "receipts"} will be attached. A receipt shows everything printed on it, so check each one.`,
+	tooBig: (megabytes: string) => `It is ${megabytes} MB, which may be too big to email.`,
+	unopened: (names: string) => `Couldn't open the receipt for ${names}. Send it separately.`,
+	changed: "Something changed since this was read. Check it, then press Make the PDF again.",
+	recheckFailed: "Couldn't check the lines are still up to date. Check the connection and try again.",
+	receiptFailed: "A receipt couldn't be fetched. Check the connection and try again.",
 	planned: (n: number) =>
 		n === 1
 			? "1 planned line isn't spent yet, so it is left out."
@@ -41,5 +56,9 @@ export const BREAKDOWN_PAGE_WORDS = {
 		cameBack: "A minus sign takes away from what was spent.",
 		returned: "Given back",
 		back: "Money back",
+		receipts: (numbers: string) => `(Receipt ${numbers})`,
+		receipt: (n: number, of: number, name: string) => `Receipt ${String(n)} of ${String(of)}: ${name}`,
+		amount: (day: string, amount: string) => `${day}, ${amount} in this report`,
+		receiptPage: (n: number, of: number) => `Page ${String(n)} of ${String(of)} of this receipt`,
 	},
 } as const;

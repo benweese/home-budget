@@ -1,4 +1,4 @@
-import { demoNow } from "@home-budget/mocks";
+import { demoNow, RECEIPT_PICTURE } from "@home-budget/mocks";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DataSourceError, type DataSource, type Role } from "../../src/data/data-source.ts";
@@ -94,6 +94,60 @@ test("a cleared heading says why the PDF can't be made", async () => {
 	const make = page.getByRole("button", { name: W.make });
 	await expect.element(make).toHaveAttribute("aria-disabled", "true");
 	await expect.element(make).toHaveAccessibleDescription(W.headingEmpty);
+});
+
+test("receipts are listed by line, ticked unless they show more, and go in the PDF", async () => {
+	await page.viewport(320, 700);
+	const from = createMockDataSource({ as: "member", now: demoNow });
+	const added = await from.addTransaction({
+		direction: "out",
+		amountText: "30.00",
+		note: "Toy stall #fester",
+		date: "2026-12-03",
+		private: false,
+		requestId: crypto.randomUUID(),
+	});
+	expect(added.ok).toBe(true);
+	const source: DataSource = {
+		...from,
+		breakdown: async (query) => {
+			const read = await from.breakdown(query);
+			const line = read.report?.lines.at(0);
+			if (read.report === undefined || line === undefined) return read;
+			const receipt = {
+				lineId: line.id,
+				name: line.name,
+				dayText: line.dayText,
+				amountCents: line.amountCents,
+				showsMore: false,
+			};
+			return {
+				...read,
+				report: {
+					...read.report,
+					receipts: [
+						{ ...receipt, id: "a", file: "image/png" as const },
+						{ ...receipt, id: "b", file: "image/png" as const, showsMore: true },
+						{ ...receipt, id: "c", file: null },
+					],
+				},
+			};
+		},
+		receiptFile: () => Promise.resolve({ type: "image/png", data: RECEIPT_PICTURE }),
+	};
+	const root = mount(<BreakdownPage source={source} />);
+	await expect.element(page.getByRole("combobox", { name: W.pick })).toBeVisible();
+	await pick("Fund: Uncle Fester's gift");
+	const boxes = page.getByRole("checkbox", { name: /^Attach receipt for / });
+	await expect.element(boxes.first()).toBeChecked();
+	await expect.element(boxes.nth(1)).not.toBeChecked();
+	expect(boxes.elements()).toHaveLength(2);
+	await expect.element(page.getByText(W.showsMore)).toBeVisible();
+	await expect.element(page.getByText(W.typedReceipt)).toBeVisible();
+	await expect.element(page.getByText(W.attaching(1))).toBeVisible();
+	expect(root.scrollWidth).toBeLessThanOrEqual(320);
+	await page.getByRole("button", { name: W.make }).click();
+	await expect.element(page.getByText(W.ready(2))).toBeVisible();
 });
 
 test("days the wrong way round say so on the last day and hide the report", async () => {

@@ -1,4 +1,9 @@
-import type { BreakdownLine, BreakdownReport } from "@home-budget/core";
+import {
+	breakdownAmountText,
+	type BreakdownLine,
+	type BreakdownReceipt,
+	type BreakdownReport,
+} from "@home-budget/core";
 import { useEffect, useId, useState } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -10,7 +15,9 @@ import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import {
+	attaches,
 	createBreakdownController,
+	EMAIL_MAX_BYTES,
 	rangeError,
 	type BreakdownForm,
 	type LoadState,
@@ -26,13 +33,21 @@ export interface BreakdownViewProps {
 	readonly canShare: boolean;
 	readonly shareError: string;
 	readonly onChoose: (change: Partial<Pick<BreakdownForm, "pick" | "from" | "to">>) => void;
-	readonly onWrite: (change: Partial<Pick<BreakdownForm, "heading" | "includeNotes">>) => void;
+	readonly onWrite: (change: Partial<Pick<BreakdownForm, "heading" | "includeNotes" | "attach">>) => void;
 	readonly onMake: () => void;
 	readonly onShare: () => void;
 	readonly onRetry: () => void;
 }
 
-function Line({ line, includeNotes }: { readonly line: BreakdownLine; readonly includeNotes: boolean }) {
+interface LineProps {
+	readonly line: BreakdownLine;
+	readonly receipts: readonly BreakdownReceipt[];
+	readonly form: BreakdownForm;
+	readonly onAttach: (id: string, attach: boolean) => void;
+}
+
+function Line({ line, receipts, form, onAttach }: LineProps) {
+	const { includeNotes } = form;
 	return (
 		<li class="bd-line">
 			<span class="bd-name">{line.name}</span>
@@ -42,6 +57,32 @@ function Line({ line, includeNotes }: { readonly line: BreakdownLine; readonly i
 			<span class="bd-day">{line.dayText}</span>
 			{includeNotes && line.note !== undefined && <span class="bd-note">{line.note}</span>}
 			{line.partOfLarger && <span class="bd-note">{W.part}</span>}
+			{receipts.length === 0 && line.kind === "spent" && <span class="bd-note">{W.noReceipt}</span>}
+			{receipts.map((receipt, i) =>
+				receipt.file === null ? (
+					<span key={receipt.id} class="bd-note">
+						{W.typedReceipt}
+					</span>
+				) : (
+					<div key={receipt.id} class="bd-attach">
+						<CheckboxField
+							label={W.attach}
+							labelUnseen={W.attachFor(
+								line.name,
+								line.dayText,
+								breakdownAmountText(line.amountCents),
+								i + 1,
+								receipts.length,
+							)}
+							checked={attaches(receipt, form)}
+							onChange={(attach) => {
+								onAttach(receipt.id, attach);
+							}}
+							{...(receipt.showsMore ? { hint: W.showsMore } : {})}
+						/>
+					</div>
+				),
+			)}
 		</li>
 	);
 }
@@ -49,10 +90,12 @@ function Line({ line, includeNotes }: { readonly line: BreakdownLine; readonly i
 /** The report as it will be sent: its totals, then every line. */
 function Preview({
 	report,
-	includeNotes,
+	form,
+	onAttach,
 }: {
 	readonly report: BreakdownReport;
-	readonly includeNotes: boolean;
+	readonly form: BreakdownForm;
+	readonly onAttach: (id: string, attach: boolean) => void;
 }) {
 	const titleId = useId();
 	return (
@@ -75,7 +118,13 @@ function Preview({
 			) : (
 				<ul class="bd-lines">
 					{report.lines.map((line) => (
-						<Line key={line.id} line={line} includeNotes={includeNotes} />
+						<Line
+							key={line.id}
+							line={line}
+							receipts={report.receipts.filter((r) => r.lineId === line.id)}
+							form={form}
+							onAttach={onAttach}
+						/>
 					))}
 				</ul>
 			)}
@@ -162,7 +211,13 @@ export function BreakdownView({
 			/>
 			{report !== undefined && bad === undefined && (
 				<>
-					<Preview report={report} includeNotes={form.includeNotes} />
+					<Preview
+						report={report}
+						form={form}
+						onAttach={(id, attach) => {
+							onWrite({ attach: { ...form.attach, [id]: attach } });
+						}}
+					/>
 					<div class="card bd-send">
 						<TextField
 							label={W.heading}
@@ -180,6 +235,9 @@ export function BreakdownView({
 								onWrite({ includeNotes });
 							}}
 						/>
+						{report.receipts.length > 0 && (
+							<p>{W.attaching(report.receipts.filter((r) => attaches(r, form)).length)}</p>
+						)}
 						<p>{W.check}</p>
 						<Button
 							onPress={onMake}
@@ -191,6 +249,12 @@ export function BreakdownView({
 						<div role="status" class="bd-status">
 							{pdf.kind === "making" && <p>{W.making}</p>}
 							{pdf.kind === "ready" && <p>{W.ready(pdf.pages)}</p>}
+							{pdf.kind === "ready" && pdf.unopened.length > 0 && (
+								<p>{W.unopened(pdf.unopened.join(", "))}</p>
+							)}
+							{pdf.kind === "ready" && pdf.file.size > EMAIL_MAX_BYTES && (
+								<p>{W.tooBig((pdf.file.size / (1024 * 1024)).toFixed(0))}</p>
+							)}
 							{pdf.kind === "failed" && <p>{pdf.message}</p>}
 							{shareError !== "" && <p>{shareError}</p>}
 						</div>

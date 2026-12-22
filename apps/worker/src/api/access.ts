@@ -159,7 +159,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/year-review", access: "any" },
 	// The monthly recap's one read (MR-410 to MR-416): one month against the average of the six before it, and who spent it, built for whoever asks (private amounts shown, names hidden). Member and Admin; see routes/recap.ts.
 	{ method: "GET", path: "/api/recap", access: "any" },
-	// The spending breakdown's one read (MR-510 to MR-512): one fund's or tag's lines to send on, built for whoever asks. Member and Admin; see routes/breakdown.ts.
+	// The spending breakdown's one read (MR-510 to MR-513): one fund's or tag's lines to send on, built for whoever asks. Member and Admin; see routes/breakdown.ts.
 	{ method: "GET", path: "/api/breakdown", access: "any" },
 	// The Envelopes page (MR-130 to MR-133): Member and Admin both read its data and save, close or reopen a custom or fund
 	// envelope (MR-132); no approval step, the audit line names the signed-in person. What stays locked for both (a weekly envelope,

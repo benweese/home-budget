@@ -39,6 +39,26 @@ const FUND: BreakdownReport = {
 		{ label: "Left", cents: 72_044 },
 	],
 	plannedLeftOut: 1,
+	receipts: [
+		{
+			id: "r1",
+			lineId: "1",
+			name: "Sample Toy Shop",
+			dayText: "Nov 5, 2026",
+			amountCents: -4_500,
+			file: "image/jpeg",
+			showsMore: false,
+		},
+		{
+			id: "r2",
+			lineId: "2",
+			name: "Sample Department Store With A Very Long Name That Has To Wrap",
+			dayText: "Nov 20, 2026",
+			amountCents: -123_456,
+			file: "application/pdf",
+			showsMore: true,
+		},
+	],
 };
 
 const TAG: BreakdownReport = {
@@ -71,6 +91,7 @@ const TAG: BreakdownReport = {
 		{ label: "Total", cents: 4_500 },
 	],
 	plannedLeftOut: 0,
+	receipts: [],
 };
 
 const page = (report?: BreakdownReport, over: Partial<BreakdownPage> = {}): BreakdownPage => ({
@@ -108,6 +129,7 @@ const ready = (): PdfState => ({
 	url: "#gallery",
 	file: new File([], "sample-fund-2026-12-03.pdf", { type: "application/pdf" }),
 	pages: 1,
+	unopened: [],
 });
 
 export function breakdownStates(): { readonly title: string; readonly node: ComponentChildren }[] {

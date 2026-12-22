@@ -1023,7 +1023,7 @@ export interface DataSource {
 	 */
 	getRecap(ask?: RecapAsk): Promise<RecapView>;
 	/**
-	 * The spending breakdown's one read (MR-510 to MR-512), both roles: the funds and tags that can be picked and, when one is
+	 * The spending breakdown's one read (MR-510 to MR-513), both roles: the funds and tags that can be picked and, when one is
 	 * asked for, its lines and totals, made by core for the person asking. It reaches back as far as the history does. Rejects with
 	 * {@link DataSourceError} when it can't be read; a pick that isn't offered is an answer (`notFound`), not an error.
 	 */

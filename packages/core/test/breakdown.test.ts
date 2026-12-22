@@ -8,6 +8,7 @@ import {
 	type BreakdownReport,
 	type Envelope,
 	type ForecastEntry,
+	type Receipt,
 	type LedgerEntryFacts,
 	type LedgerSnapshot,
 } from "../src/index.ts";
@@ -693,4 +694,134 @@ describe("a very long name", () => {
 			expect(performance.now() - started).toBeLessThan(1_000);
 		},
 	);
+});
+
+const receipt = (id: string, entryId: string | null, over: Partial<Receipt> = {}): Receipt => ({
+	id,
+	status: "confirmed",
+	store: "Printed store name",
+	receiptNumber: null,
+	boughtOn: d("2026-12-01"),
+	totalCents: 500,
+	taxCents: null,
+	lines: [],
+	entryId,
+	file: "image/jpeg",
+	createdBy: "gomez",
+	updatedAt: "2026-12-01T18:00:00.000Z",
+	...over,
+});
+
+describe("the receipts of a breakdown's lines", () => {
+	const snapshot = snapshotOf([
+		spend("2026-12-01", -500, "Toys", { note: "Toys #vacation" }),
+		spend("2026-12-02", -500, "Candy", { note: "Candy #vacation" }),
+		spend("2026-12-02", -700, "Other", { parts: [] }),
+	]);
+	const receiptsOf = (receipts: readonly Receipt[], pick = { kind: "fund", id: "trip" } as const) =>
+		reportOf(breakdownPage(snapshot, now, { pick }, [], receipts)).receipts;
+
+	it("lists each line's confirmed receipts in the lines' order, named as the line is", () => {
+		const found = receiptsOf([
+			receipt("c", "Candy", { file: "application/pdf" }),
+			receipt("b", "Toys"),
+			receipt("a", "Toys", { file: null }),
+		]);
+		expect(found.map((r) => [r.id, r.lineId, r.name, r.amountCents, r.file, r.showsMore])).toEqual([
+			["a", "Toys", "Toys", -500, null, false],
+			["b", "Toys", "Toys", -500, "image/jpeg", false],
+			["c", "Candy", "Candy", -500, "application/pdf", false],
+		]);
+		expect(found[0]?.dayText).toBe("Dec 1, 2026");
+		expect(JSON.stringify(found)).not.toContain("Printed");
+	});
+
+	it("leaves out an unchecked one, one on a line that isn't in the report and one on no line", () => {
+		expect(
+			receiptsOf([
+				receipt("draft", "Toys", { status: "review" }),
+				receipt("other", "Other"),
+				receipt("loose", null),
+			]),
+		).toEqual([]);
+	});
+
+	it("never takes a receipt of a line the viewer can't read", () => {
+		const hidden = breakdownPage(
+			snapshot,
+			now,
+			{ pick: { kind: "fund", id: "trip" } },
+			[{ id: "Toys", hidden: true, merchant: "x" }],
+			[receipt("b", "Toys")],
+		);
+		expect(reportOf(hidden).receipts).toEqual([]);
+	});
+
+	it.each([
+		["is only part of the report's line", "x #vacation:2", 500, true],
+		["totals more than the line, past the matching slack", "x #vacation", 601, true],
+		["totals a little more than the line", "x #vacation", 600, false],
+		["has no total", "x #vacation", null, false],
+	])("says a receipt shows more when it %s", (_why, note, totalCents, showsMore) => {
+		const report = reportOf(
+			breakdownPage(
+				snapshotOf([spend("2026-12-01", -500, "a", { note, parts: [] })]),
+				now,
+				{ pick: { kind: "tag", tag: "vacation" } },
+				[],
+				[receipt("r", "a", { totalCents })],
+			),
+		);
+		expect(report.receipts.map((r) => r.showsMore)).toEqual([showsMore]);
+	});
+});
+
+describe("what a receipt shows", () => {
+	const shows = (receipts: readonly Receipt[]) =>
+		reportOf(
+			breakdownPage(
+				snapshotOf([spend("2026-12-01", -3_000, "a")]),
+				now,
+				{ pick: { kind: "fund", id: "trip" } },
+				[],
+				receipts,
+			),
+		).receipts.map((r) => r.showsMore);
+	const items = (...cents: number[]) => cents.map((c) => ({ description: "item", cents: c }));
+
+	it("counts its lines and tax, not only the total typed", () => {
+		expect(shows([receipt("r", "a", { totalCents: 3_000, lines: items(8_000) })])).toEqual([true]);
+		expect(shows([receipt("r", "a", { totalCents: 3_000, lines: items(2_800), taxCents: 301 })])).toEqual([
+			true,
+		]);
+		expect(shows([receipt("r", "a", { totalCents: 3_000, lines: items(2_800), taxCents: 300 })])).toEqual([
+			false,
+		]);
+	});
+
+	it("says a part of a purchase shows more even with no total to go by", () => {
+		const report = reportOf(
+			breakdownPage(
+				snapshotOf([spend("2026-12-01", -500, "a", { note: "x #vacation:2", parts: [] })]),
+				now,
+				{ pick: { kind: "tag", tag: "vacation" } },
+				[],
+				[receipt("r", "a", { totalCents: null })],
+			),
+		);
+		expect(report.receipts.map((r) => r.showsMore)).toEqual([true]);
+	});
+
+	it("counts an exchange or a return by its size", () => {
+		expect(shows([receipt("r", "a", { totalCents: -8_000 })])).toEqual([true]);
+	});
+
+	it("counts two receipts of one line together", () => {
+		expect(
+			shows([receipt("r", "a", { totalCents: 3_000 }), receipt("s", "a", { totalCents: 2_500 })]),
+		).toEqual([true, true]);
+		expect(
+			shows([receipt("r", "a", { totalCents: 1_600 }), receipt("s", "a", { totalCents: 1_400 })]),
+		).toEqual([false, false]);
+	});
 });

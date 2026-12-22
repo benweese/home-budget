@@ -8491,7 +8491,7 @@ describe("receipts (MR-502 to MR-506)", () => {
 	});
 });
 
-describe("Spending breakdown (MR-510 to MR-512)", () => {
+describe("Spending breakdown (MR-510 to MR-513)", () => {
 	const now = new Date("2026-12-03T15:00:00Z");
 	const line = (
 		id: string,
@@ -8556,6 +8556,27 @@ describe("Spending breakdown (MR-510 to MR-512)", () => {
 			["Came back", 500],
 			["Total", 2_500],
 		]);
+	});
+
+	rule("MR-513", "a line's checked receipts come with it; one that shows more says so", () => {
+		const [first] = receiptFixtures("list");
+		if (first === undefined) throw new Error("no receipt");
+		const entries = [
+			fester("toy", "2026-11-05", -3_250, "Toy #fester"),
+			line("boots", "2026-11-06", -5_000, "Boots #sandals:30"),
+		];
+		const receipts = [
+			{ ...first, entryId: "toy" },
+			{ ...first, id: "draft", status: "review" as const, entryId: "toy" },
+			{ ...first, id: "boot", entryId: "boots" },
+		];
+		const found = (pick: BreakdownPick) =>
+			breakdownPage(snapshotWith(entries), now, { pick }, [], receipts).report?.receipts.map((r) => [
+				r.id,
+				r.showsMore,
+			]);
+		expect(found({ kind: "fund", id: "fester" })).toEqual([["receipt-toys", false]]);
+		expect(found({ kind: "tag", tag: "sandals" })).toEqual([["boot", true]]);
 	});
 
 	rule("MR-512", "no tag and no card digits leave, and a minus marks money that came back", () => {

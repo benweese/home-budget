@@ -86,3 +86,7 @@
 	flex-wrap: wrap;
 	gap: var(--hb-space-3);
 }
+
+.bd-attach {
+	grid-column: 1 / -1;
+}
