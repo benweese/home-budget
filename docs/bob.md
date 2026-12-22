@@ -130,7 +130,7 @@ differs is the asker's _view_, never the tool list:
 - `can_i_spend` calls `partnerCheck` and says "The check says yes / ask Gomez / no". It echoes the amount, never text the
   asker typed, and says nothing was added or moved.
 
-## Taxes (MR-488)
+## Taxes (MR-490)
 
 The `taxes` tool (`packages/core/src/bob/tax-tool.ts`) reads the Taxes page back: the year's counts and appointment, the forms not yet
 entered, what the return came to, and the reminders. Topics are `overview` (default), `forms`, `result` and `reminders`; a model's topic is
@@ -145,7 +145,7 @@ the page's own (`explain` is false: a form's name is typed by the household).
   that is a taxes chip's wording, so no advice, other tool or write can ride on it. To answer a new way of asking, add it to the chip's `also`.
 - **Where it is wired.** Chips and typed questions in the app and in Discord (`/bob` calls the same `askBob`); the demo answers the chips from
   the Taxes mock. Only the newest tax year is read.
-- **The tests:** `packages/core/test/bob-taxes-tool.test.ts` (worked facts, who sees what, the refusal table), the golden fixture MR-488
+- **The tests:** `packages/core/test/bob-taxes-tool.test.ts` (worked facts, who sees what, the refusal table), the golden fixture MR-490
   and `apps/worker/test/bob/taxes.test.ts` (the real D1 rows, both people, Discord).
 
 ## Year in review questions, with no model (MR-301)

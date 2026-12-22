@@ -1,5 +1,5 @@
 /**
- * The Taxes page in Bob (MR-488): a suggested question, one of its other wordings or a model's pick is answered from the page's own
+ * The Taxes page in Bob (MR-490): a suggested question, one of its other wordings or a model's pick is answered from the page's own
  * sentences, built for the asker from the real rows. Both people hear the checklist and the typed result and never a number from a
  * form; a question that asks for advice is still turned away; Discord's guest reads the same as a Member.
  */

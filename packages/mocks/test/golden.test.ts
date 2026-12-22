@@ -8350,7 +8350,7 @@ describe("free-form reminders (MR-471 to MR-475)", () => {
 	);
 });
 
-describe("Bob and the taxes (MR-488)", () => {
+describe("Bob and the taxes (MR-490)", () => {
 	const asker = (who: "gomez" | "morticia") =>
 		({ id: who, name: who, role: who === "gomez" ? "admin" : "member" }) as const;
 	const say = (
@@ -8370,7 +8370,7 @@ describe("Bob and the taxes (MR-488)", () => {
 	};
 
 	rule(
-		"MR-488",
+		"MR-490",
 		"Bob reads the Taxes page back in its own words: the checklist and the typed result for both people, never a number from a form",
 		() => {
 			// The Addams' 2025 year: 9 forms (3 expected, 2 received, 4 entered), the appointment on Dec 12, nothing typed yet.

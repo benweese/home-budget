@@ -1,5 +1,5 @@
 /**
- * Bob's `taxes` tool (MR-488): the Taxes page's own sentences, said as Bob's facts. It reads the `TaxesPage` the Worker built for the
+ * Bob's `taxes` tool (MR-490): the Taxes page's own sentences, said as Bob's facts. It reads the `TaxesPage` the Worker built for the
  * asker (`taxesPage`, the same function the page reads) and only words what is already in it: the counts, the appointment, the typed
  * result, the forms still to come in and the reminders. No tax is worked out here and no figure is made.
  *
