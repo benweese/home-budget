@@ -58,6 +58,7 @@ export function insightsInputOf(
 						source: entry.source,
 						confirmed: entry.confirmed,
 						...(entry.movementKind === undefined ? {} : { movement: true }),
+						...(entry.movementKind === "savings in" ? { savingsIn: true } : {}),
 						...(entry.privateBy === undefined ? {} : { privateBy: entry.privateBy }),
 						// A person's note is read for tag counts only (MR-270); a line the viewer may not read carries none.
 						...(!hasUserNote(entry) || privacy.entryHidden(entry.id)

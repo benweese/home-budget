@@ -9,13 +9,17 @@ import { PRIVATE_ENVELOPE_NAME, NO_ENVELOPE_ROW_ID, NO_ENVELOPE_ROW_NAME } from 
 import { UNNAMED_STORE_KEY, type SpendLine } from "../insights/lines.ts";
 import { compareText, wholePercent } from "../insights/words.ts";
 import { formatMoney } from "../format.ts";
+import { isWithheldFrom } from "../ledger.ts";
 import { distinctEntries, inRange, sumCents, type YearContext } from "./context.ts";
 import {
 	YEAR_TOP_MERCHANTS,
+	YEAR_TOP_SAVINGS_REASONS,
 	type YearEnvelopeRow,
 	type YearFundRow,
 	type YearFunds,
 	type YearMerchants,
+	type YearSavingsReasonRow,
+	type YearSavingsReasons,
 } from "./types.ts";
 
 /** Lines grouped by a key. */
@@ -168,4 +172,76 @@ function fundsSentence(ctx: YearContext, rows: readonly YearFundRow[], netCents:
 				? `${formatMoney(-netCents)} more came out than went in`
 				: "what went in matched what came out";
 	return `The funds had ${formatMoney(put)} put in and ${formatMoney(out)} spent or given back ${ctx.history.coverText}: ${net}.`;
+}
+
+/**
+ * D. Why money came out of savings (MR-402): the period's "Savings in" lines (money in), grouped by the optional reason written on
+ * each. Reasons that differ only in case or spacing are one row, shown as first written. A line with no reason is counted apart,
+ * and another person's Private line is counted as money and never named (its reason never reaches here). Reads only what a person
+ * wrote: nothing is guessed, and no money moves.
+ */
+export function savingsReasons(ctx: YearContext): YearSavingsReasons {
+	const { input, from, to } = ctx;
+	const facts = new Map(input.entryFacts.map((f) => [f.entryId, f]));
+	const groups = new Map<string, { reason: string; cents: number; count: number }>();
+	let noReason = { cents: 0, count: 0 };
+	let hidden = { cents: 0, count: 0 };
+	for (const entry of input.entries) {
+		const fact = facts.get(entry.id);
+		if (
+			fact?.savingsIn !== true ||
+			entry.amountCents <= 0 ||
+			entry.status === "planned" ||
+			!inRange(entry.date, from, to)
+		)
+			continue;
+		const cents = entry.amountCents;
+		const reason = (fact.userNote ?? "").replace(/\s+/gu, " ").trim();
+		if (isWithheldFrom(fact, input.viewerId))
+			hidden = { cents: hidden.cents + cents, count: hidden.count + 1 };
+		else if (reason === "") noReason = { cents: noReason.cents + cents, count: noReason.count + 1 };
+		else {
+			const key = reason.toLowerCase();
+			const row = groups.get(key);
+			if (row === undefined) groups.set(key, { reason, cents, count: 1 });
+			else groups.set(key, { ...row, cents: row.cents + cents, count: row.count + 1 });
+		}
+	}
+	const totalCents = noReason.cents + hidden.cents + [...groups.values()].reduce((t, g) => t + g.cents, 0);
+	const count = noReason.count + hidden.count + [...groups.values()].reduce((t, g) => t + g.count, 0);
+	const ranked = [...groups.values()].sort((a, b) => b.cents - a.cents || compareText(a.reason, b.reason));
+	const top = ranked.slice(0, YEAR_TOP_SAVINGS_REASONS);
+	const rest = ranked.slice(YEAR_TOP_SAVINGS_REASONS);
+	const rows = top.map((g): YearSavingsReasonRow => ({
+		...g,
+		sharePercent: wholePercent(g.cents, totalCents),
+	}));
+	return {
+		rows,
+		otherCents: rest.reduce((t, g) => t + g.cents, 0),
+		otherCount: rest.reduce((t, g) => t + g.count, 0),
+		noReasonCents: noReason.cents,
+		noReasonCount: noReason.count,
+		privateCents: hidden.cents,
+		privateCount: hidden.count,
+		totalCents,
+		count,
+		sentence: savingsReasonsSentence(ctx, rows, totalCents, count),
+	};
+}
+
+function savingsReasonsSentence(
+	ctx: YearContext,
+	rows: readonly YearSavingsReasonRow[],
+	totalCents: number,
+	count: number,
+): string {
+	if (count === 0) return `No money came out of savings ${ctx.history.coverText}.`;
+	const times = count === 1 ? "once" : `${String(count)} times`;
+	const first = rows.at(0);
+	const lead =
+		first === undefined
+			? ""
+			: ` The biggest reason written was ${first.reason}, ${formatMoney(first.cents)}.`;
+	return `${formatMoney(totalCents)} came out of savings ${times} ${ctx.history.coverText}.${lead}`;
 }

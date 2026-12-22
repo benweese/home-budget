@@ -7,7 +7,7 @@
 
 import { allInsights } from "./insights.ts";
 import { yearContext } from "./context.ts";
-import { envelopeRows, funds, merchants } from "./sections.ts";
+import { envelopeRows, funds, merchants, savingsReasons } from "./sections.ts";
 import { distinctEntries, roundDiv, sumCents } from "./context.ts";
 import {
 	LEAK_PACE_MIN_DAYS,
@@ -31,6 +31,7 @@ export function buildYearReview(input: YearReviewInput, options: YearReviewOptio
 		byEnvelope: envelopeRows(ctx),
 		merchants: merchants(ctx),
 		funds: funds(ctx),
+		savingsReasons: savingsReasons(ctx),
 		insights: allInsights(ctx),
 	};
 }
