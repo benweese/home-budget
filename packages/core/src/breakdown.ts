@@ -92,40 +92,57 @@ export interface BreakdownPage {
 
 // A name may go to a stranger, so anything shaped like a number of the household's goes, in this order. The price of being
 // careful is that a model or room number of four digits goes too; a year on its own stays.
+// Every pattern here must stay linear however long the text is: nothing open-ended that can fail after it, no `\S*` hunt.
 /** A `#tag` wherever it sits, with the amount or word after its `:`. */
-// eslint-disable-next-line security/detect-unsafe-regex -- optional groups after a required word, on one short line
-const ANY_TAG = /#+[\p{L}\p{N}_-]+(?::(?:\s*\$?\p{Nd}[\p{Nd}.,]*|\S*))?/gu;
-const EMAIL = /\S+@\S+/gu;
+// eslint-disable-next-line security/detect-unsafe-regex -- optional groups after a required `#`, on one short line
+const ANY_TAG = /#[\p{L}\p{N}_-]+(?::(?:\s*\$?\p{Nd}[\p{Nd}.,]*|\S*))?/gu;
 /** A card or account word and its figure: "Card 13", "Acct ending: 987", "VISA 2024". */
 const NAMED_DIGITS =
 	// eslint-disable-next-line security/detect-unsafe-regex -- bounded separators and repeats
 	/\b(?:card|acct|account|ending|ends|visa|mastercard|debit|routing|checking|savings)\b[^\p{L}\p{N}]{0,5}(?:(?:ending|in|no|number)[^\p{L}\p{N}]{1,5}){0,3}\p{Nd}{3,}/giu;
 /** Three digits or more behind a mask: "*482", "x-123", "XXXX 123", "...123". */
-const MASKED_DIGITS = /(?:\bx{2,}[\s-]*|\bx-?|[*#•·…]+\s*|\.{2,}\s*)\p{Nd}{3,}/giu;
-/** Groups of digits with marks between them (a phone or card number): taken out when they add up to seven or more. */
-// eslint-disable-next-line security/detect-unsafe-regex -- a separator of one or two between digit runs, on one short line
-const SPACED_DIGITS = /\p{Nd}+(?:[\s.\-–/()]{1,2}\p{Nd}+)+/gu;
-/** A word holding four digits in a row. */
-const LONG_DIGITS = /\S*\p{Nd}{4}\S*/gu;
+const MASKED_DIGITS = /(?:\bx{2,20}[\s-]{0,3}|\bx-?|[*#•·…]{1,20}\s{0,3}|\.{2,20}\s{0,3})\p{Nd}{3,}/giu;
+/** Runs of digits and the marks between them (a phone or card number): taken out when they add up to seven or more. */
+// eslint-disable-next-line security/detect-unsafe-regex -- nothing required after the repeat, so it never backs up
+const SPACED_DIGITS = /\p{Nd}+(?:[\s.\-–/()]{1,2}\p{Nd}+)*/gu;
+const FOUR_DIGITS = /\p{Nd}{4}/u;
 const YEAR = /^\(?(?:19|20)\d\d[),.:;!?]*$/u;
-/** A mask left with its digits gone. */
-const BARE_MASK = /(?<![\p{L}\p{N}])(?:x{3,}|[*•]+)(?![\p{L}\p{N}])/giu;
+/** A mask left with its digits gone, once the punctuation around it is off. */
+const BARE_MASK = /^(?:x{3,}|[*•]+)$/iu;
+/** What is left hanging at either end once something was taken out. */
+const LOOSE_END = /[\s,:;/|*#•–—-]/u;
 
 const digitCount = (text: string): number => text.replace(/\P{Nd}/gu, "").length;
 
+/** A word that goes whole: an email address, four digits in a row (not a year) or a mask on its own. */
+const goes = (word: string): boolean =>
+	word.includes("@") ||
+	(FOUR_DIGITS.test(word) && !YEAR.test(word)) ||
+	BARE_MASK.test(word.replace(/[^\p{L}\p{N}*•]/gu, ""));
+
+const without = (text: string): string =>
+	text
+		.split(/\s+/u)
+		.filter((word) => !goes(word))
+		.join(" ");
+
+function trimLooseEnds(text: string): string {
+	let start = 0;
+	let end = text.length;
+	while (start < end && LOOSE_END.test(text.charAt(start))) start += 1;
+	while (end > start && LOOSE_END.test(text.charAt(end - 1))) end -= 1;
+	return text.slice(start, end);
+}
+
 /** Words that may leave the household: every `#tag`, email and number shaped like a card, account or phone taken out. */
 export function breakdownName(text: string): string {
-	return text
+	const marked = text
 		.normalize("NFKC")
 		.replace(ANY_TAG, " ")
-		.replace(EMAIL, " ")
 		.replace(NAMED_DIGITS, " ")
 		.replace(MASKED_DIGITS, " ")
-		.replace(SPACED_DIGITS, (run) => (digitCount(run) >= 7 ? " " : run))
-		.replace(LONG_DIGITS, (word) => (YEAR.test(word) ? word : " "))
-		.replace(BARE_MASK, " ")
-		.replace(/\s+/gu, " ")
-		.replace(/^[\s,:;/|*#•–—-]+|[\s,:;/|*#•–—-]+$/gu, "");
+		.replace(SPACED_DIGITS, (run) => (digitCount(run) >= 7 ? " " : run));
+	return trimLooseEnds(without(marked).replace(/#+/gu, ""));
 }
 
 /** A line's amount as the PDF writes it: what was spent, with a minus for money that came back (MR-512). */

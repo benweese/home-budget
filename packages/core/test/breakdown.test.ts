@@ -682,3 +682,15 @@ describe("where the line is drawn", () => {
 		expect(report.periodText).toBe("Nov 1, 2026 to Nov 1, 2026");
 	});
 });
+
+describe("a very long name", () => {
+	it.each(["#", "*", ".", "1", "1 ", "x", "a", "-", " #", "•a"])(
+		"made of %j over and over is cleaned quickly",
+		(piece) => {
+			const text = `${piece.repeat(60_000)}!`;
+			const started = performance.now();
+			breakdownName(text);
+			expect(performance.now() - started).toBeLessThan(1_000);
+		},
+	);
+});
