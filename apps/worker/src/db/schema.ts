@@ -992,10 +992,15 @@ export const christmasGifts = sqliteTable(
 		year: integer("year").notNull(),
 		recipient: text("recipient").notNull(),
 		item: text("item").notNull(),
-		plannedCents: integer("planned_cents").notNull(),
+		/** A JSON array of web addresses (MR-496). */
+		links: text("links").notNull().default("[]"),
+		plannedCents: integer("planned_cents"),
 		actualCents: integer("actual_cents"),
-		buyer: text("buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>().notNull(),
+		buyer: text("buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>(),
+		store: text("store"),
 		purchasedOn: text("purchased_on"),
+		wrapped: bool("wrapped").notNull().default(false),
+		sent: bool("sent").notNull().default(false),
 		note: text("note"),
 		fundId: text("fund_id").references(() => envelopes.id),
 		createdBy: text("created_by")
@@ -1010,13 +1015,19 @@ export const christmasGifts = sqliteTable(
 		check("christmas_gifts_item", sql`length(trim(${t.item})) BETWEEN 1 AND 120`),
 		check(
 			"christmas_gifts_planned",
-			sql`${wholeCents(t.plannedCents)} AND ${t.plannedCents} BETWEEN 1 AND 100000000`,
+			sql`${wholeCents(t.plannedCents)} AND (${t.plannedCents} IS NULL OR ${t.plannedCents} BETWEEN 1 AND 100000000)`,
 		),
+		check(
+			"christmas_gifts_links",
+			sql`json_valid(${t.links}) AND json_type(${t.links}) = 'array' AND json_array_length(${t.links}) <= 10`,
+		),
+		check("christmas_gifts_store", sql`${t.store} IS NULL OR length(trim(${t.store})) BETWEEN 1 AND 60`),
+		check("christmas_gifts_ticks", sql`${isFlag(t.wrapped)} AND ${isFlag(t.sent)}`),
 		check(
 			"christmas_gifts_actual",
 			sql`${wholeCents(t.actualCents)} AND (${t.actualCents} IS NULL OR ${t.actualCents} BETWEEN 1 AND 100000000)`,
 		),
-		check("christmas_gifts_buyer", oneOf(t.buyer, CHRISTMAS_BUYERS)),
+		check("christmas_gifts_buyer", sql`${t.buyer} IS NULL OR ${oneOf(t.buyer, CHRISTMAS_BUYERS)}`),
 		check("christmas_gifts_purchased_on", isoDate(t.purchasedOn)),
 		check(
 			"christmas_gifts_actual_needs_purchase",
@@ -1072,6 +1083,133 @@ export const christmasSeasons = sqliteTable(
 		check("christmas_seasons_year", sql`${t.year} BETWEEN 2020 AND 2100`),
 		check("christmas_seasons_closed_on", sql`${t.closedOn} IS NOT NULL AND ${isoDate(t.closedOn)}`),
 		check("christmas_seasons_closed_at", isoTimestamp(t.closedAt)),
+	],
+);
+
+/**
+ * People listed by name on a season's list, with or without gifts (MR-498). Removed ones are archived. Triggers: migration 0054's.
+ */
+export const christmasPeople = sqliteTable(
+	"christmas_people",
+	{
+		id: text("id").primaryKey(),
+		year: integer("year").notNull(),
+		name: text("name").notNull(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("christmas_people_year", sql`${t.year} BETWEEN 2020 AND 2100`),
+		check("christmas_people_name", sql`length(trim(${t.name})) BETWEEN 1 AND 60`),
+		check("christmas_people_created_at", isoTimestamp(t.createdAt)),
+		check("christmas_people_archived_at", isoTimestamp(t.archivedAt)),
+		index("christmas_people_year_idx").on(t.year, t.id),
+	],
+);
+
+/**
+ * The Christmas card list (MR-499), a standing list that is not tied to a season. `address` is personal data: it is never put in an
+ * audit line or a log. `sent_year` is the last Christmas the card was sent for. Triggers: migration 0054's.
+ */
+export const christmasCards = sqliteTable(
+	"christmas_cards",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		delivery: text("delivery").$type<"email" | "shipping">().notNull(),
+		address: text("address"),
+		fromBuyer: text("from_buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>(),
+		note: text("note"),
+		sentYear: integer("sent_year"),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("christmas_cards_name", sql`length(trim(${t.name})) BETWEEN 1 AND 80`),
+		check(
+			"christmas_cards_delivery",
+			sql`${t.delivery} IS NOT NULL AND ${t.delivery} IN ('email', 'shipping')`,
+		),
+		check(
+			"christmas_cards_address",
+			sql`${t.address} IS NULL OR length(trim(${t.address})) BETWEEN 1 AND 200`,
+		),
+		check("christmas_cards_from", sql`${t.fromBuyer} IS NULL OR ${oneOf(t.fromBuyer, CHRISTMAS_BUYERS)}`),
+		check("christmas_cards_note", sql`${t.note} IS NULL OR length(trim(${t.note})) BETWEEN 1 AND 200`),
+		check("christmas_cards_sent_year", sql`${t.sentYear} IS NULL OR ${t.sentYear} BETWEEN 2020 AND 2100`),
+		check("christmas_cards_created_at", isoTimestamp(t.createdAt)),
+		check("christmas_cards_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/** A season's receipts, typed by hand (MR-500). No file is kept. Triggers: migration 0054's. */
+export const christmasReceipts = sqliteTable(
+	"christmas_receipts",
+	{
+		id: text("id").primaryKey(),
+		year: integer("year").notNull(),
+		item: text("item").notNull(),
+		store: text("store"),
+		number: text("number"),
+		totalCents: integer("total_cents").notNull(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("christmas_receipts_year", sql`${t.year} BETWEEN 2020 AND 2100`),
+		check("christmas_receipts_item", sql`length(trim(${t.item})) BETWEEN 1 AND 120`),
+		check("christmas_receipts_store", sql`${t.store} IS NULL OR length(trim(${t.store})) BETWEEN 1 AND 60`),
+		check(
+			"christmas_receipts_number",
+			sql`${t.number} IS NULL OR length(trim(${t.number})) BETWEEN 1 AND 60`,
+		),
+		check(
+			"christmas_receipts_total",
+			sql`${wholeCents(t.totalCents)} AND ${t.totalCents} BETWEEN 1 AND 100000000`,
+		),
+		check("christmas_receipts_created_at", isoTimestamp(t.createdAt)),
+		check("christmas_receipts_archived_at", isoTimestamp(t.archivedAt)),
+		index("christmas_receipts_year_idx").on(t.year, t.id),
+	],
+);
+
+/** A season's December plans (MR-501): a day of December, an optional time and what. Triggers: migration 0054's. */
+export const christmasPlans = sqliteTable(
+	"christmas_plans",
+	{
+		id: text("id").primaryKey(),
+		year: integer("year").notNull(),
+		day: integer("day").notNull(),
+		time: text("time"),
+		what: text("what").notNull(),
+		done: bool("done").notNull().default(false),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("christmas_plans_year", sql`${t.year} BETWEEN 2020 AND 2100`),
+		check("christmas_plans_day", sql`typeof(${t.day}) = 'integer' AND ${t.day} BETWEEN 1 AND 31`),
+		check(
+			"christmas_plans_time",
+			sql`${t.time} IS NULL OR (${t.time} GLOB '[0-2][0-9]:[0-5][0-9]' AND ${t.time} < '24')`,
+		),
+		check("christmas_plans_what", sql`length(trim(${t.what})) BETWEEN 1 AND 120`),
+		check("christmas_plans_done", isFlag(t.done)),
+		check("christmas_plans_created_at", isoTimestamp(t.createdAt)),
+		check("christmas_plans_archived_at", isoTimestamp(t.archivedAt)),
+		index("christmas_plans_year_idx").on(t.year, t.id),
 	],
 );
 
@@ -1626,6 +1764,10 @@ export const TABLES = [
 	christmasSeasons,
 	christmasBudgets,
 	christmasGifts,
+	christmasPeople,
+	christmasCards,
+	christmasReceipts,
+	christmasPlans,
 	accounts,
 	reconcileRuns,
 	pullLog,

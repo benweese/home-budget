@@ -98,6 +98,10 @@ import type {
 	ChristmasBudgetResult,
 	ChristmasCloseBody,
 	ChristmasCloseResult,
+	ChristmasEntryBody,
+	ChristmasEntryRemoveBody,
+	ChristmasEntryRemoveResult,
+	ChristmasEntryResult,
 	ChristmasRemoveBody,
 	ChristmasRemoveResult,
 	ChristmasSaveBody,
@@ -688,6 +692,13 @@ export interface DataSource {
 	setChristmasBudget(body: ChristmasBudgetBody): Promise<ChristmasBudgetResult>;
 	/** Closes a year (admin only; a Member's call rejects with {@link DataSourceError} status 403): bought gifts stay, the rest are archived. */
 	closeChristmasYear(body: ChristmasCloseBody): Promise<ChristmasCloseResult>;
+	/**
+	 * Adds to one of the other Christmas lists (MR-498: a person by name). A refusal, a full list or a closed year is an answer, never a
+	 * rejection; one request id per press.
+	 */
+	saveChristmasEntry(body: ChristmasEntryBody): Promise<ChristmasEntryResult>;
+	/** Removes (archives) an entry of one of those lists. */
+	removeChristmasEntry(id: string, body: ChristmasEntryRemoveBody): Promise<ChristmasEntryRemoveResult>;
 	/** The household's free-form reminders (both roles, MR-471 to MR-474) and the household's day: the page, the sidebar's count. */
 	reminders(): Promise<RemindersData>;
 	/**

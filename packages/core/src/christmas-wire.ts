@@ -18,8 +18,17 @@ import {
 	type ChristmasField,
 	type ChristmasFund,
 	type ChristmasGift,
+	CHRISTMAS_STORE_MAX,
 	type ChristmasSaveRequest,
 } from "./christmas.ts";
+import {
+	CHRISTMAS_LISTS,
+	type ChristmasEntry,
+	type ChristmasList,
+	type ChristmasPerson,
+} from "./christmas-entry.ts";
+import { CHRISTMAS_LINK_MAX, CHRISTMAS_LINKS_MAX } from "./christmas-links.ts";
+import type { ChristmasEntryField } from "./christmas-lists.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
@@ -31,6 +40,10 @@ const buyerSchema = z.enum(CHRISTMAS_BUYERS);
 const yearSchema = z.number().int().min(CHRISTMAS_FIRST_YEAR).max(CHRISTMAS_LAST_YEAR);
 // The same bound as MAX_REQUEST_CENTS in wire.ts (which re-exports this file, so it can't be imported back).
 const cents = z.number().int().min(0).max(1_000_000_000);
+const idSchema = z.string().min(1).max(64);
+const linksSchema = z.array(z.string().max(CHRISTMAS_LINK_MAX)).max(CHRISTMAS_LINKS_MAX);
+// A basis holds the fields it was made from, the links included.
+const basisSchema = z.string().min(1).max(40_000);
 const fieldSchema = z.enum(CHRISTMAS_FIELD_ORDER as [ChristmasField, ...ChristmasField[]]);
 
 export const christmasGiftSchema: z.ZodType<ChristmasGift> = z.object({
@@ -44,10 +57,19 @@ export const christmasGiftSchema: z.ZodType<ChristmasGift> = z.object({
 		.string()
 		.min(1)
 		.max(CHRISTMAS_ITEM_MAX * 2),
-	plannedCents: cents,
+	links: linksSchema,
+	plannedCents: z.exactOptional(cents),
 	actualCents: z.exactOptional(cents),
-	buyer: buyerSchema,
+	buyer: z.exactOptional(buyerSchema),
+	store: z.exactOptional(
+		z
+			.string()
+			.min(1)
+			.max(CHRISTMAS_STORE_MAX * 2),
+	),
 	purchasedOn: z.exactOptional(isoDay),
+	wrapped: z.boolean(),
+	sent: z.boolean(),
 	note: z.exactOptional(
 		z
 			.string()
@@ -65,6 +87,15 @@ const fundSchema: z.ZodType<ChristmasFund> = z.object({
 	name: z.string().min(1).max(200),
 });
 
+const personSchema: z.ZodType<ChristmasPerson> = z.object({
+	id: idSchema,
+	year: yearSchema,
+	name: z
+		.string()
+		.min(1)
+		.max(CHRISTMAS_RECIPIENT_MAX * 2),
+});
+
 /** What the page reads for one season. */
 export const christmasDataSchema: z.ZodType<ChristmasData> = z.object({
 	today: isoDay,
@@ -72,6 +103,7 @@ export const christmasDataSchema: z.ZodType<ChristmasData> = z.object({
 	years: z.array(yearSchema).max(200),
 	closedOn: z.exactOptional(isoDay),
 	gifts: z.array(christmasGiftSchema).max(1_000),
+	people: z.array(personSchema).max(1_000),
 	budgets: z.array(budgetSchema).max(4),
 	funds: z.array(fundSchema).max(200),
 	viewerRole: z.enum(["admin", "member"]),
@@ -88,14 +120,19 @@ export interface ChristmasSaveBody extends ChristmasSaveRequest {
 export const christmasSaveBodySchema: z.ZodType<ChristmasSaveBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	id: z.exactOptional(z.string().min(1).max(64)),
-	basis: z.exactOptional(z.string().min(1).max(2_000)),
+	basis: z.exactOptional(basisSchema),
 	year: yearSchema,
 	recipient: z.string().max(CHRISTMAS_RECIPIENT_MAX * 2),
 	item: z.string().max(CHRISTMAS_ITEM_MAX * 2),
-	plannedCents: cents,
+	// Longer than core allows, so a bad address comes back as core's words on the field, not as a bare 400.
+	links: z.array(z.string().max(CHRISTMAS_LINK_MAX * 2)).max(CHRISTMAS_LINKS_MAX * 2),
+	plannedCents: z.union([cents, z.null()]),
 	actualCents: z.union([cents, z.null()]),
-	buyer: buyerSchema,
+	buyer: z.union([buyerSchema, z.null()]),
+	store: z.union([z.string().max(CHRISTMAS_STORE_MAX * 2), z.null()]),
 	purchasedOn: z.union([isoDay, z.null()]),
+	wrapped: z.boolean(),
+	sent: z.boolean(),
 	note: z.union([z.string().max(CHRISTMAS_NOTE_MAX * 2), z.null()]),
 	fundId: z.union([z.string().min(1).max(64), z.null()]),
 });
@@ -128,7 +165,7 @@ export interface ChristmasRemoveBody {
 export const christmasRemoveBodySchema: z.ZodType<ChristmasRemoveBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	year: yearSchema,
-	basis: z.string().min(1).max(2_000),
+	basis: basisSchema,
 });
 
 export type ChristmasRemoveResult =
@@ -189,4 +226,71 @@ export const christmasCloseResultSchema: z.ZodType<ChristmasCloseResult> = z.uni
 		words: z.string(),
 	}),
 	z.object({ kind: z.literal("already"), message: z.string() }),
+]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// The other lists (MR-498)
+
+const listSchema = z.enum(CHRISTMAS_LISTS);
+const entryFieldSchema = z.enum(["name"]);
+const typed = z.string().max(400);
+
+const entrySchema: z.ZodType<ChristmasEntry> = z.strictObject({ list: z.literal("person"), name: typed });
+
+export interface ChristmasEntryBody {
+	readonly requestId: string;
+	readonly id?: string;
+	readonly basis?: string;
+	readonly year: number;
+	readonly entry: ChristmasEntry;
+}
+
+export const christmasEntryBodySchema: z.ZodType<ChristmasEntryBody> = z.strictObject({
+	requestId: z.string().min(1).max(50),
+	id: z.exactOptional(idSchema),
+	basis: z.exactOptional(basisSchema),
+	year: yearSchema,
+	entry: entrySchema,
+});
+
+export type ChristmasEntryResult =
+	| { readonly kind: "saved"; readonly id: string; readonly change: "created" | "edited" | "same" }
+	| {
+			readonly kind: "refused";
+			readonly errors: Readonly<Partial<Record<ChristmasEntryField, string>>>;
+			readonly first: ChristmasEntryField;
+	  }
+	| { readonly kind: "stale" | "gone" | "closed" | "full"; readonly message: string };
+
+export const christmasEntryResultSchema: z.ZodType<ChristmasEntryResult> = z.union([
+	z.object({ kind: z.literal("saved"), id: z.string(), change: z.enum(["created", "edited", "same"]) }),
+	z.object({
+		kind: z.literal("refused"),
+		errors: z.partialRecord(entryFieldSchema, z.string()),
+		first: entryFieldSchema,
+	}),
+	z.object({ kind: z.enum(["stale", "gone", "closed", "full"]), message: z.string() }),
+]);
+
+export interface ChristmasEntryRemoveBody {
+	readonly requestId: string;
+	readonly list: ChristmasList;
+	readonly year: number;
+	readonly basis: string;
+}
+
+export const christmasEntryRemoveBodySchema: z.ZodType<ChristmasEntryRemoveBody> = z.strictObject({
+	requestId: z.string().min(1).max(50),
+	list: listSchema,
+	year: yearSchema,
+	basis: basisSchema,
+});
+
+export type ChristmasEntryRemoveResult =
+	| { readonly kind: "removed" }
+	| { readonly kind: "stale" | "gone" | "closed" | "refused"; readonly message: string };
+
+export const christmasEntryRemoveResultSchema: z.ZodType<ChristmasEntryRemoveResult> = z.union([
+	z.object({ kind: z.literal("removed") }),
+	z.object({ kind: z.enum(["stale", "gone", "closed", "refused"]), message: z.string() }),
 ]);

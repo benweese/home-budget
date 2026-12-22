@@ -824,6 +824,16 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		() => dateInZone(clock, reconcileStart.timeZone),
 	);
 
+	// The Taxes page's mock, held here so Bob reads the same years the Taxes page shows (one per demo, as the Worker has one set).
+	const taxesMock = createMockTaxes({
+		role,
+		start: options.taxes,
+		clock,
+		timeZone: reconcileStart.timeZone,
+		days,
+		fail: () => (broken ? unreachable() : undefined),
+	});
+
 	// The tag pickers also offer the sale events that are on or coming (MR-443), unless the list already has the word.
 	const debtsMock = createMockDebts({
 		role,
@@ -1364,6 +1374,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		removeChristmasGift: (id, body) => christmasMock.removeChristmasGift(id, body),
 		setChristmasBudget: (body) => christmasMock.setChristmasBudget(body),
 		closeChristmasYear: (body) => christmasMock.closeChristmasYear(body),
+		saveChristmasEntry: (body) => christmasMock.saveChristmasEntry(body),
+		removeChristmasEntry: (id, body) => christmasMock.removeChristmasEntry(id, body),
 		reminders: () => reminders.reminders(),
 		saveReminder: (body) => reminders.saveReminder(body),
 		setReminderDone: (id, body) => reminders.setReminderDone(id, body),
@@ -1405,6 +1417,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 					start: options.yearReview,
 					fail: () => (broken ? unreachable() : undefined),
 				}).getYearReview(),
+			// The Taxes page as this person reads it, with no worksheet: no box value is ever in Bob's hands.
+			taxes: async () => ({ ...(await taxesMock.taxes()).page, worksheet: null }),
 			fail: () => (broken ? unreachable() : undefined),
 			writes: {
 				plans: () => liveMock().plansSnapshot(),
@@ -1462,14 +1476,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			fail: () => (broken ? unreachable() : undefined),
 		}),
 		...debtsMock,
-		...createMockTaxes({
-			role,
-			start: options.taxes,
-			clock,
-			timeZone: reconcileStart.timeZone,
-			days,
-			fail: () => (broken ? unreachable() : undefined),
-		}),
+		...taxesMock,
 		...createMockMovements(role, options.movements, () => (broken ? unreachable() : undefined)),
 		...createMockBorrow(
 			role,

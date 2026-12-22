@@ -1,11 +1,19 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { christmasBasis, parseIsoDate, type ChristmasData, type ChristmasGift } from "@home-budget/core";
+import {
+	christmasBasis,
+	christmasEntryBasis,
+	parseIsoDate,
+	type ChristmasData,
+	type ChristmasGift,
+} from "@home-budget/core";
 import {
 	christmasBudgetResultSchema,
 	christmasCloseResultSchema,
 	christmasDataSchema,
+	christmasEntryRemoveResultSchema,
+	christmasEntryResultSchema,
 	christmasRemoveResultSchema,
 	christmasSaveResultSchema,
 } from "@home-budget/core/wire";
@@ -39,9 +47,13 @@ const body = (over: object = {}) => ({
 	year: 2026,
 	recipient: "Wednesday",
 	item: "Crossbow kit",
+	links: [],
 	plannedCents: 8_000,
 	actualCents: null,
 	buyer: "santa",
+	store: null,
+	wrapped: false,
+	sent: false,
 	purchasedOn: null,
 	note: null,
 	fundId: null,
@@ -308,9 +320,13 @@ describe("saving a gift", () => {
 			year: 2031,
 			recipient: "Cousin Itt",
 			item: "Hat",
+			links: [],
 			plannedCents: 100,
 			actualCents: null,
 			buyer: "santa" as const,
+			store: null,
+			wrapped: false,
+			sent: false,
 			purchasedOn: null,
 			note: null,
 			fundId: null,
@@ -466,5 +482,103 @@ describe("closing a season", () => {
 		});
 		expect(await budget.json()).toMatchObject({ kind: "closed" });
 		expect(await count("christmas_gifts")).toBe(rows);
+	});
+});
+
+describe("links, ticks and what a gift need not have (MR-491, MR-496)", () => {
+	test("saves links made full addresses, with no price or buyer, and the ticks", async () => {
+		const g = await made1("morticia", {
+			item: "Links gift",
+			links: ["example.com/toy", "https://example.org/toy"],
+			plannedCents: null,
+			buyer: null,
+			store: " Bulb   Barn ",
+			wrapped: true,
+		});
+		expect(g).toMatchObject({
+			links: ["https://example.com/toy", "https://example.org/toy"],
+			store: "Bulb Barn",
+			wrapped: true,
+			sent: false,
+		});
+		expect(g.plannedCents).toBeUndefined();
+		expect(g.buyer).toBeUndefined();
+	});
+
+	test("the server refuses anything that isn't a web address, and writes nothing", async () => {
+		const rows = await count("christmas_gifts");
+		for (const link of ["javascript:alert(1)", "data:text/html,x", "https://a@example.com", "not a link"]) {
+			expect(await saved("gomez", { links: [link] }), link).toMatchObject({
+				kind: "refused",
+				first: "links",
+			});
+		}
+		expect(await count("christmas_gifts")).toBe(rows);
+	});
+
+	test("ten long links can be saved and changed again", async () => {
+		const links = Array.from({ length: 10 }, (_, i) => `https://example.com/${String(i)}${"a".repeat(970)}`);
+		const g = await made1("gomez", { item: "Many links", links });
+		const res = await post(
+			"gomez",
+			body({ id: g.id, basis: christmasBasis(g), item: "Many links", links, sent: true }),
+		);
+		expect(christmasSaveResultSchema.parse(await res.json())).toMatchObject({ change: "edited" });
+	});
+});
+
+describe("people (MR-498)", () => {
+	const add = async (name: string, over: object = {}, as: Who = "morticia") => {
+		const res = await call("/api/christmas/entries", {
+			as,
+			method: "POST",
+			body: { requestId: requestId(), year: 2026, entry: { list: "person", name }, ...over },
+		});
+		expect(res.status).toBe(200);
+		return christmasEntryResultSchema.parse(await res.json());
+	};
+	const removePerson = async (id: string, name: string, over: object = {}) => {
+		const res = await call(`/api/christmas/entries/${id}/remove`, {
+			as: "gomez",
+			method: "POST",
+			body: {
+				requestId: requestId(),
+				year: 2026,
+				list: "person",
+				basis: christmasEntryBasis({ list: "person", name }),
+				...over,
+			},
+		});
+		return christmasEntryRemoveResultSchema.parse(await res.json());
+	};
+
+	test("adds once per request, refuses a repeat of a name, and removes only without gifts", async () => {
+		const request = { requestId: requestId(), year: 2026, entry: { list: "person", name: "Cousin Itt" } };
+		const send = async () =>
+			christmasEntryResultSchema.parse(
+				await (
+					await call("/api/christmas/entries", { as: "morticia", method: "POST", body: request })
+				).json(),
+			);
+		const first = await send();
+		expect(first).toMatchObject({ kind: "saved", change: "created" });
+		expect(await send()).toEqual(first);
+		if (first.kind !== "saved") throw new Error("not saved");
+		expect((await data()).people).toContainEqual({ id: first.id, year: 2026, name: "Cousin Itt" });
+		expect(await add("cousin itt")).toMatchObject({ kind: "refused", first: "name" });
+
+		const gift = await made1("gomez", { recipient: "Cousin Itt", item: "Comb" });
+		expect(await removePerson(first.id, "Cousin Itt")).toMatchObject({ kind: "refused" });
+		await remove("gomez", gift.id, { requestId: requestId(), year: 2026, basis: christmasBasis(gift) });
+		expect(await removePerson(first.id, "Cousin Itt", { basis: "x" })).toMatchObject({ kind: "stale" });
+		expect(await removePerson(first.id, "Cousin Itt")).toEqual({ kind: "removed" });
+		expect((await data()).people.map((p) => p.id)).not.toContain(first.id);
+		expect(await removePerson(first.id, "Cousin Itt")).toMatchObject({ kind: "gone" });
+	});
+
+	test("an audit line keeps no name", async () => {
+		await add("Secretive Name");
+		const lines = await sql(`SELECT before, after FROM audit_log WHERE table_name = 'christmas_people'`);
+		expect(JSON.stringify(lines)).not.toContain("Secretive");
 	});
 });

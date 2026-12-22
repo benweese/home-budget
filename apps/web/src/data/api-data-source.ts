@@ -47,6 +47,8 @@ import {
 	christmasBudgetResultSchema,
 	christmasCloseResultSchema,
 	christmasDataSchema,
+	christmasEntryRemoveResultSchema,
+	christmasEntryResultSchema,
 	christmasRemoveResultSchema,
 	christmasSaveResultSchema,
 	plannedRemoveResultSchema,
@@ -165,6 +167,10 @@ import type {
 	ChristmasBudgetResult,
 	ChristmasCloseBody,
 	ChristmasCloseResult,
+	ChristmasEntryBody,
+	ChristmasEntryRemoveBody,
+	ChristmasEntryRemoveResult,
+	ChristmasEntryResult,
 	ChristmasRemoveBody,
 	ChristmasRemoveResult,
 	ChristmasSaveBody,
@@ -1117,6 +1123,19 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		setChristmasBudget: (body: ChristmasBudgetBody): Promise<ChristmasBudgetResult> =>
 			call(async () =>
 				parsed(await sendJson(`${base}/api/christmas/budgets`, body, "PUT"), christmasBudgetResultSchema),
+			),
+
+		saveChristmasEntry: (body: ChristmasEntryBody): Promise<ChristmasEntryResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/entries`, body), christmasEntryResultSchema),
+			),
+
+		removeChristmasEntry: (id: string, body: ChristmasEntryRemoveBody): Promise<ChristmasEntryRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/christmas/entries/${encodeURIComponent(id)}/remove`, body),
+					christmasEntryRemoveResultSchema,
+				),
 			),
 
 		closeChristmasYear: (body: ChristmasCloseBody): Promise<ChristmasCloseResult> =>

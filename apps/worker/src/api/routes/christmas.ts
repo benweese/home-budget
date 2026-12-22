@@ -9,6 +9,8 @@
 import {
 	christmasBudgetCheck,
 	christmasCloseCheck,
+	christmasEntryRemoveCheck,
+	christmasEntrySaveCheck,
 	christmasRemoveCheck,
 	christmasSaveCheck,
 	CHRISTMAS_CLOSED_WORDS,
@@ -21,6 +23,10 @@ import {
 	christmasCloseBodySchema,
 	christmasCloseResultSchema,
 	christmasDataSchema,
+	christmasEntryBodySchema,
+	christmasEntryRemoveBodySchema,
+	christmasEntryRemoveResultSchema,
+	christmasEntryResultSchema,
 	christmasQuerySchema,
 	christmasRemoveBodySchema,
 	christmasRemoveResultSchema,
@@ -28,6 +34,8 @@ import {
 	christmasSaveResultSchema,
 	type ChristmasBudgetResult,
 	type ChristmasCloseResult,
+	type ChristmasEntryRemoveResult,
+	type ChristmasEntryResult,
 	type ChristmasRemoveResult,
 	type ChristmasSaveResult,
 } from "@home-budget/core/wire";
@@ -35,13 +43,16 @@ import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import * as t from "../../db/schema.ts";
 import { requireAdmin } from "../auth.ts";
-import { fundsFor, giftAsSeen, loadChristmas, seasonRowsOf } from "../christmas-data.ts";
+import { entryRowsOf, fundsFor, giftAsSeen, loadChristmas, seasonRowsOf } from "../christmas-data.ts";
 import {
+	entryIdFor,
 	giftIdFor,
 	persistBudget,
 	persistClose,
+	persistEntryRemove,
 	persistGiftEdit,
 	persistGiftRemove,
+	persistNewEntry,
 	persistNewGift,
 	replayChristmas,
 } from "../christmas-writes.ts";
@@ -50,7 +61,15 @@ import type { AppEnv } from "../env.ts";
 import { loadHousehold } from "../load.ts";
 import { idParam, validate } from "../schemas.ts";
 import { privacyFor } from "../privacy.ts";
+import { bodyLimit } from "hono/body-limit";
+import { errorBody } from "../errors.ts";
 import { smallBody } from "./pages.ts";
+
+/** A gift carries up to ten links, and a change carries the page's copy of them too, so these bodies may be larger. */
+const giftBody = bodyLimit({
+	maxSize: 64 * 1024,
+	onError: (c) => c.json(errorBody("payload_too_large", "That request is too large."), 413),
+});
 
 export const christmasRoutes = new Hono<AppEnv>()
 	// The page's data for one season (the next Christmas when no `?year=`), checked on the way out against the wire schema.
@@ -61,7 +80,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 	})
 
 	// Save a gift (no `id` = a new one). A refusal is a 200 answer with core's words and writes nothing.
-	.post("/christmas/gifts", smallBody, validate("json", christmasSaveBodySchema), async (c) => {
+	.post("/christmas/gifts", giftBody, validate("json", christmasSaveBodySchema), async (c) => {
 		const { requestId, ...body } = c.req.valid("json");
 		const db = c.get("db");
 		const viewer = c.get("viewer");
@@ -134,7 +153,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 	// Remove (archive) a gift: it leaves the list and the counts, never the history.
 	.post(
 		"/christmas/gifts/:id/remove",
-		smallBody,
+		giftBody,
 		validate("param", idParam),
 		validate("json", christmasRemoveBodySchema),
 		async (c) => {
@@ -169,6 +188,85 @@ export const christmasRoutes = new Hono<AppEnv>()
 			if (done) return c.json(answer);
 			const raced = await replayChristmas(db, requestId, viewer, request, christmasRemoveResultSchema);
 			const stale: ChristmasRemoveResult = { kind: "stale", message: CHRISTMAS_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
+
+	// Add to one of the other lists (MR-498). A refusal is a 200 answer with core's words and writes nothing.
+	.post("/christmas/entries", giftBody, validate("json", christmasEntryBodySchema), async (c) => {
+		const { requestId, ...body } = c.req.valid("json");
+		const db = c.get("db");
+		const viewer = c.get("viewer");
+		const clock = c.get("clock");
+		const request = await sha256(JSON.stringify(["entry", body]));
+		const replay = () => replayChristmas(db, requestId, viewer, request, christmasEntryResultSchema);
+		const first = await replay();
+		if (first !== undefined) return c.json(first);
+		const checked = christmasEntrySaveCheck(await entryRowsOf(db, body.year), body);
+		if (!checked.ok) {
+			const answer: ChristmasEntryResult =
+				checked.kind === "refused"
+					? { kind: "refused", errors: checked.errors, first: checked.first }
+					: { kind: checked.kind, message: checked.message };
+			return c.json(answer);
+		}
+		const { plan } = checked;
+		if (plan.kind !== "create") {
+			const same: ChristmasEntryResult = { kind: "saved", id: plan.id, change: "same" };
+			return c.json(same);
+		}
+		const created: ChristmasEntryResult = { kind: "saved", id: entryIdFor(requestId), change: "created" };
+		const id = await persistNewEntry(db, {
+			requestId,
+			request,
+			viewer,
+			clock,
+			year: body.year,
+			entry: plan.entry,
+			answer: created,
+		});
+		if (id !== undefined) return c.json(created);
+		// Not written: an earlier copy of this press, or the year closed or the list filled up in between.
+		const raced = await replay();
+		const stale: ChristmasEntryResult = { kind: "stale", message: CHRISTMAS_STALE_WORDS };
+		return c.json(raced ?? stale);
+	})
+
+	// Remove (archive) an entry of one of the other lists.
+	.post(
+		"/christmas/entries/:id/remove",
+		giftBody,
+		validate("param", idParam),
+		validate("json", christmasEntryRemoveBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, list, year, basis } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = await sha256(JSON.stringify(["entry-remove", id, list, year, basis]));
+			const replay = () => replayChristmas(db, requestId, viewer, request, christmasEntryRemoveResultSchema);
+			const first = await replay();
+			if (first !== undefined) return c.json(first);
+			const checked = christmasEntryRemoveCheck(await entryRowsOf(db, year), { list, id, basis });
+			if (!checked.ok) {
+				const answer: ChristmasEntryRemoveResult = { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const answer: ChristmasEntryRemoveResult = { kind: "removed" };
+			const done = await persistEntryRemove(db, {
+				id,
+				year,
+				requestId,
+				request,
+				viewer,
+				clock,
+				before: checked.before,
+				answer,
+			});
+			if (done) return c.json(answer);
+			const raced = await replay();
+			const stale: ChristmasEntryRemoveResult = { kind: "stale", message: CHRISTMAS_STALE_WORDS };
 			return c.json(raced ?? stale);
 		},
 	)

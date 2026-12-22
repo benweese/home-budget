@@ -18,6 +18,10 @@ const gift = (id: string, over: Record<string, string | number | null> = {}) => 
 		planned_cents: 5_000,
 		actual_cents: null,
 		buyer: "santa",
+		links: "[]",
+		store: null,
+		wrapped: 0,
+		sent: 0,
 		purchased_on: null,
 		note: null,
 		fund_id: null,
@@ -45,6 +49,13 @@ describe("a Christmas gift", () => {
 			{ planned_cents: 0 },
 			{ planned_cents: 100_000_001 },
 			{ planned_cents: 10.5 },
+			{ links: "nope" },
+			{ links: "{}" },
+			{ links: JSON.stringify(Array(11).fill("https://example.com")) },
+			{ store: " " },
+			{ store: "x".repeat(61) },
+			{ wrapped: 2 },
+			{ sent: 2 },
 			{ actual_cents: 0, purchased_on: "2026-12-01" },
 			{ actual_cents: 500 },
 			{ buyer: "elf" },
@@ -157,5 +168,121 @@ describe("a closed Christmas season", () => {
 				),
 			),
 		).toMatch(/constraint/i);
+	});
+});
+
+const insert = (table: string, row: Record<string, string | number | null>) => {
+	const columns = Object.keys(row);
+	return sqlRun(
+		`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+		...Object.values(row),
+	);
+};
+
+const base = { created_by: "gomez", created_at: AT, archived_at: null };
+type Row = Record<string, string | number | null>;
+
+// One good row of each other list, and rows that break one rule each.
+const lists: readonly { table: string; good: Row; bad: readonly Row[]; closes: boolean }[] = [
+	{
+		table: "christmas_people",
+		good: { ...base, id: "p1", year: 2031, name: "Lurch" },
+		bad: [{ year: 2019 }, { name: " " }, { name: "x".repeat(61) }, { created_by: "nobody" }],
+		closes: true,
+	},
+	{
+		table: "christmas_cards",
+		good: {
+			...base,
+			id: "c1",
+			name: "Cousin Itt",
+			delivery: "email",
+			address: "itt@example.com",
+			from_buyer: null,
+			note: null,
+			sent_year: null,
+		},
+		bad: [
+			{ name: "" },
+			{ delivery: "pigeon" },
+			{ address: " " },
+			{ address: "x".repeat(201) },
+			{ from_buyer: "elf" },
+			{ note: "" },
+			{ sent_year: 1999 },
+		],
+		closes: false,
+	},
+	{
+		table: "christmas_receipts",
+		good: {
+			...base,
+			id: "r1",
+			year: 2032,
+			item: "Chess set",
+			store: null,
+			number: "DEMO-1",
+			total_cents: 100,
+		},
+		bad: [
+			{ item: " " },
+			{ total_cents: 0 },
+			{ total_cents: 1.5 },
+			{ total_cents: 100_000_001 },
+			{ store: "" },
+			{ number: "x".repeat(61) },
+		],
+		closes: true,
+	},
+	{
+		table: "christmas_plans",
+		good: { ...base, id: "t1", year: 2033, day: 12, time: "18:00", what: "See the lights", done: 0 },
+		bad: [
+			{ day: 0 },
+			{ day: 32 },
+			{ day: 1.5 },
+			{ time: "24:00" },
+			{ time: "6pm" },
+			{ what: " " },
+			{ done: 2 },
+		],
+		closes: true,
+	},
+];
+
+describe.each(lists)("$table", ({ table, good, bad, closes }) => {
+	test("holds only what the rules allow, and is archived once, never deleted or replaced", async () => {
+		for (const over of bad) {
+			expect(
+				await failure(() => insert(table, { ...good, id: "bad", ...over })),
+				JSON.stringify(over),
+			).toMatch(/constraint|FOREIGN KEY/i);
+		}
+		await insert(table, good);
+		const id = String(good["id"]);
+		expect(await failure(() => insert(table, good))).toMatch(/already exists/);
+		expect(await failure(() => sqlRun(`DELETE FROM ${table} WHERE id = ?`, id))).toMatch(/never deleted/);
+		expect(await failure(() => sqlRun(`UPDATE ${table} SET id = 'x' WHERE id = ?`, id))).toMatch(
+			/keeps its id/,
+		);
+		expect(
+			await failure(() => sqlRun(`UPDATE ${table} SET created_by = 'morticia' WHERE id = ?`, id)),
+		).toMatch(/never change/);
+		await sqlRun(`UPDATE ${table} SET archived_at = ? WHERE id = ?`, AT, id);
+		expect(await failure(() => sqlRun(`UPDATE ${table} SET archived_at = NULL WHERE id = ?`, id))).toMatch(
+			/stays removed/,
+		);
+	});
+
+	test(closes ? "is read-only in a closed season" : "is not tied to a season", async () => {
+		await sqlRun(
+			`INSERT INTO christmas_seasons (year, closed_on, closed_by, closed_at) SELECT ?, '2031-12-26', 'gomez', ? WHERE NOT EXISTS (SELECT 1 FROM christmas_seasons WHERE year = ?)`,
+			Number(good["year"] ?? 2031),
+			AT,
+			Number(good["year"] ?? 2031),
+		);
+		const another = () => insert(table, { ...good, id: `${table}-late` });
+		if (closes) expect(await failure(another)).toMatch(/read-only/);
+		else await another();
 	});
 });

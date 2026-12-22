@@ -218,6 +218,8 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/bob/proposals/:id/cancel",
 			"POST /api/bob/proposals/:id/confirm",
 			"POST /api/bug-report",
+			"POST /api/christmas/entries",
+			"POST /api/christmas/entries/:id/remove",
 			"POST /api/christmas/gifts",
 			"POST /api/christmas/gifts/:id/remove",
 			"POST /api/entries",

@@ -347,8 +347,16 @@ import {
 	christmasSaveCheck,
 	christmasCloseCheck,
 	christmasBudgetCheck,
-	christmasPurchaseRequest,
+	christmasTickRequest,
+	christmasDifference,
+	christmasLinks,
+	christmasEntryBasis,
+	christmasEntrySaveCheck,
+	christmasEntryRemoveCheck,
 	daysUntilChristmas,
+	factsAnswer,
+	refusalFor,
+	runBobTool,
 } from "@home-budget/core";
 import {
 	ALIAS_VARY_NOW,
@@ -6048,7 +6056,7 @@ describe("the backup fund (MR-400 to MR-402)", () => {
 	);
 });
 
-describe("Christmas (MR-491 to MR-495)", () => {
+describe("Christmas (MR-491 to MR-498)", () => {
 	const page = (
 		scenario: "list" | "empty" | "over" | "closed" = "list",
 		role: "admin" | "member" = "admin",
@@ -6075,9 +6083,13 @@ describe("Christmas (MR-491 to MR-495)", () => {
 				year: 2026,
 				recipient: "Pugsley",
 				item: "Dynamite plunger",
+				links: [],
 				plannedCents: 3_500,
 				actualCents: null,
 				buyer: "santa" as const,
+				store: null,
+				wrapped: false,
+				sent: false,
 				purchasedOn: null,
 				note: null,
 				fundId: null,
@@ -6098,7 +6110,9 @@ describe("Christmas (MR-491 to MR-495)", () => {
 			).toMatchObject({ ok: false, kind: "refused", errors: { planned: "Enter more than $0.00." } });
 			const plunger = gifts.find((g) => g.id === "xmas-4");
 			if (plunger === undefined) throw new Error("no fixture");
-			expect(christmasPurchaseRequest(plunger, true, today)).toMatchObject({ purchasedOn: "2026-12-03" });
+			expect(christmasTickRequest(plunger, "bought", true, today)).toMatchObject({
+				purchasedOn: "2026-12-03",
+			});
 			expect(christmasBasis(plunger)).toContain("Dynamite plunger");
 		},
 	);
@@ -6111,15 +6125,65 @@ describe("Christmas (MR-491 to MR-495)", () => {
 			["Fund", 0, "$25.00 left of $25.00"],
 			["Secret Santa", 1_500, "No budget set"],
 		]);
-		expect(list.totals).toMatchObject({
-			budgetCents: 37_500,
-			spentCents: 13_000,
-			text: "$245.00 left of $375.00",
-		});
 		const over = page("over");
 		expect(over.categories.at(0)).toMatchObject({
 			state: "over",
 			text: "Over budget by $15.00 ($165.00 of $150.00)",
+		});
+	});
+
+	rule("MR-496", "a gift's links are web addresses only, bounded, and a bare domain gets https://", () => {
+		expect(christmasLinks("example.com/toy http://example.org")).toEqual({
+			links: ["https://example.com/toy", "http://example.org"],
+		});
+		expect(christmasLinks("javascript:alert(1)")).toHaveProperty("problem");
+		expect(
+			christmasLinks(Array.from({ length: 11 }, (_, i) => `example.com/${String(i)}`).join(" ")),
+		).toEqual({
+			problem: "Add at most 10 links.",
+		});
+		const cloak = page()
+			.groups.flatMap((g) => g.gifts)
+			.find((r) => r.id === "xmas-2");
+		expect(cloak?.links.map((l) => l.host)).toEqual(["example.com", "example.org"]);
+	});
+
+	rule("MR-497", "the dashboard: budget against actual, over or under in words, spending by buyer", () => {
+		const list = page();
+		expect(list.dashboard).toMatchObject({
+			budgetCents: 28_300,
+			spentCents: 13_000,
+			leftLabel: "Left to spend",
+			leftText: "$153.00",
+			purchasedCount: 3,
+			wrappedCount: 2,
+		});
+		expect(list.dashboard.spending.map((s) => [s.label, s.cents, s.percent])).toEqual([
+			["Santa", 7_500, 100],
+			["Family", 4_000, 53],
+			["Fund", 0, 0],
+			["Secret Santa", 1_500, 20],
+		]);
+		const crossbow = christmasGiftFixtures(2026, "list").find((g) => g.id === "xmas-1");
+		if (crossbow === undefined) throw new Error("no fixture");
+		expect(christmasDifference(crossbow)).toBe("Under by $5.00");
+		expect(christmasDifference({ ...crossbow, actualCents: 8_600 })).toBe("Over by $6.00");
+	});
+
+	rule("MR-498", "a person can be listed with no gifts, and removed only while they have none", () => {
+		const data = christmasFixtures("list");
+		const rows = { year: 2026, closed: false, gifts: data.gifts, people: data.people };
+		const add = (name: string) =>
+			christmasEntrySaveCheck(rows, { year: 2026, entry: { list: "person", name } });
+		expect(add("Cousin Itt")).toMatchObject({ ok: true });
+		expect(add("pugsley")).toMatchObject({
+			ok: false,
+			errors: { name: "That person is already on the list." },
+		});
+		expect(page().groups.find((g) => g.recipient === "Stockings")?.text).toBe("Nothing on this list yet");
+		const basis = christmasEntryBasis({ list: "person", name: "Stockings" });
+		expect(christmasEntryRemoveCheck(rows, { list: "person", id: "xmas-person-1", basis })).toMatchObject({
+			ok: true,
 		});
 	});
 
@@ -6178,7 +6242,7 @@ describe("Christmas (MR-491 to MR-495)", () => {
 			const first = gifts.at(0);
 			if (first === undefined) throw new Error("no fixture");
 			const today = parseIsoDate("2026-12-03");
-			const edit = { ...christmasPurchaseRequest(first, true, today), plannedCents: 9_000 };
+			const edit = { ...christmasTickRequest(first, "bought", true, today), plannedCents: 9_000 };
 			const open = { year: 2026, closed: false, gifts };
 			expect(christmasSaveCheck(open, new Set(), edit, today)).toMatchObject({
 				ok: true,
@@ -8498,6 +8562,58 @@ describe("free-form reminders (MR-471 to MR-475)", () => {
 			expect(crowded.rows).toHaveLength(5);
 			expect(crowded.moreText).toBe("And 2 more in Reminders.");
 			expect(FLAGS_EMPTY_WITH_REMINDERS_TEXT).toBe("No flags to answer.");
+		},
+	);
+});
+
+describe("Bob and the taxes (MR-490)", () => {
+	const asker = (who: "gomez" | "morticia") =>
+		({ id: who, name: who, role: who === "gomez" ? "admin" : "member" }) as const;
+	const say = (
+		who: "gomez" | "morticia",
+		scenario: Parameters<typeof taxesSnapshot>[0],
+		topic?: "forms" | "result",
+	) => {
+		const page = taxesPage(taxesSnapshot(scenario), who === "gomez" ? "admin" : "member", demoToday);
+		const result = runBobTool(
+			topic === undefined ? { tool: "taxes" } : { tool: "taxes", topic },
+			{ taxes: { viewerId: who, view: { ...page, worksheet: null } } },
+			new Date("2026-12-03T15:00:00Z"),
+			asker(who),
+		);
+		if (!result.ok) throw new Error(result.reason);
+		return factsAnswer(result.facts).text;
+	};
+
+	rule(
+		"MR-490",
+		"Bob reads the Taxes page back in its own words: the checklist and the typed result for both people, never a number from a form",
+		() => {
+			// The Addams' 2025 year: 9 forms (3 expected, 2 received, 4 entered), the appointment on Dec 12, nothing typed yet.
+			expect(say("gomez", "list").split("\n")).toEqual([
+				"Tax year 2025.",
+				"9 forms: 3 expected, 2 received, 4 entered.",
+				"Appointment: Sat, Dec 12, 2026.",
+				"Result of the return: not typed yet.",
+				"Overdue since Sun, Feb 15. Time to chase the missing forms. Still expected (3 forms): Sample Retirement Plan, Sample County Notice, Sample Daycare.",
+			]);
+			// The Member hears the same, with the page's own "not known yet" until the admin types the result.
+			expect(say("morticia", "list").split("\n")[3]).toBe("Result of the return: not known yet.");
+			// A typed result is money as the app writes it: a refund in, an amount owed out.
+			expect(say("morticia", "done", "result")).toBe("Tax year 2025.\nRefund: $1,425.00.");
+			expect(say("morticia", "owed", "result")).toBe("Tax year 2025.\nOwed: \u2212$380.00.");
+			// The forms still to enter, and only those.
+			expect(say("morticia", "list", "forms").split("\n")).toEqual([
+				"Tax year 2025.",
+				"5 forms are not entered yet.",
+				"Sample Bakery: Received.",
+				"Sample Retirement Plan: Expected.",
+				"Sample IRA Trustee: Received, numbers saved.",
+				"Sample Daycare: Expected.",
+				"Sample County Notice: Expected.",
+			]);
+			// A tax question is still turned away by the refusal check; only a chip's exact wording goes round it.
+			expect(refusalFor("Which tax deductions can we claim?")?.kind).toBe("refused");
 		},
 	);
 });

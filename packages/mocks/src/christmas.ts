@@ -10,9 +10,11 @@ import {
 	parseIsoDate,
 	type IsoDate,
 	type ChristmasBudget,
+	type ChristmasBuyer,
 	type ChristmasData,
 	type ChristmasFund,
 	type ChristmasGift,
+	type ChristmasPerson,
 } from "@home-budget/core";
 
 /** The seasons the page shows. */
@@ -28,10 +30,22 @@ const gift = (
 	id: string,
 	recipient: string,
 	item: string,
-	buyer: ChristmasGift["buyer"],
+	buyer: ChristmasBuyer,
 	plannedCents: number,
-	extra: Partial<ChristmasGift> = {},
-): ChristmasGift => ({ id, year, recipient, item, buyer, plannedCents, archived: false, ...extra });
+	extra: Partial<Omit<ChristmasGift, "buyer" | "plannedCents">> = {},
+): ChristmasGift => ({
+	id,
+	year,
+	recipient,
+	item,
+	buyer,
+	plannedCents,
+	links: [],
+	wrapped: false,
+	sent: false,
+	archived: false,
+	...extra,
+});
 
 /** The gifts of a season, in the order they were added. */
 export function christmasGiftFixtures(
@@ -49,8 +63,14 @@ export function christmasGiftFixtures(
 		gift(year, "xmas-1", "Wednesday", "Crossbow kit", "santa", 8_000, {
 			purchasedOn: on("11-27"),
 			actualCents: 7_500,
+			wrapped: true,
+			store: "Curio Toy Shop",
+			links: ["https://example.com/crossbow"],
 		}),
-		gift(year, "xmas-2", "Wednesday", "Black velvet cloak", "santa", 6_000),
+		gift(year, "xmas-2", "Wednesday", "Black velvet cloak", "santa", 6_000, {
+			links: ["https://example.com/cloak", "https://example.org/cloak-second-shop"],
+			note: "Size small, hooded",
+		}),
 		gift(year, "xmas-3", "Pugsley", "Chess set", "family", 4_000, { purchasedOn: on("11-28") }),
 		gift(year, "xmas-4", "Pugsley", "Dynamite plunger", "santa", 3_500),
 		gift(year, "xmas-5", "Grandmama", "Herbal tea tin", "fund", 2_500, {
@@ -59,6 +79,8 @@ export function christmasGiftFixtures(
 		}),
 		gift(year, "xmas-6", "Uncle Fester", "Spare light bulbs", "secret_santa", 1_500, {
 			purchasedOn: on("12-01"),
+			wrapped: true,
+			sent: true,
 		}),
 		gift(year, "xmas-7", "Lurch", "Organ sheet music", "family", 2_800, {
 			note: "Ask Morticia about the key",
@@ -72,6 +94,12 @@ export function christmasGiftFixtures(
 	}
 	return gifts;
 }
+
+/** People listed by name: one with no gifts yet ("Stockings" is a recipient like any other). */
+export const christmasPeopleFixtures = (
+	year = 2026,
+	scenario: ChristmasScenario = "list",
+): ChristmasPerson[] => (scenario === "empty" ? [] : [{ id: "xmas-person-1", year, name: "Stockings" }]);
 
 /** The budgets of a season: a budget for three of the four buyers (Secret Santa has none yet). */
 export function christmasBudgetFixtures(scenario: ChristmasScenario = "list"): ChristmasBudget[] {
@@ -96,6 +124,7 @@ export function christmasFixtures(
 		years: [year, year - 1],
 		...(scenario === "closed" ? { closedOn: parseIsoDate(`${String(year)}-12-26`) } : {}),
 		gifts: christmasGiftFixtures(year, scenario),
+		people: christmasPeopleFixtures(year, scenario),
 		budgets: christmasBudgetFixtures(scenario),
 		funds: christmasFundFixtures().slice(),
 		viewerRole,
