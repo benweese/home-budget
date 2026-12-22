@@ -377,6 +377,13 @@ test("cards: counts total, sent and to send; add, tick, change and remove one", 
 	await expect.poll(() => summaryLine(root)).toBe("3 cards · 1 sent · 2 to send");
 });
 
+test("cards: an empty list says so", async () => {
+	await open({ christmas: "empty" });
+	await ready();
+	await section("cards");
+	await expect.element(page.getByText(W.cardsEmpty)).toBeVisible();
+});
+
 test("plans: add one on a day, tick it done, and cancel returns to the button", async () => {
 	await open();
 	await ready();

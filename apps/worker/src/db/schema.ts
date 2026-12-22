@@ -1148,7 +1148,7 @@ export const christmasCards = sqliteTable(
 	],
 );
 
-/** A season's receipts, typed by hand (MR-500). No file is kept. Triggers: migration 0054's. */
+/** Unused: no code reads or writes it. Receipts are their own feature, and the table leaves with the migration's next renumbering. */
 export const christmasReceipts = sqliteTable(
 	"christmas_receipts",
 	{

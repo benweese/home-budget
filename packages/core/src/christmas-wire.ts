@@ -272,9 +272,7 @@ export const christmasCloseResultSchema: z.ZodType<ChristmasCloseResult> = z.uni
 // The other lists (MR-498)
 
 const listSchema = z.enum(CHRISTMAS_LISTS);
-const entryFieldSchema = z.enum(
-	CHRISTMAS_ENTRY_FIELD_ORDER as [ChristmasEntryField, ...ChristmasEntryField[]],
-);
+const entryFieldSchema = z.enum(CHRISTMAS_ENTRY_FIELD_ORDER);
 // Longer than core allows, so too long a text comes back as core's words on the field, not as a bare 400.
 const typed = z.string().max(400);
 const orNone = z.union([typed, z.null()]);

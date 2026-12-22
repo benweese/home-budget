@@ -715,4 +715,20 @@ describe("cards and plans (MR-520, MR-521)", () => {
 		expect(await save(plan, { year: 2030 })).toMatchObject({ kind: "closed" });
 		expect(await save(card, { year: 2030 })).toMatchObject({ kind: "saved" });
 	});
+
+	test("a plan of a year closed since it was read can't be changed or removed", async () => {
+		const stored = { ...plan, what: "Closing soon" };
+		const id = await made(stored, { year: 2031 });
+		const closed = await call("/api/christmas/close", {
+			as: "gomez",
+			method: "POST",
+			body: { requestId: requestId(), year: 2031 },
+		});
+		expect(closed.status).toBe(200);
+		const basis = christmasEntryBasis(stored);
+		expect(await save({ ...stored, done: true }, { year: 2031, id, basis })).toMatchObject({
+			kind: "closed",
+		});
+		expect(await removeEntry(id, stored, { year: 2031 })).toMatchObject({ kind: "closed" });
+	});
 });

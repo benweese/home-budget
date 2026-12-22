@@ -98,9 +98,6 @@ const ERROR_KEY: Readonly<Record<keyof ChristmasFormInput, ChristmasField | unde
 	note: "note",
 };
 
-/** The error each typed field belongs to, where it isn't the field's own name. */
-const ENTRY_ERROR_KEY: Readonly<Record<string, string>> = { totalText: "total", fromBuyer: "buyer" };
-
 /** The errors left once `before` became `after`: a changed field's own mistake goes. */
 function errorsLeft(
 	errors: ChristmasEntryErrors,
@@ -111,7 +108,7 @@ function errorsLeft(
 	const changed = new Set(
 		Object.entries(after)
 			.filter(([name, value]) => old.get(name) !== value)
-			.map(([name]) => ENTRY_ERROR_KEY[name] ?? name),
+			.map(([name]) => name),
 	);
 	return Object.fromEntries(Object.entries(errors).filter(([name]) => !changed.has(name)));
 }

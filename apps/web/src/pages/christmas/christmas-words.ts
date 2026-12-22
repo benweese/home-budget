@@ -32,6 +32,7 @@ export const CHRISTMAS_WORDS = {
 	sentThisYear: "Sent this Christmas",
 	toSend: "To send",
 	plansHeading: "December plans",
+	cardsEmpty: "No cards yet.",
 	plansEmpty: "Nothing planned yet.",
 	day: "Day",
 	dayPick: "Pick a day",

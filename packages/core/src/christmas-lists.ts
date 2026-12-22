@@ -37,10 +37,8 @@ export const CHRISTMAS_MAX_PEOPLE = 100;
 export const CHRISTMAS_MAX_CARDS = 300;
 export const CHRISTMAS_MAX_PLANS = 200;
 
-export type ChristmasEntryField = "name" | "delivery" | "address" | "note" | "day" | "time" | "what";
-
 /** The fields in the order a form shows them: the first with a mistake gets focus. */
-export const CHRISTMAS_ENTRY_FIELD_ORDER: readonly ChristmasEntryField[] = [
+export const CHRISTMAS_ENTRY_FIELD_ORDER = [
 	"name",
 	"delivery",
 	"address",
@@ -48,7 +46,9 @@ export const CHRISTMAS_ENTRY_FIELD_ORDER: readonly ChristmasEntryField[] = [
 	"day",
 	"time",
 	"what",
-];
+] as const;
+
+export type ChristmasEntryField = (typeof CHRISTMAS_ENTRY_FIELD_ORDER)[number];
 
 export type ChristmasEntryErrors = Readonly<Partial<Record<ChristmasEntryField, string>>>;
 

@@ -126,11 +126,15 @@ export function Cards({ view, ui }: { view: ChristmasPageView; ui: ChristmasUi }
 			<p class="christmas-muted">{W.cardsIntro}</p>
 			<p class="christmas-figure">{view.cards.summary}</p>
 			<AddButton list="card" ui={ui} />
-			<ul class="christmas-list">
-				{view.cards.rows.map((row) => (
-					<CardItem key={row.id} row={row} ui={ui} />
-				))}
-			</ul>
+			{view.cards.rows.length === 0 ? (
+				<p>{W.cardsEmpty}</p>
+			) : (
+				<ul class="christmas-list">
+					{view.cards.rows.map((row) => (
+						<CardItem key={row.id} row={row} ui={ui} />
+					))}
+				</ul>
+			)}
 		</section>
 	);
 }
