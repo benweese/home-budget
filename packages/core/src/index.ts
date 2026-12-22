@@ -2015,6 +2015,14 @@ export {
 	type UpcomingBillsOptions,
 } from "./upcoming-bills.ts";
 export { WEEK_AHEAD_DAYS, weekAhead, weekAheadSentence, type WeekAhead } from "./week-ahead.ts";
+export {
+	PRIVATE_BILL_NAME,
+	WEEK_CARD_BILLS,
+	weekAheadCard,
+	type WeekAheadCard,
+	type WeekCardBill,
+	type WeekCardDay,
+} from "./week-ahead-card.ts";
 export * from "./what-if.ts";
 export * from "./what-if-cuts.ts";
 export * from "./what-if-query.ts";

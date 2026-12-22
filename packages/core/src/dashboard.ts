@@ -61,6 +61,8 @@ import {
 } from "./freshness.ts";
 import { isInLockWindow, mortgagePot } from "./mortgage.ts";
 import { monthlyMortgageOn } from "./mortgage-split.ts";
+import { weekAhead } from "./week-ahead.ts";
+import { weekAheadCard, type WeekAheadCard } from "./week-ahead-card.ts";
 import { needsNoteRows } from "./payment-notes.ts";
 import { NO_TAX_PLACE_ID } from "./sales-tax-places.ts";
 import {
@@ -156,6 +158,7 @@ export type DashboardWidgetId =
 	| "insights-trend"
 	| "insights-tags"
 	| "year-review"
+	| "week-ahead"
 	| "ask-bob";
 
 export interface DashboardWidget {
@@ -214,6 +217,7 @@ export function dashboardLayout(
 		"insights-trend",
 		"insights-tags",
 		"year-review",
+		"week-ahead",
 	];
 	return placeUsual(
 		[
@@ -895,6 +899,8 @@ export interface DashboardHome {
 	/** Partner's envelopes part as it is, with the Open total (see `PartnerHome`). */
 	readonly envelopes: PartnerHome["envelopes"];
 	readonly addCharge: AddChargeForm;
+	/** The "This week" card: the bills due in the next seven days (core's `weekAheadCard`). */
+	readonly week: WeekAheadCard;
 }
 
 /**
@@ -986,6 +992,7 @@ export function dashboardHome(
 			90: chartOf(forecast, snapshot.cushionCents),
 		},
 		envelopes: home.envelopes,
+		week: weekAheadCard(weekAhead(snapshot, now), noVerdict === undefined),
 		addCharge: {
 			defaultDate: today,
 			pickDay: home.pickDay,
