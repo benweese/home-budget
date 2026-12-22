@@ -18,6 +18,21 @@ and edit an open year; the admin closes it. In the menu the page is **Christmas*
 [MR-488 to MR-492](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-488), budget against what was
 bought (MR-489), the days and gifts bought (MR-490), closing a year (MR-491) and who changes what (MR-492).
 
+## The page
+
+Christmas is in the sidebar after Savings plans, for the admin and the member alike. From the top:
+
+- **The days and the count**: how many days till Christmas and how many gifts are bought, in words, never only a bar or a colour.
+- **Budget and spending**: one card for each buyer (Santa, Family, Fund, Secret Santa) and one for all together. Each says what is bought, the
+  budget and what is left, or how far over, in words. A buyer over budget is a quiet heads-up, not an error. **Set a budget** is a small form
+  under the cards.
+- **Gifts**, grouped by who they are for. **Add a gift** opens the form in the page (no pop-up). A gift has **Mark bought**, **Change** and
+  **Remove**; Remove asks first and puts focus on **Keep it**.
+- **Removed or archived** lists what no longer counts, to read.
+- **Close this year** (admin only) asks first, then makes the year read-only. A closed year shows who closed it and when, and no buttons.
+- Every mistake is named on its own field, with a summary that takes focus. A saved change or a refusal is said in a status box that takes
+  focus. If the list can't be read again after a save, a note says it may be out of date and offers **Read it again**.
+
 ## Where it lives
 
 - `packages/core`: `christmas.ts` (the form and write checks, `daysUntilChristmas`, `christmasPage`) and `christmas-wire.ts` (the shapes that
@@ -25,7 +40,7 @@ bought (MR-489), the days and gifts bought (MR-490), closing a year (MR-491) and
 - `apps/worker`: tables `christmas_gifts`, `christmas_budgets` and `christmas_seasons` (migration `0054_christmas.sql`, with triggers that
   refuse a delete or a replace and keep a closed year read-only), routes `GET /api/christmas`, `POST /api/christmas/gifts`,
   `POST /api/christmas/gifts/:id/remove`, `PUT /api/christmas/budgets` and `POST /api/christmas/close` (admin).
-- `apps/web`: the data source's `christmas`, `saveChristmasGift`, `removeChristmasGift`, `setChristmasBudget` and `closeChristmasYear`
+- `apps/web`: `pages/christmas/` (the controller, the pure view and the words), the gallery's Christmas states, and the data source's `christmas`, `saveChristmasGift`, `removeChristmasGift`, `setChristmasBudget` and `closeChristmasYear`
   (mock: `?christmas=list|empty|over|closed`).
 
 ## Known limits

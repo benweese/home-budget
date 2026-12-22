@@ -1,0 +1,168 @@
+/* The Christmas page (both people read and write it; the admin closes a year): the days and the count, the budget for each buyer, then the gifts by recipient.
+   One column in reading order on a phone; from 40rem the cards sit two across. Colours, sizes and spacing come from the tokens; no
+   animation; no inline styles (the CSP). */
+
+.christmas {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.christmas > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.christmas-body,
+.christmas-main,
+.christmas-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 80rem;
+}
+.christmas-body > *,
+.christmas-main > *,
+.christmas-section > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.christmas-main[hidden] {
+	display: none;
+}
+.christmas-muted {
+	color: var(--hb-color-text-muted);
+	margin: 0;
+}
+.christmas-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.christmas-list {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.christmas-card {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.christmas-card > * {
+	margin: 0;
+	min-width: 0;
+}
+.christmas-name,
+.christmas-for {
+	overflow-wrap: anywhere;
+}
+.christmas-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.christmas-figures {
+	font-size: 1.125rem;
+}
+.christmas-figure {
+	font-weight: 600;
+}
+.christmas-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}
+.christmas-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	max-width: 36rem;
+}
+.christmas-form > * {
+	margin: 0;
+}
+.christmas-error {
+	color: var(--hb-color-bad);
+	font-weight: 600;
+	margin: var(--hb-space-1) 0 0;
+}
+.christmas-notice-box:empty {
+	display: none;
+}
+.christmas-working {
+	margin: 0;
+}
+.christmas-stale {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.christmas-empty > * {
+	margin: 0 0 var(--hb-space-2);
+}
+.christmas-days {
+	font-size: 1.5rem;
+	font-weight: 600;
+	margin: 0;
+}
+.christmas-summary,
+.christmas-category,
+.christmas-close,
+.christmas-budget-form {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.christmas-summary > *,
+.christmas-category > *,
+.christmas-close > *,
+.christmas-budget-form > * {
+	margin: 0;
+	min-width: 0;
+}
+.christmas-category[data-state="over"] {
+	border-color: var(--hb-color-tight);
+}
+.christmas-figures {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2) var(--hb-space-4);
+}
+.christmas-group {
+	display: grid;
+	gap: var(--hb-space-2);
+	width: 100%;
+}
+.christmas-group > * {
+	margin: 0;
+	min-width: 0;
+}
+.christmas-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 80rem;
+}
+.christmas-section > * {
+	margin: 0;
+	min-width: 0;
+}
+.christmas-year {
+	max-width: 20rem;
+}
+.christmas-confirm > * {
+	margin: 0 0 var(--hb-space-2);
+}

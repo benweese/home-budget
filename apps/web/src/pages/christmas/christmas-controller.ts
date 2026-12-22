@@ -1,0 +1,482 @@
+/**
+ * Everything the Christmas page does, as signals: loading a season, the add and change form, saving, marking a gift bought, the two-step
+ * remove, setting a budget and the admin's two-step close. It reads and writes only through a {@link DataSource} (`christmas`,
+ * `saveChristmasGift`, `removeChristmasGift`, `setChristmasBudget`, `closeChristmasYear`) and hands every rule to `@home-budget/core`:
+ * `christmasPage` words and adds up the page, `christmasFormCheck` reads the form, `christmasBudgetText` reads a budget and
+ * `christmasPurchaseRequest` builds a "mark bought" press. Nothing here adds up money or decides who may change what; the server checks
+ * again. The components only show these signals, so this is also what the tests drive.
+ */
+
+import { batch, signal } from "@preact/signals";
+import {
+	christmasBlankForm,
+	christmasBudgetText,
+	christmasFormCheck,
+	christmasPage,
+	christmasPurchaseRequest,
+	isBuyer,
+	type ChristmasBuyer,
+	type ChristmasData,
+	type ChristmasField,
+	type ChristmasFormInput,
+	type ChristmasPageView,
+} from "@home-budget/core";
+import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { newRequestId } from "../spend/spend-controller.ts";
+import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
+
+export type LoadState =
+	| { readonly kind: "loading" }
+	| { readonly kind: "error"; readonly message: string }
+	| { readonly kind: "ready"; readonly data: ChristmasData };
+
+export type ChristmasFormErrors = Readonly<Partial<Record<ChristmasField, string>>>;
+
+/** The form open for a new gift, or for the one named in `input.id`, with what was typed and each field's mistake. */
+export interface ChristmasForm {
+	readonly input: ChristmasFormInput;
+	readonly errors: ChristmasFormErrors;
+}
+
+/** The budget form: which buyer, what was typed, and its mistake. */
+export interface BudgetForm {
+	readonly buyer: ChristmasBuyer | "";
+	readonly amountText: string;
+	readonly buyerError?: string;
+	readonly amountError?: string;
+}
+
+/** What the last press told the person, in words (announced as a status). */
+export interface Notice {
+	readonly kind: "working" | "saved" | "refused" | "problem";
+	readonly title: string;
+}
+
+/** Where focus goes next; `seq` counts up so the page moves focus again to the same place. */
+export interface FocusTarget {
+	readonly id: string;
+	readonly seq: number;
+}
+
+const messageOf = (error: unknown, fallback: string): string =>
+	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
+
+/** The form field each input belongs to (the id and basis are not fields). */
+const ERROR_KEY: Readonly<Record<keyof ChristmasFormInput, ChristmasField | undefined>> = {
+	id: undefined,
+	basis: undefined,
+	recipient: "recipient",
+	item: "item",
+	plannedText: "planned",
+	buyer: "buyer",
+	fundId: "fund",
+	purchased: "purchased",
+	date: "date",
+	actualText: "actual",
+	note: "note",
+};
+
+const blankBudget = (): BudgetForm => ({ buyer: "", amountText: "" });
+
+export function createChristmasController(source: DataSource, makeRequestId: () => string = newRequestId) {
+	const load = signal<LoadState>({ kind: "loading" });
+	/** The year on screen: none = the next Christmas, which the first read names. */
+	const year = signal<number | undefined>(undefined);
+	const form = signal<ChristmasForm | undefined>(undefined);
+	const budgetForm = signal<BudgetForm>(blankBudget());
+	const saving = signal(false);
+	const notice = signal<Notice | undefined>(undefined);
+	const confirmingRemove = signal<string | undefined>(undefined);
+	const removing = signal<string | undefined>(undefined);
+	/** The gift whose bought flag is on its way. */
+	const toggling = signal<string | undefined>(undefined);
+	const confirmingClose = signal(false);
+	const closing = signal(false);
+	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
+	const staleList = signal(false);
+	let formRequest: string | undefined;
+	let budgetRequest: string | undefined;
+	let removeRequest: { readonly id: string; readonly requestId: string } | undefined;
+	let closeRequest: string | undefined;
+
+	const moveFocus = (id: string): void => {
+		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
+	};
+
+	const dataOf = (): ChristmasData | undefined => {
+		const state = load.value;
+		return state.kind === "ready" ? state.data : undefined;
+	};
+
+	let pageMemo: { readonly data: ChristmasData; readonly page: ChristmasPageView } | undefined;
+	const page = (): ChristmasPageView | undefined => {
+		const data = dataOf();
+		if (data === undefined) return undefined;
+		if (pageMemo?.data === data) return pageMemo.page;
+		const built = christmasPage(data);
+		pageMemo = { data, page: built };
+		return built;
+	};
+
+	const giftOf = (id: string) => dataOf()?.gifts.find((g) => g.id === id);
+
+	const read = async (): Promise<ChristmasData> => source.christmas(year.value);
+
+	/** Reads the season. On a first load or a retry the page shows "Loading…" until it arrives. */
+	const start = async (): Promise<void> => {
+		load.value = { kind: "loading" };
+		try {
+			const data = await read();
+			batch(() => {
+				year.value = data.year;
+				load.value = { kind: "ready", data };
+				staleList.value = false;
+			});
+		} catch (error) {
+			load.value = { kind: "error", message: messageOf(error, W.unreadable) };
+		}
+	};
+
+	/** Reads again without hiding the page. A failure keeps what is on screen and says so. */
+	const refresh = async (): Promise<boolean> => {
+		try {
+			const data = await read();
+			batch(() => {
+				load.value = { kind: "ready", data };
+				staleList.value = false;
+			});
+			return true;
+		} catch {
+			staleList.value = true;
+			return false;
+		}
+	};
+
+	/** Shows another year: its own gifts, budgets and state. */
+	const pickYear = async (next: number): Promise<void> => {
+		batch(() => {
+			year.value = next;
+			form.value = undefined;
+			budgetForm.value = blankBudget();
+			confirmingRemove.value = undefined;
+			confirmingClose.value = false;
+			notice.value = undefined;
+		});
+		formRequest = undefined;
+		await start();
+		moveFocus("year");
+	};
+
+	const closeForm = (): void => {
+		formRequest = undefined;
+		form.value = undefined;
+	};
+
+	const openAdd = (): void => {
+		batch(() => {
+			notice.value = undefined;
+			confirmingRemove.value = undefined;
+			form.value = { input: christmasBlankForm(), errors: {} };
+		});
+		formRequest = undefined;
+		moveFocus("form-heading");
+	};
+
+	const openEdit = (id: string): void => {
+		const row = page()
+			?.groups.flatMap((g) => g.gifts)
+			.find((g) => g.id === id);
+		if (row === undefined) return;
+		batch(() => {
+			notice.value = undefined;
+			confirmingRemove.value = undefined;
+			form.value = { input: row.form, errors: {} };
+		});
+		formRequest = undefined;
+		moveFocus("form-heading");
+	};
+
+	const cancel = (): void => {
+		const id = form.value?.input.id;
+		closeForm();
+		moveFocus(id === undefined ? "add" : `edit:${id}`);
+	};
+
+	/** One field changed: its own mistake goes. A different press is a different request. */
+	const setField = <K extends keyof ChristmasFormInput>(field: K, value: ChristmasFormInput[K]): void => {
+		const current = form.value;
+		if (current === undefined) return;
+		const key = ERROR_KEY[field];
+		formRequest = undefined;
+		// A buyer that isn't Fund takes no fund.
+		const next: ChristmasFormInput = { ...current.input, [field]: value };
+		const input = field === "buyer" && next.buyer !== "fund" ? { ...next, fundId: "" } : next;
+		form.value = {
+			input,
+			errors: Object.fromEntries(Object.entries(current.errors).filter(([name]) => name !== key)),
+		};
+	};
+
+	const goToField = (field: string): void => {
+		moveFocus(`field:${field}`);
+	};
+
+	/** Tells the person what a save came to, and reads the season again. */
+	const settle = async (
+		result: Awaited<ReturnType<DataSource["saveChristmasGift"]>>,
+		saved: string,
+	): Promise<void> => {
+		batch(() => {
+			closeForm();
+			notice.value =
+				result.kind === "saved"
+					? { kind: "saved", title: result.change === "same" ? W.savedSame : saved }
+					: result.kind === "refused"
+						? { kind: "refused", title: W.problemSave }
+						: { kind: "refused", title: result.message };
+		});
+		await refresh();
+		moveFocus("status");
+	};
+
+	const save = async (): Promise<void> => {
+		const data = dataOf();
+		const current = form.value;
+		if (data === undefined || current === undefined || saving.value) return;
+		const read = christmasFormCheck(current.input, data.year, data.today);
+		if (!read.ok) {
+			form.value = { ...current, errors: read.errors };
+			moveFocus(`field:${read.first}`);
+			return;
+		}
+		formRequest ??= makeRequestId();
+		saving.value = true;
+		notice.value = { kind: "working", title: W.saving };
+		try {
+			const result = await source.saveChristmasGift({ ...read.request, requestId: formRequest });
+			formRequest = undefined;
+			if (result.kind === "refused") {
+				batch(() => {
+					form.value = { ...current, errors: result.errors };
+					notice.value = undefined;
+				});
+				moveFocus(`field:${result.first}`);
+			} else if (result.kind === "full") {
+				// What was typed stays: a gift removed elsewhere makes room, and the same press can be tried again.
+				notice.value = { kind: "refused", title: result.message };
+				moveFocus("status");
+			} else {
+				await settle(result, W.saved);
+			}
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemSave) };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+	};
+
+	/** Marks a gift bought (today) or not bought, without opening the form. */
+	const toggleBought = async (id: string, bought: boolean): Promise<void> => {
+		const data = dataOf();
+		const gift = giftOf(id);
+		if (data === undefined || gift === undefined || toggling.value !== undefined) return;
+		toggling.value = id;
+		notice.value = { kind: "working", title: W.saving };
+		try {
+			const result = await source.saveChristmasGift({
+				...christmasPurchaseRequest(gift, bought, data.today),
+				requestId: makeRequestId(),
+			});
+			await settle(result, bought ? W.boughtDone : W.notBoughtDone);
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemSave) };
+			moveFocus("status");
+		} finally {
+			toggling.value = undefined;
+		}
+	};
+
+	const askRemove = (id: string): void => {
+		batch(() => {
+			confirmingRemove.value = id;
+			notice.value = undefined;
+		});
+		moveFocus(`keep:${id}`);
+	};
+
+	const cancelRemove = (id: string): void => {
+		confirmingRemove.value = undefined;
+		moveFocus(`remove:${id}`);
+	};
+
+	const remove = async (id: string): Promise<void> => {
+		const data = dataOf();
+		const gift = giftOf(id);
+		const row = page()
+			?.groups.flatMap((g) => g.gifts)
+			.find((g) => g.id === id);
+		const basis = row?.form.basis;
+		if (data === undefined || gift === undefined || basis === undefined || removing.value !== undefined)
+			return;
+		const requestId = removeRequest?.id === id ? removeRequest.requestId : makeRequestId();
+		removeRequest = { id, requestId };
+		removing.value = id;
+		notice.value = { kind: "working", title: W.removing };
+		try {
+			const result = await source.removeChristmasGift(id, { requestId, year: data.year, basis });
+			removeRequest = undefined;
+			batch(() => {
+				confirmingRemove.value = undefined;
+				notice.value =
+					result.kind === "removed"
+						? { kind: "saved", title: W.removed }
+						: { kind: "refused", title: result.message };
+			});
+			await refresh();
+			moveFocus("status");
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemRemove) };
+			moveFocus("status");
+		} finally {
+			removing.value = undefined;
+		}
+	};
+
+	const setBudgetBuyer = (value: string): void => {
+		budgetRequest = undefined;
+		budgetForm.value = { buyer: isBuyer(value) ? value : "", amountText: budgetForm.value.amountText };
+	};
+
+	const setBudgetAmount = (value: string): void => {
+		budgetRequest = undefined;
+		budgetForm.value = { buyer: budgetForm.value.buyer, amountText: value };
+	};
+
+	const saveBudget = async (): Promise<void> => {
+		const data = dataOf();
+		const current = budgetForm.value;
+		if (data === undefined || saving.value) return;
+		const amount = christmasBudgetText(current.amountText);
+		const buyerError = current.buyer === "" ? W.budgetBuyerPick : undefined;
+		const amountError = "problem" in amount ? amount.problem : undefined;
+		if (
+			buyerError !== undefined ||
+			amountError !== undefined ||
+			current.buyer === "" ||
+			"problem" in amount
+		) {
+			budgetForm.value = {
+				buyer: current.buyer,
+				amountText: current.amountText,
+				...(buyerError === undefined ? {} : { buyerError }),
+				...(amountError === undefined ? {} : { amountError }),
+			};
+			moveFocus(buyerError === undefined ? "field:budget-amount" : "field:budget-buyer");
+			return;
+		}
+		budgetRequest ??= makeRequestId();
+		saving.value = true;
+		notice.value = { kind: "working", title: W.saving };
+		try {
+			const result = await source.setChristmasBudget({
+				requestId: budgetRequest,
+				year: data.year,
+				buyer: current.buyer,
+				cents: amount.cents,
+			});
+			budgetRequest = undefined;
+			batch(() => {
+				if (result.kind === "saved") budgetForm.value = blankBudget();
+				notice.value =
+					result.kind === "saved"
+						? { kind: "saved", title: result.same ? W.budgetSame : W.budgetSaved }
+						: { kind: "refused", title: result.message };
+			});
+			await refresh();
+			moveFocus("status");
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemBudget) };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+	};
+
+	const askClose = (): void => {
+		batch(() => {
+			confirmingClose.value = true;
+			notice.value = undefined;
+		});
+		moveFocus("close-keep");
+	};
+
+	const cancelClose = (): void => {
+		confirmingClose.value = false;
+		moveFocus("close");
+	};
+
+	const close = async (): Promise<void> => {
+		const data = dataOf();
+		if (data === undefined || closing.value) return;
+		closeRequest ??= makeRequestId();
+		closing.value = true;
+		notice.value = { kind: "working", title: W.closing };
+		try {
+			const result = await source.closeChristmasYear({ requestId: closeRequest, year: data.year });
+			closeRequest = undefined;
+			batch(() => {
+				confirmingClose.value = false;
+				notice.value =
+					result.kind === "closed"
+						? { kind: "saved", title: result.words }
+						: { kind: "refused", title: result.message };
+			});
+			await refresh();
+			moveFocus("status");
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemClose) };
+			moveFocus("status");
+		} finally {
+			closing.value = false;
+		}
+	};
+
+	return {
+		load,
+		year,
+		form,
+		budgetForm,
+		saving,
+		notice,
+		confirmingRemove,
+		removing,
+		toggling,
+		confirmingClose,
+		closing,
+		focusTarget,
+		staleList,
+		page,
+		start,
+		refresh,
+		pickYear,
+		openAdd,
+		openEdit,
+		cancel,
+		setField,
+		goToField,
+		save,
+		toggleBought,
+		askRemove,
+		cancelRemove,
+		remove,
+		setBudgetBuyer,
+		setBudgetAmount,
+		saveBudget,
+		askClose,
+		cancelClose,
+		close,
+	};
+}
+
+export type ChristmasController = ReturnType<typeof createChristmasController>;

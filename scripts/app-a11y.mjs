@@ -2665,6 +2665,133 @@ interactions.push(
 	},
 );
 
+// Christmas (/christmas): the admin's list and the Member's, nothing yet, over a budget, a closed year, the gift form and every mistake on its field, a gift
+// added, marked bought, Remove asking first, the budget form, Close asking first and closing, and the menu.
+const CHRISTMAS = "christmas?as=admin&christmas=list";
+const onChristmas =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { name: "Budget and spending", level: 2 }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "christmas: the admin's list with the days to go",
+		path: CHRISTMAS,
+		forced: true,
+		run: onChristmas(),
+	},
+	{
+		name: "christmas: the Member's list",
+		path: "christmas?as=member&christmas=list",
+		forced: true,
+		run: onChristmas(),
+	},
+	{
+		name: "christmas: a buyer over budget",
+		path: "christmas?as=admin&christmas=over",
+		run: onChristmas(),
+	},
+	{
+		name: "christmas: a closed year, read-only",
+		path: "christmas?as=admin&christmas=closed",
+		forced: true,
+		run: onChristmas(),
+	},
+	{
+		name: "christmas: nothing under the tree yet",
+		path: "christmas?as=admin&christmas=empty",
+		run: async (p) => {
+			await p.getByRole("heading", { name: "Nothing under the tree yet" }).waitFor({ timeout: 10_000 });
+		},
+	},
+	{
+		name: "christmas: Add a gift open",
+		path: CHRISTMAS,
+		forced: true,
+		run: onChristmas(press("Add a gift"), (p) =>
+			p.getByRole("heading", { name: "Add a gift", level: 2 }).waitFor(),
+		),
+	},
+	{
+		name: "christmas: every mistake on its field, with the summary",
+		path: CHRISTMAS,
+		run: onChristmas(press("Add a gift"), press("Save"), (p) =>
+			p.getByRole("heading", { name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: a gift saved",
+		path: CHRISTMAS,
+		forced: true,
+		run: onChristmas(
+			press("Add a gift"),
+			async (p) => {
+				await p.getByLabel("Who is it for?").fill("Cousin Itt");
+				await p.getByLabel("What is the gift?").fill("Tiny top hat");
+				await p.getByLabel("Planned price").fill("24.00");
+				await p.getByLabel("Who is buying it?").selectOption("family");
+			},
+			press("Save"),
+			(p) => p.getByText("Saved.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: a gift marked bought",
+		path: CHRISTMAS,
+		run: onChristmas(press(/^Mark bought: Black velvet cloak/), (p) =>
+			p
+				.getByText(/Marked as bought/)
+				.first()
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: Remove asks first",
+		path: CHRISTMAS,
+		run: onChristmas(press(/^Remove: Chess set/), (p) =>
+			p.getByText("Remove this gift?").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: a budget saved",
+		path: CHRISTMAS,
+		run: onChristmas(
+			async (p) => {
+				await p.getByLabel("Who buys?").selectOption("secret_santa");
+				await p.getByLabel("Budget for the year").fill("40");
+			},
+			press("Save the budget"),
+			(p) => p.getByText("Budget saved.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: Close asks first",
+		path: CHRISTMAS,
+		run: onChristmas(press("Close the year"), (p) =>
+			p.getByText("Close this year?").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: Close then Yes, close it",
+		path: CHRISTMAS,
+		run: onChristmas(press("Close the year"), press("Yes, close it"), (p) =>
+			p
+				.getByText(/is wrapped up/)
+				.first()
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: the Menu lists Christmas for both",
+		path: CHRISTMAS,
+		run: onChristmas(async (p) => {
+			await openPageMenu(p);
+			await p.getByRole("link", { name: "Christmas" }).first().waitFor();
+		}),
+	},
+);
+
 // Reminders (/reminders): the shared list (overdue, due today, coming and done) for both people, none yet, the add form and every mistake on its
 // field, a reminder saved, a change, ticked off and put back, Remove asking first and removing, and the menu with its count.
 const REMINDERS = "reminders?as=admin&reminders=list";

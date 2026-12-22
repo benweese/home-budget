@@ -75,6 +75,7 @@ test("after a switch the foot follows the new person, and the Account page's Man
 		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"Christmas",
 		"Debts",
 		"Taxes",
 		"Planned costs",

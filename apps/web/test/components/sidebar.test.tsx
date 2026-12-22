@@ -158,6 +158,7 @@ const EVERYDAY = [
 	"Bill calendar",
 	"Envelopes",
 	"Savings plans",
+	"Christmas",
 	"Debts",
 	"Taxes",
 	"Planned costs",
