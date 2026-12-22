@@ -21,6 +21,8 @@ export const PATHS = {
 	/** Year in review: both people read it; reached from the Account page, never from the menu. */
 	yearReview: "/year-review",
 	recap: "/recap",
+	/** Spending breakdown: one fund or tag as a PDF to send; reached from the Account page, never from the menu. */
+	breakdown: "/breakdown",
 	billCalendar: "/bill-calendar",
 	bob: "/bob",
 	reconcile: "/reconcile",

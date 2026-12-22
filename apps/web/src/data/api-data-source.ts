@@ -77,6 +77,8 @@ import {
 	bulkFixAnswerSchema,
 	bulkUndoAnswerSchema,
 	findParamsOf,
+	breakdownParamsOf,
+	breakdownPageSchema,
 	ledgerFoundSchema,
 	ledgerSearchAnswerSchema,
 	searchParamsOf,
@@ -210,7 +212,14 @@ import type {
 	TagSaveBody,
 	TagSaveResult,
 } from "@home-budget/core/wire";
-import { AVATAR_COLOURS, AVATAR_KEYS, AVATAR_PICTURE_MAX_CHARS, avatarPictureOf } from "@home-budget/core";
+import {
+	type BreakdownPage,
+	type BreakdownQuery,
+	AVATAR_COLOURS,
+	AVATAR_KEYS,
+	AVATAR_PICTURE_MAX_CHARS,
+	avatarPictureOf,
+} from "@home-budget/core";
 import type {
 	AuditHistoryPage,
 	PlanProposal,
@@ -739,6 +748,15 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			call(async () =>
 				parsed(await client.api.ledger.find.$get({ query: findParamsOf(query) }), ledgerFoundSchema),
 			),
+
+		breakdown: (query: BreakdownQuery = {}): Promise<BreakdownPage> =>
+			call(async () => {
+				const text = new URLSearchParams(breakdownParamsOf(query)).toString();
+				return parsed(
+					await sendWithLogin(`${base}/api/breakdown${text === "" ? "" : `?${text}`}`),
+					breakdownPageSchema,
+				);
+			}),
 
 		bulkFixEnvelopes: (request: BulkFixRequest): Promise<BulkFixAnswer> =>
 			call(async () =>

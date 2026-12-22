@@ -16,6 +16,7 @@ these pages record the rules and why the app is built the way it is.
 - [Help and Emergency](./help-and-emergency): the plain-language pages for the people who use the app, and how they are built.
 - [Partner's page](./partner-page): "Can I spend this?" for the member: the answers, Add it, Undo, Move money and the message to the admin.
 - [Year in review](./year-review): where a year's money went: by envelope and store, what the funds saved, and seven plain-English insights, with what counts, privacy and limits.
+- [Spending breakdown](./breakdown): one fund's or one tag's spending as a PDF to send to someone, and what it leaves out.
 - [Monthly recap](./recap): how last month went against the average of the six before it, by envelope, store and owner, on the page and in Discord, with what counts, privacy and limits.
 - [The dashboard](./dashboard): the admin's page, from the verdict at the top to Add a charge, and what a member sees of it.
 - [The Lynx Ledger](./ledger-page): the day-by-day view, the Danger zone, moving between days and Add a transaction.

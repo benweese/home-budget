@@ -29,6 +29,7 @@ import { flagRoutes } from "./routes/flags.ts";
 import { insightsRoutes } from "./routes/insights.ts";
 import { yearReviewRoutes } from "./routes/year-review.ts";
 import { recapRoutes } from "./routes/recap.ts";
+import { breakdownRoutes } from "./routes/breakdown.ts";
 import { envelopeWeekRoutes } from "./routes/envelope-week.ts";
 import { weeklyAmountRoutes } from "./routes/weekly-amount.ts";
 import { devJobRoutes, devRoutesOff } from "./routes/dev-jobs.ts";
@@ -89,6 +90,7 @@ export const api = new Hono<AppEnv>()
 	.route("/", insightsRoutes)
 	.route("/", yearReviewRoutes)
 	.route("/", recapRoutes)
+	.route("/", breakdownRoutes)
 	.route("/", envelopeWeekRoutes)
 	.route("/", weeklyAmountRoutes)
 	.route("/", accountRoutes)

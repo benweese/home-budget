@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	backupFundView,
+	breakdownAmountText,
+	breakdownPage,
 	fundsHeldCents,
 	largeDepositFlags,
 	SAVINGS_IN_REASON_WORDS,
@@ -49,6 +51,7 @@ import {
 	whereItLivesCheck,
 	worksheetFor,
 	type TaxValues,
+	type BreakdownPick,
 } from "@home-budget/core";
 import { flagsView, insightsView } from "./bob-views.ts";
 import {
@@ -8400,4 +8403,83 @@ describe("Bob and the taxes (MR-490)", () => {
 			expect(refusalFor("Which tax deductions can we claim?")?.kind).toBe("refused");
 		},
 	);
+});
+
+describe("Spending breakdown (MR-510 to MR-512)", () => {
+	const now = new Date("2026-12-03T15:00:00Z");
+	const line = (
+		id: string,
+		day: string,
+		amountCents: number,
+		note: string,
+		extra: Partial<ForecastEntry> = {},
+	): ForecastEntry => ({
+		id,
+		date: d(day),
+		amountCents,
+		status: "posted",
+		note,
+		parts: [],
+		...extra,
+	});
+	const fester = (
+		id: string,
+		day: string,
+		amountCents: number,
+		note: string,
+		extra: Partial<ForecastEntry> = {},
+	): ForecastEntry =>
+		line(id, day, amountCents, note, {
+			parts: [{ envelopeId: "fester", cents: Math.abs(amountCents) }],
+			...extra,
+		});
+	const snapshotWith = (entries: readonly ForecastEntry[]) => {
+		const start = ledgerSnapshot("gomez");
+		return { ...start, entryFacts: [], ledger: { ...start.ledger, entries } };
+	};
+	const reportOf = (entries: readonly ForecastEntry[], pick: BreakdownPick) =>
+		breakdownPage(snapshotWith(entries), now, { pick }).report;
+	const totals = (entries: readonly ForecastEntry[], pick: BreakdownPick) =>
+		reportOf(entries, pick)?.figures.map((f) => [f.label, f.cents]);
+
+	rule("MR-510", "a fund's charges and checks back, oldest first, with what was left", () => {
+		const entries = [
+			fester("toy", "2026-11-05", -4_500, "Toy #fester"),
+			fester("back", "2026-11-20", -2_000, "Fund check back #fester", { fundReturn: true }),
+			fester("paid", "2026-11-21", 5_000, "Back from savings #fester"),
+			fester("soon", "2026-12-02", -900, "Ribbon #fester", { status: "planned" }),
+		];
+		const pick: BreakdownPick = { kind: "fund", id: "fester" };
+		expect(reportOf(entries, pick)?.lines.map((l) => l.id)).toEqual(["toy", "back"]);
+		expect(reportOf(entries, pick)?.plannedLeftOut).toBe(1);
+		expect(totals(entries, pick)).toEqual([
+			["Started with", 25_000],
+			["Spent", 4_500],
+			["Given back", 2_000],
+			["Left", 18_500],
+		]);
+	});
+
+	rule("MR-511", "a tag's lines, the typed share of one, and money that came back", () => {
+		const entries = [
+			line("boots", "2026-11-05", -5_000, "Boots #sandals:30"),
+			line("refund", "2026-11-09", 500, "Refund #sandals"),
+		];
+		expect(totals(entries, { kind: "tag", tag: "sandals" })).toEqual([
+			["Spent", 3_000],
+			["Came back", 500],
+			["Total", 2_500],
+		]);
+	});
+
+	rule("MR-512", "no tag and no card digits leave, and a minus marks money that came back", () => {
+		const report = reportOf([fester("toy", "2026-11-05", -4_500, "TOY SHOP *482 #fester #xmas")], {
+			kind: "fund",
+			id: "fester",
+		});
+		expect(report?.lines.map((l) => l.name)).toEqual(["TOY SHOP"]);
+		expect(JSON.stringify(report)).not.toMatch(/482|#/);
+		expect(breakdownAmountText(-4_500)).toBe("$45.00");
+		expect(breakdownAmountText(500)).toBe("-$5.00");
+	});
 });

@@ -153,6 +153,7 @@ export const REPORT_PAGES = [
 	"what-if",
 	"year-review",
 	"recap",
+	"breakdown",
 	"bill-calendar",
 	"bob",
 	"reconcile",
