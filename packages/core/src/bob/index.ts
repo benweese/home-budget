@@ -23,3 +23,4 @@ export * from "./what-if-question.ts";
 export * from "./what-if-answer.ts";
 export * from "./year-review-tool.ts";
 export * from "./year-review-question.ts";
+export * from "./tax-tool.ts";

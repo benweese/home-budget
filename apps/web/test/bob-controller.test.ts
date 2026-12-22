@@ -53,6 +53,9 @@ describe("the suggested questions", () => {
 			"year-raise",
 			"year-over-budget",
 			"year-weeks",
+			"taxes-status",
+			"taxes-forms",
+			"taxes-result",
 			"plan-savings",
 		]);
 	});

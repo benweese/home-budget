@@ -62,6 +62,7 @@ import { recurringSnapshotOf } from "../api/recurring-data.ts";
 import { dashboardSnapshotOf, partnerSnapshotOf, type SnapshotInput } from "../api/snapshots.ts";
 import { settingsOn } from "../api/views.ts";
 import { loadYearReview } from "../api/year-review-data.ts";
+import { loadTaxesResponse } from "../api/tax-data.ts";
 import { createDb, settingColumns, settings, type Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { SETTING_KEYS } from "../db/settings.ts";
@@ -198,6 +199,12 @@ async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnap
 		// The year in review is read for the asker as the page reads it (private things masked), with the id it was built for, so a
 		// tool can check it is the asker's. Only read when a question needs it.
 		yearReview: async () => ({ viewerId: viewer.id, view: await loadYearReview(db, clock, viewer) }),
+		// The Taxes page for the newest year, built for the asker as the page is (a Member's has no worksheet). The worksheet is
+		// dropped here too, so no number from a form is ever in Bob's hands, whoever asks.
+		taxes: async () => {
+			const { page } = await loadTaxesResponse(db, clock, viewer);
+			return { viewerId: viewer.id, view: { ...page, worksheet: null } };
+		},
 	};
 }
 
@@ -255,6 +262,10 @@ async function chipSnapshots(loader: BobSnapshotLoader, need: BobNeed): Promise<
 			case "year_review": {
 				const yearReview = await loader.yearReview?.();
 				return yearReview === undefined ? {} : { yearReview };
+			}
+			case "taxes": {
+				const taxes = await loader.taxes?.();
+				return taxes === undefined ? {} : { taxes };
 			}
 		}
 	} catch {
@@ -364,8 +375,12 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 	const question = squash(input.question);
 	if (question === "") return { kind: "refused", text: BOB_EMPTY_QUESTION_WORDS };
 	if (question.length > BOB_QUESTION_MAX) return { kind: "refused", text: BOB_QUESTION_TOO_LONG_WORDS };
-	// A plain spend question may say "no tax"; every other question that talks tax is refused, as before.
-	const refusal = bobRefusalFor(question);
+	// A plain spend question may say "no tax"; every other question that talks tax is refused. The one way past is a whole question
+	// that is one of the taxes chips' own wordings (MR-490): it is answered from the Taxes page with no model, so nothing else (no
+	// advice, no other tool, no write) can ride on a question with a tax word in it.
+	const wording = bobChipFor(question, input.asker.role);
+	const refusal =
+		wording !== undefined && bobChipTool(wording) === "taxes" ? undefined : bobRefusalFor(question);
 	if (refusal !== undefined) return refusal;
 
 	const db = createDb(env.DB);

@@ -66,7 +66,7 @@ import {
 	tightSnapshot,
 	withDashboardFacts,
 } from "../src/index.ts";
-import { flagsOf, insightsOf } from "./bob-views.ts";
+import { flagsOf, insightsOf, taxesOf } from "./bob-views.ts";
 
 const d = parseIsoDate;
 const gomez: BobAsker = { id: "gomez", name: "Gomez", role: "admin" };
@@ -81,6 +81,7 @@ const adminSnaps: BobSnapshots = {
 	dashboard: dashboardSnapshot("gomez"),
 	recurring: recurringSnapshot(),
 	yearReview: yearReviewFor("gomez"),
+	taxes: taxesOf("gomez"),
 };
 /** The worked examples below are the spend check before sales tax (a rate of 0); sales tax has its own examples (MR-182). */
 const untaxed = (snapshot: PartnerSnapshot): PartnerSnapshot => ({ ...snapshot, salesTaxPlace: "none" });
@@ -93,6 +94,7 @@ const memberAll: BobSnapshots = {
 	insights: insightsOf("morticia"),
 	flags: flagsOf("morticia"),
 	yearReview: yearReviewFor("morticia"),
+	taxes: taxesOf("morticia"),
 };
 /** The old catalog, with the four tools that used to be the admin's alone made admin-only again: proves the role gate still holds. */
 const ADMIN_TOOLS = [
@@ -106,6 +108,7 @@ const ADMIN_TOOLS = [
 	"week_ahead",
 	"explain_low_point",
 	"year_review",
+	"taxes",
 ];
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
 	ADMIN_TOOLS.includes(spec.name) ? { ...spec, roles: ["admin"] } : spec,

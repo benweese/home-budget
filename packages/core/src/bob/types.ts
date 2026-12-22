@@ -9,6 +9,7 @@ import type { FlagsView } from "../flags/compute.ts";
 import type { InsightsView } from "../insights/types.ts";
 import type { PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
+import type { TaxesPage } from "../tax/page.ts";
 import { YEAR_INSIGHT_IDS, type YearReviewView } from "../year-review/types.ts";
 
 /** Bob has the household's two roles and no others. */
@@ -73,6 +74,7 @@ export const BOB_TOOL_NAMES = [
 	"explain_flag",
 	"week_ahead",
 	"year_review",
+	"taxes",
 ] as const;
 export type BobToolName = (typeof BOB_TOOL_NAMES)[number];
 
@@ -82,6 +84,13 @@ export type BobToolName = (typeof BOB_TOOL_NAMES)[number];
  */
 export const BOB_YEAR_TOPICS = ["overview", "funds", ...YEAR_INSIGHT_IDS] as const;
 export type BobYearTopic = (typeof BOB_YEAR_TOPICS)[number];
+
+/**
+ * What a taxes call is about: the year in a few lines ("overview"), the forms still to come in ("forms"), what the return came to
+ * ("result") or the reminders ("reminders"). Every topic is answered with a sentence the Taxes page already makes.
+ */
+export const BOB_TAX_TOPICS = ["overview", "forms", "result", "reminders"] as const;
+export type BobTaxTopic = (typeof BOB_TAX_TOPICS)[number];
 
 /**
  * A tool call, as the model picks it or a chip maps to it. `amountCents` is whole cents; `envelope` is an envelope's
@@ -115,7 +124,8 @@ export type BobToolCall =
 			readonly rule?: FlagRule;
 	  }
 	| { readonly tool: "week_ahead" }
-	| { readonly tool: "year_review"; readonly insight?: BobYearTopic };
+	| { readonly tool: "year_review"; readonly insight?: BobYearTopic }
+	| { readonly tool: "taxes"; readonly topic?: BobTaxTopic };
 
 /** One thing to confirm: the proposal's id, its button's name and the exact words of what would be saved. */
 export interface BobProposalChoice {
@@ -161,7 +171,7 @@ export type BobAnswer =
 	| { readonly kind: "unavailable"; readonly text: string };
 
 /** Which snapshot a tool reads. The smallest that serves it. */
-export type BobNeed = "partner" | "dashboard" | "recurring" | "insights" | "flags" | "year_review";
+export type BobNeed = "partner" | "dashboard" | "recurring" | "insights" | "flags" | "year_review" | "taxes";
 
 /**
  * A view the Worker built for one person, with that person's id beside it: an Insights, Flags or year-in-review view carries no
@@ -184,6 +194,8 @@ export interface BobSnapshots {
 	readonly insights?: BobViewed<InsightsView>;
 	readonly flags?: BobViewed<FlagsView>;
 	readonly yearReview?: BobViewed<YearReviewView>;
+	/** The Taxes page as the asker reads it, with no worksheet (no box value ever reaches Bob). */
+	readonly taxes?: BobViewed<TaxesPage>;
 }
 
 type MaybePromise<T> = T | Promise<T>;
@@ -196,6 +208,7 @@ export interface BobSnapshotLoader {
 	readonly insights?: () => MaybePromise<BobViewed<InsightsView> | undefined>;
 	readonly flags?: () => MaybePromise<BobViewed<FlagsView> | undefined>;
 	readonly yearReview?: () => MaybePromise<BobViewed<YearReviewView> | undefined>;
+	readonly taxes?: () => MaybePromise<BobViewed<TaxesPage> | undefined>;
 }
 
 /** The loader for snapshots already in hand. */
@@ -207,6 +220,7 @@ export function bobLoaderOf(snapshots: BobSnapshots): BobSnapshotLoader {
 		insights: () => snapshots.insights,
 		flags: () => snapshots.flags,
 		yearReview: () => snapshots.yearReview,
+		taxes: () => snapshots.taxes,
 	};
 }
 
