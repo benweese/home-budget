@@ -653,3 +653,32 @@ describe("a tag's share and what is never a tag's", () => {
 		expect(figures(report)[0]).toEqual(["Started with", 90_000]);
 	});
 });
+
+describe("where the line is drawn", () => {
+	it.each([
+		["Shelf 12 34 56", "Shelf 12 34 56"],
+		["Ref 12 34 567", "Ref"],
+		[`Ref A${four}`, "Ref"],
+		["Class of 1999 reunion", "Class of 1999 reunion"],
+		["Shop \uFF0A482", "Shop"],
+	])("%s reads %s", (note, name) => {
+		expect(breakdownName(note)).toBe(name);
+	});
+
+	it("takes the line's own share over the one in a person's note", () => {
+		const report = reportOf(
+			tagPage(
+				snapshotOf([spend("2026-12-01", -5_000, "a", { note: "x #sandals:30", parts: [] })], {
+					facts: [facts("a", { userNote: "#sandals:20" })],
+				}),
+				"sandals",
+			),
+		);
+		expect(report.lines.map((l) => l.amountCents)).toEqual([-3_000]);
+	});
+
+	it("names the fund's first day when that is the last day asked", () => {
+		const report = reportOf(fundPage(snapshotOf([]), { to: "2026-11-01" }));
+		expect(report.periodText).toBe("Nov 1, 2026 to Nov 1, 2026");
+	});
+});
