@@ -149,6 +149,16 @@ async function plansOf(db: Db, year: number): Promise<ChristmasPlanItem[]> {
 	}));
 }
 
+/** The years that have a live person, receipt or plan, so a season with no gifts can still be picked. */
+async function listYearsOf(db: Db): Promise<number[]> {
+	const rows = await Promise.all(
+		[t.christmasPeople, t.christmasReceipts, t.christmasPlans].map((table) =>
+			db.selectDistinct({ year: table.year }).from(table).where(isNull(table.archivedAt)),
+		),
+	);
+	return rows.flat().map((row) => row.year);
+}
+
 /** What a check on the other lists reads: the season, today and the live rows. */
 export async function entryRowsOf(db: Db, clock: Clock, year: number): Promise<ChristmasEntryRows> {
 	const [season, people, cards, receipts, plans] = await Promise.all([
@@ -182,7 +192,7 @@ export async function loadChristmas(
 	requested: number | undefined,
 ): Promise<ChristmasData> {
 	const year = requested ?? upcomingChristmasYear(clock.today);
-	const [gifts, budgets, seasons, allYears, household, people, cards, receipts, plans] = await Promise.all([
+	const [gifts, budgets, seasons, allYears, household, people, cards, receipts, plans, listYears] = await Promise.all([
 		db
 			.select()
 			.from(t.christmasGifts)
@@ -196,6 +206,7 @@ export async function loadChristmas(
 		cardsOf(db),
 		receiptsOf(db, year),
 		plansOf(db, year),
+		listYearsOf(db),
 	]);
 	const privacy = privacyFor(household, viewer);
 	const fundNames = new Map(household.everyEnvelope.map((e) => [e.id, e.name]));
@@ -205,6 +216,7 @@ export async function loadChristmas(
 			upcomingChristmasYear(clock.today),
 			year,
 			...allYears.map((r) => r.year),
+			...listYears,
 			...seasons.map((s) => s.year),
 		]),
 	].toSorted((a, b) => b - a);

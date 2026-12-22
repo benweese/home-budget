@@ -719,6 +719,13 @@ describe("cards, receipts and plans (MR-499 to MR-501)", () => {
 		expect(JSON.stringify(lines)).not.toMatch(/Secretive|Cousin|private note/);
 	});
 
+	test("a year with only a receipt, a plan or a person is still offered in the year picker", async () => {
+		await made(receipt, { year: 2041 });
+		await made(plan, { year: 2042 });
+		await made({ list: "person", name: "Lurch" }, { year: 2043 });
+		expect((await data()).years).toEqual(expect.arrayContaining([2041, 2042, 2043]));
+	});
+
 	test("a closed year's receipts and plans are read-only; the card list is not", async () => {
 		const closed = await call("/api/christmas/close", {
 			as: "gomez",

@@ -2678,6 +2678,52 @@ const onChristmas =
 const onSection = (name, ...steps) => onChristmas(press(name), ...steps);
 const onWishlist = (...steps) => onSection("Wishlist", ...steps);
 interactions.push(
+	{ name: "christmas: the card list", path: CHRISTMAS, forced: true, run: onSection("Cards") },
+	{ name: "christmas: receipts", path: CHRISTMAS, forced: true, run: onSection("Receipts") },
+	{ name: "christmas: December plans", path: CHRISTMAS, forced: true, run: onSection("Plans") },
+	{
+		name: "christmas: a card with no name",
+		path: CHRISTMAS,
+		run: onSection("Cards", press("Add a card"), press("Save"), (p) =>
+			p.getByText("Enter a name.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: Add a receipt open",
+		path: CHRISTMAS,
+		forced: true,
+		run: onSection("Receipts", press("Add a receipt"), (p) =>
+			p.getByRole("heading", { name: "Add a receipt", level: 2 }).waitFor(),
+		),
+	},
+	{
+		name: "christmas: Add a plan open",
+		path: CHRISTMAS,
+		forced: true,
+		run: onSection("Plans", press("Add a plan"), (p) =>
+			p.getByRole("heading", { name: "Add a plan", level: 2 }).waitFor(),
+		),
+	},
+	{
+		name: "christmas: removing a card asks first",
+		path: CHRISTMAS,
+		run: onSection("Cards", press(/^Remove: Lurch/), (p) =>
+			p.getByText("Remove this card?").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: a plan ticked done",
+		path: CHRISTMAS,
+		run: onSection(
+			"Plans",
+			(p) => p.getByRole("checkbox", { name: /^Done See the lights/ }).check(),
+			(p) =>
+				p
+					.getByText(/Marked as done/)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
 	{ name: "christmas: the wishlist", path: CHRISTMAS, forced: true, run: onWishlist() },
 	{ name: "christmas: shop and wrap", path: CHRISTMAS, forced: true, run: onSection("Shop and wrap") },
 	{
