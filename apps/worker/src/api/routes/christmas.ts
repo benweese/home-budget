@@ -49,6 +49,7 @@ import {
 	giftIdFor,
 	persistBudget,
 	persistClose,
+	persistEntryEdit,
 	persistEntryRemove,
 	persistGiftEdit,
 	persistGiftRemove,
@@ -192,7 +193,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 		},
 	)
 
-	// Add to one of the other lists (MR-498). A refusal is a 200 answer with core's words and writes nothing.
+	// Add to or change one of the other lists (MR-498 to MR-501). A refusal is a 200 answer with core's words and writes nothing.
 	.post("/christmas/entries", giftBody, validate("json", christmasEntryBodySchema), async (c) => {
 		const { requestId, ...body } = c.req.valid("json");
 		const db = c.get("db");
@@ -202,7 +203,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 		const replay = () => replayChristmas(db, requestId, viewer, request, christmasEntryResultSchema);
 		const first = await replay();
 		if (first !== undefined) return c.json(first);
-		const checked = christmasEntrySaveCheck(await entryRowsOf(db, body.year), body);
+		const checked = christmasEntrySaveCheck(await entryRowsOf(db, clock, body.year), body);
 		if (!checked.ok) {
 			const answer: ChristmasEntryResult =
 				checked.kind === "refused"
@@ -211,18 +212,23 @@ export const christmasRoutes = new Hono<AppEnv>()
 			return c.json(answer);
 		}
 		const { plan } = checked;
-		if (plan.kind !== "create") {
+		if (plan.kind === "same") {
 			const same: ChristmasEntryResult = { kind: "saved", id: plan.id, change: "same" };
 			return c.json(same);
 		}
+		const write = { requestId, request, viewer, clock, year: body.year };
+		if (plan.kind === "edit") {
+			const edited: ChristmasEntryResult = { kind: "saved", id: plan.id, change: "edited" };
+			if (await persistEntryEdit(db, { ...write, ...plan, answer: edited })) return c.json(edited);
+			const raced = await replay();
+			const stale: ChristmasEntryResult = { kind: "stale", message: CHRISTMAS_STALE_WORDS };
+			return c.json(raced ?? stale);
+		}
 		const created: ChristmasEntryResult = { kind: "saved", id: entryIdFor(requestId), change: "created" };
 		const id = await persistNewEntry(db, {
-			requestId,
-			request,
-			viewer,
-			clock,
-			year: body.year,
+			...write,
 			entry: plan.entry,
+			sentYear: plan.sentYear,
 			answer: created,
 		});
 		if (id !== undefined) return c.json(created);
@@ -248,7 +254,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 			const replay = () => replayChristmas(db, requestId, viewer, request, christmasEntryRemoveResultSchema);
 			const first = await replay();
 			if (first !== undefined) return c.json(first);
-			const checked = christmasEntryRemoveCheck(await entryRowsOf(db, year), { list, id, basis });
+			const checked = christmasEntryRemoveCheck(await entryRowsOf(db, clock, year), { list, id, basis });
 			if (!checked.ok) {
 				const answer: ChristmasEntryRemoveResult = { kind: checked.kind, message: checked.message };
 				return c.json(answer);
@@ -262,6 +268,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 				viewer,
 				clock,
 				before: checked.before,
+				sentYear: checked.sentYear,
 				answer,
 			});
 			if (done) return c.json(answer);

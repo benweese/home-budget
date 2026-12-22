@@ -9,8 +9,9 @@
  */
 
 import {
+	christmasEntryLimit,
 	CHRISTMAS_MAX_GIFTS,
-	CHRISTMAS_MAX_PEOPLE,
+	isByYear,
 	type ChristmasBuyer,
 	type ChristmasEntry,
 	type ChristmasFields,
@@ -18,6 +19,7 @@ import {
 } from "@home-budget/core";
 import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
@@ -29,7 +31,7 @@ import { auditWhen } from "./item-writes.ts";
 export const giftIdFor = (requestId: string): string => `xmas-${requestId}`;
 
 const USED = "That request id was already used for something else. Make a new request.";
-const TABLES = sql`table_name IN ('christmas_gifts', 'christmas_budgets', 'christmas_seasons', 'christmas_people')`;
+const TABLES = sql`table_name IN ('christmas_gifts', 'christmas_budgets', 'christmas_seasons', 'christmas_people', 'christmas_cards', 'christmas_receipts', 'christmas_plans')`;
 
 /**
  * The answer a request id got the first time, or undefined when it has none yet. A request id belongs to the person who made it
@@ -309,25 +311,72 @@ export async function persistClose(db: Db, write: CloseWrite): Promise<boolean> 
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The other lists (MR-498): one row each, added or archived the same way. The table and column names below are fixed words.
+// The other lists (MR-498 to MR-501): one row each, added, changed or archived the same way. The table and column names below are fixed words.
 
 type Column = string | number | null;
 
-type AnyListTable = typeof t.christmasPeople;
+type AnyListTable =
+	typeof t.christmasPeople | typeof t.christmasCards | typeof t.christmasReceipts | typeof t.christmasPlans;
 
 interface ListTable {
-	readonly name: "christmas_people";
+	readonly name: "christmas_people" | "christmas_cards" | "christmas_receipts" | "christmas_plans";
 	readonly table: AnyListTable;
 	/** The most live rows: per season when the list is by season. */
 	readonly max: number;
-	readonly yearBound: boolean;
+	/** The table's columns in its own order: the schema's property name and the column's name. */
+	readonly columns: readonly ListColumn[];
 }
 
-export const LIST_TABLES: Readonly<Record<ChristmasList, ListTable>> = {
-	person: { name: "christmas_people", table: t.christmasPeople, max: CHRISTMAS_MAX_PEOPLE, yearBound: true },
+interface ListColumn {
+	readonly property: string;
+	readonly name: string;
+}
+
+const listTable = (name: ListTable["name"], table: AnyListTable, list: ChristmasList): ListTable => {
+	const columns: SQLiteTable = table;
+	return {
+		name,
+		table,
+		max: christmasEntryLimit(list),
+		columns: Object.entries(getTableColumns(columns)).map(([property, column]) => ({
+			property,
+			name: column.name,
+		})),
+	};
 };
 
-const columnsOf = (entry: ChristmasEntry): Readonly<Record<string, Column>> => ({ name: entry.name });
+export const LIST_TABLES: Readonly<Record<ChristmasList, ListTable>> = {
+	person: listTable("christmas_people", t.christmasPeople, "person"),
+	card: listTable("christmas_cards", t.christmasCards, "card"),
+	receipt: listTable("christmas_receipts", t.christmasReceipts, "receipt"),
+	plan: listTable("christmas_plans", t.christmasPlans, "plan"),
+};
+
+/** An entry as its table's columns hold it. A card keeps the year it was sent for, not a yes or no. */
+function columnsOf(entry: ChristmasEntry, sentYear: number | null): Readonly<Record<string, Column>> {
+	switch (entry.list) {
+		case "person":
+			return { name: entry.name };
+		case "card":
+			return {
+				name: entry.name,
+				delivery: entry.delivery,
+				address: entry.address,
+				from_buyer: entry.fromBuyer,
+				note: entry.note,
+				sent_year: sentYear,
+			};
+		case "receipt":
+			return {
+				item: entry.item,
+				store: entry.store,
+				number: entry.number,
+				total_cents: entry.totalCents,
+			};
+		case "plan":
+			return { day: entry.day, time: entry.time, what: entry.what, done: Number(entry.done) };
+	}
+}
 
 /** The id a new entry gets from the request that made it. */
 export const entryIdFor = (requestId: string): string => `xmas-entry-${requestId}`;
@@ -335,16 +384,18 @@ export const entryIdFor = (requestId: string): string => `xmas-entry-${requestId
 export interface NewEntryWrite extends Common {
 	readonly year: number;
 	readonly entry: ChristmasEntry;
+	readonly sentYear: number | null;
 }
 
 /** Inserts an entry and its audit line, only while no line has this request id, the season is open and the list is below its limit. */
 export async function persistNewEntry(db: Db, write: NewEntryWrite): Promise<string | undefined> {
-	const { requestId, request, viewer, clock, year, entry, answer } = write;
-	const { name, table, max, yearBound } = LIST_TABLES[entry.list];
+	const { requestId, request, viewer, clock, year, entry, sentYear, answer } = write;
+	const { name, table, max, columns: order } = LIST_TABLES[entry.list];
+	const yearBound = isByYear(entry.list);
 	const id = entryIdFor(requestId);
 	const at = clock.now.toISOString();
 	const columns: Readonly<Record<string, Column>> = {
-		...columnsOf(entry),
+		...columnsOf(entry, sentYear),
 		id,
 		year,
 		created_by: viewer.id,
@@ -352,7 +403,7 @@ export async function persistNewEntry(db: Db, write: NewEntryWrite): Promise<str
 	};
 	// An insert from a select takes the columns in the table's own order.
 	const values = sql.join(
-		Object.values(getTableColumns(table)).map((column) => sql`${columns[column.name] ?? null}`),
+		order.map((column) => sql`${columns[column.name] ?? null}`),
 		sql`, `,
 	);
 	const inYear = yearBound ? sql`year = ${year} AND` : sql``;
@@ -365,6 +416,7 @@ export async function persistNewEntry(db: Db, write: NewEntryWrite): Promise<str
 					AND (SELECT count(*) FROM ${sql.raw(name)} WHERE ${inYear} archived_at IS NULL) < ${max}`,
 			)
 			.returning({ id: table.id }),
+		// An entry's words (a name, an address, what was bought) never go in the audit line.
 		db.insert(t.auditLog).select(
 			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'create', ${name}, ${id}, NULL,
 				${JSON.stringify({ requestId, request, answer })}, NULL
@@ -375,25 +427,76 @@ export async function persistNewEntry(db: Db, write: NewEntryWrite): Promise<str
 	return Array.isArray(inserted) && inserted.length > 0 ? id : undefined;
 }
 
+export interface EditEntryWrite extends Common {
+	readonly id: string;
+	readonly year: number;
+	readonly before: ChristmasEntry;
+	readonly entry: ChristmasEntry;
+	readonly sentYearBefore: number | null;
+	readonly sentYear: number | null;
+}
+
+/** The entry is live and as core checked it. */
+const entryIs = (id: string, entry: ChristmasEntry, sentYear: number | null) => {
+	const same = sql.join(
+		Object.entries(columnsOf(entry, sentYear)).map(([column, value]) => sql`${sql.raw(column)} IS ${value}`),
+		sql` AND `,
+	);
+	const { name } = LIST_TABLES[entry.list];
+	return sql`EXISTS (SELECT 1 FROM ${sql.raw(name)} WHERE id = ${id} AND archived_at IS NULL AND ${same})`;
+};
+
+const openFor = (entry: ChristmasEntry, year: number) => (isByYear(entry.list) ? seasonOpen(year) : sql`1`);
+
+/** Changes an entry in place, with its audit line. False when it isn't as it was read, or the season closed. */
+export async function persistEntryEdit(db: Db, write: EditEntryWrite): Promise<boolean> {
+	const { id, year, requestId, request, viewer, clock, before, entry, answer } = write;
+	const { name } = LIST_TABLES[entry.list];
+	const at = clock.now.toISOString();
+	const { table, columns: order } = LIST_TABLES[entry.list];
+	// Drizzle's `set` takes the schema's own property names, not the column names.
+	const columns = columnsOf(entry, write.sentYear);
+	const set = Object.fromEntries(
+		order.flatMap((column) => {
+			const value = columns[column.name];
+			return value === undefined ? [] : [[column.property, value]];
+		}),
+	);
+	const results: unknown[] = await db.batch([
+		auditWhen(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: "update",
+				table: name,
+				recordId: id,
+				before: {},
+				after: { requestId, request, answer },
+			},
+			sql`${entryIs(id, before, write.sentYearBefore)} AND ${requestUnseen(requestId)} AND ${openFor(before, year)}`,
+		),
+		db
+			.update(table)
+			.set(set)
+			.where(and(eq(table.id, id), lineWritten(name, id, requestId, at)))
+			.returning({ id: table.id }),
+	]);
+	const done = results.at(1);
+	return Array.isArray(done) && done.length > 0;
+}
+
 export interface RemoveEntryWrite extends Common {
 	readonly id: string;
 	readonly year: number;
 	readonly before: ChristmasEntry;
+	readonly sentYear: number | null;
 }
-
-/** The entry is live and as core checked it. */
-const entryIs = (name: string, id: string, entry: ChristmasEntry) => {
-	const same = sql.join(
-		Object.entries(columnsOf(entry)).map(([column, value]) => sql`${sql.raw(column)} IS ${value}`),
-		sql` AND `,
-	);
-	return sql`EXISTS (SELECT 1 FROM ${sql.raw(name)} WHERE id = ${id} AND archived_at IS NULL AND ${same})`;
-};
 
 /** Removes (archives) an entry, with its audit line. False when it isn't as it was read, or the season closed. */
 export async function persistEntryRemove(db: Db, write: RemoveEntryWrite): Promise<boolean> {
-	const { id, year, requestId, request, viewer, clock, before, answer } = write;
-	const { name, table, yearBound } = LIST_TABLES[before.list];
+	const { id, year, requestId, request, viewer, clock, before, sentYear, answer } = write;
+	const { name, table } = LIST_TABLES[before.list];
 	const at = clock.now.toISOString();
 	const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
 		auditWhen(
@@ -407,7 +510,7 @@ export async function persistEntryRemove(db: Db, write: RemoveEntryWrite): Promi
 				before: { archivedAt: null },
 				after: { archivedAt: at, requestId, request, answer },
 			},
-			sql`${entryIs(name, id, before)} AND ${requestUnseen(requestId)} AND ${yearBound ? seasonOpen(year) : sql`1`}`,
+			sql`${entryIs(id, before, sentYear)} AND ${requestUnseen(requestId)} AND ${openFor(before, year)}`,
 		),
 		db
 			.update(table)

@@ -18,6 +18,8 @@ export interface DateFieldProps {
 	 * input, so a day that can't change is drawn as read-only text ("Dec 1, 2026"), never as a picker.
 	 */
 	readOnly?: boolean;
+	/** "time" is the platform's own time picker instead; the value is then 24-hour `HH:MM`, or "". */
+	kind?: "date" | "time";
 	hint?: string;
 	error?: string | undefined;
 	inputRef?: Ref<HTMLInputElement> | undefined;
@@ -32,6 +34,7 @@ export function DateField({
 	min,
 	max,
 	readOnly,
+	kind = "date",
 	hint,
 	error,
 	inputRef,
@@ -65,7 +68,7 @@ export function DateField({
 					id={id}
 					{...(inputRef === undefined ? {} : { ref: inputRef })}
 					class="hb-input hb-date"
-					type="date"
+					type={kind}
 					value={value}
 					min={min}
 					max={max}

@@ -22,13 +22,24 @@ import {
 	type ChristmasSaveRequest,
 } from "./christmas.ts";
 import {
+	CHRISTMAS_DELIVERIES,
 	CHRISTMAS_LISTS,
+	type ChristmasCard,
 	type ChristmasEntry,
 	type ChristmasList,
 	type ChristmasPerson,
+	type ChristmasPlanItem,
+	type ChristmasReceipt,
 } from "./christmas-entry.ts";
 import { CHRISTMAS_LINK_MAX, CHRISTMAS_LINKS_MAX } from "./christmas-links.ts";
-import type { ChristmasEntryField } from "./christmas-lists.ts";
+import {
+	CHRISTMAS_ADDRESS_MAX,
+	CHRISTMAS_CARD_NAME_MAX,
+	CHRISTMAS_ENTRY_FIELD_ORDER,
+	CHRISTMAS_NUMBER_MAX,
+	CHRISTMAS_WHAT_MAX,
+	type ChristmasEntryField,
+} from "./christmas-lists.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
@@ -96,6 +107,44 @@ const personSchema: z.ZodType<ChristmasPerson> = z.object({
 		.max(CHRISTMAS_RECIPIENT_MAX * 2),
 });
 
+// Stored text, with room for letters outside the Basic Multilingual Plane (two code units each).
+const stored = (max: number) =>
+	z
+		.string()
+		.min(1)
+		.max(max * 2);
+const deliverySchema = z.enum(CHRISTMAS_DELIVERIES);
+const daySchema = z.number().int().min(1).max(31);
+const timeSchema = z.string().regex(/^\d{2}:\d{2}$/);
+
+const cardSchema: z.ZodType<ChristmasCard> = z.object({
+	id: idSchema,
+	name: stored(CHRISTMAS_CARD_NAME_MAX),
+	delivery: deliverySchema,
+	address: z.exactOptional(stored(CHRISTMAS_ADDRESS_MAX)),
+	fromBuyer: z.exactOptional(buyerSchema),
+	note: z.exactOptional(stored(CHRISTMAS_NOTE_MAX)),
+	sentYear: z.exactOptional(yearSchema),
+});
+
+const receiptSchema: z.ZodType<ChristmasReceipt> = z.object({
+	id: idSchema,
+	year: yearSchema,
+	item: stored(CHRISTMAS_WHAT_MAX),
+	store: z.exactOptional(stored(CHRISTMAS_STORE_MAX)),
+	number: z.exactOptional(stored(CHRISTMAS_NUMBER_MAX)),
+	totalCents: cents,
+});
+
+const planSchema: z.ZodType<ChristmasPlanItem> = z.object({
+	id: idSchema,
+	year: yearSchema,
+	day: daySchema,
+	time: z.exactOptional(timeSchema),
+	what: stored(CHRISTMAS_WHAT_MAX),
+	done: z.boolean(),
+});
+
 /** What the page reads for one season. */
 export const christmasDataSchema: z.ZodType<ChristmasData> = z.object({
 	today: isoDay,
@@ -104,6 +153,9 @@ export const christmasDataSchema: z.ZodType<ChristmasData> = z.object({
 	closedOn: z.exactOptional(isoDay),
 	gifts: z.array(christmasGiftSchema).max(1_000),
 	people: z.array(personSchema).max(1_000),
+	cards: z.array(cardSchema).max(1_000),
+	receipts: z.array(receiptSchema).max(1_000),
+	plans: z.array(planSchema).max(1_000),
 	budgets: z.array(budgetSchema).max(4),
 	funds: z.array(fundSchema).max(200),
 	viewerRole: z.enum(["admin", "member"]),
@@ -232,10 +284,39 @@ export const christmasCloseResultSchema: z.ZodType<ChristmasCloseResult> = z.uni
 // The other lists (MR-498)
 
 const listSchema = z.enum(CHRISTMAS_LISTS);
-const entryFieldSchema = z.enum(["name"]);
+const entryFieldSchema = z.enum(
+	CHRISTMAS_ENTRY_FIELD_ORDER as [ChristmasEntryField, ...ChristmasEntryField[]],
+);
+// Longer than core allows, so too long a text comes back as core's words on the field, not as a bare 400.
 const typed = z.string().max(400);
+const orNone = z.union([typed, z.null()]);
 
-const entrySchema: z.ZodType<ChristmasEntry> = z.strictObject({ list: z.literal("person"), name: typed });
+const entrySchema: z.ZodType<ChristmasEntry> = z.discriminatedUnion("list", [
+	z.strictObject({ list: z.literal("person"), name: typed }),
+	z.strictObject({
+		list: z.literal("card"),
+		name: typed,
+		delivery: deliverySchema,
+		address: orNone,
+		fromBuyer: z.union([buyerSchema, z.null()]),
+		note: orNone,
+		sent: z.boolean(),
+	}),
+	z.strictObject({
+		list: z.literal("receipt"),
+		item: typed,
+		store: orNone,
+		number: orNone,
+		totalCents: cents,
+	}),
+	z.strictObject({
+		list: z.literal("plan"),
+		day: daySchema,
+		time: z.union([z.string().max(10), z.null()]),
+		what: typed,
+		done: z.boolean(),
+	}),
+]);
 
 export interface ChristmasEntryBody {
 	readonly requestId: string;

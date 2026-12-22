@@ -194,7 +194,7 @@ function Recipient({ group, ui }: { group: Group; ui: ChristmasUi }) {
 						words={W.removePersonWords}
 						ui={ui}
 						onYes={() => {
-							ui.onRemovePerson(person.id);
+							ui.onRemoveEntry("person", person.id);
 						}}
 					/>
 				) : (

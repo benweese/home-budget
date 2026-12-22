@@ -13,9 +13,20 @@
  */
 
 import { compareDates, daysBetween, dateInZone, isIsoDate, parseIsoDate, type IsoDate } from "./dates.ts";
-import { centsInputText, formatDay, formatMoney, parseAmountText } from "./format.ts";
+import { centsInputText, formatDay, formatMoney, formatTime, parseAmountText } from "./format.ts";
 import { christmasLinkHost, christmasLinks } from "./christmas-links.ts";
-import { christmasEntryBasis, type ChristmasPerson } from "./christmas-entry.ts";
+import {
+	cardEntryOf,
+	christmasEntryBasis,
+	planEntryOf,
+	receiptEntryOf,
+	type ChristmasCard,
+	type ChristmasDelivery,
+	type ChristmasEntryOf,
+	type ChristmasPerson,
+	type ChristmasPlanItem,
+	type ChristmasReceipt,
+} from "./christmas-entry.ts";
 import { plainText, tidyChristmasText } from "./christmas-text.ts";
 
 export const CHRISTMAS_BUYERS = ["santa", "family", "fund", "secret_santa"] as const;
@@ -135,6 +146,11 @@ export interface ChristmasData {
 	readonly gifts: readonly ChristmasGift[];
 	/** People listed by name, with or without gifts. */
 	readonly people: readonly ChristmasPerson[];
+	/** The card list, the same in every year. */
+	readonly cards: readonly ChristmasCard[];
+	/** This season's receipts and December plans. */
+	readonly receipts: readonly ChristmasReceipt[];
+	readonly plans: readonly ChristmasPlanItem[];
 	readonly budgets: readonly ChristmasBudget[];
 	/** The fund envelopes a Fund gift may use. */
 	readonly funds: readonly ChristmasFund[];
@@ -742,6 +758,49 @@ export interface RecipientGroupView {
 	readonly canRemovePerson: boolean;
 }
 
+export interface ChristmasCardRowView {
+	readonly id: string;
+	readonly name: string;
+	readonly delivery: ChristmasDelivery;
+	/** "Email" or "Shipping". */
+	readonly deliveryLabel: string;
+	readonly address?: string;
+	/** Who it is from, in words. */
+	readonly fromLabel?: string;
+	readonly note?: string;
+	/** Sent for the Christmas that is next. */
+	readonly sent: boolean;
+	readonly entry: ChristmasEntryOf<"card">;
+	readonly basis: string;
+}
+
+export interface ChristmasReceiptRowView {
+	readonly id: string;
+	readonly item: string;
+	readonly store?: string;
+	readonly number?: string;
+	readonly totalCents: number;
+	readonly entry: ChristmasEntryOf<"receipt">;
+	readonly basis: string;
+}
+
+export interface ChristmasPlanRowView {
+	readonly id: string;
+	/** "6:00 PM"; none when no time was given. */
+	readonly timeText?: string;
+	readonly what: string;
+	readonly done: boolean;
+	readonly entry: ChristmasEntryOf<"plan">;
+	readonly basis: string;
+}
+
+export interface ChristmasPlanDayView {
+	readonly day: number;
+	/** "Sat, Dec 12". */
+	readonly label: string;
+	readonly items: readonly ChristmasPlanRowView[];
+}
+
 export interface ChristmasYearOption {
 	readonly year: number;
 	readonly label: string;
@@ -770,6 +829,12 @@ export interface ChristmasPageView {
 	readonly canEdit: boolean;
 	readonly canClose: boolean;
 	readonly funds: readonly ChristmasFund[];
+	readonly cards: { readonly rows: readonly ChristmasCardRowView[]; readonly summary: string };
+	readonly receipts: { readonly rows: readonly ChristmasReceiptRowView[]; readonly totalCents: number };
+	readonly plans: {
+		readonly days: readonly ChristmasPlanDayView[];
+		readonly dayOptions: readonly { readonly day: number; readonly label: string }[];
+	};
 }
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
@@ -854,6 +919,82 @@ function dashboardOf(live: readonly ChristmasGift[], daysUntil: number | undefin
 
 const lower = (text: string): string => text.toLowerCase();
 const byText = (a: string, b: string): number => (lower(a) < lower(b) ? -1 : lower(a) > lower(b) ? 1 : 0);
+
+function cardsOf(cards: readonly ChristmasCard[], upcoming: number): ChristmasPageView["cards"] {
+	const rows = cards
+		.toSorted((a, b) => byText(a.name, b.name) || byText(a.id, b.id))
+		.map((card): ChristmasCardRowView => {
+			const entry = cardEntryOf(card, upcoming);
+			return {
+				id: card.id,
+				name: card.name,
+				delivery: card.delivery,
+				deliveryLabel: card.delivery === "email" ? "Email" : "Shipping",
+				...(card.address === undefined ? {} : { address: card.address }),
+				...(card.fromBuyer === undefined ? {} : { fromLabel: buyerLabel(card.fromBuyer) }),
+				...(card.note === undefined ? {} : { note: card.note }),
+				sent: entry.sent,
+				entry,
+				basis: christmasEntryBasis(entry),
+			};
+		});
+	const sent = rows.filter((r) => r.sent).length;
+	return {
+		rows,
+		summary: `${plural(rows.length, "card", "cards")} · ${String(sent)} sent · ${String(rows.length - sent)} to send`,
+	};
+}
+
+function receiptsOf(receipts: readonly ChristmasReceipt[]): ChristmasPageView["receipts"] {
+	const rows = receipts
+		.toSorted((a, b) => byText(a.item, b.item) || byText(a.id, b.id))
+		.map((receipt): ChristmasReceiptRowView => {
+			const entry = receiptEntryOf(receipt);
+			return {
+				id: receipt.id,
+				item: receipt.item,
+				...(receipt.store === undefined ? {} : { store: receipt.store }),
+				...(receipt.number === undefined ? {} : { number: receipt.number }),
+				totalCents: receipt.totalCents,
+				entry,
+				basis: christmasEntryBasis(entry),
+			};
+		});
+	return { rows, totalCents: sum(rows.map((r) => r.totalCents)) };
+}
+
+const decemberDay = (year: number, day: number): string =>
+	formatDay(parseIsoDate(`${String(year)}-12-${String(day).padStart(2, "0")}`));
+
+/** "18:00" as "6:00 PM". */
+const timeText = (time: string): string => formatTime(Number(time.slice(0, 2)), Number(time.slice(3, 5)));
+
+function plansOf(plans: readonly ChristmasPlanItem[], year: number): ChristmasPageView["plans"] {
+	// A plan with no time comes after the ones that have one.
+	const order = (p: ChristmasPlanItem): string => `${p.time ?? "99:99"} ${p.what.toLowerCase()} ${p.id}`;
+	const days = [...new Set(plans.map((p) => p.day))].toSorted((a, b) => a - b);
+	return {
+		days: days.map((day) => ({
+			day,
+			label: decemberDay(year, day),
+			items: plans
+				.filter((p) => p.day === day)
+				.toSorted((a, b) => byText(order(a), order(b)))
+				.map((plan): ChristmasPlanRowView => {
+					const entry = planEntryOf(plan);
+					return {
+						id: plan.id,
+						...(plan.time === undefined ? {} : { timeText: timeText(plan.time) }),
+						what: plan.what,
+						done: plan.done,
+						entry,
+						basis: christmasEntryBasis(entry),
+					};
+				}),
+		})),
+		dayOptions: Array.from({ length: 31 }, (_, i) => ({ day: i + 1, label: decemberDay(year, i + 1) })),
+	};
+}
 
 export const CHRISTMAS_EMPTY_WORDS =
 	"Nothing under the tree yet. Add the first gift and the list will start to jingle.";
@@ -952,5 +1093,8 @@ export function christmasPage(data: ChristmasData): ChristmasPageView {
 		canEdit: !closed,
 		canClose: !closed && data.viewerRole === "admin",
 		funds: data.funds,
+		cards: cardsOf(data.cards, upcomingChristmasYear(today)),
+		receipts: receiptsOf(data.receipts),
+		plans: plansOf(data.plans, year),
 	};
 }

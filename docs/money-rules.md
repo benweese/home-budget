@@ -824,3 +824,12 @@ A gift list for each Christmas season (a year), with a budget for each buyer, th
   - Example: the list's gifts are planned at $283.00 and $130.00 has been spent: $153.00 left. Santa $75.00, Family $40.00, Secret Santa $15.00. The crossbow, planned $80.00 and bought for $75.00, is "Under by $5.00".
 - **MR-498: People.** A person can be listed with **no gifts yet** (their name, 1 to 60 characters, at most 100 a year); a name already listed, whether added or on a gift, in any capitals, is refused. A person added by name can be removed (archived) only while they have no gifts. A closed year's list is read-only.
   - Example: adding "Stockings" lists it with "Nothing on this list yet"; adding "pugsley" when Pugsley has gifts says "That person is already on the list."
+
+- **MR-499: The Christmas card list.** A card has a name (1 to 80 characters), is sent by Email or Shipping, and may have an address or email (at most 200), who it is from (a buyer) and a note (at most 200); at most 300 cards. The list stands from year to year and can be changed even when a season is closed. "Sent" is for the Christmas that is next: a card remembers the year it was last sent for, and unticking it clears only this year's. The counts are total, sent and to send. An address is personal data: it is never written to the change history or a log.
+  - Example: a card sent last year shows as not sent in the new season; three cards, one sent this year, read "3 cards · 1 sent · 2 to send".
+
+- **MR-500: Receipts.** A receipt is typed by hand for a season: what was bought (1 to 120 characters), a total above $0.00 and at most $1,000,000.00, and optionally a store and a receipt or order number (at most 60 each); at most 300 a season. The grand total is their sum. No file is kept, and a receipt does not count toward any budget. A closed year's receipts are read-only.
+  - Example: receipts of $75.00 and $12.50 total $87.50.
+
+- **MR-501: December plans.** A plan has a day (1 to 31 December of the season's year), an optional time on the 24-hour clock, what it is (1 to 120 characters) and a done tick; at most 200 a season. Plans are listed by day, then by time, one with no time last. A closed year's plans are read-only.
+  - Example: on Sat, Dec 19, "See the lights" at 6:00 PM comes before "Bake cookies" with no time.

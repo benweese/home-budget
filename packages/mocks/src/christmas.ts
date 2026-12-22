@@ -10,11 +10,14 @@ import {
 	parseIsoDate,
 	type IsoDate,
 	type ChristmasBudget,
+	type ChristmasCard,
 	type ChristmasBuyer,
 	type ChristmasData,
 	type ChristmasFund,
 	type ChristmasGift,
 	type ChristmasPerson,
+	type ChristmasPlanItem,
+	type ChristmasReceipt,
 } from "@home-budget/core";
 
 /** The seasons the page shows. */
@@ -101,6 +104,59 @@ export const christmasPeopleFixtures = (
 	scenario: ChristmasScenario = "list",
 ): ChristmasPerson[] => (scenario === "empty" ? [] : [{ id: "xmas-person-1", year, name: "Stockings" }]);
 
+/** The card list: one sent for the coming Christmas, one sent last year and one new. Addresses are made up. */
+export const christmasCardFixtures = (year = 2026, scenario: ChristmasScenario = "list"): ChristmasCard[] =>
+	scenario === "empty"
+		? []
+		: [
+				{
+					id: "xmas-card-1",
+					name: "Cousin Itt",
+					delivery: "shipping",
+					address: "1 Example Lane",
+					fromBuyer: "family",
+					sentYear: year,
+				},
+				{
+					id: "xmas-card-2",
+					name: "The Frumps",
+					delivery: "email",
+					note: "Email is in the family contacts",
+					sentYear: year - 1,
+				},
+				{ id: "xmas-card-3", name: "Lurch", delivery: "shipping", note: "Hand it over" },
+			];
+
+export const christmasReceiptFixtures = (
+	year = 2026,
+	scenario: ChristmasScenario = "list",
+): ChristmasReceipt[] =>
+	scenario === "empty"
+		? []
+		: [
+				{ id: "xmas-receipt-1", year, item: "Crossbow", store: "Curio Toy Shop", totalCents: 7_500 },
+				{
+					id: "xmas-receipt-2",
+					year,
+					item: "Bulbs",
+					store: "Bulb Barn",
+					number: "DEMO-1002",
+					totalCents: 1_250,
+				},
+			];
+
+export const christmasPlanFixtures = (
+	year = 2026,
+	scenario: ChristmasScenario = "list",
+): ChristmasPlanItem[] =>
+	scenario === "empty"
+		? []
+		: [
+				{ id: "xmas-plan-1", year, day: 12, what: "Put up the tree", done: true },
+				{ id: "xmas-plan-2", year, day: 19, time: "18:00", what: "See the lights", done: false },
+				{ id: "xmas-plan-3", year, day: 24, what: "Bake cookies", done: false },
+			];
+
 /** The budgets of a season: a budget for three of the four buyers (Secret Santa has none yet). */
 export function christmasBudgetFixtures(scenario: ChristmasScenario = "list"): ChristmasBudget[] {
 	if (scenario === "empty") return [];
@@ -125,6 +181,9 @@ export function christmasFixtures(
 		...(scenario === "closed" ? { closedOn: parseIsoDate(`${String(year)}-12-26`) } : {}),
 		gifts: christmasGiftFixtures(year, scenario),
 		people: christmasPeopleFixtures(year, scenario),
+		cards: christmasCardFixtures(year, scenario),
+		receipts: christmasReceiptFixtures(year, scenario),
+		plans: christmasPlanFixtures(year, scenario),
 		budgets: christmasBudgetFixtures(scenario),
 		funds: christmasFundFixtures().slice(),
 		viewerRole,

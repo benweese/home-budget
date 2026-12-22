@@ -49,6 +49,9 @@ const data = (gifts: ChristmasGift[], over: Partial<ChristmasData> = {}): Christ
 	years: [2026],
 	gifts,
 	people: [],
+	cards: [],
+	receipts: [],
+	plans: [],
 	budgets: [],
 	funds: [],
 	viewerRole: "admin",
@@ -274,8 +277,12 @@ describe("people (MR-498)", () => {
 	const rows = (over: Partial<ChristmasEntryRows> = {}): ChristmasEntryRows => ({
 		year: 2026,
 		closed: false,
+		today,
 		gifts: [gift({ id: "g", recipient: "Pugsley" })],
 		people: [{ id: "p1", year: 2026, name: "Lurch" }],
+		cards: [],
+		receipts: [],
+		plans: [],
 		...over,
 	});
 	const add = (name: string) => ({ year: 2026, entry: { list: "person" as const, name } });
@@ -283,7 +290,7 @@ describe("people (MR-498)", () => {
 	it("adds a person with no gifts, tidied", () => {
 		expect(christmasEntrySaveCheck(rows(), add("  Uncle   Fester "))).toEqual({
 			ok: true,
-			plan: { kind: "create", entry: { list: "person", name: "Uncle Fester" } },
+			plan: { kind: "create", entry: { list: "person", name: "Uncle Fester" }, sentYear: null },
 		});
 	});
 	it("refuses a blank, a long, or a name already listed", () => {

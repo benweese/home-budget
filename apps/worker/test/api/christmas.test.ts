@@ -6,6 +6,7 @@ import {
 	christmasEntryBasis,
 	parseIsoDate,
 	type ChristmasData,
+	type ChristmasEntry,
 	type ChristmasGift,
 } from "@home-budget/core";
 import {
@@ -580,5 +581,153 @@ describe("people (MR-498)", () => {
 		await add("Secretive Name");
 		const lines = await sql(`SELECT before, after FROM audit_log WHERE table_name = 'christmas_people'`);
 		expect(JSON.stringify(lines)).not.toContain("Secretive");
+	});
+});
+
+describe("cards, receipts and plans (MR-499 to MR-501)", () => {
+	const save = async (entry: ChristmasEntry, over: object = {}, as: Who = "morticia") => {
+		const res = await call("/api/christmas/entries", {
+			as,
+			method: "POST",
+			body: { requestId: requestId(), year: 2026, entry, ...over },
+		});
+		expect(res.status).toBe(200);
+		return christmasEntryResultSchema.parse(await res.json());
+	};
+	const made = async (entry: ChristmasEntry, over: object = {}): Promise<string> => {
+		const answer = await save(entry, over);
+		if (answer.kind !== "saved") throw new Error(`not saved: ${JSON.stringify(answer)}`);
+		return answer.id;
+	};
+	const removeEntry = async (id: string, entry: ChristmasEntry, over: object = {}) => {
+		const res = await call(`/api/christmas/entries/${id}/remove`, {
+			as: "gomez",
+			method: "POST",
+			body: {
+				requestId: requestId(),
+				year: 2026,
+				list: entry.list,
+				basis: christmasEntryBasis(entry),
+				...over,
+			},
+		});
+		return christmasEntryRemoveResultSchema.parse(await res.json());
+	};
+
+	const card: ChristmasEntry = {
+		list: "card",
+		name: "Cousin Itt",
+		delivery: "shipping",
+		address: "1 Secretive Lane",
+		fromBuyer: "family",
+		note: null,
+		sent: true,
+	};
+	const receipt: ChristmasEntry = {
+		list: "receipt",
+		item: "Crossbow",
+		store: "Curio Toy Shop",
+		number: "DEMO-1",
+		totalCents: 7_500,
+	};
+	const plan: ChristmasEntry = { list: "plan", day: 19, time: "18:00", what: "See the lights", done: false };
+
+	test("each is added, read back, changed and removed", async () => {
+		const cardId = await made(card);
+		const receiptId = await made(receipt);
+		const planId = await made(plan);
+		let page = await data();
+		expect(page.cards).toContainEqual({
+			id: cardId,
+			name: "Cousin Itt",
+			delivery: "shipping",
+			address: "1 Secretive Lane",
+			fromBuyer: "family",
+			sentYear: 2026,
+		});
+		expect(page.receipts).toContainEqual({
+			id: receiptId,
+			year: 2026,
+			item: "Crossbow",
+			store: "Curio Toy Shop",
+			number: "DEMO-1",
+			totalCents: 7_500,
+		});
+		expect(page.plans).toContainEqual({
+			id: planId,
+			year: 2026,
+			day: 19,
+			time: "18:00",
+			what: "See the lights",
+			done: false,
+		});
+
+		const changes: [string, ChristmasEntry, ChristmasEntry][] = [
+			[cardId, card, { ...card, sent: false, address: null }],
+			[receiptId, receipt, { ...receipt, totalCents: 8_000, number: null }],
+			[planId, plan, { ...plan, done: true, time: null }],
+		];
+		for (const [id, before, after] of changes) {
+			const basis = christmasEntryBasis(before);
+			expect(await save(after, { id, basis }), before.list).toMatchObject({ change: "edited" });
+			expect(await save(after, { id, basis }), before.list).toMatchObject({ kind: "stale" });
+			expect(await save(after, { id, basis: christmasEntryBasis(after) })).toMatchObject({ change: "same" });
+		}
+		page = await data();
+		const kept = page.cards.find((c) => c.id === cardId);
+		expect(kept).toEqual({ id: cardId, name: "Cousin Itt", delivery: "shipping", fromBuyer: "family" });
+		expect(page.receipts.find((r) => r.id === receiptId)?.totalCents).toBe(8_000);
+		expect(page.plans.find((p) => p.id === planId)).toMatchObject({ done: true });
+
+		for (const [id, , after] of changes) {
+			expect(await removeEntry(id, after), after.list).toEqual({ kind: "removed" });
+			expect(await removeEntry(id, after), after.list).toMatchObject({ kind: "gone" });
+		}
+		page = await data();
+		expect([...page.cards, ...page.receipts, ...page.plans].map((row) => row.id)).not.toContain(cardId);
+		const actions = await sql(
+			`SELECT action FROM audit_log WHERE record_id IN ('${cardId}', '${receiptId}', '${planId}')`,
+		);
+		expect(actions.results).toHaveLength(9);
+	});
+
+	test("a repeat of a change answers the same and writes once", async () => {
+		const id = await made({ ...plan, what: "Repeat me" });
+		const request = {
+			requestId: requestId(),
+			year: 2026,
+			id,
+			basis: christmasEntryBasis({ ...plan, what: "Repeat me" }),
+			entry: { ...plan, what: "Repeated" },
+		};
+		const send = async () =>
+			christmasEntryResultSchema.parse(
+				await (
+					await call("/api/christmas/entries", { as: "morticia", method: "POST", body: request })
+				).json(),
+			);
+		expect(await send()).toEqual(await send());
+		const lines = await sql(`SELECT action FROM audit_log WHERE record_id = '${id}' AND action = 'update'`);
+		expect(lines.results).toHaveLength(1);
+	});
+
+	test("a card's address and words are never in the audit log", async () => {
+		const id = await made(card);
+		await save({ ...card, note: "Very private note" }, { id, basis: christmasEntryBasis(card) });
+		await removeEntry(id, { ...card, note: "Very private note" });
+		const lines = await sql(`SELECT before, after FROM audit_log WHERE table_name = 'christmas_cards'`);
+		expect(JSON.stringify(lines)).not.toMatch(/Secretive|Cousin|private note/);
+	});
+
+	test("a closed year's receipts and plans are read-only; the card list is not", async () => {
+		const closed = await call("/api/christmas/close", {
+			as: "gomez",
+			method: "POST",
+			body: { requestId: requestId(), year: 2030 },
+		});
+		expect(closed.status).toBe(200);
+		expect(await save(receipt, { year: 2030 })).toMatchObject({ kind: "closed" });
+		expect(await save(plan, { year: 2030 })).toMatchObject({ kind: "closed" });
+		expect(await save(card, { year: 2030 })).toMatchObject({ kind: "saved" });
 	});
 });
