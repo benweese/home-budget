@@ -163,6 +163,7 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 			notice.value = undefined;
 		});
 		formRequest = undefined;
+		closeRequest = undefined;
 		await start();
 		moveFocus("year");
 	};

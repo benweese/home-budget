@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
+import { createChristmasController } from "../../src/pages/christmas/christmas-controller.ts";
 import { ChristmasPage } from "../../src/pages/christmas/ChristmasPage.tsx";
 import { CHRISTMAS_WORDS as W } from "../../src/pages/christmas/christmas-words.ts";
 import { mount } from "./render.tsx";
@@ -181,4 +182,41 @@ test("a closed year opened from the start reads as read-only", async () => {
 	expect(root.querySelector(".christmas-summary")?.textContent).toContain("This year is read-only.");
 	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(0);
 	expect(page.getByRole("button", { name: W.saveBudget }).elements()).toHaveLength(0);
+});
+
+test("a close that failed does not lend its request id to another year's close", async () => {
+	const asked: string[] = [];
+	const source = createMockDataSource({ as: "admin", christmas: "list" });
+	const ctrl = createChristmasController({
+		...source,
+		closeChristmasYear: (body) => {
+			asked.push(body.requestId);
+			return Promise.reject(new DataSourceError("Can't reach the server right now."));
+		},
+	});
+	await ctrl.start();
+	const first = ctrl.page()?.year ?? 0;
+	await ctrl.close();
+	// The same year tried again is the same press.
+	await ctrl.close();
+	await ctrl.pickYear(first + 1);
+	await ctrl.close();
+	expect(asked[1]).toBe(asked[0]);
+	expect(asked[2]).not.toBe(asked[0]);
+});
+
+test("long words with no spaces never make the page scroll sideways at 320px", async () => {
+	const { root } = await open();
+	await page.viewport(320, 844);
+	root.style.paddingInline = "var(--hb-gutter)";
+	await ready();
+	await button(W.add).click();
+	await field(W.recipient).fill("W".repeat(60));
+	await field(W.item).fill("M".repeat(120));
+	await field(W.plannedPrice).fill("24");
+	await page.getByRole("combobox", { name: W.buyer }).selectOptions("family");
+	await field(W.note).fill("N".repeat(200));
+	await button(W.save).click();
+	await expect.element(page.getByText(W.saved)).toBeVisible();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 });

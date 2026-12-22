@@ -62,8 +62,9 @@
 	margin: 0;
 	min-width: 0;
 }
-.christmas-name,
-.christmas-for {
+/* A name, a gift or a note typed with no spaces wraps instead of widening the page. */
+.christmas-group > h3,
+.christmas-card {
 	overflow-wrap: anywhere;
 }
 .christmas-chips {

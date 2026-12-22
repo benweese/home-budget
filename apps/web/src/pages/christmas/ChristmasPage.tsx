@@ -314,7 +314,11 @@ function GiftCard({ row, ui, level }: { row: GiftRowView; ui: ChristmasUi; level
 	const confirming = ui.confirmingRemove === row.id;
 	const name = `${row.item} for ${row.recipient}`;
 	return (
-		<li class="card christmas-gift" aria-labelledby={headingId} data-bought={row.purchased ? "yes" : "no"}>
+		<li
+			class="card christmas-card christmas-gift"
+			aria-labelledby={headingId}
+			data-bought={row.purchased ? "yes" : "no"}
+		>
 			<Heading id={headingId} class="christmas-name">
 				{row.item}
 			</Heading>

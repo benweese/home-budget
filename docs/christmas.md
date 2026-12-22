@@ -29,7 +29,7 @@ Christmas is in the sidebar after Savings plans, for the admin and the member al
 - **Gifts**, grouped by who they are for. **Add a gift** opens the form in the page (no pop-up). A gift has **Mark bought**, **Change** and
   **Remove**; Remove asks first and puts focus on **Keep it**.
 - **Removed or archived** lists what no longer counts, to read.
-- **Close this year** (admin only) asks first, then makes the year read-only. A closed year shows who closed it and when, and no buttons.
+- **Close this year** (admin only) asks first, then makes the year read-only. A closed year shows when it was closed, and no buttons.
 - Every mistake is named on its own field, with a summary that takes focus. A saved change or a refusal is said in a status box that takes
   focus. If the list can't be read again after a save, a note says it may be out of date and offers **Read it again**.
 
