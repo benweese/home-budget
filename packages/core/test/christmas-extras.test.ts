@@ -24,7 +24,6 @@ const rows = (over: Partial<ChristmasEntryRows> = {}): ChristmasEntryRows => ({
 	gifts: [],
 	people: [],
 	cards: [{ id: "c1", name: "Cousin Itt", delivery: "shipping", address: "1 Example Lane" }],
-	receipts: [{ id: "r1", year: 2026, item: "Chess set", totalCents: 4_600 }],
 	plans: [{ id: "t1", year: 2026, day: 19, what: "Bake cookies", done: false }],
 	...over,
 });
@@ -39,7 +38,7 @@ const card: ChristmasEntry = {
 	sent: false,
 };
 
-describe("the Christmas card list (MR-499)", () => {
+describe("the Christmas card list (MR-520)", () => {
 	it("checks what was typed: a name is needed, the rest is optional", () => {
 		expect(christmasEntryFormCheck(christmasEntryBlank("card"))).toMatchObject({
 			ok: false,
@@ -150,7 +149,6 @@ describe("the Christmas card list (MR-499)", () => {
 				{ id: "b", name: "B", delivery: "shipping", sentYear: 2025 },
 				{ id: "c", name: "C", delivery: "shipping" },
 			],
-			receipts: [],
 			plans: [],
 		};
 		const view = christmasPage(data);
@@ -163,6 +161,24 @@ describe("the Christmas card list (MR-499)", () => {
 		expect(christmasPage({ ...data, cards: [{ id: "a", name: "A", delivery: "email" }] }).cards.summary).toBe(
 			"1 card · 0 sent · 1 to send",
 		);
+	});
+
+	it("removes a card as read, even when the season is closed", () => {
+		const basis = christmasEntryBasis({
+			list: "card",
+			name: "Cousin Itt",
+			delivery: "shipping",
+			address: "1 Example Lane",
+			fromBuyer: null,
+			note: null,
+			sent: false,
+		});
+		expect(
+			christmasEntryRemoveCheck(rows({ closed: true }), { list: "card", id: "c1", basis }),
+		).toMatchObject({ ok: true, sentYear: null });
+		expect(christmasEntryRemoveCheck(rows(), { list: "card", id: "c1", basis: "old" })).toMatchObject({
+			kind: "stale",
+		});
 	});
 
 	it("is full at its limit", () => {
@@ -180,96 +196,7 @@ describe("the Christmas card list (MR-499)", () => {
 	});
 });
 
-describe("receipts (MR-500)", () => {
-	const form = (over: object = {}) => ({
-		list: "receipt" as const,
-		item: "Kit",
-		store: "",
-		number: "",
-		totalText: "75",
-		...over,
-	});
-
-	it("needs an item and a total above $0.00", () => {
-		expect(christmasEntryFormCheck(form())).toEqual({
-			ok: true,
-			entry: { list: "receipt", item: "Kit", store: null, number: null, totalCents: 7_500 },
-		});
-		const empty = christmasEntryFormCheck(form({ item: "", totalText: "" }));
-		expect(empty).toMatchObject({ ok: false, first: "item" });
-		expect(empty.ok ? undefined : empty.errors.total).toBe("Enter the total, like 25.00.");
-		for (const totalText of ["0", "1.234", "1000000.01", "-1"]) {
-			expect(christmasEntryFormCheck(form({ totalText })), totalText).toMatchObject({
-				ok: false,
-				first: "total",
-			});
-		}
-		const long = christmasEntryFormCheck(form({ store: "x".repeat(61), number: "x".repeat(61) }));
-		expect(long.ok ? [] : Object.keys(long.errors)).toEqual(["store", "number"]);
-	});
-
-	it("is checked again on the Worker's rows, and read-only in a closed year", () => {
-		const entry: ChristmasEntry = { list: "receipt", item: "Kit", store: null, number: null, totalCents: 0 };
-		expect(christmasEntrySaveCheck(rows(), { year: 2026, entry })).toMatchObject({
-			kind: "refused",
-			first: "total",
-		});
-		const good = { ...entry, totalCents: 1 };
-		expect(christmasEntrySaveCheck(rows({ closed: true }), { year: 2026, entry: good })).toMatchObject({
-			kind: "closed",
-		});
-		expect(christmasEntrySaveCheck(rows(), { year: 2025, entry: good })).toMatchObject({ kind: "gone" });
-	});
-
-	it("edits, says same, refuses stale and gone, and removes as read", () => {
-		const stored: ChristmasEntry = {
-			list: "receipt",
-			item: "Chess set",
-			store: null,
-			number: null,
-			totalCents: 4_600,
-		};
-		const basis = christmasEntryBasis(stored);
-		const save = (entry: ChristmasEntry, over: object = {}) =>
-			christmasEntrySaveCheck(rows(), { id: "r1", basis, year: 2026, entry, ...over });
-		expect(save(stored)).toMatchObject({ plan: { kind: "same", id: "r1" } });
-		expect(save({ ...stored, totalCents: 1 })).toMatchObject({
-			plan: { kind: "edit", id: "r1", before: stored },
-		});
-		expect(save(stored, { basis: "old" })).toMatchObject({ kind: "stale" });
-		expect(save(stored, { id: "nope" })).toMatchObject({ kind: "gone" });
-		expect(christmasEntryRemoveCheck(rows(), { list: "receipt", id: "r1", basis })).toEqual({
-			ok: true,
-			before: stored,
-			sentYear: null,
-		});
-		expect(
-			christmasEntryRemoveCheck(rows({ closed: true }), { list: "receipt", id: "r1", basis }),
-		).toMatchObject({ kind: "closed" });
-	});
-
-	it("adds up the receipts", () => {
-		const data = {
-			today,
-			year: 2026,
-			years: [2026],
-			gifts: [],
-			people: [],
-			budgets: [],
-			funds: [],
-			viewerRole: "admin" as const,
-			cards: [],
-			receipts: [
-				{ id: "r1", year: 2026, item: "A", totalCents: 7_500 },
-				{ id: "r2", year: 2026, item: "B", totalCents: 4_600, store: "Bulb Barn", number: "DEMO-2" },
-			],
-			plans: [],
-		};
-		expect(christmasPage(data).receipts.totalCents).toBe(12_100);
-	});
-});
-
-describe("the December plans (MR-501)", () => {
+describe("the December plans (MR-521)", () => {
 	const form = (over: object = {}) => ({
 		list: "plan" as const,
 		day: "12",
@@ -306,7 +233,6 @@ describe("the December plans (MR-501)", () => {
 			funds: [],
 			viewerRole: "admin",
 			cards: [],
-			receipts: [],
 			plans: [
 				{ id: "c", year: 2026, day: 19, what: "Wrap", done: false },
 				{ id: "a", year: 2026, day: 19, time: "18:00", what: "Lights", done: true },
@@ -331,17 +257,10 @@ describe("the December plans (MR-501)", () => {
 			what: "x",
 			done: true,
 		});
-		expect(
-			christmasEntryFormFor({ list: "receipt", item: "x", store: null, number: "n", totalCents: 4_005 }),
-		).toMatchObject({
-			totalText: "40.05",
-			store: "",
-			number: "n",
-		});
 	});
 });
 
-describe("edges (MR-496 to MR-501)", () => {
+describe("edges (MR-496, MR-520, MR-521)", () => {
 	const base = {
 		today,
 		year: 2026,
@@ -352,7 +271,6 @@ describe("edges (MR-496 to MR-501)", () => {
 		funds: [],
 		viewerRole: "admin" as const,
 		cards: [],
-		receipts: [],
 		plans: [],
 	};
 
@@ -378,11 +296,6 @@ describe("edges (MR-496 to MR-501)", () => {
 		]) {
 			expect(refusal.ok).toBe(false);
 		}
-	});
-
-	it("takes a receipt of exactly the most", () => {
-		const receipt = { list: "receipt" as const, item: "x", store: "", number: "" };
-		expect(christmasEntryFormCheck({ ...receipt, totalText: "1000000.00" })).toMatchObject({ ok: true });
 	});
 
 	it("shows a card as it is, in name order", () => {

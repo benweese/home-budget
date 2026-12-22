@@ -27,7 +27,6 @@ import {
 	type ChristmasGift,
 	type ChristmasPerson,
 	type ChristmasPlanItem,
-	type ChristmasReceipt,
 	type IsoDate,
 } from "@home-budget/core";
 import type {
@@ -51,7 +50,6 @@ import {
 	christmasGiftFixtures,
 	christmasPeopleFixtures,
 	christmasPlanFixtures,
-	christmasReceiptFixtures,
 	settings,
 	type ChristmasScenario,
 } from "@home-budget/mocks";
@@ -71,7 +69,6 @@ interface Season {
 	gifts: readonly ChristmasGift[];
 	budgets: readonly ChristmasBudget[];
 	people: readonly ChristmasPerson[];
-	receipts: readonly ChristmasReceipt[];
 	plans: readonly ChristmasPlanItem[];
 	closedOn?: IsoDate;
 }
@@ -98,7 +95,6 @@ export function createMockChristmas(options: {
 				gifts: christmasGiftFixtures(first, scenario, today),
 				budgets: christmasBudgetFixtures(scenario),
 				people: christmasPeopleFixtures(first, scenario),
-				receipts: christmasReceiptFixtures(first, scenario),
 				plans: christmasPlanFixtures(first, scenario),
 				...(scenario === "closed" ? { closedOn: today } : {}),
 			},
@@ -131,7 +127,7 @@ export function createMockChristmas(options: {
 	const entryRemoves = memory<ChristmasEntryRemoveResult>();
 
 	const seasonOf = (year: number): Season =>
-		seasons.get(year) ?? { gifts: [], budgets: [], people: [], receipts: [], plans: [] };
+		seasons.get(year) ?? { gifts: [], budgets: [], people: [], plans: [] };
 	const rowsOf = (year: number) => ({
 		year,
 		closed: seasonOf(year).closedOn !== undefined,
@@ -162,7 +158,6 @@ export function createMockChristmas(options: {
 		today,
 		people: seasonOf(year).people,
 		cards,
-		receipts: seasonOf(year).receipts,
 		plans: seasonOf(year).plans,
 	});
 	const put = (year: number, change: Partial<Season>): void => {
@@ -190,18 +185,6 @@ export function createMockChristmas(options: {
 					...(sentYear === null ? {} : { sentYear }),
 				});
 				return;
-			case "receipt":
-				put(year, {
-					receipts: withItem(season.receipts, {
-						id,
-						year,
-						item: entry.item,
-						...(entry.store === null ? {} : { store: entry.store }),
-						...(entry.number === null ? {} : { number: entry.number }),
-						totalCents: entry.totalCents,
-					}),
-				});
-				return;
 			case "plan":
 				put(year, {
 					plans: withItem(season.plans, {
@@ -221,7 +204,6 @@ export function createMockChristmas(options: {
 			items.filter((item) => item.id !== id);
 		if (list === "person") put(year, { people: keep(season.people) });
 		else if (list === "card") cards = keep(cards);
-		else if (list === "receipt") put(year, { receipts: keep(season.receipts) });
 		else put(year, { plans: keep(season.plans) });
 	};
 
@@ -238,7 +220,6 @@ export function createMockChristmas(options: {
 				gifts: season.gifts,
 				people: season.people,
 				cards,
-				receipts: season.receipts,
 				plans: season.plans,
 				budgets: season.budgets,
 				funds,

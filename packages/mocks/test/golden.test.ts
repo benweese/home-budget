@@ -351,7 +351,6 @@ import {
 	christmasDifference,
 	christmasLinks,
 	christmasEntryBasis,
-	christmasEntryFormCheck,
 	christmasEntrySaveCheck,
 	christmasEntryRemoveCheck,
 	daysUntilChristmas,
@@ -6180,7 +6179,6 @@ describe("Christmas (MR-491 to MR-498)", () => {
 			gifts: data.gifts,
 			people: data.people,
 			cards: data.cards,
-			receipts: data.receipts,
 			plans: data.plans,
 		};
 		const add = (name: string) =>
@@ -6197,20 +6195,13 @@ describe("Christmas (MR-491 to MR-498)", () => {
 		});
 	});
 
-	rule("MR-499", "the card list counts total, sent and to send, for the Christmas that is next", () => {
+	rule("MR-520", "the card list counts total, sent and to send, for the Christmas that is next", () => {
 		expect(page().cards.summary).toBe("3 cards · 1 sent · 2 to send");
 		// Sent last year is not sent this year.
 		expect(page().cards.rows.find((c) => c.name === "The Frumps")?.sent).toBe(false);
 	});
 
-	rule("MR-500", "receipts add up to a grand total, and each needs a total above $0.00", () => {
-		expect(page().receipts.totalCents).toBe(8_750);
-		expect(
-			christmasEntryFormCheck({ list: "receipt", item: "Kit", store: "", number: "", totalText: "0" }),
-		).toMatchObject({ ok: false, first: "total" });
-	});
-
-	rule("MR-501", "December plans are listed by day, the timed ones first in time order", () => {
+	rule("MR-521", "December plans are listed by day, the timed ones first in time order", () => {
 		expect(page().plans.days.map((d) => d.label)).toEqual(["Sat, Dec 12", "Sat, Dec 19", "Thu, Dec 24"]);
 		expect(page().plans.days[1]?.items[0]?.timeText).toBe("6:00 PM");
 	});

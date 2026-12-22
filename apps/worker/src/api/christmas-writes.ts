@@ -31,7 +31,7 @@ import { auditWhen } from "./item-writes.ts";
 export const giftIdFor = (requestId: string): string => `xmas-${requestId}`;
 
 const USED = "That request id was already used for something else. Make a new request.";
-const TABLES = sql`table_name IN ('christmas_gifts', 'christmas_budgets', 'christmas_seasons', 'christmas_people', 'christmas_cards', 'christmas_receipts', 'christmas_plans')`;
+const TABLES = sql`table_name IN ('christmas_gifts', 'christmas_budgets', 'christmas_seasons', 'christmas_people', 'christmas_cards', 'christmas_plans')`;
 
 /**
  * The answer a request id got the first time, or undefined when it has none yet. A request id belongs to the person who made it
@@ -311,15 +311,14 @@ export async function persistClose(db: Db, write: CloseWrite): Promise<boolean> 
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The other lists (MR-498 to MR-501): one row each, added, changed or archived the same way. The table and column names below are fixed words.
+// The other lists (MR-498, MR-520, MR-521): one row each, added, changed or archived the same way. The table and column names below are fixed words.
 
 type Column = string | number | null;
 
-type AnyListTable =
-	typeof t.christmasPeople | typeof t.christmasCards | typeof t.christmasReceipts | typeof t.christmasPlans;
+type AnyListTable = typeof t.christmasPeople | typeof t.christmasCards | typeof t.christmasPlans;
 
 interface ListTable {
-	readonly name: "christmas_people" | "christmas_cards" | "christmas_receipts" | "christmas_plans";
+	readonly name: "christmas_people" | "christmas_cards" | "christmas_plans";
 	readonly table: AnyListTable;
 	/** The most live rows: per season when the list is by season. */
 	readonly max: number;
@@ -348,7 +347,6 @@ const listTable = (name: ListTable["name"], table: AnyListTable, list: Christmas
 export const LIST_TABLES: Readonly<Record<ChristmasList, ListTable>> = {
 	person: listTable("christmas_people", t.christmasPeople, "person"),
 	card: listTable("christmas_cards", t.christmasCards, "card"),
-	receipt: listTable("christmas_receipts", t.christmasReceipts, "receipt"),
 	plan: listTable("christmas_plans", t.christmasPlans, "plan"),
 };
 
@@ -365,13 +363,6 @@ function columnsOf(entry: ChristmasEntry, sentYear: number | null): Readonly<Rec
 				from_buyer: entry.fromBuyer,
 				note: entry.note,
 				sent_year: sentYear,
-			};
-		case "receipt":
-			return {
-				item: entry.item,
-				store: entry.store,
-				number: entry.number,
-				total_cents: entry.totalCents,
 			};
 		case "plan":
 			return { day: entry.day, time: entry.time, what: entry.what, done: Number(entry.done) };
@@ -416,7 +407,7 @@ export async function persistNewEntry(db: Db, write: NewEntryWrite): Promise<str
 					AND (SELECT count(*) FROM ${sql.raw(name)} WHERE ${inYear} archived_at IS NULL) < ${max}`,
 			)
 			.returning({ id: table.id }),
-		// An entry's words (a name, an address, what was bought) never go in the audit line.
+		// An entry's words (a name, an address, a plan) never go in the audit line.
 		db.insert(t.auditLog).select(
 			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'create', ${name}, ${id}, NULL,
 				${JSON.stringify({ requestId, request, answer })}, NULL

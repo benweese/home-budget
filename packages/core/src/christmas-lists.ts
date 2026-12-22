@@ -1,5 +1,5 @@
 /**
- * The other lists kept beside the gifts (MR-498 to MR-501): people, Christmas cards, receipts and December plans. Each is added to,
+ * The other lists kept beside the gifts (MR-498, MR-520, MR-521): people, Christmas cards and December plans. Each is added to,
  * changed and removed (archived) the same way, checked here on what was typed and again on the Worker's own rows. Pure: nothing is
  * written here.
  */
@@ -8,11 +8,9 @@ import {
 	activeGifts,
 	CHRISTMAS_CLOSED_WORDS,
 	CHRISTMAS_GONE_WORDS,
-	CHRISTMAS_MAX_CENTS,
 	CHRISTMAS_NOTE_MAX,
 	CHRISTMAS_RECIPIENT_MAX,
 	CHRISTMAS_STALE_WORDS,
-	CHRISTMAS_STORE_MAX,
 	upcomingChristmasYear,
 	type ChristmasBuyer,
 	type ChristmasGift,
@@ -21,31 +19,25 @@ import {
 	cardEntryOf,
 	christmasEntryBasis,
 	planEntryOf,
-	receiptEntryOf,
 	type ChristmasCard,
 	type ChristmasDelivery,
 	type ChristmasEntry,
 	type ChristmasList,
 	type ChristmasPerson,
 	type ChristmasPlanItem,
-	type ChristmasReceipt,
 } from "./christmas-entry.ts";
 import { plainText } from "./christmas-text.ts";
 import type { IsoDate } from "./dates.ts";
-import { centsInputText, parseAmountText } from "./format.ts";
 
 export const CHRISTMAS_CARD_NAME_MAX = 80;
 export const CHRISTMAS_ADDRESS_MAX = 200;
-export const CHRISTMAS_NUMBER_MAX = 60;
 export const CHRISTMAS_WHAT_MAX = 120;
 
 export const CHRISTMAS_MAX_PEOPLE = 100;
 export const CHRISTMAS_MAX_CARDS = 300;
-export const CHRISTMAS_MAX_RECEIPTS = 300;
 export const CHRISTMAS_MAX_PLANS = 200;
 
-export type ChristmasEntryField =
-	"name" | "delivery" | "address" | "note" | "item" | "store" | "number" | "total" | "day" | "time" | "what";
+export type ChristmasEntryField = "name" | "delivery" | "address" | "note" | "day" | "time" | "what";
 
 /** The fields in the order a form shows them: the first with a mistake gets focus. */
 export const CHRISTMAS_ENTRY_FIELD_ORDER: readonly ChristmasEntryField[] = [
@@ -53,10 +45,6 @@ export const CHRISTMAS_ENTRY_FIELD_ORDER: readonly ChristmasEntryField[] = [
 	"delivery",
 	"address",
 	"note",
-	"item",
-	"store",
-	"number",
-	"total",
 	"day",
 	"time",
 	"what",
@@ -80,13 +68,6 @@ export type ChristmasEntryForm =
 			readonly sent: boolean;
 	  }
 	| {
-			readonly list: "receipt";
-			readonly item: string;
-			readonly store: string;
-			readonly number: string;
-			readonly totalText: string;
-	  }
-	| {
 			readonly list: "plan";
 			readonly day: string;
 			readonly time: string;
@@ -100,8 +81,6 @@ export function christmasEntryBlank(list: ChristmasList): ChristmasEntryForm {
 			return { list, name: "" };
 		case "card":
 			return { list, name: "", delivery: "shipping", address: "", fromBuyer: "", note: "", sent: false };
-		case "receipt":
-			return { list, item: "", store: "", number: "", totalText: "" };
 		case "plan":
 			return { list, day: "", time: "", what: "", done: false };
 	}
@@ -117,14 +96,6 @@ export function christmasEntryFormFor(entry: ChristmasEntry): ChristmasEntryForm
 				address: entry.address ?? "",
 				fromBuyer: entry.fromBuyer ?? "",
 				note: entry.note ?? "",
-			};
-		case "receipt":
-			return {
-				list: entry.list,
-				item: entry.item,
-				store: entry.store ?? "",
-				number: entry.number ?? "",
-				totalText: centsInputText(entry.totalCents),
 			};
 		case "plan":
 			return { ...entry, day: String(entry.day), time: entry.time ?? "" };
@@ -144,6 +115,7 @@ function optional(
 	if (text.trim() === "") return null;
 	const read = plainText(text, max, "");
 	if ("problem" in read) {
+		// eslint-disable-next-line security/detect-object-injection -- `field` is a ChristmasEntryField
 		errors[field] = read.problem;
 		return null;
 	}
@@ -159,23 +131,11 @@ function required(
 ): string {
 	const read = plainText(text, max, empty);
 	if ("problem" in read) {
+		// eslint-disable-next-line security/detect-object-injection -- `field` is a ChristmasEntryField
 		errors[field] = read.problem;
 		return "";
 	}
 	return read.text;
-}
-
-function totalOf(errors: Partial<Record<ChristmasEntryField, string>>, text: string): number {
-	if (text.trim() === "") {
-		errors.total = "Enter the total, like 25.00.";
-		return 0;
-	}
-	const parsed = parseAmountText(text);
-	if ("problem" in parsed) errors.total = parsed.problem;
-	else if (parsed.cents <= 0) errors.total = "Enter more than $0.00.";
-	else if (parsed.cents > CHRISTMAS_MAX_CENTS) errors.total = "The most is $1,000,000.00.";
-	else return parsed.cents;
-	return 0;
 }
 
 export type ChristmasEntryFormCheck =
@@ -201,14 +161,6 @@ export function christmasEntryFormCheck(form: ChristmasEntryForm): ChristmasEntr
 					fromBuyer: form.fromBuyer === "" ? null : form.fromBuyer,
 					note: optional(errors, "note", form.note, CHRISTMAS_NOTE_MAX),
 					sent: form.sent,
-				};
-			case "receipt":
-				return {
-					list: form.list,
-					item: required(errors, "item", form.item, CHRISTMAS_WHAT_MAX, "Enter what was bought."),
-					store: optional(errors, "store", form.store, CHRISTMAS_STORE_MAX),
-					number: optional(errors, "number", form.number, CHRISTMAS_NUMBER_MAX),
-					totalCents: totalOf(errors, form.totalText),
 				};
 			case "plan": {
 				if (!DAY.test(form.day)) errors.day = "Pick a day in December.";
@@ -252,7 +204,6 @@ export interface ChristmasEntryRows {
 	readonly gifts: readonly ChristmasGift[];
 	readonly people: readonly ChristmasPerson[];
 	readonly cards: readonly ChristmasCard[];
-	readonly receipts: readonly ChristmasReceipt[];
 	readonly plans: readonly ChristmasPlanItem[];
 }
 
@@ -286,14 +237,16 @@ export const CHRISTMAS_LIST_GONE_WORDS = "That isn't on the list any more.";
 const LIMITS: Readonly<Record<ChristmasList, number>> = {
 	person: CHRISTMAS_MAX_PEOPLE,
 	card: CHRISTMAS_MAX_CARDS,
-	receipt: CHRISTMAS_MAX_RECEIPTS,
 	plan: CHRISTMAS_MAX_PLANS,
 };
 
+// eslint-disable-next-line security/detect-object-injection -- `list` is one of CHRISTMAS_LISTS
 export const christmasEntryLimit = (list: ChristmasList): number => LIMITS[list];
 
 export const christmasFullWords = (list: ChristmasList): string => {
-	const things = { person: "people", card: "cards", receipt: "receipts", plan: "plans" }[list];
+	// eslint-disable-next-line security/detect-object-injection -- `list` is one of CHRISTMAS_LISTS
+	const things = { person: "people", card: "cards", plan: "plans" }[list];
+	// eslint-disable-next-line security/detect-object-injection -- `list` is one of CHRISTMAS_LISTS
 	return `That list holds at most ${String(LIMITS[list])} ${things}. Remove one first.`;
 };
 
@@ -322,10 +275,6 @@ function storedEntry(rows: ChristmasEntryRows, list: ChristmasList, id: string):
 						sentYear: card.sentYear ?? null,
 					};
 		}
-		case "receipt": {
-			const receipt = rows.receipts.find((r) => r.id === id);
-			return receipt === undefined ? undefined : { entry: receiptEntryOf(receipt), sentYear: null };
-		}
 		case "plan": {
 			const plan = rows.plans.find((p) => p.id === id);
 			return plan === undefined ? undefined : { entry: planEntryOf(plan), sentYear: null };
@@ -334,7 +283,8 @@ function storedEntry(rows: ChristmasEntryRows, list: ChristmasList, id: string):
 }
 
 const countOf = (rows: ChristmasEntryRows, list: ChristmasList): number =>
-	({ person: rows.people, card: rows.cards, receipt: rows.receipts, plan: rows.plans })[list].length;
+	// eslint-disable-next-line security/detect-object-injection -- `list` is one of CHRISTMAS_LISTS
+	({ person: rows.people, card: rows.cards, plan: rows.plans })[list].length;
 
 /** The "sent for" year a card gets: this Christmas when ticked; unticking clears this one only, never an older record. */
 function sentYearOf(entry: ChristmasEntry, before: number | null, today: IsoDate): number | null {
@@ -384,6 +334,7 @@ export function christmasEntrySaveCheck(
 			return { ok: false, kind: "refused", errors: { name: CHRISTMAS_LISTED_WORDS }, first: "name" };
 		}
 	}
+	// eslint-disable-next-line security/detect-object-injection -- `list` is one of CHRISTMAS_LISTS
 	if (countOf(rows, list) >= LIMITS[list]) {
 		return { ok: false, kind: "full", message: christmasFullWords(list) };
 	}

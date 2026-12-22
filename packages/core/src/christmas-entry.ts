@@ -2,7 +2,7 @@
 
 import type { ChristmasBuyer } from "./christmas.ts";
 
-export const CHRISTMAS_LISTS = ["person", "card", "receipt", "plan"] as const;
+export const CHRISTMAS_LISTS = ["person", "card", "plan"] as const;
 export type ChristmasList = (typeof CHRISTMAS_LISTS)[number];
 
 export const CHRISTMAS_DELIVERIES = ["email", "shipping"] as const;
@@ -25,17 +25,6 @@ export interface ChristmasCard {
 	readonly note?: string;
 	/** The last Christmas it was sent for. */
 	readonly sentYear?: number;
-}
-
-/** A receipt typed by hand. */
-export interface ChristmasReceipt {
-	readonly id: string;
-	readonly year: number;
-	readonly item: string;
-	readonly store?: string;
-	/** The receipt or order number. */
-	readonly number?: string;
-	readonly totalCents: number;
 }
 
 /** A plan for a day of December. */
@@ -63,13 +52,6 @@ export type ChristmasEntry =
 			readonly sent: boolean;
 	  }
 	| {
-			readonly list: "receipt";
-			readonly item: string;
-			readonly store: string | null;
-			readonly number: string | null;
-			readonly totalCents: number;
-	  }
-	| {
 			readonly list: "plan";
 			readonly day: number;
 			readonly time: string | null;
@@ -87,14 +69,6 @@ export const cardEntryOf = (card: ChristmasCard, upcoming: number): ChristmasEnt
 	fromBuyer: card.fromBuyer ?? null,
 	note: card.note ?? null,
 	sent: card.sentYear === upcoming,
-});
-
-export const receiptEntryOf = (receipt: ChristmasReceipt): ChristmasEntryOf<"receipt"> => ({
-	list: "receipt",
-	item: receipt.item,
-	store: receipt.store ?? null,
-	number: receipt.number ?? null,
-	totalCents: receipt.totalCents,
 });
 
 export const planEntryOf = (plan: ChristmasPlanItem): ChristmasEntryOf<"plan"> => ({
@@ -120,8 +94,6 @@ export function christmasEntryBasis(entry: ChristmasEntry): string {
 				entry.note,
 				entry.sent,
 			]);
-		case "receipt":
-			return JSON.stringify([entry.list, entry.item, entry.store, entry.number, entry.totalCents]);
 		case "plan":
 			return JSON.stringify([entry.list, entry.day, entry.time, entry.what, entry.done]);
 	}

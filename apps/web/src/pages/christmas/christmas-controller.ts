@@ -47,7 +47,7 @@ export interface ChristmasForm {
 	readonly errors: ChristmasFormErrors;
 }
 
-export const CHRISTMAS_TABS = ["dashboard", "wishlist", "shop", "cards", "receipts", "plans"] as const;
+export const CHRISTMAS_TABS = ["dashboard", "wishlist", "shop", "cards", "plans"] as const;
 export type ChristmasTab = (typeof CHRISTMAS_TABS)[number];
 
 /** The add-a-person form: what was typed and its mistake. */
@@ -127,7 +127,7 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 	/** The person the wishlist shows: "" for everyone. */
 	const person = signal("");
 	const personForm = signal<PersonForm>({ name: "" });
-	/** The open form of a card, a receipt or a plan. */
+	/** The open form of a card or a plan. */
 	const entryForm = signal<EntryFormState | undefined>(undefined);
 	const budgetForm = signal<BudgetForm>(blankBudget());
 	const saving = signal(false);
@@ -432,8 +432,6 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 			}
 			case "card":
 				return view.cards.rows.find((row) => row.id === id);
-			case "receipt":
-				return view.receipts.rows.find((row) => row.id === id);
 			case "plan":
 				return view.plans.days.flatMap((day) => day.items).find((row) => row.id === id);
 		}
@@ -562,7 +560,7 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 		}
 	};
 
-	/** Removes a person with no gifts, a card, a receipt or a plan (after the in-page "are you sure"). */
+	/** Removes a person with no gifts, a card or a plan (after the in-page "are you sure"). */
 	const removeEntry = async (list: ChristmasList, id: string): Promise<void> => {
 		const data = dataOf();
 		const basis = entryRow(list, id)?.basis;

@@ -584,7 +584,7 @@ describe("people (MR-498)", () => {
 	});
 });
 
-describe("cards, receipts and plans (MR-499 to MR-501)", () => {
+describe("cards and plans (MR-520, MR-521)", () => {
 	const save = async (entry: ChristmasEntry, over: object = {}, as: Who = "morticia") => {
 		const res = await call("/api/christmas/entries", {
 			as,
@@ -623,18 +623,10 @@ describe("cards, receipts and plans (MR-499 to MR-501)", () => {
 		note: null,
 		sent: true,
 	};
-	const receipt: ChristmasEntry = {
-		list: "receipt",
-		item: "Crossbow",
-		store: "Curio Toy Shop",
-		number: "DEMO-1",
-		totalCents: 7_500,
-	};
 	const plan: ChristmasEntry = { list: "plan", day: 19, time: "18:00", what: "See the lights", done: false };
 
 	test("each is added, read back, changed and removed", async () => {
 		const cardId = await made(card);
-		const receiptId = await made(receipt);
 		const planId = await made(plan);
 		let page = await data();
 		expect(page.cards).toContainEqual({
@@ -644,14 +636,6 @@ describe("cards, receipts and plans (MR-499 to MR-501)", () => {
 			address: "1 Secretive Lane",
 			fromBuyer: "family",
 			sentYear: 2026,
-		});
-		expect(page.receipts).toContainEqual({
-			id: receiptId,
-			year: 2026,
-			item: "Crossbow",
-			store: "Curio Toy Shop",
-			number: "DEMO-1",
-			totalCents: 7_500,
 		});
 		expect(page.plans).toContainEqual({
 			id: planId,
@@ -664,7 +648,6 @@ describe("cards, receipts and plans (MR-499 to MR-501)", () => {
 
 		const changes: [string, ChristmasEntry, ChristmasEntry][] = [
 			[cardId, card, { ...card, sent: false, address: null }],
-			[receiptId, receipt, { ...receipt, totalCents: 8_000, number: null }],
 			[planId, plan, { ...plan, done: true, time: null }],
 		];
 		for (const [id, before, after] of changes) {
@@ -676,7 +659,6 @@ describe("cards, receipts and plans (MR-499 to MR-501)", () => {
 		page = await data();
 		const kept = page.cards.find((c) => c.id === cardId);
 		expect(kept).toEqual({ id: cardId, name: "Cousin Itt", delivery: "shipping", fromBuyer: "family" });
-		expect(page.receipts.find((r) => r.id === receiptId)?.totalCents).toBe(8_000);
 		expect(page.plans.find((p) => p.id === planId)).toMatchObject({ done: true });
 
 		for (const [id, , after] of changes) {
@@ -684,11 +666,9 @@ describe("cards, receipts and plans (MR-499 to MR-501)", () => {
 			expect(await removeEntry(id, after), after.list).toMatchObject({ kind: "gone" });
 		}
 		page = await data();
-		expect([...page.cards, ...page.receipts, ...page.plans].map((row) => row.id)).not.toContain(cardId);
-		const actions = await sql(
-			`SELECT action FROM audit_log WHERE record_id IN ('${cardId}', '${receiptId}', '${planId}')`,
-		);
-		expect(actions.results).toHaveLength(9);
+		expect([...page.cards, ...page.plans].map((row) => row.id)).not.toContain(cardId);
+		const actions = await sql(`SELECT action FROM audit_log WHERE record_id IN ('${cardId}', '${planId}')`);
+		expect(actions.results).toHaveLength(6);
 	});
 
 	test("a repeat of a change answers the same and writes once", async () => {
@@ -719,21 +699,19 @@ describe("cards, receipts and plans (MR-499 to MR-501)", () => {
 		expect(JSON.stringify(lines)).not.toMatch(/Secretive|Cousin|private note/);
 	});
 
-	test("a year with only a receipt, a plan or a person is still offered in the year picker", async () => {
-		await made(receipt, { year: 2041 });
+	test("a year with only a plan or a person is still offered in the year picker", async () => {
 		await made(plan, { year: 2042 });
 		await made({ list: "person", name: "Lurch" }, { year: 2043 });
-		expect((await data()).years).toEqual(expect.arrayContaining([2041, 2042, 2043]));
+		expect((await data()).years).toEqual(expect.arrayContaining([2042, 2043]));
 	});
 
-	test("a closed year's receipts and plans are read-only; the card list is not", async () => {
+	test("a closed year's plans are read-only; the card list is not", async () => {
 		const closed = await call("/api/christmas/close", {
 			as: "gomez",
 			method: "POST",
 			body: { requestId: requestId(), year: 2030 },
 		});
 		expect(closed.status).toBe(200);
-		expect(await save(receipt, { year: 2030 })).toMatchObject({ kind: "closed" });
 		expect(await save(plan, { year: 2030 })).toMatchObject({ kind: "closed" });
 		expect(await save(card, { year: 2030 })).toMatchObject({ kind: "saved" });
 	});

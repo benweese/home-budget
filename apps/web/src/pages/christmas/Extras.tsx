@@ -3,13 +3,11 @@ import type {
 	ChristmasList,
 	ChristmasPageView,
 	ChristmasPlanRowView,
-	ChristmasReceiptRowView,
 } from "@home-budget/core";
 import { useId } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
 import { Chip } from "../../components/Chip.tsx";
-import { Money } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { ChristmasUi } from "./christmas-ui.ts";
 import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
@@ -133,66 +131,6 @@ export function Cards({ view, ui }: { view: ChristmasPageView; ui: ChristmasUi }
 					<CardItem key={row.id} row={row} ui={ui} />
 				))}
 			</ul>
-		</section>
-	);
-}
-
-function ReceiptItem({
-	row,
-	canEdit,
-	ui,
-}: {
-	row: ChristmasReceiptRowView;
-	canEdit: boolean;
-	ui: ChristmasUi;
-}) {
-	const headingId = useId();
-	return (
-		<li class="card christmas-card" aria-labelledby={headingId}>
-			<h3 id={headingId} class="christmas-name">
-				{row.item}
-			</h3>
-			<p class="christmas-figures">
-				<span>
-					{W.total} <Money plain cents={row.totalCents} />
-				</span>
-			</p>
-			{row.store !== undefined && (
-				<p class="christmas-muted">
-					{W.store}: {row.store}
-				</p>
-			)}
-			{row.number !== undefined && (
-				<p class="christmas-muted">
-					{W.receiptNumber}: {row.number}
-				</p>
-			)}
-			{canEdit && <EntryActions list="receipt" id={row.id} name={row.item} ui={ui} />}
-		</li>
-	);
-}
-
-export function Receipts({ view, ui }: { view: ChristmasPageView; ui: ChristmasUi }) {
-	const headingId = useId();
-	const heading = useLabelledBy(headingId);
-	const { rows, totalCents } = view.receipts;
-	return (
-		<section class="christmas-section" aria-labelledby={heading}>
-			<h2 id={headingId}>{W.receiptsHeading}</h2>
-			<p class="christmas-muted">{W.receiptsIntro}</p>
-			<p class="christmas-figure">
-				{W.receiptsTotal} <Money plain cents={totalCents} />
-			</p>
-			{view.canEdit && <AddButton list="receipt" ui={ui} />}
-			{rows.length === 0 ? (
-				<p>{W.receiptsEmpty}</p>
-			) : (
-				<ul class="christmas-list">
-					{rows.map((row) => (
-						<ReceiptItem key={row.id} row={row} canEdit={view.canEdit} ui={ui} />
-					))}
-				</ul>
-			)}
 		</section>
 	);
 }

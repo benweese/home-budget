@@ -19,13 +19,11 @@ import {
 	cardEntryOf,
 	christmasEntryBasis,
 	planEntryOf,
-	receiptEntryOf,
 	type ChristmasCard,
 	type ChristmasDelivery,
 	type ChristmasEntryOf,
 	type ChristmasPerson,
 	type ChristmasPlanItem,
-	type ChristmasReceipt,
 } from "./christmas-entry.ts";
 import { plainText, tidyChristmasText } from "./christmas-text.ts";
 
@@ -148,8 +146,7 @@ export interface ChristmasData {
 	readonly people: readonly ChristmasPerson[];
 	/** The card list, the same in every year. */
 	readonly cards: readonly ChristmasCard[];
-	/** This season's receipts and December plans. */
-	readonly receipts: readonly ChristmasReceipt[];
+	/** This season's December plans. */
 	readonly plans: readonly ChristmasPlanItem[];
 	readonly budgets: readonly ChristmasBudget[];
 	/** The fund envelopes a Fund gift may use. */
@@ -774,16 +771,6 @@ export interface ChristmasCardRowView {
 	readonly basis: string;
 }
 
-export interface ChristmasReceiptRowView {
-	readonly id: string;
-	readonly item: string;
-	readonly store?: string;
-	readonly number?: string;
-	readonly totalCents: number;
-	readonly entry: ChristmasEntryOf<"receipt">;
-	readonly basis: string;
-}
-
 export interface ChristmasPlanRowView {
 	readonly id: string;
 	/** "6:00 PM"; none when no time was given. */
@@ -830,7 +817,6 @@ export interface ChristmasPageView {
 	readonly canClose: boolean;
 	readonly funds: readonly ChristmasFund[];
 	readonly cards: { readonly rows: readonly ChristmasCardRowView[]; readonly summary: string };
-	readonly receipts: { readonly rows: readonly ChristmasReceiptRowView[]; readonly totalCents: number };
 	readonly plans: {
 		readonly days: readonly ChristmasPlanDayView[];
 		readonly dayOptions: readonly { readonly day: number; readonly label: string }[];
@@ -943,24 +929,6 @@ function cardsOf(cards: readonly ChristmasCard[], upcoming: number): ChristmasPa
 		rows,
 		summary: `${plural(rows.length, "card", "cards")} · ${String(sent)} sent · ${String(rows.length - sent)} to send`,
 	};
-}
-
-function receiptsOf(receipts: readonly ChristmasReceipt[]): ChristmasPageView["receipts"] {
-	const rows = receipts
-		.toSorted((a, b) => byText(a.item, b.item) || byText(a.id, b.id))
-		.map((receipt): ChristmasReceiptRowView => {
-			const entry = receiptEntryOf(receipt);
-			return {
-				id: receipt.id,
-				item: receipt.item,
-				...(receipt.store === undefined ? {} : { store: receipt.store }),
-				...(receipt.number === undefined ? {} : { number: receipt.number }),
-				totalCents: receipt.totalCents,
-				entry,
-				basis: christmasEntryBasis(entry),
-			};
-		});
-	return { rows, totalCents: sum(rows.map((r) => r.totalCents)) };
 }
 
 const decemberDay = (year: number, day: number): string =>
@@ -1094,7 +1062,6 @@ export function christmasPage(data: ChristmasData): ChristmasPageView {
 		canClose: !closed && data.viewerRole === "admin",
 		funds: data.funds,
 		cards: cardsOf(data.cards, upcomingChristmasYear(today)),
-		receipts: receiptsOf(data.receipts),
 		plans: plansOf(data.plans, year),
 	};
 }

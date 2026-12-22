@@ -13,7 +13,7 @@ import type {
 	PersonForm,
 } from "./christmas-controller.ts";
 
-/** The open form of a card, a receipt or a plan. `id` and `basis` are set when it changes one. */
+/** The open form of a card or a plan. `id` and `basis` are set when it changes one. */
 export interface EntryFormState {
 	readonly id?: string;
 	readonly basis?: string;

@@ -145,13 +145,6 @@ const seasonOf = (scenario: ChristmasScenario, role: "admin" | "member"): Christ
 						{ id: "c2", name: "The Frumps", delivery: "email", note: "Email is in the family contacts" },
 						{ id: "c3", name: "Lurch", delivery: "shipping", note: "Hand it over" },
 					],
-		receipts:
-			scenario === "empty"
-				? []
-				: [
-						{ id: "r1", year: 2026, item: "Crossbow kit", store: "Curio Toy Shop", totalCents: 7_500 },
-						{ id: "r2", year: 2026, item: "Spare light bulbs", number: "DEMO-1002", totalCents: 1_250 },
-					],
 		plans:
 			scenario === "empty"
 				? []
@@ -264,8 +257,6 @@ export function christmasStates(): readonly { readonly title: string; readonly n
 		shown("Christmas: the card list", list, ui({ tab: "cards" })),
 		shown("Christmas: no cards yet", viewOf("empty"), ui({ tab: "cards" })),
 		shown("Christmas: removing a card, asking first", list, ui({ tab: "cards", confirmingRemove: "c1" })),
-		shown("Christmas: receipts", list, ui({ tab: "receipts" })),
-		shown("Christmas: no receipts yet", viewOf("empty"), ui({ tab: "receipts" })),
 		shown("Christmas: December plans", list, ui({ tab: "plans" })),
 		shown("Christmas: no plans yet", viewOf("empty"), ui({ tab: "plans" })),
 		shown("Christmas: plans of a closed year", viewOf("closed"), ui({ tab: "plans" })),
@@ -276,16 +267,6 @@ export function christmasStates(): readonly { readonly title: string; readonly n
 				entryForm: {
 					input: christmasEntryBlank("card"),
 					errors: { name: "Enter a name." },
-				},
-			}),
-		),
-		shown(
-			"Christmas: add a receipt, mistakes",
-			list,
-			ui({
-				entryForm: {
-					input: christmasEntryBlank("receipt"),
-					errors: { item: "Enter what was bought.", total: "Enter the total, like 25.00." },
 				},
 			}),
 		),

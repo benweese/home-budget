@@ -335,7 +335,7 @@ test("at 320px every section fits, with large text too", async () => {
 	document.documentElement.style.fontSize = "200%";
 	try {
 		await ready();
-		for (const name of ["dashboard", "wishlist", "shop", "cards", "receipts", "plans"] as const) {
+		for (const name of ["dashboard", "wishlist", "shop", "cards", "plans"] as const) {
 			await section(name);
 			expect(document.documentElement.scrollWidth, name).toBeLessThanOrEqual(
 				document.documentElement.clientWidth,
@@ -377,21 +377,6 @@ test("cards: counts total, sent and to send; add, tick, change and remove one", 
 	await expect.poll(() => summaryLine(root)).toBe("3 cards · 1 sent · 2 to send");
 });
 
-test("receipts: the total adds up and a new one needs a total", async () => {
-	const { root } = await open();
-	await ready();
-	await section("receipts");
-	expect(summaryLine(root)).toBe("All receipts: $87.50");
-	await button(W.entries.receipt.add).click();
-	await field(W.receiptItem).fill("Tiny top hat");
-	await button(W.save).click();
-	await expect.element(page.getByText("Enter the total, like 25.00.").first()).toBeVisible();
-	await field(W.total).fill("12.50");
-	await button(W.save).click();
-	await expect.element(page.getByText(W.saved)).toBeVisible();
-	await expect.poll(() => summaryLine(root)).toBe("All receipts: $100.00");
-});
-
 test("plans: add one on a day, tick it done, and cancel returns to the button", async () => {
 	await open();
 	await ready();
@@ -413,17 +398,12 @@ test("plans: add one on a day, tick it done, and cancel returns to the button", 
 	await expect.element(box).toBeChecked();
 });
 
-test("a closed year's receipts and plans are read-only; the cards are not", async () => {
+test("a closed year's plans are read-only; the cards are not", async () => {
 	await open({ christmas: "closed" });
 	await ready();
-	for (const [tab, list] of [
-		["receipts", "receipt"],
-		["plans", "plan"],
-	] as const) {
-		await section(tab);
-		expect(page.getByRole("button", { name: W.entries[list].add }).elements()).toHaveLength(0);
-		expect(page.getByRole("button", { name: /^(Change|Remove):/ }).elements()).toHaveLength(0);
-	}
+	await section("plans");
+	expect(page.getByRole("button", { name: W.entries.plan.add }).elements()).toHaveLength(0);
+	expect(page.getByRole("button", { name: /^(Change|Remove):/ }).elements()).toHaveLength(0);
 	await section("cards");
 	await expect.element(button(W.entries.card.add)).toBeVisible();
 });

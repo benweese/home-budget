@@ -16,7 +16,7 @@ import type { ChristmasUi } from "./christmas-ui.ts";
 import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
 import { Dashboard } from "./Dashboard.tsx";
 import { EntryFormView } from "./EntryForm.tsx";
-import { Cards, Plans, Receipts } from "./Extras.tsx";
+import { Cards, Plans } from "./Extras.tsx";
 import { GiftFormView } from "./GiftForm.tsx";
 import { ShopAndWrap, Wishlist } from "./Gifts.tsx";
 
@@ -116,7 +116,6 @@ export function ChristmasView({ state, message, view, ui, focus, onRetry }: Chri
 						{ui.tab === "wishlist" && <Wishlist view={view} ui={ui} />}
 						{ui.tab === "shop" && <ShopAndWrap view={view} ui={ui} />}
 						{ui.tab === "cards" && <Cards view={view} ui={ui} />}
-						{ui.tab === "receipts" && <Receipts view={view} ui={ui} />}
 						{ui.tab === "plans" && <Plans view={view} ui={ui} />}
 					</div>
 				</>

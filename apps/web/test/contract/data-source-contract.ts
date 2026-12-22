@@ -4302,7 +4302,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect((await source.christmas()).people.map((p) => p.id)).not.toContain(added.id);
 			});
 
-			it("adds, changes and removes a card, a receipt and a plan, the same from both sources", async () => {
+			it("adds, changes and removes a card and a plan, the same from both sources", async () => {
 				const source = await world.open("morticia");
 				const name = unique("Frump");
 				const rows: readonly [ChristmasEntry, ChristmasEntry][] = [
@@ -4327,10 +4327,6 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						},
 					],
 					[
-						{ list: "receipt", item: name, store: null, number: null, totalCents: 1_000 },
-						{ list: "receipt", item: name, store: "Bulb Barn", number: "DEMO-1", totalCents: 2_000 },
-					],
-					[
 						{ list: "plan", day: 12, time: null, what: name, done: false },
 						{ list: "plan", day: 13, time: "18:00", what: name, done: true },
 					],
@@ -4351,11 +4347,9 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						kind: "stale",
 					});
 					const view = christmasPage(await source.christmas());
-					const listed = [
-						...view.cards.rows,
-						...view.receipts.rows,
-						...view.plans.days.flatMap((d) => d.items),
-					].find((row) => row.id === added.id);
+					const listed = [...view.cards.rows, ...view.plans.days.flatMap((d) => d.items)].find(
+						(row) => row.id === added.id,
+					);
 					expect(listed?.entry).toEqual(second);
 					expect(
 						await source.removeChristmasEntry(added.id, {

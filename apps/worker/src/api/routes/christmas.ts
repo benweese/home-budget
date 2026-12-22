@@ -193,7 +193,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 		},
 	)
 
-	// Add to or change one of the other lists (MR-498 to MR-501). A refusal is a 200 answer with core's words and writes nothing.
+	// Add to or change one of the other lists (MR-498, MR-520, MR-521). A refusal is a 200 answer with core's words and writes nothing.
 	.post("/christmas/entries", giftBody, validate("json", christmasEntryBodySchema), async (c) => {
 		const { requestId, ...body } = c.req.valid("json");
 		const db = c.get("db");

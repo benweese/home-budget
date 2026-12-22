@@ -102,63 +102,6 @@ function Fields({ form, view, idOf, onInput }: FieldsProps) {
 					/>
 				</>
 			);
-		case "receipt":
-			return (
-				<>
-					<div data-christmas-focus="field:item">
-						<TextField
-							id={idOf("item")}
-							label={W.receiptItem}
-							value={input.item}
-							maxLength={120}
-							error={errors.item}
-							onInput={(item) => {
-								onInput({ ...input, item });
-							}}
-						/>
-					</div>
-					<div data-christmas-focus="field:store">
-						<TextField
-							id={idOf("store")}
-							label={W.store}
-							hint={W.storeHint}
-							value={input.store}
-							maxLength={60}
-							error={errors.store}
-							onInput={(store) => {
-								onInput({ ...input, store });
-							}}
-						/>
-					</div>
-					<div data-christmas-focus="field:number">
-						<TextField
-							id={idOf("number")}
-							label={W.receiptNumber}
-							hint={W.storeHint}
-							value={input.number}
-							maxLength={60}
-							verbatim
-							error={errors.number}
-							onInput={(number) => {
-								onInput({ ...input, number });
-							}}
-						/>
-					</div>
-					<div data-christmas-focus="field:total">
-						<TextField
-							id={idOf("total")}
-							label={W.total}
-							hint={W.totalHint}
-							value={input.totalText}
-							inputMode="decimal"
-							error={errors.total}
-							onInput={(totalText) => {
-								onInput({ ...input, totalText });
-							}}
-						/>
-					</div>
-				</>
-			);
 		case "plan":
 			return (
 				<>
@@ -215,7 +158,7 @@ function Fields({ form, view, idOf, onInput }: FieldsProps) {
 	}
 }
 
-/** The add and change form of a card, a receipt or a plan. It covers the page, like the gift's. */
+/** The add and change form of a card or a plan. It covers the page, like the gift's. */
 export function EntryFormView({ ui, view }: { ui: ChristmasUi; view: ChristmasPageView }) {
 	const form = ui.entryForm;
 	const titleId = useId();

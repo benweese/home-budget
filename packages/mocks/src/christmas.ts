@@ -17,7 +17,6 @@ import {
 	type ChristmasGift,
 	type ChristmasPerson,
 	type ChristmasPlanItem,
-	type ChristmasReceipt,
 } from "@home-budget/core";
 
 /** The seasons the page shows. */
@@ -127,24 +126,6 @@ export const christmasCardFixtures = (year = 2026, scenario: ChristmasScenario =
 				{ id: "xmas-card-3", name: "Lurch", delivery: "shipping", note: "Hand it over" },
 			];
 
-export const christmasReceiptFixtures = (
-	year = 2026,
-	scenario: ChristmasScenario = "list",
-): ChristmasReceipt[] =>
-	scenario === "empty"
-		? []
-		: [
-				{ id: "xmas-receipt-1", year, item: "Crossbow", store: "Curio Toy Shop", totalCents: 7_500 },
-				{
-					id: "xmas-receipt-2",
-					year,
-					item: "Bulbs",
-					store: "Bulb Barn",
-					number: "DEMO-1002",
-					totalCents: 1_250,
-				},
-			];
-
 export const christmasPlanFixtures = (
 	year = 2026,
 	scenario: ChristmasScenario = "list",
@@ -182,7 +163,6 @@ export function christmasFixtures(
 		gifts: christmasGiftFixtures(year, scenario),
 		people: christmasPeopleFixtures(year, scenario),
 		cards: christmasCardFixtures(year, scenario),
-		receipts: christmasReceiptFixtures(year, scenario),
 		plans: christmasPlanFixtures(year, scenario),
 		budgets: christmasBudgetFixtures(scenario),
 		funds: christmasFundFixtures().slice(),

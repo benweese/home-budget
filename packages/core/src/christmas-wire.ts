@@ -29,14 +29,12 @@ import {
 	type ChristmasList,
 	type ChristmasPerson,
 	type ChristmasPlanItem,
-	type ChristmasReceipt,
 } from "./christmas-entry.ts";
 import { CHRISTMAS_LINK_MAX, CHRISTMAS_LINKS_MAX } from "./christmas-links.ts";
 import {
 	CHRISTMAS_ADDRESS_MAX,
 	CHRISTMAS_CARD_NAME_MAX,
 	CHRISTMAS_ENTRY_FIELD_ORDER,
-	CHRISTMAS_NUMBER_MAX,
 	CHRISTMAS_WHAT_MAX,
 	type ChristmasEntryField,
 } from "./christmas-lists.ts";
@@ -127,15 +125,6 @@ const cardSchema: z.ZodType<ChristmasCard> = z.object({
 	sentYear: z.exactOptional(yearSchema),
 });
 
-const receiptSchema: z.ZodType<ChristmasReceipt> = z.object({
-	id: idSchema,
-	year: yearSchema,
-	item: stored(CHRISTMAS_WHAT_MAX),
-	store: z.exactOptional(stored(CHRISTMAS_STORE_MAX)),
-	number: z.exactOptional(stored(CHRISTMAS_NUMBER_MAX)),
-	totalCents: cents,
-});
-
 const planSchema: z.ZodType<ChristmasPlanItem> = z.object({
 	id: idSchema,
 	year: yearSchema,
@@ -154,7 +143,6 @@ export const christmasDataSchema: z.ZodType<ChristmasData> = z.object({
 	gifts: z.array(christmasGiftSchema).max(1_000),
 	people: z.array(personSchema).max(1_000),
 	cards: z.array(cardSchema).max(1_000),
-	receipts: z.array(receiptSchema).max(1_000),
 	plans: z.array(planSchema).max(1_000),
 	budgets: z.array(budgetSchema).max(4),
 	funds: z.array(fundSchema).max(200),
@@ -301,13 +289,6 @@ const entrySchema: z.ZodType<ChristmasEntry> = z.discriminatedUnion("list", [
 		fromBuyer: z.union([buyerSchema, z.null()]),
 		note: orNone,
 		sent: z.boolean(),
-	}),
-	z.strictObject({
-		list: z.literal("receipt"),
-		item: typed,
-		store: orNone,
-		number: orNone,
-		totalCents: cents,
 	}),
 	z.strictObject({
 		list: z.literal("plan"),

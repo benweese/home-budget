@@ -1111,7 +1111,7 @@ export const christmasPeople = sqliteTable(
 );
 
 /**
- * The Christmas card list (MR-499), a standing list that is not tied to a season. `address` is personal data: it is never put in an
+ * The Christmas card list (MR-520), a standing list that is not tied to a season. `address` is personal data: it is never put in an
  * audit line or a log. `sent_year` is the last Christmas the card was sent for. Triggers: migration 0054's.
  */
 export const christmasCards = sqliteTable(
@@ -1182,7 +1182,7 @@ export const christmasReceipts = sqliteTable(
 	],
 );
 
-/** A season's December plans (MR-501): a day of December, an optional time and what. Triggers: migration 0054's. */
+/** A season's December plans (MR-521): a day of December, an optional time and what. Triggers: migration 0054's. */
 export const christmasPlans = sqliteTable(
 	"christmas_plans",
 	{

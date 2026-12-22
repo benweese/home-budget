@@ -1,7 +1,7 @@
 # Christmas
 
 A gift list for each Christmas season (a year), with a budget for each buyer, the days left and how many gifts are bought. Beside it are a
-Christmas card list, typed receipts and December plans. Both people read and edit an open year; the admin closes it. In the menu the page is **Christmas** (`/christmas`), after Savings plans.
+Christmas card list and December plans. Both people read and edit an open year; the admin closes it. In the menu the page is **Christmas** (`/christmas`), after Savings plans.
 
 ## In plain words
 
@@ -13,16 +13,15 @@ Christmas card list, typed receipts and December plans. Both people read and edi
   typed one, else the gift's budget). Going over is only a heads-up: nothing is stopped.
 - **Cards** are one list kept from year to year: who, **Email** or **Shipping**, an address or email, who it is from, a note and whether it
   has been **sent** this Christmas. An address is only shown to the two of you, and never written to the change history.
-- **Receipts** are typed by hand (what, store, receipt or order number, total) and added up. No file is kept.
 - **Plans** are things to do on a day of December, with an optional time and a **done** tick.
 - **Closing a year** keeps the gifts you bought, archives the rest and makes the year read-only. Only the admin closes a year, and there is
   no reopening. Removing a gift archives it; nothing is ever deleted.
 
 ## Rules
 
-[MR-491 to MR-501](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-491), budget against what was
+[MR-491 to MR-498, MR-520 and MR-521](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-491), budget against what was
 bought (MR-492), the days and gifts bought (MR-493), closing a year (MR-494), who changes what (MR-495), links (MR-496), the dashboard
-(MR-497), people (MR-498), cards (MR-499), receipts (MR-500) and December plans (MR-501).
+(MR-497), people (MR-498), cards (MR-520) and December plans (MR-521).
 
 ## The page
 
@@ -38,7 +37,6 @@ between the sections (no other page is linked), and a year picker shows older ye
 - **Shop and wrap**: the same gifts as a checklist with store, buyer and day bought, budget against actual said in words ("Over by $6.00",
   "Under by $5.00") and the **Bought**, **Wrapped** and **Sent** boxes.
 - **Cards**: the counts (total, sent, to send), then each card with its **Sent** box, **Change** and **Remove**, and **Add a card**.
-- **Receipts**: the grand total, then each receipt, and **Add a receipt**.
 - **Plans**: plans under their day, each with a **Done** box, and **Add a plan**. The time uses the device's own picker.
 - Every mistake is named on its own field, with a summary that takes focus. A saved change or a refusal is said in a status box that takes
   focus (a tick keeps focus on its box). If the list can't be read again after a save, a note says it may be out of date and offers
@@ -48,7 +46,7 @@ between the sections (no other page is linked), and a year picker shows older ye
 
 - `packages/core`: `christmas.ts` (the form and write checks, `daysUntilChristmas`, `christmasPage`), `christmas-links.ts`, `christmas-lists.ts` and `christmas-wire.ts` (the shapes that
   cross the wire).
-- `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons`, `christmas_people`, `christmas_cards`, `christmas_receipts` and `christmas_plans` (migration `0054_christmas.sql`, with triggers that
+- `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons`, `christmas_people`, `christmas_cards` and `christmas_plans` (migration `0054_christmas.sql`, with triggers that
   refuse a delete or a replace and keep a closed year read-only), routes `GET /api/christmas`, `POST /api/christmas/gifts`,
   `POST /api/christmas/gifts/:id/remove`, `PUT /api/christmas/budgets`, `POST /api/christmas/entries`,
   `POST /api/christmas/entries/:id/remove` and `POST /api/christmas/close` (admin).
@@ -57,8 +55,8 @@ between the sections (no other page is linked), and a year picker shows older ye
 
 ## Known limits
 
-- Not built yet: receipt files (scanned or emailed, with extraction), the fund summary PDF,
-  the document backup, importing the older trackers, and flags for a fund charge with no receipt.
+- Not part of this page yet: receipts (typed or scanned), the fund summary PDF,
+  the document backup, importing the older trackers, and flags for a fund charge with no receipt. The card list is typed in; nothing is imported.
 - Links are checked for shape only; the page never fetches them.
 - A card's address is free text: an email address is not checked, and nothing is emailed or printed.
 - The change history lists these edits under "Other", not under a Christmas heading.

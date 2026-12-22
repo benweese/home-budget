@@ -15,7 +15,6 @@ import {
 	type ChristmasGift,
 	type ChristmasPerson,
 	type ChristmasPlanItem,
-	type ChristmasReceipt,
 	type ChristmasSeasonRows,
 	type Envelope,
 } from "@home-budget/core";
@@ -117,22 +116,6 @@ async function cardsOf(db: Db): Promise<ChristmasCard[]> {
 	}));
 }
 
-async function receiptsOf(db: Db, year: number): Promise<ChristmasReceipt[]> {
-	const rows = await db
-		.select()
-		.from(t.christmasReceipts)
-		.where(and(eq(t.christmasReceipts.year, year), isNull(t.christmasReceipts.archivedAt)))
-		.orderBy(asc(t.christmasReceipts.item), asc(t.christmasReceipts.id));
-	return rows.map((row) => ({
-		id: row.id,
-		year: row.year,
-		item: row.item,
-		...(row.store === null ? {} : { store: row.store }),
-		...(row.number === null ? {} : { number: row.number }),
-		totalCents: row.totalCents,
-	}));
-}
-
 async function plansOf(db: Db, year: number): Promise<ChristmasPlanItem[]> {
 	const rows = await db
 		.select()
@@ -149,10 +132,10 @@ async function plansOf(db: Db, year: number): Promise<ChristmasPlanItem[]> {
 	}));
 }
 
-/** The years that have a live person, receipt or plan, so a season with no gifts can still be picked. */
+/** The years that have a live person or plan, so a season with no gifts can still be picked. */
 async function listYearsOf(db: Db): Promise<number[]> {
 	const rows = await Promise.all(
-		[t.christmasPeople, t.christmasReceipts, t.christmasPlans].map((table) =>
+		[t.christmasPeople, t.christmasPlans].map((table) =>
 			db.selectDistinct({ year: table.year }).from(table).where(isNull(table.archivedAt)),
 		),
 	);
@@ -161,14 +144,13 @@ async function listYearsOf(db: Db): Promise<number[]> {
 
 /** What a check on the other lists reads: the season, today and the live rows. */
 export async function entryRowsOf(db: Db, clock: Clock, year: number): Promise<ChristmasEntryRows> {
-	const [season, people, cards, receipts, plans] = await Promise.all([
+	const [season, people, cards, plans] = await Promise.all([
 		seasonRowsOf(db, year),
 		peopleOf(db, year),
 		cardsOf(db),
-		receiptsOf(db, year),
 		plansOf(db, year),
 	]);
-	return { ...season, today: clock.today, people, cards, receipts, plans };
+	return { ...season, today: clock.today, people, cards, plans };
 }
 
 /** A stored gift (`seasonRowsOf`) as this viewer was sent it: a fund they may not see has its opaque id. */
@@ -192,23 +174,21 @@ export async function loadChristmas(
 	requested: number | undefined,
 ): Promise<ChristmasData> {
 	const year = requested ?? upcomingChristmasYear(clock.today);
-	const [gifts, budgets, seasons, allYears, household, people, cards, receipts, plans, listYears] =
-		await Promise.all([
-			db
-				.select()
-				.from(t.christmasGifts)
-				.where(eq(t.christmasGifts.year, year))
-				.orderBy(asc(t.christmasGifts.id)),
-			db.select().from(t.christmasBudgets).where(eq(t.christmasBudgets.year, year)),
-			db.select().from(t.christmasSeasons),
-			db.selectDistinct({ year: t.christmasGifts.year }).from(t.christmasGifts),
-			loadHousehold(db, { entriesFrom: clock.today }),
-			peopleOf(db, year),
-			cardsOf(db),
-			receiptsOf(db, year),
-			plansOf(db, year),
-			listYearsOf(db),
-		]);
+	const [gifts, budgets, seasons, allYears, household, people, cards, plans, listYears] = await Promise.all([
+		db
+			.select()
+			.from(t.christmasGifts)
+			.where(eq(t.christmasGifts.year, year))
+			.orderBy(asc(t.christmasGifts.id)),
+		db.select().from(t.christmasBudgets).where(eq(t.christmasBudgets.year, year)),
+		db.select().from(t.christmasSeasons),
+		db.selectDistinct({ year: t.christmasGifts.year }).from(t.christmasGifts),
+		loadHousehold(db, { entriesFrom: clock.today }),
+		peopleOf(db, year),
+		cardsOf(db),
+		plansOf(db, year),
+		listYearsOf(db),
+	]);
 	const privacy = privacyFor(household, viewer);
 	const fundNames = new Map(household.everyEnvelope.map((e) => [e.id, e.name]));
 	const closedOn = seasons.find((s) => s.year === year)?.closedOn;
@@ -230,7 +210,6 @@ export async function loadChristmas(
 		gifts: gifts.map((row) => giftFromRow(row, privacy, fundNames)),
 		people,
 		cards,
-		receipts,
 		plans,
 		budgets: budgetRows,
 		funds: fundsFor(household.envelopes, viewer),

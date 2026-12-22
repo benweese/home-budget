@@ -50,7 +50,6 @@ const data = (gifts: ChristmasGift[], over: Partial<ChristmasData> = {}): Christ
 	gifts,
 	people: [],
 	cards: [],
-	receipts: [],
 	plans: [],
 	budgets: [],
 	funds: [],
@@ -281,7 +280,6 @@ describe("people (MR-498)", () => {
 		gifts: [gift({ id: "g", recipient: "Pugsley" })],
 		people: [{ id: "p1", year: 2026, name: "Lurch" }],
 		cards: [],
-		receipts: [],
 		plans: [],
 		...over,
 	});
