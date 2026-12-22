@@ -534,6 +534,22 @@ export {
 	type TaxReminderState,
 } from "./tax/reminders.ts";
 export {
+	PREFILL_KINDS,
+	PREFILL_MAX_CHARS,
+	PREFILL_MAX_NAMES,
+	PREFILL_MAX_PROPOSALS,
+	parseTaxPrefill,
+	taxPrefillInput,
+	taxPrefillMessages,
+	taxYearDays,
+	type PrefillEntry,
+	type PrefillInput,
+	type PrefillKind,
+	type PrefillName,
+	type PrefillParse,
+	type PrefillProposal,
+} from "./tax/prefill.ts";
+export {
 	einCheck,
 	hasCredentialsInUrl,
 	looksLikeSsn,

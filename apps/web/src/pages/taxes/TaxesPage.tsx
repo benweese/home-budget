@@ -13,9 +13,11 @@ import {
 	type FocusTarget,
 	type Notice,
 	type Screen,
+	type Suggest,
 	type TaxesController,
 } from "./taxes-controller.ts";
 import { ItemForm, ResultForm, ValuesForm, YearForm, type TaxesFormsUi } from "./TaxesForms.tsx";
+import { TaxesSuggest } from "./TaxesSuggest.tsx";
 import { WorksheetView } from "./TaxesWorksheet.tsx";
 import { REMINDER_STATE_WORDS, TAXES_WORDS as W } from "./taxes-words.ts";
 
@@ -44,6 +46,10 @@ export interface TaxesUi extends TaxesFormsUi {
 	readonly onDeleteYear: () => void;
 	readonly onCopy: (text: string, label: string) => void;
 	readonly onRefresh: () => void;
+	/** Bob's suggestions (admin only): left out where the page has no model to ask, as in the gallery. */
+	readonly suggest?: Suggest;
+	readonly onAskSuggestions?: () => void;
+	readonly onUseSuggestion?: (id: string) => void;
 }
 
 const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
@@ -508,6 +514,16 @@ export function TaxesView({ state, message, view, ui, focus, onRetry }: TaxesVie
 								<Glance view={view} ui={ui} />
 								<StartYear view={view} ui={ui} />
 								<Checklist view={view} ui={ui} />
+								{view.canEdit &&
+									ui.suggest !== undefined &&
+									ui.onAskSuggestions !== undefined &&
+									ui.onUseSuggestion !== undefined && (
+										<TaxesSuggest
+											suggest={ui.suggest}
+											onAsk={ui.onAskSuggestions}
+											onUse={ui.onUseSuggestion}
+										/>
+									)}
 								{view.worksheet !== null && <WorksheetView worksheet={view.worksheet} onCopy={ui.onCopy} />}
 								<AsideYears view={view} ui={ui} />
 							</>
@@ -575,6 +591,11 @@ export function TaxesBody({ ctrl }: { ctrl: TaxesController }) {
 				onRefresh: () => {
 					void ctrl.refresh();
 				},
+				suggest: ctrl.suggest.value,
+				onAskSuggestions: () => {
+					void ctrl.askSuggestions();
+				},
+				onUseSuggestion: ctrl.useSuggestion,
 				onValue: ctrl.setValue,
 				onCode: ctrl.setCode,
 				onAddCode: ctrl.addCode,

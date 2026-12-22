@@ -55,6 +55,14 @@ export const QUESTION_RESERVE_NEURONS = MODEL_CALLS_PER_QUESTION * WORST_CASE_CA
 export const CLEANUP_MAX_OUTPUT_TOKENS = 2_000;
 export const CLEANUP_RESERVE_NEURONS = neuronsForTokens(BOB_WORST_INPUT_TOKENS, CLEANUP_MAX_OUTPUT_TOKENS);
 
+/**
+ * The tax prefill (`tax-prefill.ts`) is ONE call too: at most 120 merchant names and 6,000 characters of them (about 2,000 tokens
+ * with the rules) in, and a short JSON reply (a reasoning model spends part of the limit thinking) out. It is booked at the same
+ * worst case as the tidy-up: 4,000 tokens in and 2,000 out = 746 neurons.
+ */
+export const PREFILL_MAX_OUTPUT_TOKENS = 2_000;
+export const PREFILL_RESERVE_NEURONS = neuronsForTokens(BOB_WORST_INPUT_TOKENS, PREFILL_MAX_OUTPUT_TOKENS);
+
 /** The household's daily neuron cap when nothing overrides it: 80% of the 10,000 free neurons. */
 export const DEFAULT_DAILY_NEURON_CAP = 8_000;
 /** A cap above this is a typo, not a plan: it would spend money. Beyond it the default is used. */

@@ -103,6 +103,7 @@ export function ValuesForm({
 			</h2>
 			<p class="taxes-muted">{TAX_FORM_WORDS[screen.formKind].help}</p>
 			<p class="taxes-muted">{W.valuesIntro}</p>
+			{screen.suggested === true && <Banner tone="caution" title={W.suggestedBox} />}
 			<form
 				class="taxes-fields"
 				noValidate

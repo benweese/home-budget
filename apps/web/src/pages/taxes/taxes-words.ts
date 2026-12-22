@@ -104,6 +104,32 @@ export const TAXES_WORDS = {
 	basisMissing: "This form may have changed, so it was not saved. The list is being read again.",
 	staleList: "This list may be out of date. Reload the page to read it again.",
 	readAgain: "Read it again",
+	suggestHeading: "Suggestions from Bob",
+	suggestIntro:
+		"Bob can read the year's spending and suggest which places are the childcare provider, the motor vehicle tax and NEST 529 contributions. He only suggests: each amount is added up from your own lines, and nothing is saved until you open the form, check it and press Save. Bob is shown place names and how many payments, never amounts or notes.",
+	suggestAsk: "Suggest from my spending",
+	suggestAsking: "Bob is reading the year…",
+	suggestAgain: "Ask Bob again",
+	suggestNone:
+		"Bob didn't find a place that looks like childcare, the vehicle tax or a NEST 529 contribution. Nothing was changed.",
+	suggestFound: (count: number): string =>
+		`Bob suggests ${String(count)} ${count === 1 ? "form" : "forms"}. None is saved yet.`,
+	suggestDropped: (count: number): string =>
+		`${String(count)} of Bob's ${count === 1 ? "suggestion was" : "suggestions were"} thrown away because ${count === 1 ? "it" : "they"} didn't check out.`,
+	suggestOmitted: (count: number): string =>
+		`Bob read the ${String(count > 0 ? "most-visited places" : "places")}; ${String(count)} less-visited ${count === 1 ? "place was" : "places were"} left out.`,
+	suggestLine: (places: string, payments: number): string =>
+		`From ${places}: ${String(payments)} ${payments === 1 ? "payment" : "payments"} in the year.`,
+	suggestUse: "Use this suggestion",
+	suggestUseLabel: (label: string): string => `Use this suggestion for ${label}`,
+	suggestTodo: {
+		childcare: "You still type the provider's tax ID and the child's label.",
+		"ne-vehicle-tax": "You still type the tax part of the bill from the county notice.",
+		"nest-529": "You still type the account owner's label.",
+	},
+	suggestedBox:
+		"Bob suggested these boxes from your spending. Check them against the paper form, type what is blank, then save.",
+	suggestProblem: "Couldn't ask Bob.",
 	saveProblem: "Couldn't save that.",
 	retry: "Press it again to retry.",
 } as const;

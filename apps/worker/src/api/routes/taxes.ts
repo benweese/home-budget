@@ -13,6 +13,8 @@ import {
 	taxItemCreateBodySchema,
 	taxItemEditBodySchema,
 	taxItemStatusBodySchema,
+	taxPrefillBodySchema,
+	taxPrefillResultSchema,
 	taxItemValuesBodySchema,
 	taxYearAsideBodySchema,
 	taxYearCreateBodySchema,
@@ -20,6 +22,7 @@ import {
 	taxYearResultBodySchema,
 } from "@home-budget/core/wire";
 import { Hono } from "hono";
+import { proposeTaxPrefill } from "../../bob/tax-prefill.ts";
 import { requireAdmin } from "../auth.ts";
 import type { AppEnv } from "../env.ts";
 import { idParam, validate } from "../schemas.ts";
@@ -46,6 +49,22 @@ export const taxRoutes = new Hono<AppEnv>()
 		const response = await loadTaxesResponse(c.get("db"), c.get("clock"), c.get("viewer"), year);
 		return c.json(taxesResponseSchema.parse(response));
 	})
+	// Bob's suggestions for the worksheet (MR-488 to MR-490): admin only (403 before the body is read), proposes only, writes nothing.
+	// A model that can't help (resting, no model, an unreadable answer) is still a 200 whose `kind` says so.
+	.post(
+		"/taxes/prefill-proposal",
+		requireAdmin("taxes"),
+		smallBody,
+		validate("json", taxPrefillBodySchema),
+		async (c) => {
+			const result = await proposeTaxPrefill(
+				c.env,
+				{ db: c.get("db"), clock: c.get("clock"), viewer: c.get("viewer") },
+				c.req.valid("json"),
+			);
+			return c.json(taxPrefillResultSchema.parse(result));
+		},
+	)
 	.post(
 		"/taxes/years",
 		requireAdmin("taxes"),

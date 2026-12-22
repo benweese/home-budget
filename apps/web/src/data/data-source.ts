@@ -129,6 +129,8 @@ import type {
 	TaxItemEditBody,
 	TaxItemStatusBody,
 	TaxItemValuesBody,
+	TaxPrefillBody,
+	TaxPrefillResult,
 	TaxWriteResult,
 	TaxYearCreateBody,
 	TaxYearEditBody,
@@ -956,6 +958,11 @@ export interface DataSource {
 	editTaxItem(id: string, body: TaxItemEditBody): Promise<TaxWriteResult>;
 	/** Moves a form one step: expected, received, entered (admin only). Entering needs the numbers saved (core's `moveTaxStatus`). */
 	moveTaxItem(id: string, body: TaxItemStatusBody): Promise<TaxWriteResult>;
+	/**
+	 * Bob's suggestions for the worksheet's no-form items (admin only: a Member's call rejects with {@link DataSourceError} status 403).
+	 * Proposes only and writes nothing: a model that can't help (resting, none, an unreadable answer) is still an answer with words.
+	 */
+	proposeTaxPrefill(body: TaxPrefillBody): Promise<TaxPrefillResult>;
 	/** Saves the numbers copied off a form (admin only), checked by core's `taxValuesCheck`; the status stays as it is. */
 	saveTaxValues(id: string, body: TaxItemValuesBody): Promise<TaxWriteResult>;
 	/** Removes a form from its year's list (admin only): the row stays on the server, so nothing is lost for good. */

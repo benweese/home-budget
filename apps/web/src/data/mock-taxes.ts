@@ -42,6 +42,8 @@ import {
 	type TaxItemEditBody,
 	type TaxItemStatusBody,
 	type TaxItemValuesBody,
+	type TaxPrefillBody,
+	type TaxPrefillResult,
 	type TaxWriteField,
 	type TaxWriteResult,
 	type TaxYearCreateBody,
@@ -49,6 +51,7 @@ import {
 	type TaxYearResultBody,
 } from "@home-budget/core/wire";
 import { shiftDay, taxesSnapshot, type TaxesScenario } from "@home-budget/mocks";
+import { mockTaxPrefill } from "./mock-tax-prefill.ts";
 import { DataSourceError, type Role } from "./data-source.ts";
 
 export interface MockTaxes {
@@ -64,6 +67,8 @@ export interface MockTaxes {
 	setTaxYearAside(body: TaxYearAsideBody): Promise<TaxWriteResult>;
 	bringTaxYearBack(body: TaxYearAsideBody): Promise<TaxWriteResult>;
 	deleteTaxYear(body: TaxYearAsideBody): Promise<TaxWriteResult>;
+	/** Bob's suggestions (admin only), from canned made-up spending: there is no model here. */
+	proposeTaxPrefill(body: TaxPrefillBody): Promise<TaxPrefillResult>;
 	/** What the Worker would write in the audit log, in order: fixed words and ids, never a number, a name or a note. */
 	taxAudit(): readonly string[];
 }
@@ -525,6 +530,8 @@ export function createMockTaxes(options: {
 				audit.push(`delete tax-year-${String(body.taxYear)}`);
 				return remember(body.requestId, request, { result: "saved", message: SAVED, taxYear: body.taxYear });
 			}),
+
+		proposeTaxPrefill: (body) => guard() ?? Promise.resolve(mockTaxPrefill(body)),
 
 		taxAudit: () => audit,
 	};

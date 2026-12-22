@@ -14,9 +14,11 @@ import {
 	type TaxesPage,
 	type TaxFormKind,
 	type TaxItem,
+	type PrefillProposal,
 	type TaxItemStatus,
+	taxLabelKey,
 } from "@home-budget/core";
-import type { TaxesResponse, TaxWriteField, TaxWriteResult } from "@home-budget/core/wire";
+import type { TaxesResponse, TaxPrefillResult, TaxWriteField, TaxWriteResult } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import {
@@ -49,6 +51,8 @@ export type Screen =
 			readonly formKind: TaxFormKind;
 			readonly label: string;
 			readonly draft: TaxDraft;
+			/** The boxes were filled in from one of Bob's suggestions: the form says so until it is saved or left. */
+			readonly suggested?: true;
 			readonly errors: WriteErrors;
 	  }
 	| {
@@ -80,6 +84,13 @@ export type Screen =
 			readonly hasResult: boolean;
 			readonly errors: WriteErrors;
 	  };
+
+/** Bob's suggestions for the worksheet: not asked, being asked, answered (or could not be). Memory only. */
+export type Suggest =
+	| { readonly kind: "idle" }
+	| { readonly kind: "asking" }
+	| { readonly kind: "failed"; readonly message: string }
+	| { readonly kind: "done"; readonly result: TaxPrefillResult };
 
 /** What the last press told the person, in words (announced as a status). */
 export interface Notice {
@@ -169,6 +180,10 @@ export function createTaxesController(
 	const confirmingDelete = signal(false);
 	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
 	const staleList = signal(false);
+	/** Bob's suggestions for the year on screen (memory only: nothing about them is stored). */
+	const suggest = signal<Suggest>({ kind: "idle" });
+	/** The boxes of a suggestion waiting for its new form's details to be saved; the numbers screen opens with them. */
+	let pendingTexts: Readonly<Record<string, string>> | undefined;
 	/** The year on screen: undefined until the person picks one (the page then shows the newest). */
 	let shownYear: number | undefined;
 	/** One request id per press, kept until the server answers so a retry writes once; an edit makes the next press a new one. */
@@ -193,6 +208,8 @@ export function createTaxesController(
 
 	const start = async (year?: number): Promise<void> => {
 		shownYear = year;
+		suggest.value = { kind: "idle" };
+		pendingTexts = undefined;
 		load.value = { kind: "loading" };
 		try {
 			const response = await source.taxes(year);
@@ -305,7 +322,7 @@ export function createTaxesController(
 		moveFocus("status");
 	};
 
-	const openValues = (id: string): void => {
+	const openValues = (id: string, suggested?: Readonly<Record<string, string>>): void => {
 		if (!mayEdit()) return;
 		const item = itemOf(id);
 		if (item === undefined) return;
@@ -317,7 +334,12 @@ export function createTaxesController(
 				id,
 				formKind: item.formKind,
 				label: item.label,
-				draft: taxDraftOf(item.formKind, item.values),
+				// A suggestion's boxes go into a form with no saved numbers only: what a person saved is never replaced.
+				draft:
+					suggested === undefined || item.values !== undefined
+						? taxDraftOf(item.formKind, item.values)
+						: { texts: { ...suggested }, box12: [] },
+				...(suggested === undefined || item.values !== undefined ? {} : { suggested: true as const }),
 				errors: {},
 			};
 		});
@@ -326,6 +348,7 @@ export function createTaxesController(
 
 	const openItem = (id?: string): void => {
 		if (!mayEdit()) return;
+		pendingTexts = undefined;
 		const item = id === undefined ? undefined : itemOf(id);
 		if (id !== undefined && item === undefined) return;
 		batch(() => {
@@ -454,6 +477,7 @@ export function createTaxesController(
 
 	const cancel = (): void => {
 		const was = screen.value;
+		pendingTexts = undefined;
 		requests.delete(textKey(was));
 		screen.value = { kind: "list" };
 		moveFocus(openerOf(was));
@@ -504,8 +528,13 @@ export function createTaxesController(
 				: source.addTaxItem({ requestId, taxYear: year.taxYear, item: read.input }),
 		);
 		if (result === undefined) return;
-		if (result.result === "saved") await saved(result, mode.kind === "edit" ? `edit:${mode.id}` : "add");
-		else if (result.result === "refused") refusedOn(result);
+		if (result.result === "saved") {
+			const waiting = mode.kind === "new" ? pendingTexts : undefined;
+			pendingTexts = undefined;
+			await saved(result, mode.kind === "edit" ? `edit:${mode.id}` : "add");
+			// A form made for one of Bob's suggestions goes straight on to its numbers, filled in, for the admin to check and save.
+			if (waiting !== undefined && result.itemId !== undefined) openValues(result.itemId, waiting);
+		} else if (result.result === "refused") refusedOn(result);
 		else await outOfDate(result);
 	};
 
@@ -674,8 +703,57 @@ export function createTaxesController(
 		}
 	};
 
+	/** Asks Bob for suggestions for the year on screen. Admin only; a model that can't help comes back as words, not an error. */
+	const askSuggestions = async (): Promise<void> => {
+		const year = responseOf()?.snapshot.year;
+		if (!mayEdit() || year === undefined || suggest.value.kind === "asking") return;
+		suggest.value = { kind: "asking" };
+		try {
+			suggest.value = { kind: "done", result: await source.proposeTaxPrefill({ taxYear: year.taxYear }) };
+		} catch (error) {
+			suggest.value = { kind: "failed", message: messageOf(error, W.suggestProblem) };
+		}
+		moveFocus("suggest-status");
+	};
+
+	/**
+	 * Opens the form a suggestion fills in: the numbers of a form already on the list that has none yet (a childcare form by its name),
+	 * else a new form's details, then its numbers. Nothing is saved here: the admin checks the boxes and presses Save.
+	 */
+	const useSuggestion = (id: string): void => {
+		const shown = suggest.value;
+		if (shown.kind !== "done" || shown.result.kind !== "proposal" || !mayEdit()) return;
+		const proposal: PrefillProposal | undefined = shown.result.proposals.find((p) => p.id === id);
+		const year = responseOf()?.snapshot.year;
+		if (proposal === undefined || year === undefined) return;
+		const open = year.items.filter((item) => item.formKind === proposal.kind && item.status !== "entered");
+		const match =
+			proposal.kind === "childcare"
+				? open.find((item) => taxLabelKey(item.label) === taxLabelKey(proposal.label))
+				: open.at(0);
+		if (match !== undefined) {
+			openValues(match.id, proposal.texts);
+			return;
+		}
+		batch(() => {
+			notice.value = undefined;
+			confirmingRemove.value = undefined;
+			pendingTexts = proposal.texts;
+			screen.value = {
+				kind: "item",
+				mode: { kind: "new" },
+				input: { ...blankTaxItemForm(), formKind: proposal.kind, label: proposal.label },
+				errors: {},
+			};
+		});
+		moveFocus("form-heading");
+	};
+
 	return {
 		load,
+		suggest,
+		askSuggestions,
+		useSuggestion,
 		screen,
 		working,
 		notice,
