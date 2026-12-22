@@ -49,6 +49,13 @@ import {
 	whereItLivesCheck,
 	worksheetFor,
 	type TaxValues,
+	parseReceiptReading,
+	receiptFormCheck,
+	RECEIPT_WORDS,
+	receiptGapText,
+	receiptSaveCheck,
+	receiptsPage,
+	suggestCharges,
 } from "@home-budget/core";
 import { flagsView, insightsView } from "./bob-views.ts";
 import {
@@ -387,6 +394,8 @@ import {
 	ownerSettings,
 	partnerSnapshot,
 	plannedCostFixtures,
+	receiptChargeFixtures,
+	receiptFixtures,
 	reminderFixtures,
 	recentSnapshot,
 	redLedgerSnapshot,
@@ -8400,4 +8409,81 @@ describe("Bob and the taxes (MR-490)", () => {
 			expect(refusalFor("Which tax deductions can we claim?")?.kind).toBe("refused");
 		},
 	);
+});
+
+describe("receipts (MR-502 to MR-506)", () => {
+	const list = receiptFixtures("list");
+	const charges = receiptChargeFixtures();
+	const typed = {
+		id: undefined,
+		basis: undefined,
+		store: "Night Market",
+		number: "",
+		date: "2026-12-01",
+		total: "5.00",
+		tax: "",
+		lines: [{ description: "", amount: "" }],
+		entryId: "",
+		acceptGap: false,
+	};
+
+	rule(
+		"MR-502",
+		"a receipt needs a store, a day and a total; a changed or removed one is not written",
+		() => {
+			expect(receiptFormCheck(typed)).toMatchObject({ ok: true, request: { totalCents: 500, lines: [] } });
+			expect(receiptFormCheck({ ...typed, store: "", total: "0" })).toMatchObject({
+				ok: false,
+				first: "store",
+				errors: { store: RECEIPT_WORDS.store, total: RECEIPT_WORDS.total },
+			});
+			const check = receiptFormCheck(typed);
+			if (!check.ok) throw new Error("should read");
+			expect(
+				receiptSaveCheck({ ...check.request, id: "receipt-toys", basis: "old" }, list.at(0), new Set()),
+			).toMatchObject({
+				kind: "stale",
+			});
+			expect(receiptSaveCheck({ ...check.request, id: "receipt-never" }, undefined, new Set())).toMatchObject(
+				{
+					kind: "gone",
+				},
+			);
+		},
+	);
+
+	rule("MR-503", "lines and tax must add up to the total, and a gap is said in words", () => {
+		expect(receiptGapText(3_250, 250, [{ cents: 2_200 }, { cents: 800 }])).toBeUndefined();
+		expect(receiptGapText(1_899, null, [{ cents: 1_500 }])).toBe(
+			"The lines and tax add up to $15.00, $3.99 less than the total of $18.99.",
+		);
+	});
+
+	rule("MR-504", "a charge near the amount and day is suggested, the store's own first", () => {
+		const toys = list.find((r) => r.id === "receipt-toys");
+		if (toys === undefined) throw new Error("no toys receipt");
+		expect(suggestCharges(toys, charges).map((c) => c.id)).toEqual(["charge-toys"]);
+		expect(suggestCharges({ ...toys, totalCents: 4_000 }, charges)).toEqual([]);
+	});
+
+	rule("MR-505", "a receipt on a charge the viewer may not see is left out with it", () => {
+		// The Worker and the mock hand the page only what the viewer may read; the page words what is left.
+		const seen = list.filter((r) => r.entryId === null);
+		const page = receiptsPage(
+			seen,
+			charges.filter((c) => c.id !== "charge-toys"),
+		);
+		expect([...page.toCheck, ...page.saved].map((r) => r.id)).toEqual([
+			"receipt-hardware",
+			"receipt-apothecary",
+		]);
+		expect(page.saved.at(0)?.chargeText).toBe("Not attached to a charge.");
+	});
+
+	rule("MR-506", "what the model reads is a bounded draft, with a trailing minus read as a discount", () => {
+		expect(
+			parseReceiptReading('{"total":"21.50","lines":[{"description":"Coupon","amount":"2.00-"}]}'),
+		).toMatchObject({ totalCents: 2_150, lines: [{ description: "Coupon", cents: -200 }] });
+		expect(parseReceiptReading('{"note":"nothing"}')).toBeUndefined();
+	});
 });

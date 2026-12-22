@@ -44,6 +44,8 @@ import {
 	TAX_FORM_KINDS,
 	TAX_ITEM_STATUSES,
 	TAX_RESULT_KINDS,
+	RECEIPT_STATUSES,
+	RECEIPT_FILE_TYPES,
 } from "./enums.ts";
 import type {
 	ActorKind,
@@ -1505,6 +1507,66 @@ export const occurrenceChanges = sqliteTable(
 	],
 );
 
+/**
+ * Receipts (MR-502 to MR-506): a photo or PDF kept in the private bucket (`file_key`), or one typed in by hand, with its store, day,
+ * total, tax and lines. `review` = read or waiting to be read, not yet checked; only `confirmed` ones count. `lines` is a JSON list of
+ * `{ description, cents }` (signed whole cents). `entry_id` is the Ledger charge that paid it. It is deliberately NOT a foreign key: the
+ * Ledger may remove an unposted charge, and a receipt must never stop that (a charge that is gone reads as "not attached").
+ * Edited in place with a content-free audit line; `updated_at` is a save's `basis`. Removed = `archived_at`; never deleted.
+ */
+export const receipts = sqliteTable(
+	"receipts",
+	{
+		id: text("id").primaryKey(),
+		status: text("status").$type<(typeof RECEIPT_STATUSES)[number]>().notNull().default("review"),
+		store: text("store"),
+		receiptNumber: text("receipt_number"),
+		boughtOn: text("bought_on"),
+		totalCents: integer("total_cents"),
+		taxCents: integer("tax_cents"),
+		lines: text("lines").notNull().default("[]"),
+		entryId: text("entry_id"),
+		fileKey: text("file_key"),
+		fileType: text("file_type").$type<(typeof RECEIPT_FILE_TYPES)[number]>(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("receipts_status", oneOf(t.status, RECEIPT_STATUSES)),
+		check(
+			"receipts_confirmed_whole",
+			sql`${t.status} <> 'confirmed' OR (${t.store} IS NOT NULL AND ${t.boughtOn} IS NOT NULL AND ${t.totalCents} IS NOT NULL)`,
+		),
+		check("receipts_store", sql`${t.store} IS NULL OR length(${t.store}) BETWEEN 1 AND 60`),
+		check("receipts_number", sql`${t.receiptNumber} IS NULL OR length(${t.receiptNumber}) BETWEEN 1 AND 60`),
+		check("receipts_bought_on", isoDate(t.boughtOn)),
+		check(
+			"receipts_total",
+			sql`${t.totalCents} IS NULL OR (typeof(${t.totalCents}) = 'integer' AND ${t.totalCents} BETWEEN -100000000 AND 100000000 AND ${t.totalCents} <> 0)`,
+		),
+		check(
+			"receipts_tax",
+			sql`${t.taxCents} IS NULL OR (typeof(${t.taxCents}) = 'integer' AND ${t.taxCents} BETWEEN -100000000 AND 100000000)`,
+		),
+		check(
+			"receipts_lines",
+			sql`json_valid(${t.lines}) AND json_type(${t.lines}) IS 'array' AND length(${t.lines}) <= 40000`,
+		),
+		check(
+			"receipts_file",
+			sql`(${t.fileKey} IS NULL) = (${t.fileType} IS NULL) AND (${t.fileType} IS NULL OR ${oneOf(t.fileType, RECEIPT_FILE_TYPES)})`,
+		),
+		check("receipts_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("receipts_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+		check("receipts_archived_at", isoTimestamp(t.archivedAt)),
+		index("receipts_entry_idx").on(t.entryId),
+	],
+);
+
 /** Every table, in an order where each table comes after the tables it points at (insert order for a seed). */
 export const TABLES = [
 	people,
@@ -1544,4 +1606,5 @@ export const TABLES = [
 	debts,
 	taxYears,
 	taxItems,
+	receipts,
 ] as const;

@@ -17,6 +17,7 @@ export const PATHS = {
 	taxes: "/taxes",
 	planned: "/planned-costs",
 	reminders: "/reminders",
+	receipts: "/receipts",
 	whatIf: "/what-if",
 	/** Year in review: both people read it; reached from the Account page, never from the menu. */
 	yearReview: "/year-review",

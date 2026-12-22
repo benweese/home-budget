@@ -97,6 +97,16 @@ import type {
 	PlannedRemoveResult,
 	PlannedSaveBody,
 	PlannedSaveResult,
+	ReceiptFile,
+	ReceiptReadBody,
+	ReceiptReadResult,
+	ReceiptRemoveBody,
+	ReceiptRemoveResult,
+	ReceiptSaveBody,
+	ReceiptSaveResult,
+	ReceiptsData,
+	ReceiptUploadBody,
+	ReceiptUploadResult,
 	ReminderDoneBody,
 	ReminderDoneResult,
 	ReminderRemoveBody,
@@ -661,6 +671,21 @@ export interface DataSource {
 	savePlannedCost(body: PlannedSaveBody): Promise<PlannedSaveResult>;
 	/** Removes (archives) one planned cost, with the same answers as a save (`gone`, `stale`, `not yours`) and the same request-id rule. */
 	removePlannedCost(id: string, body: PlannedRemoveBody): Promise<PlannedRemoveResult>;
+	/** The receipts this person may see and the charges one can be attached to (both roles, MR-502 to MR-506). */
+	receipts(): Promise<ReceiptsData>;
+	/** Sends a photo or PDF: kept, then waiting to be read and checked. A repeat of one request id adds it once. */
+	uploadReceipt(body: ReceiptUploadBody): Promise<ReceiptUploadResult>;
+	/** Asks the model to draft a receipt nobody has read yet. It saves nothing as fact; `unread` or `resting` means type it in. */
+	readReceipt(id: string, body: ReceiptReadBody): Promise<ReceiptReadResult>;
+	/**
+	 * Saves what a person checked (no `id` = typed in by hand). The server checks again with core: `refused` carries its words, a receipt
+	 * changed since it was read is `stale`, one that isn't there `gone`. A repeat of one request id writes once.
+	 */
+	saveReceipt(body: ReceiptSaveBody): Promise<ReceiptSaveResult>;
+	/** Removes (archives) one receipt, `gone` when it isn't there. Same request-id rule. */
+	removeReceipt(id: string, body: ReceiptRemoveBody): Promise<ReceiptRemoveResult>;
+	/** The photo or PDF of one receipt. */
+	receiptFile(id: string): Promise<ReceiptFile>;
 	/** The household's free-form reminders (both roles, MR-471 to MR-474) and the household's day: the page, the sidebar's count. */
 	reminders(): Promise<RemindersData>;
 	/**

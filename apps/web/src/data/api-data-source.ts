@@ -46,6 +46,12 @@ import {
 	plannedCostsDataSchema,
 	plannedRemoveResultSchema,
 	plannedSaveResultSchema,
+	receiptFileSchema,
+	receiptReadResultSchema,
+	receiptRemoveResultSchema,
+	receiptSaveResultSchema,
+	receiptsDataSchema,
+	receiptUploadResultSchema,
 	reminderDoneResultSchema,
 	reminderRemoveResultSchema,
 	reminderSaveResultSchema,
@@ -160,6 +166,16 @@ import type {
 	PlannedRemoveResult,
 	PlannedSaveBody,
 	PlannedSaveResult,
+	ReceiptFile,
+	ReceiptReadBody,
+	ReceiptReadResult,
+	ReceiptRemoveBody,
+	ReceiptRemoveResult,
+	ReceiptSaveBody,
+	ReceiptSaveResult,
+	ReceiptsData,
+	ReceiptUploadBody,
+	ReceiptUploadResult,
 	ReminderDoneBody,
 	ReminderDoneResult,
 	ReminderRemoveBody,
@@ -1077,6 +1093,38 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					}),
 					plannedRemoveResultSchema,
 				),
+			),
+
+		receipts: (): Promise<ReceiptsData> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/receipts`), receiptsDataSchema)),
+
+		uploadReceipt: (body: ReceiptUploadBody): Promise<ReceiptUploadResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/receipts/upload`, body), receiptUploadResultSchema),
+			),
+
+		readReceipt: (id: string, body: ReceiptReadBody): Promise<ReceiptReadResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/receipts/${encodeURIComponent(id)}/read`, body),
+					receiptReadResultSchema,
+				),
+			),
+
+		saveReceipt: (body: ReceiptSaveBody): Promise<ReceiptSaveResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/receipts`, body), receiptSaveResultSchema)),
+
+		removeReceipt: (id: string, body: ReceiptRemoveBody): Promise<ReceiptRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/receipts/${encodeURIComponent(id)}/remove`, body),
+					receiptRemoveResultSchema,
+				),
+			),
+
+		receiptFile: (id: string): Promise<ReceiptFile> =>
+			call(async () =>
+				parsed(await sendWithLogin(`${base}/api/receipts/${encodeURIComponent(id)}/file`), receiptFileSchema),
 			),
 
 		reminders: (): Promise<RemindersData> =>

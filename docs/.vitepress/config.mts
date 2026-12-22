@@ -68,6 +68,7 @@ export default defineConfig({
 					{ text: "Savings plans", link: "/savings-plans" },
 					{ text: "Planned costs", link: "/planned-costs" },
 					{ text: "Reminders", link: "/reminders" },
+					{ text: "Receipts", link: "/receipts" },
 					{ text: "What if", link: "/what-if" },
 					{ text: "Debts", link: "/debts" },
 					{ text: "Taxes", link: "/taxes" },
