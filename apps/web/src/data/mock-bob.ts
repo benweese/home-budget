@@ -30,6 +30,7 @@ import {
 	type InsightsView,
 	type PartnerSnapshot,
 	type RecurringSnapshot,
+	type TaxesPage,
 	type YearReviewView,
 } from "@home-budget/core";
 import { settings } from "@home-budget/mocks";
@@ -51,6 +52,8 @@ export interface MockBobParts {
 	readonly flags: () => Promise<FlagsView>;
 	/** The year in review for the signed-in person. */
 	readonly yearReview: () => Promise<YearReviewView>;
+	/** The Taxes page for the signed-in person (no worksheet). */
+	readonly taxes: () => Promise<TaxesPage>;
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
 	/** The plan and charge writes the demo already has: a confirmed proposal goes through them, after core's own checks. */
@@ -73,6 +76,7 @@ export function createMockBob(parts: MockBobParts): MockBob {
 		dashboard: parts.dashboard(),
 		recurring: await parts.recurring(),
 		yearReview: { viewerId: parts.asker.id, view: await parts.yearReview() },
+		taxes: { viewerId: parts.asker.id, view: await parts.taxes() },
 	});
 	const proposals = createMockProposals(parts.writes, parts.asker.id);
 	return {

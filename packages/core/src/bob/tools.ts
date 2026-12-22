@@ -37,6 +37,8 @@ import { insightsFacts } from "./insights-tool.ts";
 import { weekAhead } from "../week-ahead.ts";
 import type { YearReviewView } from "../year-review/types.ts";
 import { yearReviewFacts } from "./year-review-tool.ts";
+import { taxesFacts } from "./tax-tool.ts";
+import type { TaxesPage } from "../tax/page.ts";
 import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import type {
 	BobAsker,
@@ -506,6 +508,10 @@ export type BobRunner =
 	| {
 			readonly need: "year_review";
 			readonly run: (view: YearReviewView, call: BobToolCall, now: Date) => readonly BobFact[];
+	  }
+	| {
+			readonly need: "taxes";
+			readonly run: (page: TaxesPage, call: BobToolCall, now: Date) => readonly BobFact[];
 	  };
 
 /**
@@ -542,6 +548,9 @@ export const BOB_TOOL_RUNNERS: { readonly [Name in BobToolName]: BobRunner } = {
 		need: "year_review",
 		run: (view, call) => (call.tool === "year_review" ? yearReviewFacts(view, call) : []),
 	},
+	// The Taxes page carries no viewer of its own either: wrapped with the id it was built for and checked like the year in review. It
+	// words only what the page holds, never a number from a form (`tax-tool.ts`).
+	taxes: { need: "taxes", run: (page, call) => (call.tool === "taxes" ? taxesFacts(page, call) : []) },
 };
 
 /**
@@ -618,6 +627,14 @@ function runAllowed(call: BobToolCall, snapshots: BobSnapshots, now: Date, asker
 			const viewed = snapshots.yearReview;
 			if (viewed === undefined) return { ok: false, reason: "no-data" };
 			return viewed.viewerId === asker.id ? ok(call.tool, runner.run(viewed.view, call, now)) : wrongViewer;
+		}
+		case "taxes": {
+			const viewed = snapshots.taxes;
+			if (viewed === undefined) return { ok: false, reason: "no-data" };
+			// Whatever the Worker handed over, the worksheet (the admin's box values) is dropped here too: Bob never holds one.
+			return viewed.viewerId === asker.id
+				? ok(call.tool, runner.run({ ...viewed.view, worksheet: null }, call, now))
+				: wrongViewer;
 		}
 	}
 }

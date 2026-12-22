@@ -24,6 +24,7 @@ import { BOB_NO_NUMBERS_WORDS } from "./chips.ts";
 import { explainFlagProblem, questionNarrowsFlags } from "./read-question.ts";
 import { isPlainBorrowQuestion, parseBorrowQuestion } from "./borrow-question.ts";
 import { yearReviewProblem } from "./year-review-question.ts";
+import { taxesProblem } from "./tax-tool.ts";
 import { buildPrompts, explainPrompt, parseToolCall, bobStripThinking } from "./prompts.ts";
 import {
 	bobQuestionSaysNoTax,
@@ -233,6 +234,10 @@ async function snapshotsFor(
 		case "year_review": {
 			const yearReview = await load(loader.yearReview);
 			return yearReview === undefined ? {} : { yearReview };
+		}
+		case "taxes": {
+			const taxes = await load(loader.taxes);
+			return taxes === undefined ? {} : { taxes };
 		}
 	}
 }
@@ -477,7 +482,8 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 			const problem =
 				spendProblem(parsed.call, question, partner) ??
 				explainFlagProblem(parsed.call, question) ??
-				yearReviewProblem(parsed.call, question);
+				yearReviewProblem(parsed.call, question) ??
+				taxesProblem(parsed.call, question);
 			if (problem === undefined) call = parsed.call;
 			else {
 				fallback = "bad-tool-call";

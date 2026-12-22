@@ -174,6 +174,7 @@ describe("the tool catalog", () => {
 			"flags",
 			"explain_flag",
 			"year_review",
+			"taxes",
 		]);
 	});
 });
@@ -208,6 +209,9 @@ describe("the chips", () => {
 			"year-raise",
 			"year-over-budget",
 			"year-weeks",
+			"taxes-status",
+			"taxes-forms",
+			"taxes-result",
 			"plan-savings",
 		]);
 	});
