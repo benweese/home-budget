@@ -63,7 +63,7 @@ a form changed, never what it held). A removed form stays in the table with the 
 
 ## Suggest from my spending
 
-On the numbers form of a childcare, NEST 529 or Nebraska vehicle tax statement, the admin can ask Bob to suggest the amount ([MR-488](./money-rules)). Bob reads only the names of the year's payments, never amounts or dates, and never a private envelope or a Private charge. He names the places that fit; the app adds up their payments. You untick anything that doesn't belong, press **Use this amount**, check the box and save as usual. Nothing is saved by Bob.
+On the numbers form of a childcare, NEST 529 or Nebraska vehicle tax statement, the admin can ask Bob to suggest the amount ([MR-489](./money-rules)). Bob reads only the names of the year's payments, never amounts or dates, and never a private envelope or a Private charge. He names the places that fit; the app adds up their payments. You untick anything that doesn't belong, press **Use this amount**, check the box and save as usual. Nothing is saved by Bob.
 
 ## For developers
 

@@ -5333,7 +5333,7 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 	});
 });
 
-describe("Taxes (MR-444 to MR-456, MR-488)", () => {
+describe("Taxes (MR-444 to MR-456, MR-489)", () => {
 	// Built from parts: no Social Security shaped run sits in the source.
 	const ssn = ["123", "45", "6789"].join("-");
 	const ein = ["12", "3456789"].join("-");
@@ -5677,7 +5677,7 @@ describe("Taxes (MR-444 to MR-456, MR-488)", () => {
 	});
 
 	rule(
-		"MR-488",
+		"MR-489",
 		"Bob names places and the app adds up their payments; a number Bob adds is never read",
 		() => {
 			const paid = (id: string, date: string, text: string, amountCents: number) => ({
