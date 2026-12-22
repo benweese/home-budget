@@ -17,7 +17,7 @@
  *   in SQL and refuses), the answer says the plan stays active with its bill already ended, so the page never claims a plain "stale".
  */
 
-import { debtPlanCheck, type IsoDate } from "@home-budget/core";
+import { debtPlanCheck, type IsoDate, type PlanRolloverOrder } from "@home-budget/core";
 import {
 	DEBT_PLAN_ENDED_WORDS,
 	DEBT_PLAN_GONE_WORDS,
@@ -173,8 +173,16 @@ export async function createPlan(
 	requestId: string,
 	name: string,
 	recurringId: string | null,
+	rolloverOrder: PlanRolloverOrder = "smallest_balance",
 ): Promise<DebtPlanWriteResult> {
-	const hash = await sha256(JSON.stringify(["plan-add", name, recurringId]));
+	// The order joins the hash only when it is not the default, so a request that never named it hashes as it always did.
+	const hash = await sha256(
+		JSON.stringify(
+			rolloverOrder === "smallest_balance"
+				? ["plan-add", name, recurringId]
+				: ["plan-add", name, recurringId, rolloverOrder],
+		),
+	);
 	const first = await replayOf(db, requestId, viewer, hash);
 	if (first !== undefined) return first;
 	const checked = debtPlanCheck({ name });
@@ -201,14 +209,14 @@ export async function createPlan(
 				actorId: viewer.id,
 				recordId: id,
 				table: "debt_plans",
-				after: { status: "active", recurringId, requestId, request: hash, answer },
+				after: { status: "active", recurringId, rolloverOrder, requestId, request: hash, answer },
 			},
 			sql`${requestUnseen(requestId)} AND ${linkStillOk(recurringId, id, true)}
 				AND NOT EXISTS (SELECT 1 FROM debt_plans WHERE status = 'active')`,
 		),
 		// The columns are in the table's order.
 		db.insert(t.debtPlans).select(
-			sql`SELECT ${id}, ${checked.name}, ${recurringId}, 'active', NULL, ${viewer.id}, ${at}, ${at}
+			sql`SELECT ${id}, ${checked.name}, ${recurringId}, 'active', NULL, ${viewer.id}, ${at}, ${at}, ${rolloverOrder}
 				WHERE ${lineWritten(id, requestId, at)}`,
 		),
 	]);
@@ -234,8 +242,15 @@ export async function editPlan(
 	basis: string,
 	name: string,
 	recurringId: string | null | undefined,
+	rolloverOrder?: PlanRolloverOrder,
 ): Promise<DebtPlanWriteResult> {
-	const hash = await sha256(JSON.stringify(["plan-edit", planId, basis, name, recurringId ?? "keep"]));
+	const hash = await sha256(
+		JSON.stringify(
+			rolloverOrder === undefined
+				? ["plan-edit", planId, basis, name, recurringId ?? "keep"]
+				: ["plan-edit", planId, basis, name, recurringId ?? "keep", rolloverOrder],
+		),
+	);
 	const first = await replayOf(db, requestId, viewer, hash);
 	if (first !== undefined) return first;
 	const row = await loadPlanRow(db, planId);
@@ -245,6 +260,7 @@ export async function editPlan(
 	const checked = debtPlanCheck({ name });
 	if (!checked.ok) return refusedName(checked.error);
 	const link = recurringId === undefined ? row.recurringId : recurringId;
+	const order = rolloverOrder ?? row.rolloverOrder;
 	const linkIsNew = link !== null && link !== row.recurringId;
 	if (link !== null && linkIsNew) {
 		const problem = await linkProblem(db, clock, link, planId);
@@ -263,14 +279,21 @@ export async function editPlan(
 				action: "update",
 				table: "debt_plans",
 				recordId: planId,
-				before: { status: row.status, recurringId: row.recurringId },
-				after: { status: "active", recurringId: link, requestId, request: hash, answer },
+				before: { status: row.status, recurringId: row.recurringId, rolloverOrder: row.rolloverOrder },
+				after: {
+					status: "active",
+					recurringId: link,
+					rolloverOrder: order,
+					requestId,
+					request: hash,
+					answer,
+				},
 			},
 			sql`${stillSo} AND ${requestUnseen(requestId)} AND ${linkStillOk(link, planId, linkIsNew)}`,
 		),
 		db
 			.update(t.debtPlans)
-			.set({ name: checked.name, recurringId: link, updatedAt: at })
+			.set({ name: checked.name, recurringId: link, rolloverOrder: order, updatedAt: at })
 			.where(
 				and(
 					eq(t.debtPlans.id, planId),

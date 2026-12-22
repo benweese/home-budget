@@ -586,6 +586,28 @@ describe("the debt management plan in the controller (MR-480 to MR-483)", () => 
 		expect(ctrl.page()?.plan?.billLinked).toBe(false);
 	});
 
+	it("the rollover order starts at smallest balance, is sent with the plan, is read back when changing it, and ignores a word it doesn't know", async () => {
+		const source = emptyAdmin();
+		const ctrl = await started(source);
+		ctrl.openPlanSetUp();
+		expect(ctrl.planForm.value?.rolloverOrder).toBe("smallest_balance");
+		ctrl.setPlanField("name", "Example Credit Counseling");
+		ctrl.setPlanField("rolloverOrder", "highest_rate");
+		expect(ctrl.planForm.value?.rolloverOrder).toBe("highest_rate");
+		ctrl.setPlanField("rolloverOrder", "largest_balance");
+		expect(ctrl.planForm.value?.rolloverOrder).toBe("highest_rate");
+		await ctrl.savePlan();
+		expect(ctrl.page()?.plan).toMatchObject({ rolloverOrder: "highest_rate" });
+		expect(ctrl.load.value.kind === "ready" && ctrl.load.value.response.snapshot.plan?.rolloverOrder).toBe(
+			"highest_rate",
+		);
+		ctrl.openPlanEdit();
+		expect(ctrl.planForm.value?.rolloverOrder).toBe("highest_rate");
+		ctrl.setPlanField("rolloverOrder", "smallest_balance");
+		await ctrl.savePlan();
+		expect(ctrl.page()?.plan?.rolloverOrder).toBe("smallest_balance");
+	});
+
 	it("a retry of a plan save that never got an answer reuses its request id and writes once", async () => {
 		const source = emptyAdmin();
 		const seen: string[] = [];

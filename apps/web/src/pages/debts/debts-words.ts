@@ -94,6 +94,7 @@ export const DEBTS_WORDS = {
 	planTermName: "Plan",
 	planTermPayment: "One monthly payment",
 	planTermBill: "Bill",
+	planTermRollover: "Where a paid-off debt's payment goes",
 	planTermFree: "Debt free by",
 	planTermLeft: "Time left",
 	planTermInterest: "Interest inside the plan",
@@ -119,6 +120,9 @@ export const DEBTS_WORDS = {
 	planBillHint:
 		"Optional. The one bill on the Recurring items list that sends the plan's payment. Ending the plan ends this bill.",
 	planBillNone: "None",
+	planRollover: "Where a paid-off debt's payment goes",
+	planRolloverHint:
+		"Your agency picks this. Match what it does, or ask it. It only changes the dates and interest shown here.",
 	planBillUnread:
 		"The Recurring items list couldn't be read, so a bill can't be picked now. The plan can still be saved.",
 	planEnd: "End plan",
