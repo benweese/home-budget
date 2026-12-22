@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "24e8de93-d7f7-42b9-9a9b-d93487df3b7d",
-  "prevId": "36f5d9ad-6e8b-4c76-b586-30eddc88c217",
+  "prevId": "22f44c3c-2dff-4431-88a4-5c59d38ddc93",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -855,6 +855,14 @@
           "autoincrement": false,
           "default": "'active'"
         },
+        "rollover_order": {
+          "name": "rollover_order",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'smallest_balance'"
+        },
         "ended_at": {
           "name": "ended_at",
           "type": "text",
@@ -939,6 +947,10 @@
         "debt_plans_status": {
           "name": "debt_plans_status",
           "value": "\"debt_plans\".\"status\" IN ('active', 'ended')"
+        },
+        "debt_plans_rollover_order": {
+          "name": "debt_plans_rollover_order",
+          "value": "\"debt_plans\".\"rollover_order\" IN ('smallest_balance', 'highest_rate')"
         },
         "debt_plans_ended_at": {
           "name": "debt_plans_ended_at",

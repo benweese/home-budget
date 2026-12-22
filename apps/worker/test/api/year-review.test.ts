@@ -160,4 +160,24 @@ describe("GET /api/year-review", () => {
 		expect(runway).toMatchObject({ state: "not-enough-history" });
 		expect(runway?.sentence).toContain("balances are not known");
 	});
+
+	test("reads the reason written on a Savings in line, and only names a Private one to the person who ticked it", async () => {
+		const savingsIn = async (id: string, cents: number, note: string | null, privateBy?: string) =>
+			sql(
+				`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at, movement_kind, user_note, private_by)
+				 VALUES ('${id}', '2026-11-20', ${String(cents)}, 'posted', 'typed', 0, 'Transfer from savings', 'gomez', 'gomez', '2026-11-20T12:00:00Z', '2026-11-20T12:00:00Z', 'savings in', ${note === null ? "NULL" : `'${note}'`}, ${privateBy === undefined ? "NULL" : `'${privateBy}'`})`,
+			);
+		await savingsIn("why-1", 40_000, "Furnace repair");
+		await savingsIn("why-2", 10_000, null);
+		await savingsIn("why-3", 7_000, "Surprise gift", "gomez");
+		const admin = (await view()).savingsReasons;
+		expect(admin.rows.map((r) => [r.reason, r.cents])).toEqual([
+			["Furnace repair", 40_000],
+			["Surprise gift", 7_000],
+		]);
+		expect(admin).toMatchObject({ noReasonCount: 1, privateCount: 0, totalCents: 57_000 });
+		const reasons = (await view("", "morticia")).savingsReasons;
+		expect(JSON.stringify(reasons)).not.toContain("Surprise gift");
+		expect(reasons).toMatchObject({ privateCount: 1, privateCents: 7_000, totalCents: 57_000 });
+	});
 });

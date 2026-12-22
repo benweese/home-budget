@@ -2468,7 +2468,9 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<p>
 						Loading, an error with Try again, a month as a list of weeks and as a table (where the page is
 						wide enough), a month with a day under the cushion and a day below zero, a month with nothing due,
-						a month where the forecast ends partway, and a month wholly beyond the forecast.
+						a month where the forecast ends partway, and a month wholly beyond the forecast. After them, the
+						dashboard's This week card: bills, a day under the cushion, nothing due, and more bills than it
+						lists.
 					</p>
 					{billCalendarStates().map(({ title, node }) => (
 						<State key={title} title={title}>

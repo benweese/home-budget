@@ -11,6 +11,7 @@ import {
 	type DebtsResponse,
 	type DebtWriteResult,
 } from "@home-budget/core/wire";
+import { sha256 } from "../../src/api/debt-writes.ts";
 import { endPlan as endPlanWrite } from "../../src/api/debt-plan-writes.ts";
 import { createDb } from "../../src/db/index.ts";
 import { call, refused, seedApi, type Who } from "./helpers.ts";
@@ -152,6 +153,7 @@ describe("who may reach the plan's routes", () => {
 			{ name: "x" },
 			{ requestId: "r", name: "x", status: "ended" },
 			{ requestId: "r", name: "x", recurringId: "" },
+			{ requestId: "r", name: "x", rolloverOrder: "largest_balance" },
 		]) {
 			expect((await send("gomez", "POST", "/api/debts/plan", body)).status).toBe(400);
 		}
@@ -229,8 +231,15 @@ describe("POST /api/debts/plan", () => {
 		expect(JSON.parse(String(line?.["after"]))).toMatchObject({
 			status: "active",
 			recurringId: null,
+			rolloverOrder: "smallest_balance",
 			requestId: reqId,
 		});
+		// Nothing said about the order: the plan rolls the smallest balance first, as plans always did.
+		expect(row).toMatchObject({ rollover_order: "smallest_balance" });
+		expect((await read()).snapshot.plan?.rolloverOrder).toBe("smallest_balance");
+		// A request that never named the order hashes as it always did, so a retry from before this setting still replays.
+		const hash = await sha256(JSON.stringify(["plan-add", "  Example Credit Counseling  ", null]));
+		expect(JSON.parse(String(line?.["after"]))).toMatchObject({ request: hash });
 	});
 
 	test("a repeat of the same press gets the first answer and writes nothing; another name under the same id is a 409", async () => {
@@ -465,8 +474,39 @@ describe("PATCH /api/debts/plan/:id", () => {
 		);
 		expect(lines).toHaveLength(1);
 		expect(JSON.stringify(lines)).not.toContain("Renamed Plan");
-		expect(JSON.parse(String(lines[0]?.["before"]))).toEqual({ status: "active", recurringId: null });
+		expect(JSON.parse(String(lines[0]?.["before"]))).toEqual({
+			status: "active",
+			recurringId: null,
+			rolloverOrder: "smallest_balance",
+		});
 		await planAnswer(await editPlan(planId, await planBasis(), { name: "Example Credit Counseling" }));
+	});
+
+	test("picks the rollover order, keeps it when the body says nothing, and both people read it", async () => {
+		const planId = (await read()).snapshot.plan?.id ?? "";
+		const set = await planAnswer(
+			await editPlan(planId, await planBasis(), { rolloverOrder: "highest_rate" }),
+		);
+		expect(set).toMatchObject({ result: "saved", planId });
+		expect((await rows(`SELECT rollover_order FROM debt_plans WHERE id = '${planId}'`)).at(0)).toEqual({
+			rollover_order: "highest_rate",
+		});
+		for (const who of ["gomez", "morticia"] as const) {
+			const response = await read(who);
+			expect(response.snapshot.plan?.rolloverOrder).toBe("highest_rate");
+			expect(response.page.plan?.rolloverOrder).toBe("highest_rate");
+		}
+		await planAnswer(await editPlan(planId, await planBasis(), { name: "Example Credit Counseling" }));
+		expect((await read()).snapshot.plan?.rolloverOrder).toBe("highest_rate");
+		const line = (
+			await rows(
+				`SELECT before, after FROM audit_log WHERE table_name = 'debt_plans' AND action = 'update' AND record_id = '${planId}' ORDER BY at DESC, id DESC LIMIT 2`,
+			)
+		).at(1);
+		expect(JSON.parse(String(line?.["before"]))).toMatchObject({ rolloverOrder: "smallest_balance" });
+		expect(JSON.parse(String(line?.["after"]))).toMatchObject({ rolloverOrder: "highest_rate" });
+		await planAnswer(await editPlan(planId, await planBasis(), { rolloverOrder: "smallest_balance" }));
+		expect((await read()).snapshot.plan?.rolloverOrder).toBe("smallest_balance");
 	});
 
 	test("links one bill, keeps it when the body says nothing, and unlinks it on null", async () => {
@@ -694,8 +734,12 @@ describe("POST /api/debts/plan/:id/end", () => {
 			first: "recurring",
 			errors: { recurring: "Another plan already uses that payment." },
 		});
-		const fresh = await planAnswer(await createPlan({ name: "Second Plan" }));
+		const fresh = await planAnswer(await createPlan({ name: "Second Plan", rolloverOrder: "highest_rate" }));
 		expect(fresh.result).toBe("saved");
+		// A plan can be set up with the order picked at once.
+		expect((await rows("SELECT rollover_order FROM debt_plans WHERE status = 'active'")).at(0)).toEqual({
+			rollover_order: "highest_rate",
+		});
 		expect(await count("debt_plans")).toBe(2);
 		expect(await count("debt_plans", "status = 'active'")).toBe(1);
 	});

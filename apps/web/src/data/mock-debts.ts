@@ -447,7 +447,12 @@ export function createMockDebts(options: {
 		addDebtPlan: (body) =>
 			guard() ??
 			writePlan(() => {
-				const request = JSON.stringify(["plan-add", body.name, body.recurringId ?? null]);
+				const request = JSON.stringify([
+					"plan-add",
+					body.name,
+					body.recurringId ?? null,
+					body.rolloverOrder ?? "smallest_balance",
+				]);
 				const again = replayPlan(body.requestId, request);
 				if (again !== undefined) return again;
 				const checked = debtPlanCheck({ name: body.name });
@@ -470,7 +475,13 @@ export function createMockDebts(options: {
 				plans = [
 					...plans,
 					{
-						plan: { id, name: checked.name, status: "active", billLinked: recurringId !== null },
+						plan: {
+							id,
+							name: checked.name,
+							status: "active",
+							billLinked: recurringId !== null,
+							rolloverOrder: body.rolloverOrder ?? "smallest_balance",
+						},
 						recurringId,
 						version: 1,
 					},
@@ -482,7 +493,14 @@ export function createMockDebts(options: {
 		editDebtPlan: (id, body) =>
 			guard() ??
 			writePlan(() => {
-				const request = JSON.stringify(["plan-edit", id, body.basis, body.name, body.recurringId ?? "keep"]);
+				const request = JSON.stringify([
+					"plan-edit",
+					id,
+					body.basis,
+					body.name,
+					body.recurringId ?? "keep",
+					body.rolloverOrder ?? "keep",
+				]);
 				const again = replayPlan(body.requestId, request);
 				if (again !== undefined) return again;
 				const held = plans.find((p) => p.plan.id === id);
@@ -507,7 +525,12 @@ export function createMockDebts(options: {
 				plans = plans.map((p) =>
 					p.plan.id === id
 						? {
-								plan: { ...p.plan, name: checked.name, billLinked: link !== null },
+								plan: {
+									...p.plan,
+									name: checked.name,
+									billLinked: link !== null,
+									rolloverOrder: body.rolloverOrder ?? p.plan.rolloverOrder ?? "smallest_balance",
+								},
 								recurringId: link,
 								version: p.version + 1,
 							}

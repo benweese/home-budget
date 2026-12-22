@@ -177,6 +177,12 @@ set, what spending cost in hours of work) and the runway if income stopped. Each
 yet" when nothing is on record, and shows loading and an error with Try again. It reads the review only once it is on the page. It has no
 link to the page: open **Year in review** from the **Account** page. Add, hide, move and resize it like any card.
 
+**The This week card** (`week-ahead`, both roles, off to start with: it waits under **Hidden cards**) is the week ahead at a glance: the
+bills due today and the next six days, day by day, what they add up to, and the lowest balance in those days, said in words when it dips
+under the cushion or below zero. It is the same reading Ask Bob and the Discord brief use. A private bill shows its day and amount and
+reads "Private bill". It lists six bills and then says how many more there are (the Bill calendar has them all). It reads the
+dashboard's own numbers, so it asks for nothing extra.
+
 **For the next widget** (the inbox): a widget is one row in core's widget table
 (`packages/core/src/dashboard-widgets.ts`: id, title, who may have it, its least, usual and most columns and rows) and one
 view in the web registry (`apps/web/src/pages/dashboard/widgets.tsx`). The grid, the edit bar, saving and the gallery read
