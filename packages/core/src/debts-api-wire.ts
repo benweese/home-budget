@@ -24,6 +24,7 @@ import type {
 	PayoffSummary,
 	PlanDebtRow,
 } from "./debts-page.ts";
+import { PLAN_ROLLOVER_ORDERS, type PlanRolloverOrder } from "./debts-payoff.ts";
 import { debtInputSchema, debtsSnapshotSchema, payoffPlanSchema, promoReminderSchema } from "./debts-wire.ts";
 import type { DebtInput } from "./debts.ts";
 import type { DebtsSnapshot } from "./debts-page.ts";
@@ -81,6 +82,8 @@ const planSection: z.ZodType<DebtPlanSection> = z.object({
 	state: z.enum(["paid_off", "never", "none"]),
 	billLinked: z.boolean(),
 	billText: z.string(),
+	rolloverOrder: z.enum(PLAN_ROLLOVER_ORDERS),
+	rolloverText: z.string(),
 	paymentCents: sum,
 	paymentText: z.string(),
 	headline: z.string(),
@@ -313,10 +316,17 @@ export interface DebtPlanCreateBody {
 	readonly name: string;
 	/** The one existing bill that pays the plan (active, not a paycheck, not another debt's or plan's). Left out or null = none. */
 	readonly recurringId?: string | null | undefined;
+	/** Who gets the money a debt in the plan frees (MR-488). Left out = smallest balance first. */
+	readonly rolloverOrder?: PlanRolloverOrder | undefined;
 }
 
 export const debtPlanCreateBodySchema: z.ZodType<DebtPlanCreateBody> = z
-	.object({ requestId, name: planName, recurringId: opt(id.nullable()) })
+	.object({
+		requestId,
+		name: planName,
+		recurringId: opt(id.nullable()),
+		rolloverOrder: opt(z.enum(PLAN_ROLLOVER_ORDERS)),
+	})
 	.strict();
 
 export interface DebtPlanEditBody {
@@ -326,10 +336,18 @@ export interface DebtPlanEditBody {
 	readonly name: string;
 	/** Left out = keep the bill; null = unlink; an id = link that bill. */
 	readonly recurringId?: string | null | undefined;
+	/** Left out = keep the order. */
+	readonly rolloverOrder?: PlanRolloverOrder | undefined;
 }
 
 export const debtPlanEditBodySchema: z.ZodType<DebtPlanEditBody> = z
-	.object({ requestId, basis: z.string().min(1).max(40), name: planName, recurringId: opt(id.nullable()) })
+	.object({
+		requestId,
+		basis: z.string().min(1).max(40),
+		name: planName,
+		recurringId: opt(id.nullable()),
+		rolloverOrder: opt(z.enum(PLAN_ROLLOVER_ORDERS)),
+	})
 	.strict();
 
 export interface DebtPlanEndBody {
