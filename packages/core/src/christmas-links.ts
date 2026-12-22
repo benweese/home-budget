@@ -27,10 +27,14 @@ function readLink(text: string): { readonly url: string } | { readonly problem: 
 	const scheme = SCHEME.exec(text)?.[1]?.toLowerCase();
 	if (scheme !== undefined && scheme !== "http" && scheme !== "https") return { problem: ONLY_WEB };
 	const whole = scheme === undefined ? `https://${text}` : text;
-	const parts = /^(https?):\/\/([^/?#]*)(.*)$/i.exec(whole);
-	const [, protocol, authority, rest] = parts ?? [];
-	if (protocol === undefined || authority === undefined || !isHost(authority)) return { problem: NOT_ONE };
-	const url = `${protocol.toLowerCase()}://${authority.toLowerCase()}${rest ?? ""}`;
+	// Cut by position, not by one pattern over the whole address, so a long hostile one is read in one pass.
+	const protocol = /^https?(?=:\/\/)/i.exec(whole)?.[0];
+	if (protocol === undefined) return { problem: NOT_ONE };
+	const after = whole.slice(protocol.length + "://".length);
+	const end = after.search(/[/?#]/);
+	const authority = end === -1 ? after : after.slice(0, end);
+	if (!isHost(authority)) return { problem: NOT_ONE };
+	const url = `${protocol.toLowerCase()}://${authority.toLowerCase()}${after.slice(authority.length)}`;
 	if (url.length > CHRISTMAS_LINK_MAX) {
 		return { problem: `Use links of at most ${String(CHRISTMAS_LINK_MAX)} characters.` };
 	}
