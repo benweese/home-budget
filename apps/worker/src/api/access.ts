@@ -199,6 +199,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/christmas", access: "any" },
 	{ method: "POST", path: "/api/christmas/gifts", access: "any" },
 	{ method: "POST", path: "/api/christmas/gifts/:id/remove", access: "any" },
+	{ method: "POST", path: "/api/christmas/entries", access: "any" },
+	{ method: "POST", path: "/api/christmas/entries/:id/remove", access: "any" },
 	{ method: "PUT", path: "/api/christmas/budgets", access: "any" },
 	{ method: "POST", path: "/api/christmas/close", access: "admin", action: "christmasClose" },
 	// The debt management plan (MR-480 to MR-483): set it up, change it, end it. Reading it is part of GET /api/debts.

@@ -347,7 +347,12 @@ import {
 	christmasSaveCheck,
 	christmasCloseCheck,
 	christmasBudgetCheck,
-	christmasPurchaseRequest,
+	christmasTickRequest,
+	christmasDifference,
+	christmasLinks,
+	christmasEntryBasis,
+	christmasEntrySaveCheck,
+	christmasEntryRemoveCheck,
 	daysUntilChristmas,
 	factsAnswer,
 	refusalFor,
@@ -6051,7 +6056,7 @@ describe("the backup fund (MR-400 to MR-402)", () => {
 	);
 });
 
-describe("Christmas (MR-491 to MR-495)", () => {
+describe("Christmas (MR-491 to MR-498)", () => {
 	const page = (
 		scenario: "list" | "empty" | "over" | "closed" = "list",
 		role: "admin" | "member" = "admin",
@@ -6078,9 +6083,13 @@ describe("Christmas (MR-491 to MR-495)", () => {
 				year: 2026,
 				recipient: "Pugsley",
 				item: "Dynamite plunger",
+				links: [],
 				plannedCents: 3_500,
 				actualCents: null,
 				buyer: "santa" as const,
+				store: null,
+				wrapped: false,
+				sent: false,
 				purchasedOn: null,
 				note: null,
 				fundId: null,
@@ -6101,7 +6110,9 @@ describe("Christmas (MR-491 to MR-495)", () => {
 			).toMatchObject({ ok: false, kind: "refused", errors: { planned: "Enter more than $0.00." } });
 			const plunger = gifts.find((g) => g.id === "xmas-4");
 			if (plunger === undefined) throw new Error("no fixture");
-			expect(christmasPurchaseRequest(plunger, true, today)).toMatchObject({ purchasedOn: "2026-12-03" });
+			expect(christmasTickRequest(plunger, "bought", true, today)).toMatchObject({
+				purchasedOn: "2026-12-03",
+			});
 			expect(christmasBasis(plunger)).toContain("Dynamite plunger");
 		},
 	);
@@ -6114,15 +6125,65 @@ describe("Christmas (MR-491 to MR-495)", () => {
 			["Fund", 0, "$25.00 left of $25.00"],
 			["Secret Santa", 1_500, "No budget set"],
 		]);
-		expect(list.totals).toMatchObject({
-			budgetCents: 37_500,
-			spentCents: 13_000,
-			text: "$245.00 left of $375.00",
-		});
 		const over = page("over");
 		expect(over.categories.at(0)).toMatchObject({
 			state: "over",
 			text: "Over budget by $15.00 ($165.00 of $150.00)",
+		});
+	});
+
+	rule("MR-496", "a gift's links are web addresses only, bounded, and a bare domain gets https://", () => {
+		expect(christmasLinks("example.com/toy http://example.org")).toEqual({
+			links: ["https://example.com/toy", "http://example.org"],
+		});
+		expect(christmasLinks("javascript:alert(1)")).toHaveProperty("problem");
+		expect(
+			christmasLinks(Array.from({ length: 11 }, (_, i) => `example.com/${String(i)}`).join(" ")),
+		).toEqual({
+			problem: "Add at most 10 links.",
+		});
+		const cloak = page()
+			.groups.flatMap((g) => g.gifts)
+			.find((r) => r.id === "xmas-2");
+		expect(cloak?.links.map((l) => l.host)).toEqual(["example.com", "example.org"]);
+	});
+
+	rule("MR-497", "the dashboard: budget against actual, over or under in words, spending by buyer", () => {
+		const list = page();
+		expect(list.dashboard).toMatchObject({
+			budgetCents: 28_300,
+			spentCents: 13_000,
+			leftLabel: "Left to spend",
+			leftText: "$153.00",
+			purchasedCount: 3,
+			wrappedCount: 2,
+		});
+		expect(list.dashboard.spending.map((s) => [s.label, s.cents, s.percent])).toEqual([
+			["Santa", 7_500, 100],
+			["Family", 4_000, 53],
+			["Fund", 0, 0],
+			["Secret Santa", 1_500, 20],
+		]);
+		const crossbow = christmasGiftFixtures(2026, "list").find((g) => g.id === "xmas-1");
+		if (crossbow === undefined) throw new Error("no fixture");
+		expect(christmasDifference(crossbow)).toBe("Under by $5.00");
+		expect(christmasDifference({ ...crossbow, actualCents: 8_600 })).toBe("Over by $6.00");
+	});
+
+	rule("MR-498", "a person can be listed with no gifts, and removed only while they have none", () => {
+		const data = christmasFixtures("list");
+		const rows = { year: 2026, closed: false, gifts: data.gifts, people: data.people };
+		const add = (name: string) =>
+			christmasEntrySaveCheck(rows, { year: 2026, entry: { list: "person", name } });
+		expect(add("Cousin Itt")).toMatchObject({ ok: true });
+		expect(add("pugsley")).toMatchObject({
+			ok: false,
+			errors: { name: "That person is already on the list." },
+		});
+		expect(page().groups.find((g) => g.recipient === "Stockings")?.text).toBe("Nothing on this list yet");
+		const basis = christmasEntryBasis({ list: "person", name: "Stockings" });
+		expect(christmasEntryRemoveCheck(rows, { list: "person", id: "xmas-person-1", basis })).toMatchObject({
+			ok: true,
 		});
 	});
 
@@ -6181,7 +6242,7 @@ describe("Christmas (MR-491 to MR-495)", () => {
 			const first = gifts.at(0);
 			if (first === undefined) throw new Error("no fixture");
 			const today = parseIsoDate("2026-12-03");
-			const edit = { ...christmasPurchaseRequest(first, true, today), plannedCents: 9_000 };
+			const edit = { ...christmasTickRequest(first, "bought", true, today), plannedCents: 9_000 };
 			const open = { year: 2026, closed: false, gifts };
 			expect(christmasSaveCheck(open, new Set(), edit, today)).toMatchObject({
 				ok: true,

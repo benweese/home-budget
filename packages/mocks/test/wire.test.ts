@@ -63,6 +63,10 @@ import {
 	christmasBudgetResultSchema,
 	christmasCloseBodySchema,
 	christmasCloseResultSchema,
+	christmasEntryBodySchema,
+	christmasEntryResultSchema,
+	christmasEntryRemoveBodySchema,
+	christmasEntryRemoveResultSchema,
 	remindersDataSchema,
 	reminderSaveBodySchema,
 	reminderSaveResultSchema,
@@ -1991,15 +1995,40 @@ describe("the Christmas page on the wire (MR-491 to MR-495)", () => {
 		expect(bad({ budgets: [{ buyer: "santa", cents: -1 }] })).toBe(false);
 	});
 
+	it("the people list's writes and answers round trip", () => {
+		const add = { requestId: "p1", year: 2026, entry: { list: "person", name: "Lurch" } };
+		expect(christmasEntryBodySchema.parse(overTheWire(add))).toEqual(add);
+		expect(christmasEntryBodySchema.safeParse({ ...add, entry: { list: "x", name: "n" } }).success).toBe(
+			false,
+		);
+		for (const a of [
+			{ kind: "saved", id: "p", change: "created" },
+			{ kind: "refused", errors: { name: "No." }, first: "name" },
+			{ kind: "full", message: "m" },
+		]) {
+			expect(christmasEntryResultSchema.parse(overTheWire(a))).toEqual(a);
+		}
+		const remove = { requestId: "p2", year: 2026, list: "person", basis: "[1]" };
+		expect(christmasEntryRemoveBodySchema.parse(remove)).toEqual(remove);
+		expect(christmasEntryRemoveResultSchema.parse({ kind: "refused", message: "m" })).toEqual({
+			kind: "refused",
+			message: "m",
+		});
+	});
+
 	it("the writes and their answers round trip, and strict bodies refuse extras", () => {
 		const save = {
 			requestId: "r1",
 			year: 2026,
 			recipient: "Pugsley",
 			item: "Chess set",
-			plannedCents: 4_000,
+			links: ["https://example.com/chess"],
+			plannedCents: null,
 			actualCents: null,
-			buyer: "family",
+			buyer: null,
+			store: "Bulb Barn",
+			wrapped: true,
+			sent: false,
 			purchasedOn: null,
 			note: null,
 			fundId: null,

@@ -26,6 +26,7 @@ import {
 	type DebtInput,
 	plannedBasis,
 	christmasBasis,
+	christmasEntryBasis,
 	type ChristmasGift,
 	reminderBasis,
 	type Reminder,
@@ -4106,9 +4107,13 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					year: 2026,
 					recipient: "Wednesday",
 					item: unique("Crossbow kit"),
+					links: [],
 					plannedCents: 8_000,
 					actualCents: null,
 					buyer: "santa",
+					store: null,
+					wrapped: false,
+					sent: false,
 					purchasedOn: null,
 					note: null,
 					fundId: null,
@@ -4128,9 +4133,13 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				year: g.year,
 				recipient: g.recipient,
 				item: g.item,
-				plannedCents: g.plannedCents,
+				links: g.links,
+				plannedCents: g.plannedCents ?? null,
 				actualCents: g.actualCents ?? null,
-				buyer: g.buyer,
+				buyer: g.buyer ?? null,
+				store: g.store ?? null,
+				wrapped: g.wrapped,
+				sent: g.sent,
 				purchasedOn: g.purchasedOn ?? null,
 				note: g.note ?? null,
 				fundId: g.fundId ?? null,
@@ -4198,9 +4207,13 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					year: 2026,
 					recipient: "Pugsley",
 					item: unique("Chess set"),
+					links: [],
 					plannedCents: 4_000,
 					actualCents: null,
 					buyer: "family" as const,
+					store: null,
+					wrapped: false,
+					sent: false,
 					purchasedOn: null,
 					note: null,
 					fundId: null,
@@ -4229,6 +4242,62 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(
 					await source.removeChristmasGift("xmas-nope", { ...body, requestId: requestId() }),
 				).toMatchObject({ kind: "gone" });
+			});
+
+			it("keeps links, a gift with no price or buyer, and the wrapped and sent ticks; a bad link is refused", async () => {
+				const source = await world.open("morticia");
+				const gift = await added(source, {
+					links: ["example.com/toy"],
+					plannedCents: null,
+					buyer: null,
+					store: "Bulb Barn",
+				});
+				expect(gift).toMatchObject({
+					links: ["https://example.com/toy"],
+					store: "Bulb Barn",
+					wrapped: false,
+				});
+				expect(gift.plannedCents).toBeUndefined();
+				expect(await source.saveChristmasGift(edit(gift, { wrapped: true, sent: true }))).toMatchObject({
+					change: "edited",
+				});
+				expect((await source.christmas()).gifts.find((g) => g.id === gift.id)).toMatchObject({
+					wrapped: true,
+					sent: true,
+				});
+				expect(await save(source, { links: ["javascript:alert(1)"] })).toMatchObject({
+					kind: "refused",
+					first: "links",
+				});
+			});
+
+			it("lists a person with no gifts and removes them as the page read them", async () => {
+				const source = await world.open("gomez");
+				const name = unique("Cousin");
+				const added = await source.saveChristmasEntry({
+					requestId: requestId(),
+					year: 2026,
+					entry: { list: "person", name },
+				});
+				if (added.kind !== "saved") throw new Error("not added");
+				expect((await source.christmas()).people).toContainEqual({ id: added.id, year: 2026, name });
+				expect(
+					await source.saveChristmasEntry({
+						requestId: requestId(),
+						year: 2026,
+						entry: { list: "person", name },
+					}),
+				).toMatchObject({ kind: "refused" });
+				const basis = christmasEntryBasis({ list: "person", name });
+				expect(
+					await source.removeChristmasEntry(added.id, {
+						requestId: requestId(),
+						list: "person",
+						year: 2026,
+						basis,
+					}),
+				).toEqual({ kind: "removed" });
+				expect((await source.christmas()).people.map((p) => p.id)).not.toContain(added.id);
 			});
 
 			it("sets a budget, says when it is the same, and keeps one per buyer", async () => {
@@ -4304,12 +4373,29 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 							year: 2026,
 							recipient: "Wednesday",
 							item: "x",
+							links: [],
 							plannedCents: 100,
 							actualCents: null,
 							buyer: "santa",
+							store: null,
+							wrapped: false,
+							sent: false,
 							purchasedOn: null,
 							note: null,
 							fundId: null,
+						}),
+					saveChristmasEntry: () =>
+						source.saveChristmasEntry({
+							requestId: requestId(),
+							year: 2026,
+							entry: { list: "person", name: "x" },
+						}),
+					removeChristmasEntry: () =>
+						source.removeChristmasEntry("x", {
+							requestId: requestId(),
+							list: "person",
+							year: 2026,
+							basis: "x",
 						}),
 					setChristmasBudget: () =>
 						source.setChristmasBudget({ requestId: requestId(), year: 2026, buyer: "santa", cents: 1 }),

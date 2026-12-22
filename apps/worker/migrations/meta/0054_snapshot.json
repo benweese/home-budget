@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5e87e88a-5d3e-4885-90dd-f9e97af24d1f",
+  "id": "aa61e759-184d-41e0-ab04-418128ac9772",
   "prevId": "36f5d9ad-6e8b-4c76-b586-30eddc88c217",
   "tables": {
     "accounts": {
@@ -852,6 +852,133 @@
         }
       }
     },
+    "christmas_cards": {
+      "name": "christmas_cards",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "delivery": {
+          "name": "delivery",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "from_buyer": {
+          "name": "from_buyer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sent_year": {
+          "name": "sent_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "christmas_cards_created_by_people_id_fk": {
+          "name": "christmas_cards_created_by_people_id_fk",
+          "tableFrom": "christmas_cards",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "christmas_cards_name": {
+          "name": "christmas_cards_name",
+          "value": "length(trim(\"christmas_cards\".\"name\")) BETWEEN 1 AND 80"
+        },
+        "christmas_cards_delivery": {
+          "name": "christmas_cards_delivery",
+          "value": "\"christmas_cards\".\"delivery\" IS NOT NULL AND \"christmas_cards\".\"delivery\" IN ('email', 'shipping')"
+        },
+        "christmas_cards_address": {
+          "name": "christmas_cards_address",
+          "value": "\"christmas_cards\".\"address\" IS NULL OR length(trim(\"christmas_cards\".\"address\")) BETWEEN 1 AND 200"
+        },
+        "christmas_cards_from": {
+          "name": "christmas_cards_from",
+          "value": "\"christmas_cards\".\"from_buyer\" IS NULL OR \"christmas_cards\".\"from_buyer\" IN ('santa', 'family', 'fund', 'secret_santa')"
+        },
+        "christmas_cards_note": {
+          "name": "christmas_cards_note",
+          "value": "\"christmas_cards\".\"note\" IS NULL OR length(trim(\"christmas_cards\".\"note\")) BETWEEN 1 AND 200"
+        },
+        "christmas_cards_sent_year": {
+          "name": "christmas_cards_sent_year",
+          "value": "\"christmas_cards\".\"sent_year\" IS NULL OR \"christmas_cards\".\"sent_year\" BETWEEN 2020 AND 2100"
+        },
+        "christmas_cards_created_at": {
+          "name": "christmas_cards_created_at",
+          "value": "(\"christmas_cards\".\"created_at\" IS NULL OR (substr(\"christmas_cards\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_cards\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_cards\".\"created_at\", 1, 10)) IS substr(\"christmas_cards\".\"created_at\", 1, 10)\n\t\tAND substr(\"christmas_cards\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_cards\".\"created_at\", 12, 8)) IS substr(\"christmas_cards\".\"created_at\", 12, 8)\n\t\tAND ((length(\"christmas_cards\".\"created_at\") = 20 AND substr(\"christmas_cards\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_cards\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"christmas_cards\".\"created_at\", 20, 1) = '.' AND substr(\"christmas_cards\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_cards\".\"created_at\", 21, length(\"christmas_cards\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "christmas_cards_archived_at": {
+          "name": "christmas_cards_archived_at",
+          "value": "(\"christmas_cards\".\"archived_at\" IS NULL OR (substr(\"christmas_cards\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_cards\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_cards\".\"archived_at\", 1, 10)) IS substr(\"christmas_cards\".\"archived_at\", 1, 10)\n\t\tAND substr(\"christmas_cards\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_cards\".\"archived_at\", 12, 8)) IS substr(\"christmas_cards\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"christmas_cards\".\"archived_at\") = 20 AND substr(\"christmas_cards\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_cards\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"christmas_cards\".\"archived_at\", 20, 1) = '.' AND substr(\"christmas_cards\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_cards\".\"archived_at\", 21, length(\"christmas_cards\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
     "christmas_gifts": {
       "name": "christmas_gifts",
       "columns": {
@@ -883,11 +1010,19 @@
           "notNull": true,
           "autoincrement": false
         },
+        "links": {
+          "name": "links",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
         "planned_cents": {
           "name": "planned_cents",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "actual_cents": {
@@ -901,7 +1036,14 @@
           "name": "buyer",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "store": {
+          "name": "store",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "purchased_on": {
@@ -910,6 +1052,22 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "wrapped": {
+          "name": "wrapped",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "sent": {
+          "name": "sent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "note": {
           "name": "note",
@@ -1002,7 +1160,19 @@
         },
         "christmas_gifts_planned": {
           "name": "christmas_gifts_planned",
-          "value": "(\"christmas_gifts\".\"planned_cents\" IS NULL OR (typeof(\"christmas_gifts\".\"planned_cents\") = 'integer' AND \"christmas_gifts\".\"planned_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"christmas_gifts\".\"planned_cents\" BETWEEN 1 AND 100000000"
+          "value": "(\"christmas_gifts\".\"planned_cents\" IS NULL OR (typeof(\"christmas_gifts\".\"planned_cents\") = 'integer' AND \"christmas_gifts\".\"planned_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND (\"christmas_gifts\".\"planned_cents\" IS NULL OR \"christmas_gifts\".\"planned_cents\" BETWEEN 1 AND 100000000)"
+        },
+        "christmas_gifts_links": {
+          "name": "christmas_gifts_links",
+          "value": "json_valid(\"christmas_gifts\".\"links\") AND json_type(\"christmas_gifts\".\"links\") = 'array' AND json_array_length(\"christmas_gifts\".\"links\") <= 10"
+        },
+        "christmas_gifts_store": {
+          "name": "christmas_gifts_store",
+          "value": "\"christmas_gifts\".\"store\" IS NULL OR length(trim(\"christmas_gifts\".\"store\")) BETWEEN 1 AND 60"
+        },
+        "christmas_gifts_ticks": {
+          "name": "christmas_gifts_ticks",
+          "value": "(\"christmas_gifts\".\"wrapped\" IS NULL OR \"christmas_gifts\".\"wrapped\" IN (0, 1)) AND (\"christmas_gifts\".\"sent\" IS NULL OR \"christmas_gifts\".\"sent\" IN (0, 1))"
         },
         "christmas_gifts_actual": {
           "name": "christmas_gifts_actual",
@@ -1010,7 +1180,7 @@
         },
         "christmas_gifts_buyer": {
           "name": "christmas_gifts_buyer",
-          "value": "\"christmas_gifts\".\"buyer\" IN ('santa', 'family', 'fund', 'secret_santa')"
+          "value": "\"christmas_gifts\".\"buyer\" IS NULL OR \"christmas_gifts\".\"buyer\" IN ('santa', 'family', 'fund', 'secret_santa')"
         },
         "christmas_gifts_purchased_on": {
           "name": "christmas_gifts_purchased_on",
@@ -1035,6 +1205,349 @@
         "christmas_gifts_archived_at": {
           "name": "christmas_gifts_archived_at",
           "value": "(\"christmas_gifts\".\"archived_at\" IS NULL OR (substr(\"christmas_gifts\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_gifts\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_gifts\".\"archived_at\", 1, 10)) IS substr(\"christmas_gifts\".\"archived_at\", 1, 10)\n\t\tAND substr(\"christmas_gifts\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_gifts\".\"archived_at\", 12, 8)) IS substr(\"christmas_gifts\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"christmas_gifts\".\"archived_at\") = 20 AND substr(\"christmas_gifts\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_gifts\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"christmas_gifts\".\"archived_at\", 20, 1) = '.' AND substr(\"christmas_gifts\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_gifts\".\"archived_at\", 21, length(\"christmas_gifts\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "christmas_people": {
+      "name": "christmas_people",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "christmas_people_year_idx": {
+          "name": "christmas_people_year_idx",
+          "columns": [
+            "year",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "christmas_people_created_by_people_id_fk": {
+          "name": "christmas_people_created_by_people_id_fk",
+          "tableFrom": "christmas_people",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "christmas_people_year": {
+          "name": "christmas_people_year",
+          "value": "\"christmas_people\".\"year\" BETWEEN 2020 AND 2100"
+        },
+        "christmas_people_name": {
+          "name": "christmas_people_name",
+          "value": "length(trim(\"christmas_people\".\"name\")) BETWEEN 1 AND 60"
+        },
+        "christmas_people_created_at": {
+          "name": "christmas_people_created_at",
+          "value": "(\"christmas_people\".\"created_at\" IS NULL OR (substr(\"christmas_people\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_people\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_people\".\"created_at\", 1, 10)) IS substr(\"christmas_people\".\"created_at\", 1, 10)\n\t\tAND substr(\"christmas_people\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_people\".\"created_at\", 12, 8)) IS substr(\"christmas_people\".\"created_at\", 12, 8)\n\t\tAND ((length(\"christmas_people\".\"created_at\") = 20 AND substr(\"christmas_people\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_people\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"christmas_people\".\"created_at\", 20, 1) = '.' AND substr(\"christmas_people\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_people\".\"created_at\", 21, length(\"christmas_people\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "christmas_people_archived_at": {
+          "name": "christmas_people_archived_at",
+          "value": "(\"christmas_people\".\"archived_at\" IS NULL OR (substr(\"christmas_people\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_people\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_people\".\"archived_at\", 1, 10)) IS substr(\"christmas_people\".\"archived_at\", 1, 10)\n\t\tAND substr(\"christmas_people\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_people\".\"archived_at\", 12, 8)) IS substr(\"christmas_people\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"christmas_people\".\"archived_at\") = 20 AND substr(\"christmas_people\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_people\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"christmas_people\".\"archived_at\", 20, 1) = '.' AND substr(\"christmas_people\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_people\".\"archived_at\", 21, length(\"christmas_people\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "christmas_plans": {
+      "name": "christmas_plans",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "day": {
+          "name": "day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "time": {
+          "name": "time",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "what": {
+          "name": "what",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "done": {
+          "name": "done",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "christmas_plans_year_idx": {
+          "name": "christmas_plans_year_idx",
+          "columns": [
+            "year",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "christmas_plans_created_by_people_id_fk": {
+          "name": "christmas_plans_created_by_people_id_fk",
+          "tableFrom": "christmas_plans",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "christmas_plans_year": {
+          "name": "christmas_plans_year",
+          "value": "\"christmas_plans\".\"year\" BETWEEN 2020 AND 2100"
+        },
+        "christmas_plans_day": {
+          "name": "christmas_plans_day",
+          "value": "typeof(\"christmas_plans\".\"day\") = 'integer' AND \"christmas_plans\".\"day\" BETWEEN 1 AND 31"
+        },
+        "christmas_plans_time": {
+          "name": "christmas_plans_time",
+          "value": "\"christmas_plans\".\"time\" IS NULL OR (\"christmas_plans\".\"time\" GLOB '[0-2][0-9]:[0-5][0-9]' AND \"christmas_plans\".\"time\" < '24')"
+        },
+        "christmas_plans_what": {
+          "name": "christmas_plans_what",
+          "value": "length(trim(\"christmas_plans\".\"what\")) BETWEEN 1 AND 120"
+        },
+        "christmas_plans_done": {
+          "name": "christmas_plans_done",
+          "value": "(\"christmas_plans\".\"done\" IS NULL OR \"christmas_plans\".\"done\" IN (0, 1))"
+        },
+        "christmas_plans_created_at": {
+          "name": "christmas_plans_created_at",
+          "value": "(\"christmas_plans\".\"created_at\" IS NULL OR (substr(\"christmas_plans\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_plans\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_plans\".\"created_at\", 1, 10)) IS substr(\"christmas_plans\".\"created_at\", 1, 10)\n\t\tAND substr(\"christmas_plans\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_plans\".\"created_at\", 12, 8)) IS substr(\"christmas_plans\".\"created_at\", 12, 8)\n\t\tAND ((length(\"christmas_plans\".\"created_at\") = 20 AND substr(\"christmas_plans\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_plans\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"christmas_plans\".\"created_at\", 20, 1) = '.' AND substr(\"christmas_plans\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_plans\".\"created_at\", 21, length(\"christmas_plans\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "christmas_plans_archived_at": {
+          "name": "christmas_plans_archived_at",
+          "value": "(\"christmas_plans\".\"archived_at\" IS NULL OR (substr(\"christmas_plans\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_plans\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_plans\".\"archived_at\", 1, 10)) IS substr(\"christmas_plans\".\"archived_at\", 1, 10)\n\t\tAND substr(\"christmas_plans\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_plans\".\"archived_at\", 12, 8)) IS substr(\"christmas_plans\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"christmas_plans\".\"archived_at\") = 20 AND substr(\"christmas_plans\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_plans\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"christmas_plans\".\"archived_at\", 20, 1) = '.' AND substr(\"christmas_plans\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_plans\".\"archived_at\", 21, length(\"christmas_plans\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "christmas_receipts": {
+      "name": "christmas_receipts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item": {
+          "name": "item",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "store": {
+          "name": "store",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "number": {
+          "name": "number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "total_cents": {
+          "name": "total_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "christmas_receipts_year_idx": {
+          "name": "christmas_receipts_year_idx",
+          "columns": [
+            "year",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "christmas_receipts_created_by_people_id_fk": {
+          "name": "christmas_receipts_created_by_people_id_fk",
+          "tableFrom": "christmas_receipts",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "christmas_receipts_year": {
+          "name": "christmas_receipts_year",
+          "value": "\"christmas_receipts\".\"year\" BETWEEN 2020 AND 2100"
+        },
+        "christmas_receipts_item": {
+          "name": "christmas_receipts_item",
+          "value": "length(trim(\"christmas_receipts\".\"item\")) BETWEEN 1 AND 120"
+        },
+        "christmas_receipts_store": {
+          "name": "christmas_receipts_store",
+          "value": "\"christmas_receipts\".\"store\" IS NULL OR length(trim(\"christmas_receipts\".\"store\")) BETWEEN 1 AND 60"
+        },
+        "christmas_receipts_number": {
+          "name": "christmas_receipts_number",
+          "value": "\"christmas_receipts\".\"number\" IS NULL OR length(trim(\"christmas_receipts\".\"number\")) BETWEEN 1 AND 60"
+        },
+        "christmas_receipts_total": {
+          "name": "christmas_receipts_total",
+          "value": "(\"christmas_receipts\".\"total_cents\" IS NULL OR (typeof(\"christmas_receipts\".\"total_cents\") = 'integer' AND \"christmas_receipts\".\"total_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"christmas_receipts\".\"total_cents\" BETWEEN 1 AND 100000000"
+        },
+        "christmas_receipts_created_at": {
+          "name": "christmas_receipts_created_at",
+          "value": "(\"christmas_receipts\".\"created_at\" IS NULL OR (substr(\"christmas_receipts\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_receipts\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_receipts\".\"created_at\", 1, 10)) IS substr(\"christmas_receipts\".\"created_at\", 1, 10)\n\t\tAND substr(\"christmas_receipts\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_receipts\".\"created_at\", 12, 8)) IS substr(\"christmas_receipts\".\"created_at\", 12, 8)\n\t\tAND ((length(\"christmas_receipts\".\"created_at\") = 20 AND substr(\"christmas_receipts\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_receipts\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"christmas_receipts\".\"created_at\", 20, 1) = '.' AND substr(\"christmas_receipts\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_receipts\".\"created_at\", 21, length(\"christmas_receipts\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "christmas_receipts_archived_at": {
+          "name": "christmas_receipts_archived_at",
+          "value": "(\"christmas_receipts\".\"archived_at\" IS NULL OR (substr(\"christmas_receipts\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_receipts\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_receipts\".\"archived_at\", 1, 10)) IS substr(\"christmas_receipts\".\"archived_at\", 1, 10)\n\t\tAND substr(\"christmas_receipts\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_receipts\".\"archived_at\", 12, 8)) IS substr(\"christmas_receipts\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"christmas_receipts\".\"archived_at\") = 20 AND substr(\"christmas_receipts\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_receipts\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"christmas_receipts\".\"archived_at\", 20, 1) = '.' AND substr(\"christmas_receipts\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_receipts\".\"archived_at\", 21, length(\"christmas_receipts\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
         }
       }
     },

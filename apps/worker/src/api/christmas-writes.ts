@@ -8,8 +8,15 @@
  * id; the change itself only when that line exists. A new gift's id is made from the request id, so two copies of one press insert once.
  */
 
-import { CHRISTMAS_MAX_GIFTS, type ChristmasBuyer, type ChristmasFields } from "@home-budget/core";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import {
+	CHRISTMAS_MAX_GIFTS,
+	CHRISTMAS_MAX_PEOPLE,
+	type ChristmasBuyer,
+	type ChristmasEntry,
+	type ChristmasFields,
+	type ChristmasList,
+} from "@home-budget/core";
+import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { z } from "zod";
 import type { Db } from "../db/index.ts";
@@ -22,7 +29,7 @@ import { auditWhen } from "./item-writes.ts";
 export const giftIdFor = (requestId: string): string => `xmas-${requestId}`;
 
 const USED = "That request id was already used for something else. Make a new request.";
-const TABLES = sql`table_name IN ('christmas_gifts', 'christmas_budgets', 'christmas_seasons')`;
+const TABLES = sql`table_name IN ('christmas_gifts', 'christmas_budgets', 'christmas_seasons', 'christmas_people')`;
 
 /**
  * The answer a request id got the first time, or undefined when it has none yet. A request id belongs to the person who made it
@@ -70,8 +77,9 @@ const seasonOpen = (year: number) => sql`NOT EXISTS (SELECT 1 FROM christmas_sea
 /** The gift is as core checked, and not removed (`IS` so a null matches a null). */
 const giftIs = (id: string, f: ChristmasFields) =>
 	sql`EXISTS (SELECT 1 FROM christmas_gifts WHERE id = ${id} AND archived_at IS NULL AND year IS ${f.year} AND recipient IS ${f.recipient}
-		AND item IS ${f.item} AND planned_cents IS ${f.plannedCents} AND actual_cents IS ${f.actualCents} AND buyer IS ${f.buyer}
-		AND purchased_on IS ${f.purchasedOn} AND note IS ${f.note} AND fund_id IS ${f.fundId})`;
+		AND item IS ${f.item} AND links IS ${JSON.stringify(f.links)} AND planned_cents IS ${f.plannedCents} AND actual_cents IS ${f.actualCents}
+		AND buyer IS ${f.buyer} AND store IS ${f.store} AND purchased_on IS ${f.purchasedOn} AND wrapped IS ${Number(f.wrapped)}
+		AND sent IS ${Number(f.sent)} AND note IS ${f.note} AND fund_id IS ${f.fundId})`;
 
 interface Common {
 	readonly requestId: string;
@@ -88,6 +96,8 @@ const changed = (before: ChristmasFields, after: ChristmasFields) => ({
 	buyer: after.buyer,
 	priceChanged: before.plannedCents !== after.plannedCents || before.actualCents !== after.actualCents,
 	purchasedChanged: before.purchasedOn !== after.purchasedOn,
+	wrappedChanged: before.wrapped !== after.wrapped,
+	sentChanged: before.sent !== after.sent,
 });
 
 export interface NewGiftWrite extends Common {
@@ -106,8 +116,9 @@ export async function persistNewGift(db: Db, write: NewGiftWrite): Promise<strin
 		db
 			.insert(t.christmasGifts)
 			.select(
-				sql`SELECT ${id}, ${fields.year}, ${fields.recipient}, ${fields.item}, ${fields.plannedCents}, ${fields.actualCents}, ${fields.buyer},
-					${fields.purchasedOn}, ${fields.note}, ${fields.fundId}, ${viewer.id}, ${at}, NULL
+				sql`SELECT ${id}, ${fields.year}, ${fields.recipient}, ${fields.item}, ${JSON.stringify(fields.links)}, ${fields.plannedCents},
+					${fields.actualCents}, ${fields.buyer}, ${fields.store}, ${fields.purchasedOn}, ${Number(fields.wrapped)}, ${Number(fields.sent)},
+					${fields.note}, ${fields.fundId}, ${viewer.id}, ${at}, NULL
 					WHERE ${requestUnseen(requestId)} AND ${seasonOpen(fields.year)}
 					AND (SELECT count(*) FROM christmas_gifts WHERE year = ${fields.year} AND archived_at IS NULL) < ${CHRISTMAS_MAX_GIFTS}`,
 			)
@@ -152,10 +163,14 @@ export async function persistGiftEdit(db: Db, write: EditGiftWrite): Promise<boo
 			.set({
 				recipient: fields.recipient,
 				item: fields.item,
+				links: JSON.stringify(fields.links),
 				plannedCents: fields.plannedCents,
 				actualCents: fields.actualCents,
 				buyer: fields.buyer,
+				store: fields.store,
 				purchasedOn: fields.purchasedOn,
+				wrapped: fields.wrapped,
+				sent: fields.sent,
 				note: fields.note,
 				fundId: fields.fundId,
 			})
@@ -290,5 +305,117 @@ export async function persistClose(db: Db, write: CloseWrite): Promise<boolean> 
 	];
 	const results: unknown[] = await db.batch(statements);
 	const done = results.at(2);
+	return Array.isArray(done) && done.length > 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The other lists (MR-498): one row each, added or archived the same way. The table and column names below are fixed words.
+
+type Column = string | number | null;
+
+type AnyListTable = typeof t.christmasPeople;
+
+interface ListTable {
+	readonly name: "christmas_people";
+	readonly table: AnyListTable;
+	/** The most live rows: per season when the list is by season. */
+	readonly max: number;
+	readonly yearBound: boolean;
+}
+
+export const LIST_TABLES: Readonly<Record<ChristmasList, ListTable>> = {
+	person: { name: "christmas_people", table: t.christmasPeople, max: CHRISTMAS_MAX_PEOPLE, yearBound: true },
+};
+
+const columnsOf = (entry: ChristmasEntry): Readonly<Record<string, Column>> => ({ name: entry.name });
+
+/** The id a new entry gets from the request that made it. */
+export const entryIdFor = (requestId: string): string => `xmas-entry-${requestId}`;
+
+export interface NewEntryWrite extends Common {
+	readonly year: number;
+	readonly entry: ChristmasEntry;
+}
+
+/** Inserts an entry and its audit line, only while no line has this request id, the season is open and the list is below its limit. */
+export async function persistNewEntry(db: Db, write: NewEntryWrite): Promise<string | undefined> {
+	const { requestId, request, viewer, clock, year, entry, answer } = write;
+	const { name, table, max, yearBound } = LIST_TABLES[entry.list];
+	const id = entryIdFor(requestId);
+	const at = clock.now.toISOString();
+	const columns: Readonly<Record<string, Column>> = {
+		...columnsOf(entry),
+		id,
+		year,
+		created_by: viewer.id,
+		created_at: at,
+	};
+	// An insert from a select takes the columns in the table's own order.
+	const values = sql.join(
+		Object.values(getTableColumns(table)).map((column) => sql`${columns[column.name] ?? null}`),
+		sql`, `,
+	);
+	const inYear = yearBound ? sql`year = ${year} AND` : sql``;
+	const results: unknown[] = await db.batch([
+		db
+			.insert(table)
+			.select(
+				sql`SELECT ${values}
+					WHERE ${requestUnseen(requestId)} AND ${yearBound ? seasonOpen(year) : sql`1`}
+					AND (SELECT count(*) FROM ${sql.raw(name)} WHERE ${inYear} archived_at IS NULL) < ${max}`,
+			)
+			.returning({ id: table.id }),
+		db.insert(t.auditLog).select(
+			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'create', ${name}, ${id}, NULL,
+				${JSON.stringify({ requestId, request, answer })}, NULL
+				WHERE EXISTS (SELECT 1 FROM ${sql.raw(name)} WHERE id = ${id} AND created_at = ${at}) AND ${requestUnseen(requestId)}`,
+		),
+	]);
+	const inserted = results.at(0);
+	return Array.isArray(inserted) && inserted.length > 0 ? id : undefined;
+}
+
+export interface RemoveEntryWrite extends Common {
+	readonly id: string;
+	readonly year: number;
+	readonly before: ChristmasEntry;
+}
+
+/** The entry is live and as core checked it. */
+const entryIs = (name: string, id: string, entry: ChristmasEntry) => {
+	const same = sql.join(
+		Object.entries(columnsOf(entry)).map(([column, value]) => sql`${sql.raw(column)} IS ${value}`),
+		sql` AND `,
+	);
+	return sql`EXISTS (SELECT 1 FROM ${sql.raw(name)} WHERE id = ${id} AND archived_at IS NULL AND ${same})`;
+};
+
+/** Removes (archives) an entry, with its audit line. False when it isn't as it was read, or the season closed. */
+export async function persistEntryRemove(db: Db, write: RemoveEntryWrite): Promise<boolean> {
+	const { id, year, requestId, request, viewer, clock, before, answer } = write;
+	const { name, table, yearBound } = LIST_TABLES[before.list];
+	const at = clock.now.toISOString();
+	const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
+		auditWhen(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: "archive",
+				table: name,
+				recordId: id,
+				before: { archivedAt: null },
+				after: { archivedAt: at, requestId, request, answer },
+			},
+			sql`${entryIs(name, id, before)} AND ${requestUnseen(requestId)} AND ${yearBound ? seasonOpen(year) : sql`1`}`,
+		),
+		db
+			.update(table)
+			.set({ archivedAt: at })
+			.where(and(eq(table.id, id), lineWritten(name, id, requestId, at)))
+			.returning({ id: table.id }),
+	];
+	const results: unknown[] = await db.batch(statements);
+	const done = results.at(1);
 	return Array.isArray(done) && done.length > 0;
 }

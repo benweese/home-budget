@@ -12,7 +12,7 @@ import {
 	christmasFormCheck,
 	christmasFormFor,
 	christmasPage,
-	christmasPurchaseRequest,
+	christmasTickRequest,
 	christmasRemoveCheck,
 	christmasSaveCheck,
 	daysUntilChristmas,
@@ -38,6 +38,9 @@ const gift = (over: Partial<ChristmasGift> & { id: string }): ChristmasGift => (
 	item: "Crossbow kit",
 	plannedCents: 5_000,
 	buyer: "santa",
+	links: [],
+	wrapped: false,
+	sent: false,
 	archived: false,
 	...over,
 });
@@ -110,7 +113,7 @@ describe("the form (MR-491)", () => {
 	});
 	it("puts each mistake on its field, in the form's order", () => {
 		const checked = christmasFormCheck(
-			form({ recipient: " ", item: "", plannedText: "", buyer: "", note: "x".repeat(201) }),
+			form({ recipient: " ", item: "", plannedText: "x", note: "x".repeat(201) }),
 			2026,
 			today,
 		);
@@ -120,8 +123,7 @@ describe("the form (MR-491)", () => {
 			errors: {
 				recipient: "Enter who the gift is for.",
 				item: "Enter what the gift is.",
-				planned: "Enter the planned price, like 25.00.",
-				buyer: "Pick who is buying it.",
+				planned: "Enter an amount in dollars and cents, like 12.50.",
 				note: "Use at most 200 characters.",
 			},
 		});
@@ -208,9 +210,13 @@ describe("saving a gift (MR-495)", () => {
 		year: 2026,
 		recipient: "Wednesday",
 		item: "Crossbow kit",
+		links: [],
 		plannedCents: 5_000,
 		actualCents: null,
 		buyer: "santa" as const,
+		store: null,
+		wrapped: false,
+		sent: false,
 		purchasedOn: null,
 		note: null,
 		fundId: null,
@@ -220,9 +226,13 @@ describe("saving a gift (MR-495)", () => {
 		year: 2026,
 		recipient: "Wednesday",
 		item: "Crossbow kit",
+		links: [],
 		plannedCents: 5_000,
 		actualCents: null,
 		buyer: "santa" as const,
+		store: null,
+		wrapped: false,
+		sent: false,
 		purchasedOn: null,
 		note: null,
 		fundId: null,
@@ -316,14 +326,14 @@ describe("saving a gift (MR-495)", () => {
 		expect(christmasSaveCheck(season(archived), funds, fresh, today).ok).toBe(true);
 	});
 	it("builds the Mark purchased press", () => {
-		const bought = christmasPurchaseRequest(stored, true, today);
+		const bought = christmasTickRequest(stored, "bought", true, today);
 		expect(bought).toMatchObject({ id: "g1", purchasedOn: "2026-12-03", actualCents: null });
 		const had = gift({ id: "g3", purchasedOn: d("2026-11-20"), actualCents: 4_000 });
-		expect(christmasPurchaseRequest(had, true, today)).toMatchObject({
+		expect(christmasTickRequest(had, "bought", true, today)).toMatchObject({
 			purchasedOn: "2026-11-20",
 			actualCents: 4_000,
 		});
-		expect(christmasPurchaseRequest(had, false, today)).toMatchObject({
+		expect(christmasTickRequest(had, "bought", false, today)).toMatchObject({
 			purchasedOn: null,
 			actualCents: null,
 		});
@@ -427,6 +437,7 @@ describe("the page (MR-492, MR-493)", () => {
 		today,
 		year: 2026,
 		years: [2026, 2025],
+		people: [],
 		gifts: [
 			gift({
 				id: "1",
@@ -476,12 +487,7 @@ describe("the page (MR-492, MR-493)", () => {
 		expect(by["family"]).toMatchObject({ spentCents: 4_000, state: "under", text: "$60.00 left of $100.00" });
 		expect(by["fund"]).toMatchObject({ spentCents: 0, state: "under", text: "$25.00 left of $25.00" });
 		expect(by["secret_santa"]).toMatchObject({ state: "none", text: "No budget set", spentCents: 0 });
-		expect(page.totals).toMatchObject({
-			budgetCents: 20_000,
-			spentCents: 11_500,
-			state: "under",
-			text: "$85.00 left of $200.00",
-		});
+		expect(page.dashboard).toMatchObject({ budgetCents: 20_500, spentCents: 11_500, leftCents: 9_000 });
 		expect(page.categories.at(0)?.detailText).toBe("1 of 2 gifts bought, $140.00 planned in all.");
 	});
 	it("says over budget in plain words", () => {
@@ -490,7 +496,6 @@ describe("the page (MR-492, MR-493)", () => {
 			state: "over",
 			text: "Over budget by $5.00 ($75.00 of $70.00)",
 		});
-		expect(page.totals.state).toBe("over");
 	});
 	it("uses the planned price for a gift bought with no real price", () => {
 		const page = christmasPage(
@@ -523,7 +528,7 @@ describe("the page (MR-492, MR-493)", () => {
 	});
 	it("counts the days only for the Christmas that is next", () => {
 		expect(christmasPage(data()).daysText).toBe("22 days till Christmas");
-		expect(christmasPage(data()).daysUntil).toBe(22);
+		expect(christmasPage(data()).dashboard.daysUntil).toBe(22);
 		expect(christmasPage(data({ year: 2025 })).daysText).toBeUndefined();
 		expect(christmasPage(data({ today: d("2026-12-26"), year: 2027 })).daysText).toBe(
 			"364 days till Christmas",
@@ -545,7 +550,7 @@ describe("the page (MR-492, MR-493)", () => {
 	it("says so when empty, and when full", () => {
 		const empty = christmasPage(data({ gifts: [], budgets: [] }));
 		expect(empty).toMatchObject({ empty: true, full: false, progressText: "0 of 0 gifts bought" });
-		expect(empty.totals).toMatchObject({ state: "none", text: "No budget set" });
+		expect(empty.dashboard).toMatchObject({ budgetCents: 0, spentCents: 0, over: false });
 		expect(empty.emptyText).toBe(
 			"Nothing under the tree yet. Add the first gift and the list will start to jingle.",
 		);
