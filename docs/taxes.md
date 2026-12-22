@@ -61,8 +61,12 @@ copies last year's forms as expected, with their notes and no numbers. **The num
 the admin reads them (the Worker strips them from a member's answer), and they never go into an audit line, a log, a reminder or a count (the change history says that
 a form changed, never what it held). A removed form stays in the table with the moment it was removed.
 
+## Suggest from my spending
+
+On the numbers form of a childcare, NEST 529 or Nebraska vehicle tax statement, the admin can ask Bob to suggest the amount ([MR-488](./money-rules)). Bob reads only the names of the year's payments, never amounts or dates, and never a private envelope or a Private charge. He names the places that fit; the app adds up their payments. You untick anything that doesn't belong, press **Use this amount**, check the box and save as usual. Nothing is saved by Bob.
+
 ## For developers
 
 `packages/core/src/tax/`: `text.ts` (what text may hold, `looksLikeSsn`), `forms.ts` (the eight forms and `taxValuesCheck`),
 `checklist.ts` (years, items, status, carrying forward), `reminders.ts` (`remindersFor`), `worksheet.ts` (`worksheetFor`),
-`result.ts` (`taxResultCheck`), `year-actions.ts` (set a year aside, bring it back, delete it), `page.ts` (`taxesPage`, `taxesSnapshotFor`) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The page: `docs/dev/web-pages.md` ("Taxes page"). The demo's mock (`?taxes=list|none|empty|done|owed|aside|old`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.
+`result.ts` (`taxResultCheck`), `year-actions.ts` (set a year aside, bring it back, delete it), `page.ts` (`taxesPage`, `taxesSnapshotFor`) and `prefill.ts` (Bob's suggested amounts: what the model sees, how its answer is read, the sums) and `wire.ts` (the Zod shapes and the API's bodies). Notes: `docs/dev/core-modules.md`. The Worker side: `docs/dev/worker-pages.md` ("Taxes") and `docs/data-model.md`. The page: `docs/dev/web-pages.md` ("Taxes page"). The demo's mock (`?taxes=list|none|empty|done|owed|aside|old`) and the shared contract test are in `apps/web/src/data/mock-taxes.ts` and `apps/web/test/contract/data-source-contract.ts`.

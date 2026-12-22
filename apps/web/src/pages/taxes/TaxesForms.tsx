@@ -1,6 +1,14 @@
-import { TAX_FORM_KINDS, TAX_FORM_WORDS, taxValuesWarning, type TaxPerson } from "@home-budget/core";
+import {
+	formatMoney,
+	TAX_FORM_KINDS,
+	TAX_FORM_WORDS,
+	taxPrefillTotal,
+	taxValuesWarning,
+	type TaxPerson,
+} from "@home-budget/core";
 import { Fragment } from "preact";
 import { useId } from "preact/hooks";
+import { CheckboxField } from "../../components/CheckboxField.tsx";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { DateField } from "../../components/DateField.tsx";
@@ -8,9 +16,17 @@ import { ErrorSummary } from "../../components/ErrorSummary.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
-import type { Screen } from "./taxes-controller.ts";
+import { PREFILL_FORM_KINDS, type PrefillState, type Screen } from "./taxes-controller.ts";
 import { BOX12_AFTER, TAX_FORM_FIELDS, type TaxFormField, type TaxItemFormInput } from "./taxes-form.ts";
 import { TAXES_WORDS as W } from "./taxes-words.ts";
+
+/** The "Suggest from my spending" box: Bob's answer and the three presses. Left out, the form has no such box. */
+export interface TaxPrefillUi {
+	readonly state: PrefillState;
+	readonly onSuggest: () => void;
+	readonly onTick: (ref: string, on: boolean) => void;
+	readonly onUse: () => void;
+}
 
 /** What the forms do: every press is a callback, so `/gallery` and the tests can draw each form on its own. */
 export interface TaxesFormsUi {
@@ -32,6 +48,7 @@ export interface TaxesFormsUi {
 	readonly onSaveAppointment: () => void;
 	readonly onCancel: () => void;
 	readonly onGoToField: (field: string) => void;
+	readonly prefill?: TaxPrefillUi;
 }
 
 const hintOf = (field: TaxFormField): string => {
@@ -60,6 +77,71 @@ function FormActions({ ui, saveWords, busy }: { ui: TaxesFormsUi; saveWords: str
 				{W.cancel}
 			</Button>
 		</div>
+	);
+}
+
+/** Bob's suggested amount for this form, from the household's spending: he names places, core adds them up, the admin decides. */
+function SuggestBox({
+	screen,
+	prefill,
+}: {
+	screen: Extract<Screen, { kind: "values" }>;
+	prefill: TaxPrefillUi;
+}) {
+	const { state } = prefill;
+	const headingId = useId();
+	const found =
+		state.kind === "done" && state.result.kind === "proposal"
+			? state.result.proposals.find((p) => p.formKind === screen.formKind)
+			: undefined;
+	const total = found === undefined || state.kind !== "done" ? 0 : taxPrefillTotal(found.names, state.ticked);
+	const words =
+		state.kind === "done" && state.result.kind !== "proposal"
+			? state.result.text
+			: state.kind === "problem"
+				? W.suggestProblem
+				: state.kind === "done" && found === undefined
+					? W.suggestNone
+					: "";
+	return (
+		<section class="taxes-suggest" aria-labelledby={headingId}>
+			<h3 id={headingId}>{W.suggestHeading}</h3>
+			<p class="taxes-muted">{W.suggestHint}</p>
+			<div role="status">
+				{state.kind === "working" && <p class="taxes-working">{W.suggestWorking}</p>}
+				{words !== "" && <p>{words}</p>}
+				{state.kind === "done" && state.used && <p>{W.suggestUsed}</p>}
+			</div>
+			{found !== undefined && state.kind === "done" && (
+				<fieldset class="taxes-suggest-places">
+					<legend>{W.suggestPlaces}</legend>
+					<p class="taxes-muted">{W.suggestNote}</p>
+					{found.names.map((place) => (
+						<CheckboxField
+							key={place.ref}
+							label={place.name}
+							hint={W.suggestPlace(place.count, formatMoney(place.totalCents))}
+							checked={state.ticked.has(place.ref)}
+							onChange={(on) => {
+								prefill.onTick(place.ref, on);
+							}}
+						/>
+					))}
+					<p>
+						<strong>{W.suggestTotal(formatMoney(total))}</strong>
+					</p>
+					{state.result.kind === "proposal" && state.result.omitted > 0 && (
+						<p class="taxes-muted">{W.suggestOmitted(state.result.looked, state.result.omitted)}</p>
+					)}
+					<Button onPress={prefill.onUse}>{W.suggestUse}</Button>
+				</fieldset>
+			)}
+			<div class="taxes-actions">
+				<Button variant="secondary" busy={state.kind === "working"} onPress={prefill.onSuggest}>
+					{state.kind === "idle" ? W.suggestButton : W.suggestAgain}
+				</Button>
+			</div>
+		</section>
 	);
 }
 
@@ -103,6 +185,9 @@ export function ValuesForm({
 			</h2>
 			<p class="taxes-muted">{TAX_FORM_WORDS[screen.formKind].help}</p>
 			<p class="taxes-muted">{W.valuesIntro}</p>
+			{ui.prefill !== undefined && PREFILL_FORM_KINDS.includes(screen.formKind) && (
+				<SuggestBox screen={screen} prefill={ui.prefill} />
+			)}
 			<form
 				class="taxes-fields"
 				noValidate
