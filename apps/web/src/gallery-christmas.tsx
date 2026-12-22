@@ -8,6 +8,7 @@ import {
 	christmasBlankForm,
 	christmasPage,
 	parseIsoDate,
+	type ChristmasBuyer,
 	type ChristmasData,
 	type ChristmasGift,
 	type ChristmasPageView,
@@ -22,6 +23,14 @@ const FOCUS = { id: "status", seq: 0 } as const;
 const NO_BUDGET: BudgetForm = { buyer: "", amountText: "" };
 
 const ui = (over: Partial<ChristmasUi> = {}): ChristmasUi => ({
+	tab: "dashboard",
+	person: "",
+	personForm: { name: "" },
+	onTab: none,
+	onPerson: none,
+	onPersonName: none,
+	onAddPerson: none,
+	onRemovePerson: none,
 	form: undefined,
 	budget: NO_BUDGET,
 	saving: false,
@@ -39,7 +48,7 @@ const ui = (over: Partial<ChristmasUi> = {}): ChristmasUi => ({
 	onSave: none,
 	onCancel: none,
 	onGoToField: none,
-	onToggle: none,
+	onTick: none,
 	onAskRemove: none,
 	onCancelRemove: none,
 	onRemove: none,
@@ -59,10 +68,22 @@ const gift = (
 	id: string,
 	recipient: string,
 	item: string,
-	buyer: ChristmasGift["buyer"],
+	buyer: ChristmasBuyer,
 	plannedCents: number,
-	extra: Partial<ChristmasGift> = {},
-): ChristmasGift => ({ id, year: 2026, recipient, item, buyer, plannedCents, archived: false, ...extra });
+	extra: Partial<Omit<ChristmasGift, "buyer" | "plannedCents">> = {},
+): ChristmasGift => ({
+	id,
+	year: 2026,
+	recipient,
+	item,
+	buyer,
+	plannedCents,
+	links: [],
+	wrapped: false,
+	sent: false,
+	archived: false,
+	...extra,
+});
 
 /** The made-up household's season (kept here, not read from the mocks package, so the real build never carries the demo's data). */
 const seasonOf = (scenario: ChristmasScenario, role: "admin" | "member"): ChristmasData => {
@@ -74,8 +95,13 @@ const seasonOf = (scenario: ChristmasScenario, role: "admin" | "member"): Christ
 					gift("g1", "Wednesday", "Crossbow kit", "santa", 8_000, {
 						purchasedOn: bought("11-27"),
 						actualCents: 7_500,
+						wrapped: true,
+						store: "Curio Toy Shop",
 					}),
-					gift("g2", "Wednesday", "Black velvet cloak", "santa", 6_000),
+					gift("g2", "Wednesday", "Black velvet cloak", "santa", 6_000, {
+						links: ["https://example.com/cloak", "https://example.org/cloak-second-shop"],
+						note: "Size small, hooded",
+					}),
 					gift("g3", "Pugsley", "Chess set", "family", 4_000, { purchasedOn: bought("11-28") }),
 					gift("g4", "Pugsley", "Dynamite plunger", "santa", 3_500, {
 						...(scenario === "over" ? { purchasedOn: bought("12-02"), actualCents: 9_000 } : {}),
@@ -95,6 +121,7 @@ const seasonOf = (scenario: ChristmasScenario, role: "admin" | "member"): Christ
 		years: [2026, 2025],
 		...(scenario === "closed" ? { closedOn: parseIsoDate("2026-12-26") } : {}),
 		gifts,
+		people: scenario === "empty" ? [] : [{ id: "p1", year: 2026, name: "Stockings" }],
 		budgets:
 			scenario === "empty"
 				? []
@@ -182,18 +209,32 @@ export function christmasStates(): readonly { readonly title: string; readonly n
 			),
 		},
 		shown("Christmas: nothing yet (Gomez)", viewOf("empty"), ui()),
+		shown("Christmas: nothing yet, the wishlist", viewOf("empty"), ui({ tab: "wishlist" })),
+		shown("Christmas: the wishlist", list, ui({ tab: "wishlist" })),
+		shown(
+			"Christmas: a person with no gifts, removing",
+			list,
+			ui({ tab: "wishlist", person: "Stockings", confirmingRemove: "p1" }),
+		),
+		shown(
+			"Christmas: adding a person listed already",
+			list,
+			ui({ tab: "wishlist", personForm: { name: "Pugsley", error: "That person is already on the list." } }),
+		),
+		shown("Christmas: shop and wrap", list, ui({ tab: "shop" })),
+		shown("Christmas: shop and wrap, a closed year", viewOf("closed"), ui({ tab: "shop" })),
 		shown("Christmas: Gomez's list, 22 days to go", list, ui()),
 		shown("Christmas: Morticia's list (no close button)", viewOf("list", "member"), ui()),
 		shown("Christmas: over budget", viewOf("over"), ui()),
 		shown("Christmas: a closed year (read-only)", viewOf("closed"), ui()),
-		shown("Christmas: Remove asking first", list, ui({ confirmingRemove: crossbow?.id })),
+		shown("Christmas: Remove asking first", list, ui({ tab: "wishlist", confirmingRemove: crossbow?.id })),
 		shown("Christmas: close asking first", list, ui({ confirmingClose: true })),
 		shown(
 			"Christmas: a gift's bought flag on its way",
 			list,
 			ui({ toggling: crossbow?.id, notice: { kind: "working", title: W.saving } }),
 		),
-		shown("Christmas: saved", list, ui({ notice: { kind: "saved", title: W.boughtDone } })),
+		shown("Christmas: saved", list, ui({ notice: { kind: "saved", title: W.tickDone.bought } })),
 		shown(
 			"Christmas: refused",
 			list,

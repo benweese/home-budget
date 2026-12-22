@@ -172,3 +172,119 @@
 .christmas-confirm > * {
 	margin: 0 0 var(--hb-space-2);
 }
+
+/* The sections' switch, the dashboard's tiles and charts, the links and the checklist's boxes. */
+.christmas-tabs,
+.christmas-ticks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2) var(--hb-space-4);
+}
+.christmas-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+	gap: var(--hb-space-3);
+	margin: 0;
+}
+.christmas-tile {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.christmas-tile dt {
+	color: var(--hb-color-text-muted);
+}
+.christmas-tile dd {
+	font-size: 1.5rem;
+	font-weight: 700;
+	margin: 0;
+}
+.christmas-charts {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.christmas-charts {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.christmas-chart {
+	display: grid;
+	gap: var(--hb-space-3);
+	align-content: start;
+	min-width: 0;
+}
+.christmas-chart > * {
+	margin: 0;
+	min-width: 0;
+}
+.christmas-columns {
+	justify-self: center;
+	width: min(12rem, 100%);
+	height: 9rem;
+	border-bottom: 1px solid var(--hb-color-border-strong);
+}
+.christmas-column--budget,
+.christmas-swatch--budget {
+	fill: var(--hb-color-border-strong);
+	background: var(--hb-color-border-strong);
+}
+.christmas-column--actual,
+.christmas-swatch--actual,
+.christmas-bar-fill {
+	fill: var(--hb-color-brand);
+	background: var(--hb-color-brand);
+}
+.christmas-swatch {
+	display: inline-block;
+	width: 0.75rem;
+	height: 0.75rem;
+	margin-inline-end: var(--hb-space-2);
+}
+.christmas-figure-list,
+.christmas-bars,
+.christmas-links {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.christmas-bars li {
+	display: grid;
+	gap: var(--hb-space-1);
+}
+.christmas-bar {
+	width: 100%;
+	height: 0.5rem;
+}
+.christmas-bar-track {
+	fill: var(--hb-color-divider);
+}
+.christmas-links {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-4);
+}
+.christmas-links a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	min-width: 2.75rem;
+	overflow-wrap: anywhere;
+}
+/* Forced colours draw no fills of their own, so the columns and bars take system colours and stay visible. */
+@media (forced-colors: active) {
+	.christmas-column--budget,
+	.christmas-swatch--budget {
+		fill: GrayText;
+		background: GrayText;
+	}
+	.christmas-column--actual,
+	.christmas-swatch--actual,
+	.christmas-bar-fill {
+		fill: CanvasText;
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+}

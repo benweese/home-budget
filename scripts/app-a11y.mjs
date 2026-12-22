@@ -2674,7 +2674,41 @@ const onChristmas =
 		await page.getByRole("heading", { name: "Budget and spending", level: 2 }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
+/** The same, on another of the page's sections. */
+const onSection = (name, ...steps) => onChristmas(press(name), ...steps);
+const onWishlist = (...steps) => onSection("Wishlist", ...steps);
 interactions.push(
+	{ name: "christmas: the wishlist", path: CHRISTMAS, forced: true, run: onWishlist() },
+	{ name: "christmas: shop and wrap", path: CHRISTMAS, forced: true, run: onSection("Shop and wrap") },
+	{
+		name: "christmas: a gift ticked wrapped",
+		path: CHRISTMAS,
+		run: onSection(
+			"Shop and wrap",
+			(p) => p.getByRole("checkbox", { name: "Wrapped Chess set for Pugsley" }).check(),
+			(p) =>
+				p
+					.getByText(/Marked as wrapped/)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: a person added",
+		path: CHRISTMAS,
+		run: onWishlist(
+			(p) => p.getByLabel("Name", { exact: true }).fill("Cousin Itt"),
+			press("Add person"),
+			(p) => p.getByText("Person added.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: removing a person asks first",
+		path: CHRISTMAS,
+		run: onWishlist(press(/^Remove this person: Stockings/), (p) =>
+			p.getByText("Remove this person?").waitFor({ timeout: 5_000 }),
+		),
+	},
 	{
 		name: "christmas: the admin's list with the days to go",
 		path: CHRISTMAS,
@@ -2701,22 +2735,20 @@ interactions.push(
 	{
 		name: "christmas: nothing under the tree yet",
 		path: "christmas?as=admin&christmas=empty",
-		run: async (p) => {
-			await p.getByRole("heading", { name: "Nothing under the tree yet" }).waitFor({ timeout: 10_000 });
-		},
+		run: onWishlist((p) => p.getByRole("heading", { name: "Nothing under the tree yet" }).waitFor()),
 	},
 	{
 		name: "christmas: Add a gift open",
 		path: CHRISTMAS,
 		forced: true,
-		run: onChristmas(press("Add a gift"), (p) =>
+		run: onWishlist(press("Add a gift"), (p) =>
 			p.getByRole("heading", { name: "Add a gift", level: 2 }).waitFor(),
 		),
 	},
 	{
 		name: "christmas: every mistake on its field, with the summary",
 		path: CHRISTMAS,
-		run: onChristmas(press("Add a gift"), press("Save"), (p) =>
+		run: onWishlist(press("Add a gift"), press("Save"), (p) =>
 			p.getByRole("heading", { name: "There is a problem" }).waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -2724,12 +2756,12 @@ interactions.push(
 		name: "christmas: a gift saved",
 		path: CHRISTMAS,
 		forced: true,
-		run: onChristmas(
+		run: onWishlist(
 			press("Add a gift"),
 			async (p) => {
 				await p.getByLabel("Who is it for?").fill("Cousin Itt");
 				await p.getByLabel("What is the gift?").fill("Tiny top hat");
-				await p.getByLabel("Planned price").fill("24.00");
+				await p.getByLabel("Gift budget").fill("24.00");
 				await p.getByLabel("Who is buying it?").selectOption("family");
 			},
 			press("Save"),
@@ -2739,7 +2771,7 @@ interactions.push(
 	{
 		name: "christmas: a gift marked bought",
 		path: CHRISTMAS,
-		run: onChristmas(press(/^Mark bought: Black velvet cloak/), (p) =>
+		run: onWishlist(press(/^Mark bought: Black velvet cloak/), (p) =>
 			p
 				.getByText(/Marked as bought/)
 				.first()
@@ -2749,7 +2781,7 @@ interactions.push(
 	{
 		name: "christmas: Remove asks first",
 		path: CHRISTMAS,
-		run: onChristmas(press(/^Remove: Chess set/), (p) =>
+		run: onWishlist(press(/^Remove: Chess set/), (p) =>
 			p.getByText("Remove this gift?").waitFor({ timeout: 5_000 }),
 		),
 	},

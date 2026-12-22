@@ -1,9 +1,9 @@
 /**
- * Everything the Christmas page does, as signals: loading a season, the add and change form, saving, marking a gift bought, the two-step
- * remove, setting a budget and the admin's two-step close. It reads and writes only through a {@link DataSource} (`christmas`,
+ * Everything the Christmas page does, as signals: which section is shown, loading a season, the add and change form, saving, the bought,
+ * wrapped and sent ticks, adding a person, the two-step remove, setting a budget and the admin's two-step close. It reads and writes only through a {@link DataSource} (`christmas`,
  * `saveChristmasGift`, `removeChristmasGift`, `setChristmasBudget`, `closeChristmasYear`) and hands every rule to `@home-budget/core`:
  * `christmasPage` words and adds up the page, `christmasFormCheck` reads the form, `christmasBudgetText` reads a budget and
- * `christmasPurchaseRequest` builds a "mark bought" press. Nothing here adds up money or decides who may change what; the server checks
+ * `christmasTickRequest` builds a tick's write. Nothing here adds up money or decides who may change what; the server checks
  * again. The components only show these signals, so this is also what the tests drive.
  */
 
@@ -13,13 +13,14 @@ import {
 	christmasBudgetText,
 	christmasFormCheck,
 	christmasPage,
-	christmasPurchaseRequest,
+	christmasTickRequest,
 	isBuyer,
 	type ChristmasBuyer,
 	type ChristmasData,
 	type ChristmasField,
 	type ChristmasFormInput,
 	type ChristmasPageView,
+	type ChristmasTick,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
@@ -36,6 +37,15 @@ export type ChristmasFormErrors = Readonly<Partial<Record<ChristmasField, string
 export interface ChristmasForm {
 	readonly input: ChristmasFormInput;
 	readonly errors: ChristmasFormErrors;
+}
+
+export const CHRISTMAS_TABS = ["dashboard", "wishlist", "shop"] as const;
+export type ChristmasTab = (typeof CHRISTMAS_TABS)[number];
+
+/** The add-a-person form: what was typed and its mistake. */
+export interface PersonForm {
+	readonly name: string;
+	readonly error?: string;
 }
 
 /** The budget form: which buyer, what was typed, and its mistake. */
@@ -67,6 +77,10 @@ const ERROR_KEY: Readonly<Record<keyof ChristmasFormInput, ChristmasField | unde
 	basis: undefined,
 	recipient: "recipient",
 	item: "item",
+	linksText: "links",
+	store: "store",
+	wrapped: "wrapped",
+	sent: "sent",
 	plannedText: "planned",
 	buyer: "buyer",
 	fundId: "fund",
@@ -83,12 +97,16 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 	/** The year on screen: none = the next Christmas, which the first read names. */
 	const year = signal<number | undefined>(undefined);
 	const form = signal<ChristmasForm | undefined>(undefined);
+	const tab = signal<ChristmasTab>("dashboard");
+	/** The person the wishlist shows: "" for everyone. */
+	const person = signal("");
+	const personForm = signal<PersonForm>({ name: "" });
 	const budgetForm = signal<BudgetForm>(blankBudget());
 	const saving = signal(false);
 	const notice = signal<Notice | undefined>(undefined);
 	const confirmingRemove = signal<string | undefined>(undefined);
 	const removing = signal<string | undefined>(undefined);
-	/** The gift whose bought flag is on its way. */
+	/** The gift whose tick is on its way. */
 	const toggling = signal<string | undefined>(undefined);
 	const confirmingClose = signal(false);
 	const closing = signal(false);
@@ -98,6 +116,7 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 	let budgetRequest: string | undefined;
 	let removeRequest: { readonly id: string; readonly requestId: string } | undefined;
 	let closeRequest: string | undefined;
+	let personRequest: string | undefined;
 
 	const moveFocus = (id: string): void => {
 		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
@@ -161,7 +180,10 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 			confirmingRemove.value = undefined;
 			confirmingClose.value = false;
 			notice.value = undefined;
+			person.value = "";
+			personForm.value = { name: "" };
 		});
+		personRequest = undefined;
 		formRequest = undefined;
 		closeRequest = undefined;
 		await start();
@@ -177,7 +199,7 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 		batch(() => {
 			notice.value = undefined;
 			confirmingRemove.value = undefined;
-			form.value = { input: christmasBlankForm(), errors: {} };
+			form.value = { input: { ...christmasBlankForm(), recipient: person.value }, errors: {} };
 		});
 		formRequest = undefined;
 		moveFocus("form-heading");
@@ -277,8 +299,21 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 		}
 	};
 
-	/** Marks a gift bought (today) or not bought, without opening the form. */
-	const toggleBought = async (id: string, bought: boolean): Promise<void> => {
+	const pickTab = (next: ChristmasTab): void => {
+		batch(() => {
+			tab.value = next;
+			notice.value = undefined;
+			confirmingRemove.value = undefined;
+			confirmingClose.value = false;
+		});
+	};
+
+	const pickPerson = (name: string): void => {
+		person.value = name;
+	};
+
+	/** Ticks or unticks bought, wrapped or sent on a gift, without opening the form. Focus stays where it was. */
+	const tick = async (id: string, box: ChristmasTick, on: boolean): Promise<void> => {
 		const data = dataOf();
 		const gift = giftOf(id);
 		if (data === undefined || gift === undefined || toggling.value !== undefined) return;
@@ -286,15 +321,105 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 		notice.value = { kind: "working", title: W.saving };
 		try {
 			const result = await source.saveChristmasGift({
-				...christmasPurchaseRequest(gift, bought, data.today),
+				...christmasTickRequest(gift, box, on, data.today),
 				requestId: makeRequestId(),
 			});
-			await settle(result, bought ? W.boughtDone : W.notBoughtDone);
+			batch(() => {
+				notice.value =
+					result.kind === "saved"
+						? { kind: "saved", title: on ? W.tickDone[box] : W.tickUndone[box] }
+						: { kind: "refused", title: result.kind === "refused" ? W.problemSave : result.message };
+			});
+			await refresh();
+			if (result.kind !== "saved") moveFocus("status");
 		} catch (error) {
 			notice.value = { kind: "problem", title: messageOf(error, W.problemSave) };
 			moveFocus("status");
 		} finally {
 			toggling.value = undefined;
+		}
+	};
+
+	const setPersonName = (name: string): void => {
+		personRequest = undefined;
+		personForm.value = { name };
+	};
+
+	const addPerson = async (): Promise<void> => {
+		const data = dataOf();
+		const current = personForm.value;
+		if (data === undefined || saving.value) return;
+		personRequest ??= makeRequestId();
+		saving.value = true;
+		notice.value = { kind: "working", title: W.saving };
+		try {
+			const result = await source.saveChristmasEntry({
+				requestId: personRequest,
+				year: data.year,
+				entry: { list: "person", name: current.name },
+			});
+			personRequest = undefined;
+			if (result.kind === "refused") {
+				batch(() => {
+					personForm.value = { name: current.name, error: result.errors.name ?? W.problemSave };
+					notice.value = undefined;
+				});
+				moveFocus("field:person");
+				return;
+			}
+			batch(() => {
+				if (result.kind === "saved") {
+					personForm.value = { name: "" };
+					// Show everyone, or a filtered list would hide the new person.
+					person.value = "";
+				}
+				notice.value =
+					result.kind === "saved"
+						? { kind: "saved", title: W.personAdded }
+						: { kind: "refused", title: result.message };
+			});
+			await refresh();
+			moveFocus("status");
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemSave) };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+	};
+
+	/** Removes a person with no gifts (after the in-page "are you sure"). */
+	const removePerson = async (id: string): Promise<void> => {
+		const data = dataOf();
+		const basis = page()?.groups.find((g) => g.person?.id === id)?.person?.basis;
+		if (data === undefined || basis === undefined || removing.value !== undefined) return;
+		const requestId = removeRequest?.id === id ? removeRequest.requestId : makeRequestId();
+		removeRequest = { id, requestId };
+		removing.value = id;
+		notice.value = { kind: "working", title: W.removing };
+		try {
+			const result = await source.removeChristmasEntry(id, {
+				requestId,
+				list: "person",
+				year: data.year,
+				basis,
+			});
+			removeRequest = undefined;
+			batch(() => {
+				confirmingRemove.value = undefined;
+				if (result.kind === "removed") person.value = "";
+				notice.value =
+					result.kind === "removed"
+						? { kind: "saved", title: W.removed }
+						: { kind: "refused", title: result.message };
+			});
+			await refresh();
+			moveFocus("status");
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemRemove) };
+			moveFocus("status");
+		} finally {
+			removing.value = undefined;
 		}
 	};
 
@@ -464,10 +589,18 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 		openAdd,
 		openEdit,
 		cancel,
+		tab,
+		person,
+		personForm,
+		pickTab,
+		pickPerson,
+		setPersonName,
+		addPerson,
+		removePerson,
 		setField,
 		goToField,
 		save,
-		toggleBought,
+		tick,
 		askRemove,
 		cancelRemove,
 		remove,
