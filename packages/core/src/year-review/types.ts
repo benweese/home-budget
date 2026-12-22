@@ -32,6 +32,8 @@ export const RUNWAY_MIN_DAYS = 7;
 export const TAKE_HOME_MIN_CENTS = 20_000;
 /** Rows in the top-merchants list. */
 export const YEAR_TOP_MERCHANTS = 10;
+/** The most reasons named for money pulled from savings; the rest are one "other" figure. */
+export const YEAR_TOP_SAVINGS_REASONS = 8;
 /** Envelopes the true hourly cost names besides the total. */
 export const HOURLY_TOP_ENVELOPES = 5;
 /** Weeks in each of the cheapest and costliest groups. */
@@ -131,6 +133,33 @@ export interface YearMerchants {
 	/** Notes with no words in them ("No name"): counted, not ranked. */
 	readonly unnamedCents: number;
 	readonly unnamedCount: number;
+}
+
+export interface YearSavingsReasonRow {
+	/** What people wrote, in the spelling first used; reasons that differ only in case or spacing are one row. */
+	readonly reason: string;
+	readonly cents: number;
+	readonly count: number;
+	readonly sharePercent: number;
+}
+
+/**
+ * Money pulled from savings into checking in the period (the "Savings in" lines), by the optional reason written on each. A line the
+ * viewer may not read (another person's Private line) is counted and never named; a line with no reason is counted apart.
+ */
+export interface YearSavingsReasons {
+	/** Biggest first, at most {@link YEAR_TOP_SAVINGS_REASONS}. */
+	readonly rows: readonly YearSavingsReasonRow[];
+	/** Reasons past the top few, added together. */
+	readonly otherCents: number;
+	readonly otherCount: number;
+	readonly noReasonCents: number;
+	readonly noReasonCount: number;
+	readonly privateCents: number;
+	readonly privateCount: number;
+	readonly totalCents: number;
+	readonly count: number;
+	readonly sentence: string;
 }
 
 export interface YearFundRow {
@@ -342,6 +371,7 @@ export interface YearReviewView {
 	readonly byEnvelope: readonly YearEnvelopeRow[];
 	readonly merchants: YearMerchants;
 	readonly funds: YearFunds;
+	readonly savingsReasons: YearSavingsReasons;
 	/** The seven, in {@link YEAR_INSIGHT_IDS} order. */
 	readonly insights: readonly YearInsight[];
 }

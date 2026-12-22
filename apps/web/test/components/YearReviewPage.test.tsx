@@ -319,3 +319,40 @@ test("the gallery's sample is never the mock household", () => {
 		.join(" ");
 	expect(text).not.toMatch(/Graveside|Gomez|Morticia|Addams|Raven/);
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Why money came out of savings
+
+test("the savings reasons section names each reason, the lines with none and the private ones, and is left out when none came out", async () => {
+	const withReasons = (source: DataSource): DataSource => ({
+		...source,
+		getYearReview: async (year) => {
+			const view = await source.getYearReview(year);
+			return {
+				...view,
+				savingsReasons: {
+					rows: [{ reason: "Car repair", cents: 50_000, count: 2, sharePercent: 80 }],
+					otherCents: 3_000,
+					otherCount: 1,
+					noReasonCents: 5_000,
+					noReasonCount: 1,
+					privateCents: 4_000,
+					privateCount: 1,
+					totalCents: 62_000,
+					count: 5,
+					sentence: "$620.00 came out of savings 5 times so far in 2026.",
+				},
+			};
+		},
+	});
+	await open({}, "member", 402, withReasons);
+	await expect.element(page.getByRole("heading", { level: 2, name: W.savingsHeading })).toBeVisible();
+	for (const text of ["Car repair", W.savingsOther, W.savingsNoReason, W.savingsPrivate])
+		await expect.element(page.getByText(text, { exact: true })).toBeVisible();
+	await expect.element(page.getByText("2 times", { exact: true })).toBeVisible();
+});
+
+test("no savings section when nothing came out of savings", async () => {
+	await open({});
+	expect(document.body.textContent).not.toContain(W.savingsHeading);
+});
