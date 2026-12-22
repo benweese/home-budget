@@ -5136,6 +5136,47 @@ describe("Debt management plan (MR-480 to MR-483)", () => {
 	);
 
 	rule(
+		"MR-488",
+		"the plan's rollover order picks where freed money goes: smallest balance first by default, or highest rate first (smaller balance on a tie, then id)",
+		() => {
+			// P owes $10.00 of its $100.00 and frees $90.00. Each of Q, R, S and T is paid $10.00 a month of its own.
+			const p = enrolled("p", "P", 1_000, 0, 10_000);
+			const q = enrolled("q", "Q", 100_000, 1000, 1_000);
+			const r = enrolled("r", "R", 100_000, 2000, 1_000);
+			const s = enrolled("s", "S", 50_000, 500, 1_000);
+			const t = enrolled("t", "T", 30_000, 2000, 1_000);
+			const debts = [p, q, r, s, t];
+			const paidIn = (planRollover?: "smallest_balance" | "highest_rate") => {
+				const m1 = simulatePayoff({
+					today: demoToday,
+					debts,
+					extraCents: 0,
+					...(planRollover === undefined ? {} : { planRollover }),
+				}).plan.steps.at(0);
+				return Object.fromEntries(
+					["p", "q", "r", "s", "t"].map((id) => [id, m1?.payments.find((x) => x.debtId === id)?.paidCents]),
+				);
+			};
+			// Smallest balance first (T owes $300.00, the least): it takes the $90.00. Leaving the order out is the same.
+			expect(paidIn("smallest_balance")).toEqual({ p: 1_000, q: 1_000, r: 1_000, s: 1_000, t: 10_000 });
+			expect(paidIn()).toEqual(paidIn("smallest_balance"));
+			// Highest rate first: R and T share 20%, and the smaller balance (T) wins the tie, so Q, S and R keep their own $10.00.
+			expect(paidIn("highest_rate")).toEqual({ p: 1_000, q: 1_000, r: 1_000, s: 1_000, t: 10_000 });
+			// Without T, the 20% card with the bigger balance beats the smaller 5% one, which smallest balance first would have paid.
+			const without = debts.filter((x) => x.id !== "t");
+			const rateOnly = simulatePayoff({
+				today: demoToday,
+				debts: without,
+				extraCents: 0,
+				planRollover: "highest_rate",
+			});
+			const sizeOnly = simulatePayoff({ today: demoToday, debts: without, extraCents: 0 });
+			expect(rateOnly.plan.steps.at(0)?.payments.find((x) => x.debtId === "r")?.paidCents).toBe(10_000);
+			expect(sizeOnly.plan.steps.at(0)?.payments.find((x) => x.debtId === "s")?.paidCents).toBe(10_000);
+		},
+	);
+
+	rule(
 		"MR-482",
 		"the plan's own date, interest and payment, never since moved by extra money; one debt that never clears makes the plan never",
 		() => {

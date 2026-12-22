@@ -402,6 +402,7 @@ export {
 	debtPlanCheck,
 	PLAN_OWN_BILL_WORDS,
 	planBillWords,
+	PLAN_ROLLOVER_WORDS,
 	planSummary,
 	type DebtPlan,
 	type DebtPlanNameCheck,
@@ -411,6 +412,8 @@ export {
 export {
 	monthsText,
 	PAYOFF_MAX_MONTHS,
+	PLAN_ROLLOVER_ORDERS,
+	type PlanRolloverOrder,
 	simulatePayoff,
 	type PayoffClear,
 	type PayoffInput,

@@ -3,6 +3,8 @@ import {
 	DEBT_KINDS,
 	formatDay,
 	monthsText,
+	PLAN_ROLLOVER_ORDERS,
+	PLAN_ROLLOVER_WORDS,
 	type Debt,
 	type DebtFact,
 	type DebtPlanSection,
@@ -202,6 +204,7 @@ function PlanSectionView({ view, ui }: { view: DebtsPageView; ui: DebtsUi }) {
 						),
 					},
 					{ term: W.planTermBill, value: plan.billText },
+					{ term: W.planTermRollover, value: PLAN_ROLLOVER_WORDS[plan.rolloverOrder].label },
 					...(plan.state === "none"
 						? []
 						: [
@@ -340,6 +343,18 @@ function PlanFormView({ ui }: { ui: DebtsUi }) {
 						error={form.errors.name}
 						onInput={(value) => {
 							ui.onPlanField("name", value);
+						}}
+					/>
+				</div>
+				<div data-debts-focus="field:plan-rollover">
+					<SelectField
+						id={idOf("rollover")}
+						label={W.planRollover}
+						hint={W.planRolloverHint}
+						value={form.rolloverOrder}
+						options={PLAN_ROLLOVER_ORDERS.map((o) => ({ value: o, label: PLAN_ROLLOVER_WORDS[o].label }))}
+						onChange={(value) => {
+							ui.onPlanField("rolloverOrder", value);
 						}}
 					/>
 				</div>
