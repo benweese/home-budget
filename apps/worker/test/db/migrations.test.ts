@@ -139,6 +139,7 @@ describe("the migrations", () => {
 			"reconcile_runs",
 			"planned_costs",
 			"reminders",
+			"christmas_gifts",
 		];
 		const expected = [
 			...history.map((n) => `${n}_no_delete`),
@@ -174,8 +175,16 @@ describe("the migrations", () => {
 			"sale_events_created_fixed",
 			"reminders_created_fixed",
 			"reminders_archived_once",
+			"christmas_gifts_created_fixed",
+			"christmas_gifts_archived_once",
+			"christmas_gifts_closed_insert",
+			"christmas_gifts_closed_update",
+			"christmas_budgets_key_fixed",
+			"christmas_budgets_closed_insert",
+			"christmas_budgets_closed_update",
+			"christmas_seasons_no_update",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(34);
+		expect(history).toHaveLength(37);
 	});
 });

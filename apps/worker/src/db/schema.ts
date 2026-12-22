@@ -22,6 +22,7 @@ import {
 	BOB_ASK_KINDS,
 	BOB_CHANNELS,
 	CADENCE_KINDS,
+	CHRISTMAS_BUYERS,
 	DEBT_KINDS,
 	DEBT_PLAN_STATUSES,
 	DEBT_STATUSES,
@@ -980,6 +981,101 @@ export const plannedCosts = sqliteTable(
 );
 
 /**
+ * Christmas gifts (MR-488 to MR-492): one row per gift on a season's list (`year`). `purchased_on` is set exactly when the gift is
+ * bought; `actual_cents` (the real price) only then. `fund_id` is the fund envelope a Fund gift is paid from. A removed gift, and one
+ * not bought when its season closed, is archived (`archived_at`), never deleted. Its triggers are migration 0054's.
+ */
+export const christmasGifts = sqliteTable(
+	"christmas_gifts",
+	{
+		id: text("id").primaryKey(),
+		year: integer("year").notNull(),
+		recipient: text("recipient").notNull(),
+		item: text("item").notNull(),
+		plannedCents: integer("planned_cents").notNull(),
+		actualCents: integer("actual_cents"),
+		buyer: text("buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>().notNull(),
+		purchasedOn: text("purchased_on"),
+		note: text("note"),
+		fundId: text("fund_id").references(() => envelopes.id),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("christmas_gifts_year", sql`${t.year} BETWEEN 2020 AND 2100`),
+		check("christmas_gifts_recipient", sql`length(trim(${t.recipient})) BETWEEN 1 AND 60`),
+		check("christmas_gifts_item", sql`length(trim(${t.item})) BETWEEN 1 AND 120`),
+		check(
+			"christmas_gifts_planned",
+			sql`${wholeCents(t.plannedCents)} AND ${t.plannedCents} BETWEEN 1 AND 100000000`,
+		),
+		check(
+			"christmas_gifts_actual",
+			sql`${wholeCents(t.actualCents)} AND (${t.actualCents} IS NULL OR ${t.actualCents} BETWEEN 1 AND 100000000)`,
+		),
+		check("christmas_gifts_buyer", oneOf(t.buyer, CHRISTMAS_BUYERS)),
+		check("christmas_gifts_purchased_on", isoDate(t.purchasedOn)),
+		check(
+			"christmas_gifts_actual_needs_purchase",
+			sql`${t.actualCents} IS NULL OR ${t.purchasedOn} IS NOT NULL`,
+		),
+		check("christmas_gifts_note", sql`${t.note} IS NULL OR length(trim(${t.note})) BETWEEN 1 AND 200`),
+		check("christmas_gifts_fund_buyer", sql`${t.fundId} IS NULL OR ${t.buyer} IS 'fund'`),
+		check("christmas_gifts_created_at", isoTimestamp(t.createdAt)),
+		check("christmas_gifts_archived_at", isoTimestamp(t.archivedAt)),
+		index("christmas_gifts_year_idx").on(t.year, t.id),
+	],
+);
+
+/**
+ * A season's budget for one buyer (MR-489): set in place (the audit line keeps who changed it and when), one row per year and buyer.
+ * Rows are never deleted. Its triggers are migration 0054's.
+ */
+export const christmasBudgets = sqliteTable(
+	"christmas_budgets",
+	{
+		year: integer("year").notNull(),
+		buyer: text("buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>().notNull(),
+		cents: integer("cents").notNull(),
+		setBy: text("set_by")
+			.notNull()
+			.references(() => people.id),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.year, t.buyer] }),
+		check("christmas_budgets_year", sql`${t.year} BETWEEN 2020 AND 2100`),
+		check("christmas_budgets_buyer", oneOf(t.buyer, CHRISTMAS_BUYERS)),
+		check("christmas_budgets_cents", sql`${wholeCents(t.cents)} AND ${t.cents} BETWEEN 0 AND 100000000`),
+		check("christmas_budgets_updated_at", isoTimestamp(t.updatedAt)),
+	],
+);
+
+/**
+ * A Christmas season that was closed (MR-491). A season with no row is open. A closed season stays closed: its row is never changed or
+ * deleted (migration 0054's triggers).
+ */
+export const christmasSeasons = sqliteTable(
+	"christmas_seasons",
+	{
+		year: integer("year").primaryKey(),
+		closedOn: text("closed_on").notNull(),
+		closedBy: text("closed_by")
+			.notNull()
+			.references(() => people.id),
+		closedAt: text("closed_at").notNull(),
+	},
+	(t) => [
+		check("christmas_seasons_year", sql`${t.year} BETWEEN 2020 AND 2100`),
+		check("christmas_seasons_closed_on", sql`${t.closedOn} IS NOT NULL AND ${isoDate(t.closedOn)}`),
+		check("christmas_seasons_closed_at", isoTimestamp(t.closedAt)),
+	],
+);
+
+/**
  * Free-form reminders (MR-471 to MR-474): a line of text and a day, shared by the household. `done_at` is when someone ticked it off
  * (null while open), `notified_at` when Bob pinged Discord for it (null until then; a changed day clears it so it pings again), and
  * `archived_at` is a remove. Edited in place, never deleted; whether it is due or overdue is worked out from today, never stored. Its
@@ -1527,6 +1623,9 @@ export const TABLES = [
 	saleEvents,
 	reminders,
 	plannedCosts,
+	christmasSeasons,
+	christmasBudgets,
+	christmasGifts,
 	accounts,
 	reconcileRuns,
 	pullLog,

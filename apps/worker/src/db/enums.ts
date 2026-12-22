@@ -15,6 +15,7 @@ import type {
 	Cadence,
 } from "@home-budget/core";
 import {
+	CHRISTMAS_BUYERS,
 	DEBT_KINDS,
 	MOVEMENT_KINDS,
 	TAX_FORM_KINDS,
@@ -120,3 +121,6 @@ export { TAX_ITEM_STATUSES };
 
 /** What a tax year's return came to (`tax_years.result_kind`, MR-454): fixed in core, the table's CHECK spells out the same words. */
 export { TAX_RESULT_KINDS };
+
+/** Who buys a Christmas gift (`christmas_gifts.buyer`, `christmas_budgets.buyer`, MR-488): fixed in core, the tables' CHECKs spell out the same words. */
+export { CHRISTMAS_BUYERS };

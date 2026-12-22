@@ -44,6 +44,11 @@ import {
 	tagSaveResultSchema,
 	tagsSnapshotSchema,
 	plannedCostsDataSchema,
+	christmasBudgetResultSchema,
+	christmasCloseResultSchema,
+	christmasDataSchema,
+	christmasRemoveResultSchema,
+	christmasSaveResultSchema,
 	plannedRemoveResultSchema,
 	plannedSaveResultSchema,
 	reminderDoneResultSchema,
@@ -156,6 +161,14 @@ import type {
 	CardSaveBody,
 	CardSaveResult,
 	DefinedTagsList,
+	ChristmasBudgetBody,
+	ChristmasBudgetResult,
+	ChristmasCloseBody,
+	ChristmasCloseResult,
+	ChristmasRemoveBody,
+	ChristmasRemoveResult,
+	ChristmasSaveBody,
+	ChristmasSaveResult,
 	PlannedRemoveBody,
 	PlannedRemoveResult,
 	PlannedSaveBody,
@@ -231,6 +244,7 @@ import type {
 	CardsSnapshot,
 	TagsSnapshot,
 	PlannedCostsData,
+	ChristmasData,
 	RemindersData,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
@@ -1077,6 +1091,37 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					}),
 					plannedRemoveResultSchema,
 				),
+			),
+
+		christmas: (year?: number): Promise<ChristmasData> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(`${base}/api/christmas${year === undefined ? "" : `?year=${String(year)}`}`),
+					christmasDataSchema,
+				),
+			),
+
+		saveChristmasGift: (body: ChristmasSaveBody): Promise<ChristmasSaveResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/gifts`, body), christmasSaveResultSchema),
+			),
+
+		removeChristmasGift: (id: string, body: ChristmasRemoveBody): Promise<ChristmasRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/christmas/gifts/${encodeURIComponent(id)}/remove`, body),
+					christmasRemoveResultSchema,
+				),
+			),
+
+		setChristmasBudget: (body: ChristmasBudgetBody): Promise<ChristmasBudgetResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/budgets`, body, "PUT"), christmasBudgetResultSchema),
+			),
+
+		closeChristmasYear: (body: ChristmasCloseBody): Promise<ChristmasCloseResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/close`, body), christmasCloseResultSchema),
 			),
 
 		reminders: (): Promise<RemindersData> =>

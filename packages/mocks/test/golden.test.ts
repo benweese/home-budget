@@ -342,6 +342,13 @@ import {
 	saleEventSpend,
 	saleEventStatus,
 	saleEventsView,
+	christmasPage,
+	christmasBasis,
+	christmasSaveCheck,
+	christmasCloseCheck,
+	christmasBudgetCheck,
+	christmasPurchaseRequest,
+	daysUntilChristmas,
 } from "@home-budget/core";
 import {
 	ALIAS_VARY_NOW,
@@ -384,6 +391,8 @@ import {
 	ownerSettings,
 	partnerSnapshot,
 	plannedCostFixtures,
+	christmasFixtures,
+	christmasGiftFixtures,
 	reminderFixtures,
 	recentSnapshot,
 	redLedgerSnapshot,
@@ -6035,6 +6044,152 @@ describe("the backup fund (MR-400 to MR-402)", () => {
 			expect(lineNoteDecision("   ", "")).toMatchObject({ ok: true, note: "", repeat: true });
 			expect(lineNoteForm(snapshot(true, "Car repair"), "pull")?.value).toBe("Car repair");
 			expect(lineNoteForm(snapshot(false), "pull")?.label).toBe("Your note");
+		},
+	);
+});
+
+describe("Christmas (MR-488 to MR-492)", () => {
+	const page = (
+		scenario: "list" | "empty" | "over" | "closed" = "list",
+		role: "admin" | "member" = "admin",
+	) => christmasPage(christmasFixtures(scenario, role));
+
+	rule(
+		"MR-488",
+		"a gift costs its real price once bought, else its planned price; a form tidies and bounds it",
+		() => {
+			const gifts = christmasGiftFixtures(2026, "list");
+			const crossbow = gifts.find((g) => g.id === "xmas-1");
+			const cloak = gifts.find((g) => g.id === "xmas-2");
+			expect(crossbow).toMatchObject({ plannedCents: 8_000, actualCents: 7_500 });
+			const rows = page().groups.flatMap((g) => g.gifts);
+			expect(rows.find((r) => r.id === "xmas-1")).toMatchObject({ costCents: 7_500, purchased: true });
+			expect(rows.find((r) => r.id === "xmas-3")).toMatchObject({ costCents: 4_000, purchased: true });
+			expect(rows.find((r) => r.id === "xmas-2")).toMatchObject({
+				purchased: false,
+				statusText: "Not bought yet",
+			});
+			expect(cloak).toBeDefined();
+			const today = parseIsoDate("2026-12-03");
+			const request = {
+				year: 2026,
+				recipient: "Pugsley",
+				item: "Dynamite plunger",
+				plannedCents: 3_500,
+				actualCents: null,
+				buyer: "santa" as const,
+				purchasedOn: null,
+				note: null,
+				fundId: null,
+			};
+			expect(
+				christmasSaveCheck({ year: 2026, closed: false, gifts }, new Set(["fester"]), request, today),
+			).toMatchObject({
+				ok: true,
+				plan: { kind: "create" },
+			});
+			expect(
+				christmasSaveCheck(
+					{ year: 2026, closed: false, gifts },
+					new Set(["fester"]),
+					{ ...request, plannedCents: 0 },
+					today,
+				),
+			).toMatchObject({ ok: false, kind: "refused", errors: { planned: "Enter more than $0.00." } });
+			const plunger = gifts.find((g) => g.id === "xmas-4");
+			if (plunger === undefined) throw new Error("no fixture");
+			expect(christmasPurchaseRequest(plunger, true, today)).toMatchObject({ purchasedOn: "2026-12-03" });
+			expect(christmasBasis(plunger)).toContain("Dynamite plunger");
+		},
+	);
+
+	rule("MR-489", "budget against what was bought, by buyer, with over budget said in words", () => {
+		const list = page();
+		expect(list.categories.map((c) => [c.label, c.spentCents, c.text])).toEqual([
+			["Santa", 7_500, "$175.00 left of $250.00"],
+			["Family", 4_000, "$60.00 left of $100.00"],
+			["Fund", 0, "$25.00 left of $25.00"],
+			["Secret Santa", 1_500, "No budget set"],
+		]);
+		expect(list.totals).toMatchObject({
+			budgetCents: 37_500,
+			spentCents: 13_000,
+			text: "$245.00 left of $375.00",
+		});
+		const over = page("over");
+		expect(over.categories.at(0)).toMatchObject({
+			state: "over",
+			text: "Over budget by $15.00 ($165.00 of $150.00)",
+		});
+	});
+
+	rule(
+		"MR-490",
+		"days till Christmas on the household's date, across the new year and a leap day; gifts bought of all",
+		() => {
+			expect(daysUntilChristmas(parseIsoDate("2026-12-03"))).toBe(22);
+			expect(page().daysText).toBe("22 days till Christmas");
+			expect(page().progressText).toBe("3 of 7 gifts bought");
+			expect(daysUntilChristmas(parseIsoDate("2026-12-26"))).toBe(364);
+			expect(daysUntilChristmas(parseIsoDate("2027-12-26"))).toBe(365);
+			expect(page("closed").daysText).toBeUndefined();
+		},
+	);
+
+	rule("MR-491", "closing keeps bought gifts, archives the rest and makes the year read-only", () => {
+		const gifts = christmasGiftFixtures(2026, "list");
+		const closing = christmasCloseCheck({ year: 2026, closed: false, gifts });
+		expect(closing).toMatchObject({
+			ok: true,
+			keptCount: 3,
+			archivedCount: 4,
+			archiveIds: ["xmas-2", "xmas-4", "xmas-5", "xmas-7"],
+			words: "2026 is wrapped up. 3 gifts bought kept, 4 gifts not bought archived.",
+		});
+		const closed = page("closed");
+		expect(closed).toMatchObject({
+			closed: true,
+			canEdit: false,
+			canClose: false,
+			progressText: "3 of 3 gifts bought",
+		});
+		expect(closed.archived.map((g) => g.item)).toEqual([
+			"Herbal tea tin",
+			"Organ sheet music",
+			"Dynamite plunger",
+			"Black velvet cloak",
+		]);
+		expect(christmasCloseCheck({ year: 2026, closed: true, gifts })).toMatchObject({
+			ok: false,
+			kind: "closed",
+		});
+		expect(christmasBudgetCheck({ year: 2026, closed: true }, [], "santa", 100)).toMatchObject({
+			kind: "closed",
+		});
+	});
+
+	rule(
+		"MR-492",
+		"both people edit an open year; only the admin closes it; a stale or gone gift writes nothing",
+		() => {
+			expect(page("list", "admin")).toMatchObject({ canEdit: true, canClose: true });
+			expect(page("list", "member")).toMatchObject({ canEdit: true, canClose: false });
+			const gifts = christmasGiftFixtures(2026, "list");
+			const first = gifts.at(0);
+			if (first === undefined) throw new Error("no fixture");
+			const today = parseIsoDate("2026-12-03");
+			const edit = { ...christmasPurchaseRequest(first, true, today), plannedCents: 9_000 };
+			const open = { year: 2026, closed: false, gifts };
+			expect(christmasSaveCheck(open, new Set(), edit, today)).toMatchObject({
+				ok: true,
+				plan: { kind: "edit" },
+			});
+			expect(christmasSaveCheck(open, new Set(), { ...edit, basis: "old" }, today)).toMatchObject({
+				kind: "stale",
+			});
+			expect(christmasSaveCheck(open, new Set(), { ...edit, id: "nope" }, today)).toMatchObject({
+				kind: "gone",
+			});
 		},
 	);
 });

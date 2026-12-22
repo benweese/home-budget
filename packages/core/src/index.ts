@@ -2150,3 +2150,4 @@ export {
 	type RemindersData,
 	type RemindersPage,
 } from "./reminders.ts";
+export * from "./christmas.ts";

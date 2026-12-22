@@ -173,6 +173,7 @@ import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelo
 import { createMockDebts, type MockDebts } from "./mock-debts.ts";
 import { createMockTaxes, type MockTaxes } from "./mock-taxes.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
+import { createMockChristmas } from "./mock-christmas.ts";
 import { createMockPlanned } from "./mock-planned.ts";
 import { createMockReminders } from "./mock-reminders.ts";
 import { createMockBorrow } from "./mock-borrow.ts";
@@ -493,6 +494,14 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		clock,
 		days,
 		snapshot: () => read(),
+		fail: () => (broken ? unreachable() : undefined),
+	});
+
+	/** The Christmas season (MR-488): gifts and budgets in memory, checked by core like the Worker does. */
+	const christmasMock = createMockChristmas({
+		role,
+		start: options.christmas,
+		clock,
 		fail: () => (broken ? unreachable() : undefined),
 	});
 
@@ -1350,6 +1359,11 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		savePlannedCost: (body) => planned.savePlannedCost(body),
 		removePlannedCost: (id, body) => planned.removePlannedCost(id, body),
 		allPlanned: () => planned.allPlanned(),
+		christmas: (year) => christmasMock.christmas(year),
+		saveChristmasGift: (body) => christmasMock.saveChristmasGift(body),
+		removeChristmasGift: (id, body) => christmasMock.removeChristmasGift(id, body),
+		setChristmasBudget: (body) => christmasMock.setChristmasBudget(body),
+		closeChristmasYear: (body) => christmasMock.closeChristmasYear(body),
 		reminders: () => reminders.reminders(),
 		saveReminder: (body) => reminders.saveReminder(body),
 		setReminderDone: (id, body) => reminders.setReminderDone(id, body),

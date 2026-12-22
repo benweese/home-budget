@@ -27,3 +27,4 @@ export * from "./debts.ts";
 export * from "./sale-events.ts";
 export * from "./recap.ts";
 export * from "./tax.ts";
+export * from "./christmas.ts";

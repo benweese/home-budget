@@ -218,6 +218,8 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/bob/proposals/:id/cancel",
 			"POST /api/bob/proposals/:id/confirm",
 			"POST /api/bug-report",
+			"POST /api/christmas/gifts",
+			"POST /api/christmas/gifts/:id/remove",
 			"POST /api/entries",
 			"POST /api/entries/:id/undo",
 			"POST /api/envelope-editor",
@@ -245,6 +247,7 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/reminders/:id/done",
 			"POST /api/reminders/:id/remove",
 			"PUT /api/account",
+			"PUT /api/christmas/budgets",
 			"PUT /api/dashboard/layout",
 		]);
 		for (const route of pageWrites) {

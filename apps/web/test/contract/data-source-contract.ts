@@ -25,6 +25,8 @@ import {
 	PLAN_GONE_WORDS,
 	type DebtInput,
 	plannedBasis,
+	christmasBasis,
+	type ChristmasGift,
 	reminderBasis,
 	type Reminder,
 	type PlannedCost,
@@ -35,7 +37,7 @@ import {
 	movableOrder,
 	WEEKLY_LOCKED,
 } from "@home-budget/core";
-import type { PlannedSaveBody, ReminderSaveBody } from "@home-budget/core/wire";
+import type { ChristmasSaveBody, PlannedSaveBody, ReminderSaveBody } from "@home-budget/core/wire";
 import {
 	dashboardSnapshotSchema,
 	debtsResponseSchema,
@@ -4095,6 +4097,190 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("the Christmas page: both people keep a gift list, the admin closes a year (MR-488 to MR-492)", () => {
+			let n = 0;
+			const requestId = (): string => `contract-xmas-${unique("x")}-${String(++n)}`;
+			const save = (source: DataSource, over: Partial<ChristmasSaveBody> = {}) =>
+				source.saveChristmasGift({
+					requestId: requestId(),
+					year: 2026,
+					recipient: "Wednesday",
+					item: unique("Crossbow kit"),
+					plannedCents: 8_000,
+					actualCents: null,
+					buyer: "santa",
+					purchasedOn: null,
+					note: null,
+					fundId: null,
+					...over,
+				});
+			const added = async (source: DataSource, over: Partial<ChristmasSaveBody> = {}) => {
+				const answer = await save(source, over);
+				if (answer.kind !== "saved") throw new Error(`not saved: ${JSON.stringify(answer)}`);
+				const found = (await source.christmas(over.year ?? 2026)).gifts.find((g) => g.id === answer.id);
+				if (found === undefined) throw new Error("not listed");
+				return found;
+			};
+			const edit = (g: ChristmasGift, over: Partial<ChristmasSaveBody> = {}): ChristmasSaveBody => ({
+				requestId: requestId(),
+				id: g.id,
+				basis: christmasBasis(g),
+				year: g.year,
+				recipient: g.recipient,
+				item: g.item,
+				plannedCents: g.plannedCents,
+				actualCents: g.actualCents ?? null,
+				buyer: g.buyer,
+				purchasedOn: g.purchasedOn ?? null,
+				note: g.note ?? null,
+				fundId: g.fundId ?? null,
+				...over,
+			});
+
+			it("reads the next Christmas by default, for both people, with the role", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const mine = await added(source);
+					const read = await source.christmas();
+					expect(read.year).toBe(2026);
+					expect(read.viewerRole).toBe(who === "gomez" ? "admin" : "member");
+					expect(read.gifts.find((g) => g.id === mine.id)).toEqual(mine);
+					expect(read.years).toContain(2026);
+					expect((await source.christmas(2026)).gifts.find((g) => g.id === mine.id)).toEqual(mine);
+				}
+			});
+
+			it("refuses a mistake with core's words and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.christmas()).gifts.length;
+				expect(await save(source, { recipient: " ", plannedCents: 0 })).toMatchObject({
+					kind: "refused",
+					first: "recipient",
+				});
+				expect((await source.christmas()).gifts.length).toBe(before);
+			});
+
+			it("a change from a page that is out of date is stale, a gift that isn't there is gone, no change writes nothing", async () => {
+				const source = await world.open("morticia");
+				const gift = await added(source);
+				expect(await source.saveChristmasGift(edit(gift, { plannedCents: 9_000 }))).toMatchObject({
+					kind: "saved",
+					change: "edited",
+				});
+				expect(await source.saveChristmasGift(edit(gift, { plannedCents: 1_000 }))).toMatchObject({
+					kind: "stale",
+				});
+				const fresh = (await source.christmas()).gifts.find((g) => g.id === gift.id);
+				if (fresh === undefined) throw new Error("not listed");
+				expect(fresh.plannedCents).toBe(9_000);
+				expect(await source.saveChristmasGift(edit(fresh))).toMatchObject({ kind: "saved", change: "same" });
+				expect(await source.saveChristmasGift(edit(fresh, { id: "xmas-nope" }))).toMatchObject({
+					kind: "gone",
+				});
+			});
+
+			it("marks a gift bought and the price counts only while it is bought", async () => {
+				const source = await world.open("gomez");
+				const gift = await added(source);
+				expect(
+					await source.saveChristmasGift(
+						edit(gift, { purchasedOn: parseIsoDate("2026-12-02"), actualCents: 7_000 }),
+					),
+				).toMatchObject({ change: "edited" });
+				const bought = (await source.christmas()).gifts.find((g) => g.id === gift.id);
+				expect(bought).toMatchObject({ purchasedOn: "2026-12-02", actualCents: 7_000 });
+			});
+
+			it("a repeat of one press writes once; the same id for another request is a 409", async () => {
+				const source = await world.open("gomez");
+				const body = {
+					requestId: requestId(),
+					year: 2026,
+					recipient: "Pugsley",
+					item: unique("Chess set"),
+					plannedCents: 4_000,
+					actualCents: null,
+					buyer: "family" as const,
+					purchasedOn: null,
+					note: null,
+					fundId: null,
+				};
+				const first = await source.saveChristmasGift(body);
+				const rows = (await source.christmas()).gifts.length;
+				expect(await source.saveChristmasGift(body)).toEqual(first);
+				expect((await source.christmas()).gifts.length).toBe(rows);
+				const other = await source.saveChristmasGift({ ...body, item: "Other" }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(other).toBeInstanceOf(DataSourceError);
+				if (other instanceof DataSourceError) expect(other.status).toBe(409);
+			});
+
+			it("removing archives: the gift stays, marked archived, and a second remove is gone", async () => {
+				const source = await world.open("morticia");
+				const gift = await added(source);
+				const body = { requestId: requestId(), year: 2026, basis: christmasBasis(gift) };
+				expect(await source.removeChristmasGift(gift.id, body)).toEqual({ kind: "removed" });
+				expect((await source.christmas()).gifts.find((g) => g.id === gift.id)?.archived).toBe(true);
+				expect(await source.removeChristmasGift(gift.id, { ...body, requestId: requestId() })).toMatchObject({
+					kind: "gone",
+				});
+				expect(
+					await source.removeChristmasGift("xmas-nope", { ...body, requestId: requestId() }),
+				).toMatchObject({ kind: "gone" });
+			});
+
+			it("sets a budget, says when it is the same, and keeps one per buyer", async () => {
+				const source = await world.open("morticia");
+				const set = (cents: number) =>
+					source.setChristmasBudget({ requestId: requestId(), year: 2029, buyer: "family", cents });
+				expect(await set(12_300)).toEqual({ kind: "saved", same: false });
+				expect(await set(12_300)).toEqual({ kind: "saved", same: true });
+				expect(await set(0)).toEqual({ kind: "saved", same: false });
+				const budgets = (await source.christmas(2029)).budgets.filter((b) => b.buyer === "family");
+				expect(budgets).toEqual([{ buyer: "family", cents: 0 }]);
+				expect(await set(100_000_001)).toMatchObject({ kind: "refused" });
+			});
+
+			it("only the admin closes a year; bought gifts stay, the rest are archived, and it turns read-only", async () => {
+				const member = await world.open("morticia");
+				const admin = await world.open("gomez");
+				const year = 2030;
+				const bought = await added(admin, { year, purchasedOn: parseIsoDate("2026-12-01") });
+				const waiting = await added(admin, { year });
+				const refusal: unknown = await member.closeChristmasYear({ requestId: requestId(), year }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(refusal).toBeInstanceOf(DataSourceError);
+				if (refusal instanceof DataSourceError) expect(refusal.status).toBe(403);
+				const closed = await admin.closeChristmasYear({ requestId: requestId(), year });
+				expect(closed).toMatchObject({ kind: "closed", keptCount: 1, archivedCount: 1 });
+				const read = await admin.christmas(year);
+				expect(read.closedOn).toBeDefined();
+				expect(read.gifts.find((g) => g.id === bought.id)?.archived).toBe(false);
+				expect(read.gifts.find((g) => g.id === waiting.id)?.archived).toBe(true);
+				expect(await admin.closeChristmasYear({ requestId: requestId(), year })).toMatchObject({
+					kind: "already",
+				});
+				expect(await save(admin, { year })).toMatchObject({ kind: "closed" });
+				expect(await admin.saveChristmasGift(edit(bought, { plannedCents: 1 }))).toMatchObject({
+					kind: "closed",
+				});
+				expect(
+					await admin.removeChristmasGift(bought.id, {
+						requestId: requestId(),
+						year,
+						basis: christmasBasis(bought),
+					}),
+				).toMatchObject({ kind: "closed" });
+				expect(
+					await admin.setChristmasBudget({ requestId: requestId(), year, buyer: "santa", cents: 5 }),
+				).toMatchObject({ kind: "closed" });
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -4111,6 +4297,22 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						source.addCharge({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					saveNote: () => source.saveNote({ entryId: "pay-1", amountCents: -1, text: "x" }),
 					undo: () => source.undo("entry-x", requestId()),
+					christmas: () => source.christmas(),
+					saveChristmasGift: () =>
+						source.saveChristmasGift({
+							requestId: requestId(),
+							year: 2026,
+							recipient: "Wednesday",
+							item: "x",
+							plannedCents: 100,
+							actualCents: null,
+							buyer: "santa",
+							purchasedOn: null,
+							note: null,
+							fundId: null,
+						}),
+					setChristmasBudget: () =>
+						source.setChristmasBudget({ requestId: requestId(), year: 2026, buyer: "santa", cents: 1 }),
 					flagsSnapshot: () => source.flagsSnapshot(),
 					dismissFlag: () => source.dismissFlag("flag-big-charge-zzzzzzzzzzz", requestId()),
 					undoDismissFlag: () => source.undoDismissFlag("flag-big-charge-zzzzzzzzzzz", requestId()),

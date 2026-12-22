@@ -100,16 +100,19 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### Matching words
 
-| Table             | What it holds                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `aliases`         | Words that pick out a merchant, with its usual envelope and owner.                                                                   |
-| `money_movements` | Words that mean a kind of money movement (the kinds themselves are fixed in code).                                                   |
-| `cards`           | A card's last four digits and whose it is, with dates.                                                                               |
-| `tags`            | The defined tag list: a name, a label and a note for each, and when it was archived.                                                 |
-| `reminders`       | Free-form reminders: text, a day, when it was ticked off, when Bob pinged Discord, who added it, and when it was removed (archived). |
-| `planned_costs`   | Costs the household plans for: a name, an amount, a day or an event, need or want, who added it, and when it was removed (archived). |
-| `sale_events`     | A one-off sale: name, word, first and last day (both included) and budget in cents.                                                  |
-| `accounts`        | Which bank account is checking, savings or the trust, and the bank's last balances.                                                  |
+| Table               | What it holds                                                                                                                                                                                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aliases`           | Words that pick out a merchant, with its usual envelope and owner.                                                                                                                                                                                                               |
+| `money_movements`   | Words that mean a kind of money movement (the kinds themselves are fixed in code).                                                                                                                                                                                               |
+| `cards`             | A card's last four digits and whose it is, with dates.                                                                                                                                                                                                                           |
+| `tags`              | The defined tag list: a name, a label and a note for each, and when it was archived.                                                                                                                                                                                             |
+| `reminders`         | Free-form reminders: text, a day, when it was ticked off, when Bob pinged Discord, who added it, and when it was removed (archived).                                                                                                                                             |
+| `planned_costs`     | Costs the household plans for: a name, an amount, a day or an event, need or want, who added it, and when it was removed (archived).                                                                                                                                             |
+| `christmas_gifts`   | One gift on a Christmas list: the year, recipient, item, planned price, buyer (Santa, Family, Fund or Secret Santa), the day it was bought and its real price, a note, the fund envelope a Fund gift is paid from, who added it, and when it was removed or archived (archived). |
+| `christmas_budgets` | A year's budget for one buyer (one row per year and buyer, set in place), who set it and when.                                                                                                                                                                                   |
+| `christmas_seasons` | A Christmas year that was closed: the day, and who. A year with no row is open; a closed year stays closed.                                                                                                                                                                      |
+| `sale_events`       | A one-off sale: name, word, first and last day (both included) and budget in cents.                                                                                                                                                                                              |
+| `accounts`          | Which bank account is checking, savings or the trust, and the bank's last balances.                                                                                                                                                                                              |
 
 ### The bank and what reconcile did
 
