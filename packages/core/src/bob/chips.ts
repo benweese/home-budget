@@ -324,6 +324,42 @@ export const BOB_CHIPS: readonly BobChip[] = [
 		call: { tool: "year_review", insight: "best-and-worst-weeks" },
 	},
 	{
+		id: "taxes-status",
+		label: "How are our taxes coming along?",
+		also: [
+			"How are our taxes going?",
+			"How are the taxes going?",
+			"How are the taxes coming along?",
+			"Where are we on taxes?",
+			"Where are we with taxes?",
+			"What is the status of our taxes?",
+			"Taxes status",
+		],
+		roles: BOTH,
+		call: { tool: "taxes" },
+	},
+	{
+		id: "taxes-forms",
+		label: "Which tax forms are we still missing?",
+		also: [
+			"Which tax forms are missing?",
+			"What tax forms are we missing?",
+			"What tax forms are we still waiting on?",
+			"Which tax forms are we still waiting on?",
+			"What tax forms do we still need?",
+			"Which tax forms do we still need?",
+		],
+		roles: BOTH,
+		call: { tool: "taxes", topic: "forms" },
+	},
+	{
+		id: "taxes-result",
+		label: "Do we get a tax refund?",
+		also: ["Are we getting a tax refund?", "Do we get a refund on our taxes?", "What did our taxes come to?"],
+		roles: BOTH,
+		call: { tool: "taxes", topic: "result" },
+	},
+	{
 		id: "plan-savings",
 		label: "Can you plan savings for something?",
 		also: [

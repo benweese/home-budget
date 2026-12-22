@@ -68,6 +68,7 @@ const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
 		"week_ahead",
 		"explain_low_point",
 		"year_review",
+		"taxes",
 	].includes(spec.name)
 		? { ...spec, roles: ["admin"] }
 		: spec,

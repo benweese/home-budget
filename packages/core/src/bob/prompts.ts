@@ -11,6 +11,7 @@ import { taxPlaceById } from "../sales-tax-places.ts";
 import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import {
 	BOB_TOOL_NAMES,
+	BOB_TAX_TOPICS,
 	BOB_YEAR_TOPICS,
 	type BobAsker,
 	type BobFact,
@@ -61,7 +62,7 @@ export function buildPrompts(
 		"",
 		"Your job right now: pick the one tool that answers the question. Reply with exactly one JSON object and nothing else:",
 		'{"tool": "<tool name>", "args": {...}}   (leave "args" out when the tool has no arguments)',
-		'If no tool fits, or the question is about tax, investing or anything else, reply {"tool": "none"}.',
+		'If no tool fits, or the question is about tax advice, investing or anything else, reply {"tool": "none"}.',
 		"",
 		"Tools:",
 		...tools.map(toolLine),
@@ -229,6 +230,14 @@ function yearReviewCall(args: Record<string, unknown>): BobToolCall | undefined 
 	return { tool: "year_review", ...(found === undefined ? {} : { insight: found }) };
 }
 
+function taxesCall(args: Record<string, unknown>): BobToolCall | undefined {
+	if (!hasOnly(args, ["topic"])) return undefined;
+	const topic = args["topic"];
+	const found = BOB_TAX_TOPICS.find((candidate) => candidate === topic);
+	if (topic !== undefined && found === undefined) return undefined;
+	return { tool: "taxes", ...(found === undefined ? {} : { topic: found }) };
+}
+
 /**
  * Reads the model's tool pick. Strict about what it accepts: one JSON object with a known tool and exactly that tool's
  * arguments, nothing extra; tolerant only of a code fence, a thinking block and a sentence around the object. A tool the
@@ -261,6 +270,10 @@ export function parseToolCall(
 	}
 	if (tool === "year_review") {
 		const call = yearReviewCall(args);
+		return call === undefined ? { ok: false, reason: "bad-args", tool } : { ok: true, call };
+	}
+	if (tool === "taxes") {
+		const call = taxesCall(args);
 		return call === undefined ? { ok: false, reason: "bad-args", tool } : { ok: true, call };
 	}
 	if (Object.keys(args).length > 0) return { ok: false, reason: "bad-args", tool };

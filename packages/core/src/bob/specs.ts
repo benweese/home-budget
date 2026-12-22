@@ -5,7 +5,7 @@
 
 import { FLAG_RULES } from "../flags/types.ts";
 import { TAX_PLACES } from "../sales-tax-places.ts";
-import { BOB_YEAR_TOPICS, type BobNeed, type BobRole, type BobToolName } from "./types.ts";
+import { BOB_TAX_TOPICS, BOB_YEAR_TOPICS, type BobNeed, type BobRole, type BobToolName } from "./types.ts";
 
 export interface BobToolSpec {
 	readonly name: BobToolName;
@@ -125,6 +125,16 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 		roles: BOTH,
 		need: "year_review",
 		// Each sentence is made by core from the household's own figures (store names come from bank lines), so no model rewords them.
+		explain: false,
+	},
+	{
+		name: "taxes",
+		summary:
+			"The Taxes page: how this year's tax forms are coming along, which forms are still missing, what the return came to (a refund or an amount owed) and the tax reminders. Never the numbers on a form.",
+		args: `"topic": one of ${BOB_TAX_TOPICS.join(", ")}, only if the question names one; left out it is the year in a few lines`,
+		roles: BOTH,
+		need: "taxes",
+		// A form's name is typed by the household (an employer, a lender), so no model rewords these sentences.
 		explain: false,
 	},
 ];

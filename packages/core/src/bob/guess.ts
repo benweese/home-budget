@@ -39,6 +39,12 @@ const FUNDS = /\bfunds?\b/i;
 const INSIGHTS = /\b(?:insights?|where (?:is|does) (?:the|our|my) money (?:going|go))\b/i;
 const FLAGS = /\b(?:flags?|flagged)\b/i;
 const YEAR_REVIEW = /\byear in review\b/i;
+const TAXES =
+	/\b(?:taxes|tax (?:forms?|returns?|refunds?|appointments?|documents?|docs|reminders?)|w-?2s?|1099s?|1098s?)\b/i;
+const SALES_TAX = /\bsales tax/i;
+const TAX_RESULT = /\b(?:refund|refunds|owe|owed)\b/i;
+const TAX_REMINDERS = /\b(?:reminders?|due|deadline|appointment)\b/i;
+const TAX_FORMS = /\b(?:forms?|documents?|docs|missing|received|waiting|w-?2s?|1099s?|1098s?)\b/i;
 const ENVELOPES = /\b(?:envelopes?|left|remaining|budget|groceries|shopping|eating out)\b/i;
 const SUBSCRIPTIONS = /\b(?:subscriptions?|subscribed)\b/i;
 
@@ -139,6 +145,11 @@ function pick(question: string, envelopeNames: readonly string[]): BobToolCall |
 	}
 	if (amounts.length > 1 && SPEND.test(question)) return undefined;
 	if (YEAR_REVIEW.test(question)) return { tool: "year_review" };
+	if (TAXES.test(question) && !SALES_TAX.test(question)) {
+		if (TAX_RESULT.test(question)) return { tool: "taxes", topic: "result" };
+		if (TAX_REMINDERS.test(question)) return { tool: "taxes", topic: "reminders" };
+		return TAX_FORMS.test(question) ? { tool: "taxes", topic: "forms" } : { tool: "taxes" };
+	}
 	if (FLAGS.test(question)) return WHY.test(question) ? { tool: "explain_flag" } : { tool: "flags" };
 	if (INSIGHTS.test(question)) return { tool: "insights" };
 	if (SUBSCRIPTIONS.test(question)) return { tool: "subscriptions" };
