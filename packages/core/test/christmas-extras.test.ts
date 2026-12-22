@@ -337,3 +337,97 @@ describe("edges (MR-496, MR-520, MR-521)", () => {
 		}
 	});
 });
+
+describe("the lists' exact edges (MR-520, MR-521)", () => {
+	const plan: ChristmasEntry = { list: "plan", day: 19, time: null, what: "Bake cookies", done: false };
+
+	it("starts a new card as not sent and a new plan as not done", () => {
+		expect(christmasEntryBlank("card")).toMatchObject({ sent: false, delivery: "shipping" });
+		expect(christmasEntryBlank("plan")).toMatchObject({ done: false });
+	});
+
+	it("says ok with a plan of 'same' when nothing changed", () => {
+		const request = { id: "t1", basis: christmasEntryBasis(plan), year: 2026, entry: plan };
+		expect(christmasEntrySaveCheck(rows(), request)).toEqual({ ok: true, plan: { kind: "same", id: "t1" } });
+	});
+
+	it("takes exactly 120 characters of a plan and not one more", () => {
+		const form = { list: "plan" as const, day: "1", time: "", done: false };
+		expect(christmasEntryFormCheck({ ...form, what: "x".repeat(120) })).toMatchObject({ ok: true });
+		expect(christmasEntryFormCheck({ ...form, what: "x".repeat(121) })).toMatchObject({ ok: false });
+	});
+
+	it("holds 300 cards, 200 plans and 100 people", () => {
+		const cards = Array.from({ length: 300 }, (_, i) => ({
+			id: `c${String(i)}`,
+			name: "n",
+			delivery: "email" as const,
+		}));
+		const plans = Array.from({ length: 200 }, (_, i) => ({
+			id: `t${String(i)}`,
+			year: 2026,
+			day: 1,
+			what: "x",
+			done: false,
+		}));
+		const people = Array.from({ length: 100 }, (_, i) => ({
+			id: `p${String(i)}`,
+			year: 2026,
+			name: `n${String(i)}`,
+		}));
+		const cases = [
+			[{ cards }, { cards: cards.slice(1) }, card],
+			[{ plans }, { plans: plans.slice(1) }, plan],
+			[{ people }, { people: people.slice(1) }, { list: "person", name: "Lurch" } as const],
+		] as const;
+		for (const [full, room, entry] of cases) {
+			expect(christmasEntrySaveCheck(rows(full), { year: 2026, entry })).toMatchObject({
+				ok: false,
+				kind: "full",
+			});
+			expect(christmasEntrySaveCheck(rows(room), { year: 2026, entry })).toMatchObject({ ok: true });
+		}
+	});
+
+	it("refuses to remove a person who has gifts", () => {
+		const withGift = rows({
+			people: [{ id: "p1", year: 2026, name: "Lurch" }],
+			gifts: [
+				{
+					id: "g1",
+					year: 2026,
+					recipient: "Lurch",
+					item: "Bell",
+					links: [],
+					wrapped: false,
+					sent: false,
+					archived: false,
+				},
+			],
+		});
+		const basis = christmasEntryBasis({ list: "person", name: "Lurch" });
+		expect(christmasEntryRemoveCheck(withGift, { list: "person", id: "p1", basis })).toMatchObject({
+			ok: false,
+			kind: "refused",
+		});
+	});
+
+	it("keeps two cards with one name in a steady order", () => {
+		const view = christmasPage({
+			today,
+			year: 2026,
+			years: [2026],
+			gifts: [],
+			people: [],
+			budgets: [],
+			funds: [],
+			viewerRole: "admin",
+			plans: [],
+			cards: [
+				{ id: "b", name: "Lurch", delivery: "email" },
+				{ id: "a", name: "Lurch", delivery: "email" },
+			],
+		});
+		expect(view.cards.rows.map((r) => r.id)).toEqual(["a", "b"]);
+	});
+});
