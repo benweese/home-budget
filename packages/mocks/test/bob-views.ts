@@ -8,8 +8,17 @@ import {
 	type BobViewed,
 	type FlagsView,
 	type InsightsView,
+	type TaxesPage,
+	taxesPage,
 } from "@home-budget/core";
-import { demoNow, flagsInput, insightsInput, type InsightsScenario } from "../src/index.ts";
+import {
+	demoNow,
+	flagsInput,
+	insightsInput,
+	taxesSnapshot,
+	type InsightsScenario,
+	type TaxesScenario,
+} from "../src/index.ts";
 
 type Who = "gomez" | "morticia";
 
@@ -35,3 +44,16 @@ export const flagsView = (who: string, dismissed: ReadonlySet<string> = new Set(
 	});
 
 export const flagsOf = (who: string): BobViewed<FlagsView> => ({ viewerId: who, view: flagsView(who) });
+
+/** The Taxes page as the Worker hands it to Bob for one person: built from the whole snapshot, the worksheet dropped (no box value reaches Bob). */
+export const taxesOf = (
+	who: Who,
+	scenario: TaxesScenario = "list",
+	today = "2026-12-03",
+): BobViewed<TaxesPage> => ({
+	viewerId: who,
+	view: {
+		...taxesPage(taxesSnapshot(scenario), who === "gomez" ? "admin" : "member", parseIsoDate(today)),
+		worksheet: null,
+	},
+});

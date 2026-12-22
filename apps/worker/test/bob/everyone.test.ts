@@ -73,8 +73,8 @@ const spend = async (asker: BobAsker, question: string, args: string): Promise<s
 /** The tools that are not a chip: the spend check takes an amount; Insights, flags and "why this flag" are asked in words (`flags-insights.test.ts`). */
 const NO_CHIP = ["can_i_spend", "insights", "flags", "explain_flag"] as const;
 
-/** The year in review has its own chips and test (`year-review.test.ts`), so it is left out here. */
-const CHIP_FOR: Record<Exclude<BobToolName, (typeof NO_CHIP)[number] | "year_review">, string> = {
+/** The year in review and the taxes have their own chips and tests (`year-review.test.ts`, `taxes.test.ts`), so they are left out here. */
+const CHIP_FOR: Record<Exclude<BobToolName, (typeof NO_CHIP)[number] | "year_review" | "taxes">, string> = {
 	subscriptions: "subscriptions",
 	balances: "checking-today",
 	explain_low_point: "tightest-day",
