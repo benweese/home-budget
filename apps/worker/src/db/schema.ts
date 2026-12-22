@@ -981,7 +981,7 @@ export const plannedCosts = sqliteTable(
 );
 
 /**
- * Christmas gifts (MR-488 to MR-492): one row per gift on a season's list (`year`). `purchased_on` is set exactly when the gift is
+ * Christmas gifts (MR-491 to MR-495): one row per gift on a season's list (`year`). `purchased_on` is set exactly when the gift is
  * bought; `actual_cents` (the real price) only then. `fund_id` is the fund envelope a Fund gift is paid from. A removed gift, and one
  * not bought when its season closed, is archived (`archived_at`), never deleted. Its triggers are migration 0054's.
  */
@@ -1031,7 +1031,7 @@ export const christmasGifts = sqliteTable(
 );
 
 /**
- * A season's budget for one buyer (MR-489): set in place (the audit line keeps who changed it and when), one row per year and buyer.
+ * A season's budget for one buyer (MR-492): set in place (the audit line keeps who changed it and when), one row per year and buyer.
  * Rows are never deleted. Its triggers are migration 0054's.
  */
 export const christmasBudgets = sqliteTable(
@@ -1055,7 +1055,7 @@ export const christmasBudgets = sqliteTable(
 );
 
 /**
- * A Christmas season that was closed (MR-491). A season with no row is open. A closed season stays closed: its row is never changed or
+ * A Christmas season that was closed (MR-494). A season with no row is open. A closed season stays closed: its row is never changed or
  * deleted (migration 0054's triggers).
  */
 export const christmasSeasons = sqliteTable(

@@ -1,5 +1,5 @@
 /**
- * The Christmas page on the wire (MR-488): what `GET /api/christmas` answers and what the four writes send and answer. The rules are in
+ * The Christmas page on the wire (MR-491): what `GET /api/christmas` answers and what the four writes send and answer. The rules are in
  * `christmas.ts`; a refusal, a stale page, a gift that is gone, a closed year and a full list are answers (200), not errors.
  */
 

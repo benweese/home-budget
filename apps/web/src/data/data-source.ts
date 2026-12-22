@@ -671,7 +671,7 @@ export interface DataSource {
 	/** Removes (archives) one planned cost, with the same answers as a save (`gone`, `stale`, `not yours`) and the same request-id rule. */
 	removePlannedCost(id: string, body: PlannedRemoveBody): Promise<PlannedRemoveResult>;
 	/**
-	 * One Christmas season (both roles, MR-488 to MR-492): its gifts (the ones removed or archived too, marked), the budget for each buyer, the
+	 * One Christmas season (both roles, MR-491 to MR-495): its gifts (the ones removed or archived too, marked), the budget for each buyer, the
 	 * fund envelopes a Fund gift may use, and whether the year is closed. No `year` = the next Christmas.
 	 */
 	christmas(year?: number): Promise<ChristmasData>;

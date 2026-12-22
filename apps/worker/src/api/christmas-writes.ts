@@ -1,5 +1,5 @@
 /**
- * The writes behind the Christmas page (MR-488 to MR-492): a gift saved or removed, a budget set, a season closed. Like
+ * The writes behind the Christmas page (MR-491 to MR-495): a gift saved or removed, a budget set, a season closed. Like
  * `planned-writes.ts`: core decides (`christmasSaveCheck` and the others), this file persists exactly that in one `db.batch`, with an
  * audit line that also keeps the request id, what was asked and the answer, so a repeat of the same request gets the first answer back
  * and writes nothing. Nothing is deleted: a remove sets `archived_at`, a close archives the gifts not bought.

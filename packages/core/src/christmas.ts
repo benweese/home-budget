@@ -1,5 +1,5 @@
 /**
- * Christmas (MR-488 to MR-492): a gift list for each season (a year), what the household meant to spend by buyer and what it has spent,
+ * Christmas (MR-491 to MR-495): a gift list for each season (a year), what the household meant to spend by buyer and what it has spent,
  * the days left and how many gifts are bought. Pure: the rows, today and the viewer come in; nothing is written here. The Worker stores
  * what a check passes (`christmasSaveCheck`, `christmasRemoveCheck`, `christmasBudgetCheck`, `christmasCloseCheck`), and the page draws
  * `christmasPage`.

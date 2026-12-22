@@ -195,7 +195,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/debts", access: "admin", action: "debts" },
 	{ method: "PATCH", path: "/api/debts/:id", access: "admin", action: "debts" },
 	{ method: "POST", path: "/api/debts/:id/paid-off", access: "admin", action: "debts" },
-	// The Christmas page (MR-488 to MR-492): everyone signed in reads and edits an open year's gifts and budgets; closing a year is the admin's. See routes/christmas.ts.
+	// The Christmas page (MR-491 to MR-495): everyone signed in reads and edits an open year's gifts and budgets; closing a year is the admin's. See routes/christmas.ts.
 	{ method: "GET", path: "/api/christmas", access: "any" },
 	{ method: "POST", path: "/api/christmas/gifts", access: "any" },
 	{ method: "POST", path: "/api/christmas/gifts/:id/remove", access: "any" },

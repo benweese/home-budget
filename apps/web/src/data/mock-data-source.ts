@@ -497,7 +497,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		fail: () => (broken ? unreachable() : undefined),
 	});
 
-	/** The Christmas season (MR-488): gifts and budgets in memory, checked by core like the Worker does. */
+	/** The Christmas season (MR-491): gifts and budgets in memory, checked by core like the Worker does. */
 	const christmasMock = createMockChristmas({
 		role,
 		start: options.christmas,

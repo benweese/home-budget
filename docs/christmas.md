@@ -15,8 +15,8 @@ and edit an open year; the admin closes it. In the menu the page is **Christmas*
 
 ## Rules
 
-[MR-488 to MR-492](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-488), budget against what was
-bought (MR-489), the days and gifts bought (MR-490), closing a year (MR-491) and who changes what (MR-492).
+[MR-491 to MR-495](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-491), budget against what was
+bought (MR-492), the days and gifts bought (MR-493), closing a year (MR-494) and who changes what (MR-495).
 
 ## The page
 

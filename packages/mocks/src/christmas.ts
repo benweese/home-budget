@@ -1,5 +1,5 @@
 /**
- * The Christmas season the Addams household keeps (MR-488 to MR-492): a gift list for one year, a budget per buyer and the one fund
+ * The Christmas season the Addams household keeps (MR-491 to MR-495): a gift list for one year, a budget per buyer and the one fund
  * envelope the household has (Uncle Fester's gift). The page shows a season with nothing in it (`empty`), the usual list (`list`), one
  * that went over a budget (`over`) and one that was wrapped up (`closed`). Every name and amount is made up; each call builds a fresh
  * copy and nothing is stored. The people are Gomez (admin) and Morticia (member).

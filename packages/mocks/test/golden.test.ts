@@ -6048,14 +6048,14 @@ describe("the backup fund (MR-400 to MR-402)", () => {
 	);
 });
 
-describe("Christmas (MR-488 to MR-492)", () => {
+describe("Christmas (MR-491 to MR-495)", () => {
 	const page = (
 		scenario: "list" | "empty" | "over" | "closed" = "list",
 		role: "admin" | "member" = "admin",
 	) => christmasPage(christmasFixtures(scenario, role));
 
 	rule(
-		"MR-488",
+		"MR-491",
 		"a gift costs its real price once bought, else its planned price; a form tidies and bounds it",
 		() => {
 			const gifts = christmasGiftFixtures(2026, "list");
@@ -6103,7 +6103,7 @@ describe("Christmas (MR-488 to MR-492)", () => {
 		},
 	);
 
-	rule("MR-489", "budget against what was bought, by buyer, with over budget said in words", () => {
+	rule("MR-492", "budget against what was bought, by buyer, with over budget said in words", () => {
 		const list = page();
 		expect(list.categories.map((c) => [c.label, c.spentCents, c.text])).toEqual([
 			["Santa", 7_500, "$175.00 left of $250.00"],
@@ -6124,7 +6124,7 @@ describe("Christmas (MR-488 to MR-492)", () => {
 	});
 
 	rule(
-		"MR-490",
+		"MR-493",
 		"days till Christmas on the household's date, across the new year and a leap day; gifts bought of all",
 		() => {
 			expect(daysUntilChristmas(parseIsoDate("2026-12-03"))).toBe(22);
@@ -6136,7 +6136,7 @@ describe("Christmas (MR-488 to MR-492)", () => {
 		},
 	);
 
-	rule("MR-491", "closing keeps bought gifts, archives the rest and makes the year read-only", () => {
+	rule("MR-494", "closing keeps bought gifts, archives the rest and makes the year read-only", () => {
 		const gifts = christmasGiftFixtures(2026, "list");
 		const closing = christmasCloseCheck({ year: 2026, closed: false, gifts });
 		expect(closing).toMatchObject({
@@ -6169,7 +6169,7 @@ describe("Christmas (MR-488 to MR-492)", () => {
 	});
 
 	rule(
-		"MR-492",
+		"MR-495",
 		"both people edit an open year; only the admin closes it; a stale or gone gift writes nothing",
 		() => {
 			expect(page("list", "admin")).toMatchObject({ canEdit: true, canClose: true });

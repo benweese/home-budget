@@ -1,5 +1,5 @@
 /**
- * What the Christmas page reads (MR-488 to MR-492): one season's gifts, budgets and whether it is closed, with the fund envelopes the
+ * What the Christmas page reads (MR-491 to MR-495): one season's gifts, budgets and whether it is closed, with the fund envelopes the
  * viewer may pick. The money maths is core's (`christmasPage`); this file only reads rows. A fund envelope another person made private is
  * read through `privacyFor`, like every other view that carries an envelope: its id is opaque and its name is "Private".
  */

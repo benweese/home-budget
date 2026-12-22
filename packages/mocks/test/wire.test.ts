@@ -1971,7 +1971,7 @@ describe("the Reminders page on the wire (MR-471 to MR-474)", () => {
 	});
 });
 
-describe("the Christmas page on the wire (MR-488 to MR-492)", () => {
+describe("the Christmas page on the wire (MR-491 to MR-495)", () => {
 	it("every season's data survives JSON unchanged", () => {
 		for (const scenario of ["list", "empty", "over", "closed"] as const) {
 			const data = christmasFixtures(scenario, "member");
