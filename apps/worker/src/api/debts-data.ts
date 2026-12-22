@@ -43,6 +43,7 @@ export const planOfRow = (row: PlanRow): DebtPlan => ({
 	name: row.name,
 	status: row.status,
 	billLinked: row.recurringId !== null,
+	rolloverOrder: row.rolloverOrder,
 	...(row.endedAt === null ? {} : { endedAt: parseIsoDate(row.endedAt) }),
 });
 

@@ -17,6 +17,7 @@ import {
 	type DebtInput,
 	type PromoReminder,
 } from "./debts.ts";
+import { PLAN_ROLLOVER_ORDERS } from "./debts-payoff.ts";
 import type { DebtsSnapshot } from "./debts-page.ts";
 import type {
 	PayoffClear,
@@ -64,6 +65,7 @@ export const debtPlanSchema: z.ZodType<DebtPlan> = z.object({
 	name: z.string().min(1).max(DEBT_PLAN_NAME_MAX),
 	status: z.enum(["active", "ended"]),
 	endedAt: opt(day),
+	rolloverOrder: opt(z.enum(PLAN_ROLLOVER_ORDERS)),
 	billLinked: z.boolean(),
 });
 
