@@ -67,6 +67,7 @@ import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
 import { yearReviewStates } from "./gallery-year-review.tsx";
 import { recapStates } from "./gallery-recap.tsx";
+import { breakdownStates } from "./gallery-breakdown.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
@@ -2247,6 +2248,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						yet, loading and an error with Try again.
 					</p>
 					{yearReviewStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-breakdown") && (
+				<section class="gallery-section" aria-labelledby="g-breakdown">
+					<h2 id="g-breakdown">Spending breakdown page states</h2>
+					<p>
+						The page that turns one fund or one tag into a PDF to send: nothing picked, a fund with its lines,
+						a tag with money that came back and notes, a PDF ready to download or share, a pick that is gone,
+						days the wrong way round, loading and an error with Try again.
+					</p>
+					{breakdownStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

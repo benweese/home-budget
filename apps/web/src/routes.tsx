@@ -21,6 +21,7 @@ import { CardsPage } from "./pages/cards/CardsPage.tsx";
 import { TagsPage } from "./pages/tags/TagsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { BobPage } from "./pages/bob/BobPage.tsx";
+import { BreakdownPage } from "./pages/breakdown/BreakdownPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
 import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
@@ -523,6 +524,23 @@ export function YearReviewRoute({ load = getDataSource }: { load?: () => Promise
 	);
 }
 
+/** The Spending breakdown once its data source is ready (or "Loading…" / an error with Try again until then). */
+export function BreakdownRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <BreakdownPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Spending breakdown</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Report a problem: both people use it; it needs no role. It reads the page the person came from, to prefill which page it was about. */
 export function ReportRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -901,6 +919,14 @@ export const routes: readonly Route[] = [
 		about:
 			"How last month went against the average of the six before it, by envelope and store, and who spent it.",
 		render: () => <RecapRoute />,
+	},
+	{
+		path: PATHS.breakdown,
+		title: "Spending breakdown",
+		nav: "Spending breakdown",
+		home: "account",
+		about: "One fund's or one tag's spending as a PDF, to email or hand to someone.",
+		render: () => <BreakdownRoute />,
 	},
 	{
 		path: PATHS.report,

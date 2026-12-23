@@ -3938,6 +3938,15 @@ interactions.push(
 		},
 	},
 	...ledgerSearches(),
+	{
+		name: "breakdown: a fund picked and its PDF made",
+		path: "breakdown",
+		run: async (p) => {
+			await p.getByLabel("What is it for?").selectOption("fund:fester");
+			await p.getByRole("button", { name: "Make the PDF" }).click();
+			await p.getByRole("link", { name: "Download the PDF" }).waitFor({ timeout: 10_000 });
+		},
+	},
 );
 
 // An open Menu panel is laid over the page, so it partly covers whatever sits under it, and axe's target-size rule reads that

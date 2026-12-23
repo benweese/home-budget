@@ -126,7 +126,7 @@ export function editDistance(a: string, b: string, max: number): number {
 const lookAlikeLimit = (known: string): number => (known.length < 8 ? 1 : 2);
 
 /** An amount typed after `:` (`62`, `12.50`, `$12.5`) in whole cents, or undefined when it isn't one. */
-function partCents(part: string): number | undefined {
+export function partCents(part: string): number | undefined {
 	// eslint-disable-next-line security/detect-unsafe-regex -- anchored and bounded; runs on one short tag
 	const match = /^:\$?(\d{1,9})(?:\.(\d{1,2}))?$/.exec(part);
 	if (!match) return undefined;

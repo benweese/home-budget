@@ -43,6 +43,8 @@ import {
 	partnerMove,
 	partnerSaveNote,
 	redactLedgerFor,
+	breakdownPage,
+	type BreakdownQuery,
 	parseReconcileItemId,
 	planReconcileAction,
 	UNDO_MESSAGES,
@@ -1081,6 +1083,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		searchLedger: (query: LedgerSearchQuery) => (broken ? unreachable() : bulk.search(query)),
 		findLedgerLines: (query: LedgerFindQuery) =>
 			broken ? unreachable() : Promise.resolve(searchLedger(readLedger(), query, clock)),
+		breakdown: (query: BreakdownQuery = {}) =>
+			broken ? unreachable() : Promise.resolve(breakdownPage(readLedger(), clock, query)),
 		bulkFixEnvelopes: (request: BulkFixRequest) => (broken ? unreachable() : bulk.fix(request)),
 		undoBulkFix: (request: BulkUndoRequest) => (broken ? unreachable() : bulk.undo(request)),
 		reorderLedgerDay: (request: ReorderDayRequest): Promise<ReorderDayResult> => {
