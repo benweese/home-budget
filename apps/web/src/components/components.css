@@ -108,6 +108,11 @@
 	resize: vertical;
 	line-height: 1.4;
 }
+/* A file picker's own button: at the largest text "Choose File" wraps rather than be cut off. */
+.hb-input[type="file"]::file-selector-button {
+	max-width: 100%;
+	white-space: normal;
+}
 /* Read-only: dashed, so it doesn't depend on colour alone. */
 .hb-input[readonly] {
 	border-style: dashed;
@@ -123,12 +128,16 @@
 .hb-error:not(:empty) {
 	margin-top: var(--hb-space-1);
 }
+/* The words flow round the icon rather than sit in a column beside it: at the largest text a long word then gets the
+   whole width of the field, and only a word wider than that breaks. */
 .hb-error-text {
-	display: inline-flex;
-	gap: var(--hb-space-2);
-	align-items: baseline;
+	display: block;
+	overflow-wrap: anywhere;
 	color: var(--hb-color-bad);
 	font-weight: 700;
+}
+.hb-error-text .hb-icon {
+	margin-inline-end: var(--hb-space-2);
 }
 
 /* Answer card */
