@@ -686,7 +686,13 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 					<TextField
 						id={idOf("balance")}
 						label={W.balance}
-						hint={editing && input.tag.trim() !== "" ? W.balanceHintTagged : W.balanceHint}
+						hint={
+							!editing || input.tag.trim() === ""
+								? W.balanceHint
+								: input.tracksFamilyLoan
+									? W.balanceHintFamilyTagged
+									: W.balanceHintTagged
+						}
 						value={input.balanceText}
 						inputMode="decimal"
 						error={errors.balance}

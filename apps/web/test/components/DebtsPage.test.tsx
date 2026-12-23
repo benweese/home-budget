@@ -1077,18 +1077,13 @@ test("Change starts from the saved tag, and the balance hint says the number cou
 	expect(root.textContent).not.toContain(W.balanceHintTagged);
 });
 
-test("the family loan can't take a tag: the server's words are on the Tag field", async () => {
-	const { root } = await open({}, "admin");
-	await addButton().click();
-	await page.getByRole("combobox", { name: W.kind }).selectOptions("informal");
-	await nameField().fill("Relative");
-	await balanceField().fill("100");
-	await page.getByRole("checkbox", { name: W.familyLoan }).click();
-	await tagField().fill("relative");
-	await saveButton().click();
-	expect(root.textContent).toContain(
-		"The family loan moves by the Money movements words, so it takes no tag.",
-	);
+test("the family loan takes a tag, with its own balance hint", async () => {
+	const { root } = await open({ debts: "list" }, "admin");
+	await page.getByRole("button", { name: `${W.edit} Uncle Fester` }).click();
+	await tagField().fill("fester-loan");
+	expect(root.textContent).toContain(W.balanceHintFamilyTagged);
+	await page.getByRole("button", { name: W.saveChanges }).click();
+	await expect.element(page.getByText("Tag: #fester-loan")).toBeVisible();
 });
 
 for (const { label, width } of [

@@ -22,7 +22,7 @@ bought (MR-492), the days and gifts bought (MR-493), closing a year (MR-494) and
 
 - `packages/core`: `christmas.ts` (the form and write checks, `daysUntilChristmas`, `christmasPage`) and `christmas-wire.ts` (the shapes that
   cross the wire).
-- `apps/worker`: tables `christmas_gifts`, `christmas_budgets` and `christmas_seasons` (migration `0059_christmas.sql`, with triggers that
+- `apps/worker`: tables `christmas_gifts`, `christmas_budgets` and `christmas_seasons` (migration `0060_christmas.sql`, with triggers that
   refuse a delete or a replace and keep a closed year read-only), routes `GET /api/christmas`, `POST /api/christmas/gifts`,
   `POST /api/christmas/gifts/:id/remove`, `PUT /api/christmas/budgets` and `POST /api/christmas/close` (admin).
 - `apps/web`: the data source's `christmas`, `saveChristmasGift`, `removeChristmasGift`, `setChristmasBudget` and `closeChristmasYear`

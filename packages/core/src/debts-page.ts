@@ -215,6 +215,8 @@ export const TAGGED_BALANCE_WORDS = " plus tagged Ledger lines";
 /** What a tag does, in one line (MR-485). */
 export const DEBT_TAG_HELP =
 	"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in. Lines dated the day shown or later count.";
+/** The same for the family loan, which the Money movements words move too (MR-137). */
+export const DEBT_TAG_HELP_FAMILY_LOAN = `${DEBT_TAG_HELP} A line Money movements already reads as the family loan counts from the day after, and never twice.`;
 /** The same for a debt in the debt management plan: the accounts are closed, so only a payment moves it. */
 export const DEBT_TAG_HELP_IN_PLAN =
 	"A Ledger note with this tag lowers the balance when money goes out. Money coming in is ignored, because the accounts in the plan are closed. Lines dated the day shown or later count.";
@@ -294,7 +296,13 @@ function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow 
 		tracksFamilyLoan: !paidOff && debt.tracksFamilyLoan === true,
 		planText: inPlan ? `In the ${plan.name} plan` : "",
 		tagText: tagged ? `#${debt.tag ?? ""}` : "",
-		tagHelp: tagged ? (inPlan ? DEBT_TAG_HELP_IN_PLAN : DEBT_TAG_HELP) : "",
+		tagHelp: tagged
+			? inPlan
+				? DEBT_TAG_HELP_IN_PLAN
+				: debt.tracksFamilyLoan === true
+					? DEBT_TAG_HELP_FAMILY_LOAN
+					: DEBT_TAG_HELP
+			: "",
 	};
 }
 

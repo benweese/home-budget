@@ -366,6 +366,7 @@ export {
 export {
 	debtLiveCents,
 	debtTagMoves,
+	familyLoanEntryMove,
 	debtTagProblem,
 	debtTagWords,
 	type DebtTagContext,
@@ -387,7 +388,6 @@ export {
 	PROMO_FIRST_REMINDER_DAYS,
 	PROMO_SECOND_REMINDER_DAYS,
 	promoReminders,
-	TAG_FAMILY_LOAN_WORDS,
 	type Debt,
 	type DebtCheck,
 	type DebtDraft,
