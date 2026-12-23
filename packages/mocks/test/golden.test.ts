@@ -358,6 +358,18 @@ import {
 	saleEventSpend,
 	saleEventStatus,
 	saleEventsView,
+	christmasPage,
+	christmasBasis,
+	christmasSaveCheck,
+	christmasCloseCheck,
+	christmasBudgetCheck,
+	christmasTickRequest,
+	christmasDifference,
+	christmasLinks,
+	christmasEntryBasis,
+	christmasEntrySaveCheck,
+	christmasEntryRemoveCheck,
+	daysUntilChristmas,
 	factsAnswer,
 	refusalFor,
 	runBobTool,
@@ -403,6 +415,8 @@ import {
 	ownerSettings,
 	partnerSnapshot,
 	plannedCostFixtures,
+	christmasFixtures,
+	christmasGiftFixtures,
 	receiptChargeFixtures,
 	receiptFixtures,
 	reminderFixtures,
@@ -6190,6 +6204,208 @@ describe("the backup fund (MR-400 to MR-402)", () => {
 			expect(lineNoteDecision("   ", "")).toMatchObject({ ok: true, note: "", repeat: true });
 			expect(lineNoteForm(snapshot(true, "Car repair"), "pull")?.value).toBe("Car repair");
 			expect(lineNoteForm(snapshot(false), "pull")?.label).toBe("Your note");
+		},
+	);
+});
+
+describe("Christmas (MR-491 to MR-498)", () => {
+	const page = (
+		scenario: "list" | "empty" | "over" | "closed" = "list",
+		role: "admin" | "member" = "admin",
+	) => christmasPage(christmasFixtures(scenario, role));
+
+	rule(
+		"MR-491",
+		"a gift costs its real price once bought, else its planned price; a form tidies and bounds it",
+		() => {
+			const gifts = christmasGiftFixtures(2026, "list");
+			const crossbow = gifts.find((g) => g.id === "xmas-1");
+			const cloak = gifts.find((g) => g.id === "xmas-2");
+			expect(crossbow).toMatchObject({ plannedCents: 8_000, actualCents: 7_500 });
+			const rows = page().groups.flatMap((g) => g.gifts);
+			expect(rows.find((r) => r.id === "xmas-1")).toMatchObject({ costCents: 7_500, purchased: true });
+			expect(rows.find((r) => r.id === "xmas-3")).toMatchObject({ costCents: 4_000, purchased: true });
+			expect(rows.find((r) => r.id === "xmas-2")).toMatchObject({
+				purchased: false,
+				statusText: "Not bought yet",
+			});
+			expect(cloak).toBeDefined();
+			const today = parseIsoDate("2026-12-03");
+			const request = {
+				year: 2026,
+				recipient: "Pugsley",
+				item: "Dynamite plunger",
+				links: [],
+				plannedCents: 3_500,
+				actualCents: null,
+				buyer: "santa" as const,
+				store: null,
+				wrapped: false,
+				sent: false,
+				purchasedOn: null,
+				note: null,
+				fundId: null,
+			};
+			expect(
+				christmasSaveCheck({ year: 2026, closed: false, gifts }, new Set(["fester"]), request, today),
+			).toMatchObject({
+				ok: true,
+				plan: { kind: "create" },
+			});
+			expect(
+				christmasSaveCheck(
+					{ year: 2026, closed: false, gifts },
+					new Set(["fester"]),
+					{ ...request, plannedCents: 0 },
+					today,
+				),
+			).toMatchObject({ ok: false, kind: "refused", errors: { planned: "Enter more than $0.00." } });
+			const plunger = gifts.find((g) => g.id === "xmas-4");
+			if (plunger === undefined) throw new Error("no fixture");
+			expect(christmasTickRequest(plunger, "bought", true, today)).toMatchObject({
+				purchasedOn: "2026-12-03",
+			});
+			expect(christmasBasis(plunger)).toContain("Dynamite plunger");
+		},
+	);
+
+	rule("MR-492", "budget against what was bought, by buyer, with over budget said in words", () => {
+		const list = page();
+		expect(list.categories.map((c) => [c.label, c.spentCents, c.text])).toEqual([
+			["Santa", 7_500, "$175.00 left of $250.00"],
+			["Family", 4_000, "$60.00 left of $100.00"],
+			["Fund", 0, "$25.00 left of $25.00"],
+			["Secret Santa", 1_500, "No budget set"],
+		]);
+		const over = page("over");
+		expect(over.categories.at(0)).toMatchObject({
+			state: "over",
+			text: "Over budget by $15.00 ($165.00 of $150.00)",
+		});
+	});
+
+	rule("MR-496", "a gift's links are web addresses only, bounded, and a bare domain gets https://", () => {
+		expect(christmasLinks("example.com/toy http://example.org")).toEqual({
+			links: ["https://example.com/toy", "http://example.org"],
+		});
+		expect(christmasLinks("javascript:alert(1)")).toHaveProperty("problem");
+		expect(
+			christmasLinks(Array.from({ length: 11 }, (_, i) => `example.com/${String(i)}`).join(" ")),
+		).toEqual({
+			problem: "Add at most 10 links.",
+		});
+		const cloak = page()
+			.groups.flatMap((g) => g.gifts)
+			.find((r) => r.id === "xmas-2");
+		expect(cloak?.links.map((l) => l.host)).toEqual(["example.com", "example.org"]);
+	});
+
+	rule("MR-497", "the dashboard: budget against actual, over or under in words, spending by buyer", () => {
+		const list = page();
+		expect(list.dashboard).toMatchObject({
+			budgetCents: 28_300,
+			spentCents: 13_000,
+			leftLabel: "Left to spend",
+			leftText: "$153.00",
+			purchasedCount: 3,
+			wrappedCount: 2,
+		});
+		expect(list.dashboard.spending.map((s) => [s.label, s.cents, s.percent])).toEqual([
+			["Santa", 7_500, 100],
+			["Family", 4_000, 53],
+			["Fund", 0, 0],
+			["Secret Santa", 1_500, 20],
+		]);
+		const crossbow = christmasGiftFixtures(2026, "list").find((g) => g.id === "xmas-1");
+		if (crossbow === undefined) throw new Error("no fixture");
+		expect(christmasDifference(crossbow)).toBe("Under by $5.00");
+		expect(christmasDifference({ ...crossbow, actualCents: 8_600 })).toBe("Over by $6.00");
+	});
+
+	rule("MR-498", "a person can be listed with no gifts, and removed only while they have none", () => {
+		const data = christmasFixtures("list");
+		const rows = { year: 2026, closed: false, gifts: data.gifts, people: data.people };
+		const add = (name: string) =>
+			christmasEntrySaveCheck(rows, { year: 2026, entry: { list: "person", name } });
+		expect(add("Cousin Itt")).toMatchObject({ ok: true });
+		expect(add("pugsley")).toMatchObject({
+			ok: false,
+			errors: { name: "That person is already on the list." },
+		});
+		expect(page().groups.find((g) => g.recipient === "Stockings")?.text).toBe("Nothing on this list yet");
+		const basis = christmasEntryBasis({ list: "person", name: "Stockings" });
+		expect(christmasEntryRemoveCheck(rows, { list: "person", id: "xmas-person-1", basis })).toMatchObject({
+			ok: true,
+		});
+	});
+
+	rule(
+		"MR-493",
+		"days till Christmas on the household's date, across the new year and a leap day; gifts bought of all",
+		() => {
+			expect(daysUntilChristmas(parseIsoDate("2026-12-03"))).toBe(22);
+			expect(page().daysText).toBe("22 days till Christmas");
+			expect(page().progressText).toBe("3 of 7 gifts bought");
+			expect(daysUntilChristmas(parseIsoDate("2026-12-26"))).toBe(364);
+			expect(daysUntilChristmas(parseIsoDate("2027-12-26"))).toBe(365);
+			expect(page("closed").daysText).toBeUndefined();
+		},
+	);
+
+	rule("MR-494", "closing keeps bought gifts, archives the rest and makes the year read-only", () => {
+		const gifts = christmasGiftFixtures(2026, "list");
+		const closing = christmasCloseCheck({ year: 2026, closed: false, gifts });
+		expect(closing).toMatchObject({
+			ok: true,
+			keptCount: 3,
+			archivedCount: 4,
+			archiveIds: ["xmas-2", "xmas-4", "xmas-5", "xmas-7"],
+			words: "2026 is wrapped up. 3 gifts bought kept, 4 gifts not bought archived.",
+		});
+		const closed = page("closed");
+		expect(closed).toMatchObject({
+			closed: true,
+			canEdit: false,
+			canClose: false,
+			progressText: "3 of 3 gifts bought",
+		});
+		expect(closed.archived.map((g) => g.item)).toEqual([
+			"Herbal tea tin",
+			"Organ sheet music",
+			"Dynamite plunger",
+			"Black velvet cloak",
+		]);
+		expect(christmasCloseCheck({ year: 2026, closed: true, gifts })).toMatchObject({
+			ok: false,
+			kind: "closed",
+		});
+		expect(christmasBudgetCheck({ year: 2026, closed: true }, [], "santa", 100)).toMatchObject({
+			kind: "closed",
+		});
+	});
+
+	rule(
+		"MR-495",
+		"both people edit an open year; only the admin closes it; a stale or gone gift writes nothing",
+		() => {
+			expect(page("list", "admin")).toMatchObject({ canEdit: true, canClose: true });
+			expect(page("list", "member")).toMatchObject({ canEdit: true, canClose: false });
+			const gifts = christmasGiftFixtures(2026, "list");
+			const first = gifts.at(0);
+			if (first === undefined) throw new Error("no fixture");
+			const today = parseIsoDate("2026-12-03");
+			const edit = { ...christmasTickRequest(first, "bought", true, today), plannedCents: 9_000 };
+			const open = { year: 2026, closed: false, gifts };
+			expect(christmasSaveCheck(open, new Set(), edit, today)).toMatchObject({
+				ok: true,
+				plan: { kind: "edit" },
+			});
+			expect(christmasSaveCheck(open, new Set(), { ...edit, basis: "old" }, today)).toMatchObject({
+				kind: "stale",
+			});
+			expect(christmasSaveCheck(open, new Set(), { ...edit, id: "nope" }, today)).toMatchObject({
+				kind: "gone",
+			});
 		},
 	);
 });

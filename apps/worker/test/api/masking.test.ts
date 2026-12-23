@@ -5,6 +5,7 @@ import { privacyFor, PRIVATE_NAME } from "../../src/api/privacy.ts";
 import type { Household } from "../../src/api/load.ts";
 import {
 	auditHistoryPageSchema,
+	christmasDataSchema,
 	envelopesSnapshotSchema,
 	yearReviewViewSchema,
 } from "@home-budget/core/wire";
@@ -627,5 +628,31 @@ describe("the Taxes page carries no envelope", () => {
 		expect(write.status).toBe(200);
 		const history = await (await call("/api/reconcile/history", { as: "gomez" })).text();
 		expect(history).not.toMatch(/Masking|masking-tax|tax-item-/);
+	});
+});
+
+describe("the Christmas page and a private fund", () => {
+	// A Fund gift can name a fund envelope. Another person's private fund is an opaque id and "Private" there, never its name or tag,
+	// and it is not offered in the list of funds to pick from; the maker reads it by name.
+	test("only its maker reads a private fund's name; everyone else gets Private and an opaque id", async () => {
+		await sql(
+			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
+			 VALUES ('hush-fund', 'Fester hush fund', 'hushfund', 'fund', 'custom', '2026-12-01', '2026-12-31', 15000, 1, 0, 'morticia', '2026-12-01T00:00:00Z')`,
+		);
+		await sql(
+			`INSERT INTO christmas_gifts (id, year, recipient, item, planned_cents, buyer, fund_id, created_by, created_at)
+			 VALUES ('xmas-mask', 2026, 'Cousin Itt', 'Hat', 1000, 'fund', 'hush-fund', 'morticia', '2026-12-01T00:00:00Z')`,
+		);
+		const gomezText = await (await call("/api/christmas", { as: "gomez" })).text();
+		expect(gomezText).not.toMatch(/hush|Fester hush/i);
+		const gomezData: unknown = JSON.parse(gomezText);
+		const seen = christmasDataSchema.parse(gomezData).gifts[0];
+		expect(seen?.fundName).toBe("Private");
+		expect(seen?.fundId).toMatch(/^private-\d+$/);
+		const morticia = christmasDataSchema.parse(
+			await (await call("/api/christmas", { as: "morticia" })).json(),
+		);
+		expect(morticia.gifts[0]).toMatchObject({ fundId: "hush-fund", fundName: "Fester hush fund" });
+		expect(morticia.funds.map((f) => f.id)).toContain("hush-fund");
 	});
 });

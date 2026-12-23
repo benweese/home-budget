@@ -32,6 +32,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Money movements page](./money-movements-page): the admin's list of words that mean a transfer, a loan or an allowance, what a new Match would catch, and Try a bank line.
 - [The Household setup wizard](./setup-wizard): the admin's first run, step by step: people, bank, paydays, envelopes and settings, saved through the pages' own routes, and the note that asks to finish.
 - [Planned costs](./planned-costs): costs the household knows are coming: needs feed the forecast on their day, and a want gets a "Can we afford it?" answer.
+- [Christmas](./christmas): a gift list for each year, a budget for each buyer, days till Christmas and gifts bought; the admin closes a year.
 - [Reminders](./reminders): free-form reminders (text and a day) the household shares; due and overdue ones show in the app, and Bob pings Discord once on the day.
 - [Receipts](./receipts): a photo or PDF of what was bought, read by Bob into a form that a person checks, with a warning when the items don't add up to the total.
 - [Savings plans](./savings-plans): the planner: how long to save for something and what to set aside, goals on envelopes, private plans, and the one way a plan is written.

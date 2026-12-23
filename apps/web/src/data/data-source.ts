@@ -25,6 +25,7 @@ import type {
 	RecapView,
 	TagsSnapshot,
 	PlannedCostsData,
+	ChristmasData,
 	RemindersData,
 	IsoDate,
 	RecurringSnapshot,
@@ -93,6 +94,18 @@ import type {
 	SaleEventSaveResult,
 	SaleEventsPage,
 	TagArchiveBody,
+	ChristmasBudgetBody,
+	ChristmasBudgetResult,
+	ChristmasCloseBody,
+	ChristmasCloseResult,
+	ChristmasEntryBody,
+	ChristmasEntryRemoveBody,
+	ChristmasEntryRemoveResult,
+	ChristmasEntryResult,
+	ChristmasRemoveBody,
+	ChristmasRemoveResult,
+	ChristmasSaveBody,
+	ChristmasSaveResult,
 	PlannedRemoveBody,
 	PlannedRemoveResult,
 	PlannedSaveBody,
@@ -673,6 +686,31 @@ export interface DataSource {
 	savePlannedCost(body: PlannedSaveBody): Promise<PlannedSaveResult>;
 	/** Removes (archives) one planned cost, with the same answers as a save (`gone`, `stale`, `not yours`) and the same request-id rule. */
 	removePlannedCost(id: string, body: PlannedRemoveBody): Promise<PlannedRemoveResult>;
+	/**
+	 * One Christmas season (both roles, MR-491 to MR-495): its gifts (the ones removed or archived too, marked), the budget for each buyer, the
+	 * fund envelopes a Fund gift may use, and whether the year is closed. No `year` = the next Christmas.
+	 */
+	christmas(year?: number): Promise<ChristmasData>;
+	/**
+	 * Saves one gift (both roles): a new one, or the gift named by `id` with the `basis` the person saw. The server checks again on its own
+	 * rows: a form that isn't good comes back `refused` with core's per-field words, a gift that changed since is `stale`, one that isn't
+	 * there `gone`, a closed year `closed`, a full list `full`. A repeat of one request id answers the same and writes once; the same id
+	 * for another request rejects with a 409.
+	 */
+	saveChristmasGift(body: ChristmasSaveBody): Promise<ChristmasSaveResult>;
+	/** Removes (archives) one gift, with the same answers as a save (`gone`, `stale`, `closed`) and the same request-id rule. */
+	removeChristmasGift(id: string, body: ChristmasRemoveBody): Promise<ChristmasRemoveResult>;
+	/** Sets one buyer's budget for a year (both roles); a closed year answers `closed`. */
+	setChristmasBudget(body: ChristmasBudgetBody): Promise<ChristmasBudgetResult>;
+	/** Closes a year (admin only; a Member's call rejects with {@link DataSourceError} status 403): bought gifts stay, the rest are archived. */
+	closeChristmasYear(body: ChristmasCloseBody): Promise<ChristmasCloseResult>;
+	/**
+	 * Adds to one of the other Christmas lists (MR-498: a person by name). A refusal, a full list or a closed year is an answer, never a
+	 * rejection; one request id per press.
+	 */
+	saveChristmasEntry(body: ChristmasEntryBody): Promise<ChristmasEntryResult>;
+	/** Removes (archives) an entry of one of those lists. */
+	removeChristmasEntry(id: string, body: ChristmasEntryRemoveBody): Promise<ChristmasEntryRemoveResult>;
 	/** The receipts this person may see and the charges one can be attached to (both roles, MR-502 to MR-506). */
 	receipts(): Promise<ReceiptsData>;
 	/** Sends a photo or PDF: kept, then waiting to be read and checked. A repeat of one request id adds it once. */

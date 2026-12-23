@@ -44,6 +44,13 @@ import {
 	tagSaveResultSchema,
 	tagsSnapshotSchema,
 	plannedCostsDataSchema,
+	christmasBudgetResultSchema,
+	christmasCloseResultSchema,
+	christmasDataSchema,
+	christmasEntryRemoveResultSchema,
+	christmasEntryResultSchema,
+	christmasRemoveResultSchema,
+	christmasSaveResultSchema,
 	plannedRemoveResultSchema,
 	plannedSaveResultSchema,
 	receiptFileSchema,
@@ -167,6 +174,18 @@ import type {
 	CardSaveBody,
 	CardSaveResult,
 	DefinedTagsList,
+	ChristmasBudgetBody,
+	ChristmasBudgetResult,
+	ChristmasCloseBody,
+	ChristmasCloseResult,
+	ChristmasEntryBody,
+	ChristmasEntryRemoveBody,
+	ChristmasEntryRemoveResult,
+	ChristmasEntryResult,
+	ChristmasRemoveBody,
+	ChristmasRemoveResult,
+	ChristmasSaveBody,
+	ChristmasSaveResult,
 	PlannedRemoveBody,
 	PlannedRemoveResult,
 	PlannedSaveBody,
@@ -259,6 +278,7 @@ import type {
 	CardsSnapshot,
 	TagsSnapshot,
 	PlannedCostsData,
+	ChristmasData,
 	RemindersData,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
@@ -1114,6 +1134,50 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					}),
 					plannedRemoveResultSchema,
 				),
+			),
+
+		christmas: (year?: number): Promise<ChristmasData> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(`${base}/api/christmas${year === undefined ? "" : `?year=${String(year)}`}`),
+					christmasDataSchema,
+				),
+			),
+
+		saveChristmasGift: (body: ChristmasSaveBody): Promise<ChristmasSaveResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/gifts`, body), christmasSaveResultSchema),
+			),
+
+		removeChristmasGift: (id: string, body: ChristmasRemoveBody): Promise<ChristmasRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/christmas/gifts/${encodeURIComponent(id)}/remove`, body),
+					christmasRemoveResultSchema,
+				),
+			),
+
+		setChristmasBudget: (body: ChristmasBudgetBody): Promise<ChristmasBudgetResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/budgets`, body, "PUT"), christmasBudgetResultSchema),
+			),
+
+		saveChristmasEntry: (body: ChristmasEntryBody): Promise<ChristmasEntryResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/entries`, body), christmasEntryResultSchema),
+			),
+
+		removeChristmasEntry: (id: string, body: ChristmasEntryRemoveBody): Promise<ChristmasEntryRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/christmas/entries/${encodeURIComponent(id)}/remove`, body),
+					christmasEntryRemoveResultSchema,
+				),
+			),
+
+		closeChristmasYear: (body: ChristmasCloseBody): Promise<ChristmasCloseResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/close`, body), christmasCloseResultSchema),
 			),
 
 		receipts: (): Promise<ReceiptsData> =>

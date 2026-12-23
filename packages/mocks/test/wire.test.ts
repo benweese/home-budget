@@ -55,6 +55,19 @@ import {
 	saleEventsPageSchema,
 	tagsSnapshotSchema,
 	plannedCostsDataSchema,
+	christmasDataSchema,
+	christmasSaveBodySchema,
+	christmasSaveResultSchema,
+	christmasRemoveBodySchema,
+	christmasRemoveResultSchema,
+	christmasBudgetBodySchema,
+	christmasBudgetResultSchema,
+	christmasCloseBodySchema,
+	christmasCloseResultSchema,
+	christmasEntryBodySchema,
+	christmasEntryResultSchema,
+	christmasEntryRemoveBodySchema,
+	christmasEntryRemoveResultSchema,
 	remindersDataSchema,
 	reminderSaveBodySchema,
 	reminderSaveResultSchema,
@@ -181,6 +194,7 @@ import {
 	cleanupWizardLines,
 	cleanupWizardRead,
 	plannedCostFixtures,
+	christmasFixtures,
 	receiptChargeFixtures,
 	receiptFixtures,
 	reminderFixtures,
@@ -1974,6 +1988,94 @@ describe("the Reminders page on the wire (MR-471 to MR-474)", () => {
 		for (const answer of [{ kind: "removed" }, { kind: "gone", message: "m" }])
 			expect(reminderRemoveResultSchema.parse(overTheWire(answer))).toEqual(answer);
 		expect(reminderRemoveResultSchema.safeParse({ kind: "stale", message: "m" }).success).toBe(false);
+	});
+});
+
+describe("the Christmas page on the wire (MR-491 to MR-495)", () => {
+	it("every season's data survives JSON unchanged", () => {
+		for (const scenario of ["list", "empty", "over", "closed"] as const) {
+			const data = christmasFixtures(scenario, "member");
+			expect(christmasDataSchema.parse(overTheWire(data))).toEqual(data);
+		}
+	});
+
+	it("refuses data that isn't a season", () => {
+		const data = christmasFixtures("list");
+		const bad = (over: object) => christmasDataSchema.safeParse({ ...data, ...over }).success;
+		expect(bad({})).toBe(true);
+		expect(bad({ today: "2026-02-31" })).toBe(false);
+		expect(bad({ year: 1999 })).toBe(false);
+		expect(bad({ viewerRole: "owner" })).toBe(false);
+		expect(bad({ gifts: [{ ...data.gifts[0], buyer: "elf" }] })).toBe(false);
+		expect(bad({ gifts: [{ ...data.gifts[0], plannedCents: 1.5 }] })).toBe(false);
+		expect(bad({ budgets: [{ buyer: "santa", cents: -1 }] })).toBe(false);
+	});
+
+	it("the people list's writes and answers round trip", () => {
+		const add = { requestId: "p1", year: 2026, entry: { list: "person", name: "Lurch" } };
+		expect(christmasEntryBodySchema.parse(overTheWire(add))).toEqual(add);
+		expect(christmasEntryBodySchema.safeParse({ ...add, entry: { list: "x", name: "n" } }).success).toBe(
+			false,
+		);
+		for (const a of [
+			{ kind: "saved", id: "p", change: "created" },
+			{ kind: "refused", errors: { name: "No." }, first: "name" },
+			{ kind: "full", message: "m" },
+		]) {
+			expect(christmasEntryResultSchema.parse(overTheWire(a))).toEqual(a);
+		}
+		const remove = { requestId: "p2", year: 2026, list: "person", basis: "[1]" };
+		expect(christmasEntryRemoveBodySchema.parse(remove)).toEqual(remove);
+		expect(christmasEntryRemoveResultSchema.parse({ kind: "refused", message: "m" })).toEqual({
+			kind: "refused",
+			message: "m",
+		});
+	});
+
+	it("the writes and their answers round trip, and strict bodies refuse extras", () => {
+		const save = {
+			requestId: "r1",
+			year: 2026,
+			recipient: "Pugsley",
+			item: "Chess set",
+			links: ["https://example.com/chess"],
+			plannedCents: null,
+			actualCents: null,
+			buyer: null,
+			store: "Bulb Barn",
+			wrapped: true,
+			sent: false,
+			purchasedOn: null,
+			note: null,
+			fundId: null,
+		};
+		expect(christmasSaveBodySchema.parse(overTheWire(save))).toEqual(save);
+		expect(christmasSaveBodySchema.safeParse({ ...save, addedBy: "x" }).success).toBe(false);
+		expect(christmasSaveBodySchema.safeParse({ ...save, purchasedOn: "2026-13-01" }).success).toBe(false);
+		const answers = [
+			{ kind: "saved", id: "g", change: "created" },
+			{ kind: "refused", errors: { planned: "No." }, first: "planned" },
+			{ kind: "closed", message: "m" },
+		];
+		for (const a of answers) expect(christmasSaveResultSchema.parse(overTheWire(a))).toEqual(a);
+		expect(
+			christmasSaveResultSchema.safeParse({ kind: "refused", errors: { size: "x" }, first: "size" }).success,
+		).toBe(false);
+		const remove = { requestId: "r2", year: 2026, basis: "[1]" };
+		expect(christmasRemoveBodySchema.parse(remove)).toEqual(remove);
+		expect(christmasRemoveResultSchema.parse({ kind: "removed" })).toEqual({ kind: "removed" });
+		expect(christmasRemoveResultSchema.safeParse({ kind: "removed", extra: 1 }).success).toBe(true);
+		const budget = { requestId: "r3", year: 2026, buyer: "santa", cents: 0 };
+		expect(christmasBudgetBodySchema.parse(budget)).toEqual(budget);
+		expect(christmasBudgetBodySchema.safeParse({ ...budget, buyer: "x" }).success).toBe(false);
+		expect(christmasBudgetResultSchema.parse({ kind: "saved", same: true })).toEqual({
+			kind: "saved",
+			same: true,
+		});
+		const close = { requestId: "r4", year: 2026 };
+		expect(christmasCloseBodySchema.parse(close)).toEqual(close);
+		const closed = { kind: "closed", keptCount: 1, archivedCount: 2, words: "w" };
+		expect(christmasCloseResultSchema.parse(closed)).toEqual(closed);
 	});
 });
 

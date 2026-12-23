@@ -21,6 +21,7 @@ import type {
 	DebtsScenario,
 	TaxesScenario,
 	PlannedScenario,
+	ChristmasScenario,
 	ReminderScenario,
 	ReceiptScenario,
 	SettingsScenario,
@@ -90,6 +91,8 @@ export interface MockOptions {
 	readonly taxes?: TaxesScenario;
 	/** Which planned costs the Planned costs page starts with (`?planned=list|empty`); none = nothing planned, so every other page reads the ordinary household. */
 	readonly planned?: PlannedScenario;
+	/** Which season the Christmas page starts with (`?christmas=list|empty|over|closed`); none = an empty list, so every other page reads the ordinary household. */
+	readonly christmas?: ChristmasScenario;
 	/** Which reminders the Reminders page starts with (`?reminders=list|empty`); none = no reminders, so every other page reads the ordinary household. */
 	readonly reminders?: ReminderScenario;
 	/** Which receipts the Receipts page starts with (`?receipts=list|empty`); none = none. */
@@ -194,6 +197,14 @@ export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies re
 /** The lists the mock Reminders page can start with (`?reminders=...`). */
 export const MOCK_REMINDERS_STARTS = ["list", "empty"] as const satisfies readonly ReminderScenario[];
 
+/** The seasons the mock Christmas page can start with (`?christmas=...`). */
+export const MOCK_CHRISTMAS_STARTS = [
+	"list",
+	"empty",
+	"over",
+	"closed",
+] as const satisfies readonly ChristmasScenario[];
+
 /** The lists the mock Planned costs page can start with (`?planned=...`). */
 export const MOCK_PLANNED_STARTS = ["list", "empty"] as const satisfies readonly PlannedScenario[];
 
@@ -264,6 +275,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const debts = MOCK_DEBTS_STARTS.find((s) => s === params.get("debts"));
 	const taxes = MOCK_TAXES_STARTS.find((s) => s === params.get("taxes"));
 	const planned = MOCK_PLANNED_STARTS.find((s) => s === params.get("planned"));
+	const christmas = MOCK_CHRISTMAS_STARTS.find((s) => s === params.get("christmas"));
 	const receipts = (["empty", "list"] as const).find((start) => start === params.get("receipts"));
 	const reminders = MOCK_REMINDERS_STARTS.find((s) => s === params.get("reminders"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
@@ -310,6 +322,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(debts === undefined ? {} : { debts }),
 		...(taxes === undefined ? {} : { taxes }),
 		...(planned === undefined ? {} : { planned }),
+		...(christmas === undefined ? {} : { christmas }),
 		...(reminders === undefined ? {} : { reminders }),
 		...(receipts === undefined ? {} : { receipts }),
 		...(movements === undefined ? {} : { movements }),

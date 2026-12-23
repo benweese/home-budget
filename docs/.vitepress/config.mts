@@ -68,6 +68,7 @@ export default defineConfig({
 					{ text: "The Household setup wizard", link: "/setup-wizard" },
 					{ text: "Savings plans", link: "/savings-plans" },
 					{ text: "Planned costs", link: "/planned-costs" },
+					{ text: "Christmas", link: "/christmas" },
 					{ text: "Reminders", link: "/reminders" },
 					{ text: "Receipts", link: "/receipts" },
 					{ text: "What if", link: "/what-if" },

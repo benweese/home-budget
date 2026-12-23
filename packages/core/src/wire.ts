@@ -1144,6 +1144,7 @@ export * from "./cards-wire.ts";
 export * from "./sale-events-wire.ts";
 export * from "./tags-wire.ts";
 export * from "./planned-wire.ts";
+export * from "./christmas-wire.ts";
 export * from "./reminders-wire.ts";
 export * from "./receipts-wire.ts";
 export * from "./recurring-wire.ts";
