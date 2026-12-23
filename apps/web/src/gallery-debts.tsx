@@ -345,6 +345,7 @@ const planFormOf = (over: Partial<PlanForm> = {}): PlanForm => ({
 	mode: "new",
 	name: "",
 	recurringId: "",
+	rolloverOrder: "smallest_balance",
 	errors: {},
 	...over,
 });

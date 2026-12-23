@@ -26,6 +26,7 @@ import {
 	type DebtInput,
 	plannedBasis,
 	reminderBasis,
+	type Receipt,
 	type Reminder,
 	type PlannedCost,
 	type PlanFields,
@@ -35,7 +36,7 @@ import {
 	movableOrder,
 	WEEKLY_LOCKED,
 } from "@home-budget/core";
-import type { PlannedSaveBody, ReminderSaveBody } from "@home-budget/core/wire";
+import type { PlannedSaveBody, ReceiptSaveBody, ReminderSaveBody } from "@home-budget/core/wire";
 import {
 	dashboardSnapshotSchema,
 	debtsResponseSchema,
@@ -578,16 +579,15 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				});
 			});
 
-			it("Remove is for Planned and Charged only", async () => {
+			it("Remove takes a Pending transaction too, and Undo brings it back", async () => {
 				const source = await world.open("gomez");
 				const id = await add(source, unique("ledger remove pending "));
 				await source.editTransaction(same(id, "keep", { status: "pending" }));
-				const refused = await source.removeTransaction({ entryId: id, requestId: requestId() });
-				expect(refused.ok).toBe(false);
-				expect(refused.ok ? "" : refused.message).toContain("set it back to Charged");
-				expect((await rowOf(source, id)).entry).toBeDefined();
-				await source.editTransaction(same(id, "keep", { status: "charged" }));
-				expect((await source.removeTransaction({ entryId: id, requestId: requestId() })).ok).toBe(true);
+				const removed = await source.removeTransaction({ entryId: id, requestId: requestId() });
+				if (!removed.ok) throw new Error("the remove should have worked");
+				expect((await rowOf(source, id)).entry).toBeUndefined();
+				expect(await source.undoLedgerChange(removed.undoId, requestId())).toMatchObject({ kind: "undone" });
+				expect((await rowOf(source, id)).entry?.status).toBe("pending");
 			});
 
 			it("Undo puts an edit back as it was, once, and only right after", async () => {
@@ -3786,6 +3786,98 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(
 					await source.removePlannedCost(mine.id, { requestId: requestId(), basis: plannedBasis(mine) }),
 				).toMatchObject({ kind: "gone" });
+			});
+		});
+
+		describe("receipts: the household adds, checks and removes them (MR-502 to MR-506)", () => {
+			const PNG = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0));
+			const typed = (store: string): ReceiptSaveBody => ({
+				requestId: requestId(),
+				store,
+				receiptNumber: "CT-7",
+				boughtOn: parseIsoDate("2026-12-01"),
+				totalCents: 2_150,
+				taxCents: 150,
+				lines: [{ description: "Candles", cents: 2_000 }],
+				entryId: null,
+				acceptGap: false,
+			});
+			const find = async (source: DataSource, id: string): Promise<Receipt> => {
+				const found = (await source.receipts()).receipts.find((r) => r.id === id);
+				if (found === undefined) throw new Error("not listed");
+				return found;
+			};
+			const savedId = async (source: DataSource, body: ReceiptSaveBody): Promise<string> => {
+				const answer = await source.saveReceipt(body);
+				if (answer.kind !== "saved") throw new Error(`not saved: ${JSON.stringify(answer)}`);
+				return answer.id;
+			};
+
+			it("a file is kept, listed as waiting with nothing read, and read back byte for byte", async () => {
+				const source = await world.open("morticia");
+				const body = { requestId: requestId(), type: "image/png", data: PNG } as const;
+				const added = await source.uploadReceipt(body);
+				if (added.kind !== "added") throw new Error(added.message);
+				expect(await source.uploadReceipt(body)).toEqual(added);
+				expect(await find(source, added.id)).toMatchObject({
+					status: "review",
+					store: null,
+					totalCents: null,
+					lines: [],
+					createdBy: "morticia",
+				});
+				expect(await source.receiptFile(added.id)).toEqual({ type: "image/png", data: PNG });
+				expect(
+					await source.uploadReceipt({ requestId: requestId(), type: "application/pdf", data: PNG }),
+				).toMatchObject({ kind: "refused" });
+			});
+
+			it("a typed one is saved once, confirmed, and can be attached to a charge", async () => {
+				const source = await world.open("gomez");
+				const body = typed(unique("Night Market "));
+				const id = await savedId(source, body);
+				expect(await savedId(source, body)).toBe(id);
+				const first = await find(source, id);
+				expect(first).toMatchObject({ status: "confirmed", file: null, entryId: null, createdBy: "gomez" });
+				expect(first.receiptNumber).toBe("CT-7");
+				const { charges } = await source.receipts();
+				const [charge] = charges;
+				if (charge === undefined) throw new Error("no charge to attach to");
+				await savedId(source, {
+					...typed(body.store),
+					id,
+					basis: first.updatedAt,
+					entryId: charge.id,
+				});
+				expect((await find(source, id)).entryId).toBe(charge.id);
+			});
+
+			it("lines that don't add up need saying so; a stale page and a gone one are answers", async () => {
+				const source = await world.open("gomez");
+				const wrong = { ...typed(unique("Gap ")), totalCents: 9_999 };
+				expect(await source.saveReceipt(wrong)).toMatchObject({ kind: "refused", first: "gap" });
+				const id = await savedId(source, { ...wrong, requestId: requestId(), acceptGap: true });
+				const row = await find(source, id);
+				expect(
+					await source.saveReceipt({ ...typed("x"), id, basis: "2020-01-01T00:00:00.000Z" }),
+				).toMatchObject({ kind: "stale" });
+				expect(
+					await source.saveReceipt({ ...typed("x"), id: "receipt-never-there", basis: row.updatedAt }),
+				).toMatchObject({ kind: "gone" });
+				expect(await source.saveReceipt({ ...typed("x"), entryId: "no-such-charge" })).toMatchObject({
+					kind: "refused",
+					first: "entry",
+				});
+			});
+
+			it("a removed one leaves the list", async () => {
+				const source = await world.open("morticia");
+				const id = await savedId(source, typed(unique("Gone soon ")));
+				const press = { requestId: requestId() };
+				expect(await source.removeReceipt(id, press)).toEqual({ kind: "removed" });
+				expect(await source.removeReceipt(id, press)).toEqual({ kind: "removed" });
+				expect((await source.receipts()).receipts.some((r) => r.id === id)).toBe(false);
+				expect(await source.removeReceipt(id, { requestId: requestId() })).toMatchObject({ kind: "gone" });
 			});
 		});
 

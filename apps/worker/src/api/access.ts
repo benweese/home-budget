@@ -204,6 +204,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/taxes/years", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/years", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/years/result", access: "admin", action: "taxes" },
+	{ method: "POST", path: "/api/taxes/prefill", access: "admin", action: "taxes" },
 	{ method: "POST", path: "/api/taxes/years/set-aside", access: "admin", action: "taxes" },
 	{ method: "POST", path: "/api/taxes/years/bring-back", access: "admin", action: "taxes" },
 	{ method: "POST", path: "/api/taxes/years/delete", access: "admin", action: "taxes" },
@@ -283,6 +284,13 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/reminders", access: "any" },
 	{ method: "POST", path: "/api/reminders/:id/done", access: "any" },
 	{ method: "POST", path: "/api/reminders/:id/remove", access: "any" },
+	// Receipts (MR-502 to MR-506): both people send, check and read them; one attached to another person's private line is left out.
+	{ method: "GET", path: "/api/receipts", access: "any" },
+	{ method: "POST", path: "/api/receipts/upload", access: "any" },
+	{ method: "POST", path: "/api/receipts/:id/read", access: "any" },
+	{ method: "POST", path: "/api/receipts", access: "any" },
+	{ method: "POST", path: "/api/receipts/:id/remove", access: "any" },
+	{ method: "GET", path: "/api/receipts/:id/file", access: "any" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	// The Money movements page (MR-122): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/money-movements/snapshot", access: "admin", action: "movements" },

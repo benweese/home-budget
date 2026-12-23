@@ -38,6 +38,7 @@ import { pageRoutes } from "./routes/pages.ts";
 import { planRoutes } from "./routes/plans.ts";
 import { plannedCostRoutes } from "./routes/planned-costs.ts";
 import { readRoutes } from "./routes/read.ts";
+import { receiptRoutes } from "./routes/receipts.ts";
 import { reminderRoutes } from "./routes/reminders.ts";
 import { saleEventRoutes } from "./routes/sale-events.ts";
 import { tagRoutes } from "./routes/tags.ts";
@@ -97,5 +98,6 @@ export const api = new Hono<AppEnv>()
 	.route("/", tagRoutes)
 	.route("/", saleEventRoutes)
 	.route("/", reminderRoutes)
+	.route("/", receiptRoutes)
 	.route("/", adminRoutes)
 	.route("/", devJobRoutes);

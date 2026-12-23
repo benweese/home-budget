@@ -29,6 +29,7 @@ import { DebtsPage } from "./pages/debts/DebtsPage.tsx";
 import { TaxesPage } from "./pages/taxes/TaxesPage.tsx";
 import { DesktopOnly } from "./components/DesktopOnly.tsx";
 import { PlannedPage } from "./pages/planned/PlannedPage.tsx";
+import { ReceiptsPage } from "./pages/receipts/ReceiptsPage.tsx";
 import { RemindersPage } from "./pages/reminders/RemindersPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
 import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
@@ -413,6 +414,23 @@ export function RemindersRoute({ load = getDataSource }: { load?: () => Promise<
 	);
 }
 
+/** Receipts: both people add and check them, so it needs no role here; the server hides what is private to the other (MR-505). */
+export function ReceiptsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <ReceiptsPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Receipts</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /**
  * Taxes: both people read the checklist and the result, the admin alone the numbers (the Worker answers the role in `page.canEdit` and strips a member's numbers), so it needs no role here. It is a
  * wide-screen page: below 56rem the "This screen is desktop only" card is shown and the page's data is never read.
@@ -763,6 +781,12 @@ export const routes: readonly Route[] = [
 		// The count of open reminders that are due or overdue (`reminders-count.ts`): "2" drawn, ", 2 due" in words.
 		badgeNoun: "due",
 		render: () => <RemindersRoute />,
+	},
+	{
+		path: PATHS.receipts,
+		title: "Receipts",
+		nav: "Receipts",
+		render: () => <ReceiptsRoute />,
 	},
 	{
 		path: PATHS.whatIf,

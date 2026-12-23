@@ -176,6 +176,7 @@ import { createMockDebts, type MockDebts } from "./mock-debts.ts";
 import { createMockTaxes, type MockTaxes } from "./mock-taxes.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
 import { createMockPlanned } from "./mock-planned.ts";
+import { createMockReceipts } from "./mock-receipts.ts";
 import { createMockReminders } from "./mock-reminders.ts";
 import { createMockBorrow } from "./mock-borrow.ts";
 import { createMockMovements, type MockMovements } from "./mock-movements.ts";
@@ -477,6 +478,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			},
 		};
 	};
+
+	/** Receipts (MR-502 to MR-506): none until `?receipts=list`. */
+	const receipts = createMockReceipts({
+		personId,
+		start: options.receipts,
+		clock,
+		days,
+		fail: () => (broken ? unreachable() : undefined),
+	});
 
 	/** The free-form reminders (MR-471 to MR-474): a shared list, none until `?reminders=list`. */
 	const reminders = createMockReminders({
@@ -1364,6 +1374,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		savePlannedCost: (body) => planned.savePlannedCost(body),
 		removePlannedCost: (id, body) => planned.removePlannedCost(id, body),
 		allPlanned: () => planned.allPlanned(),
+		receipts: () => receipts.receipts(),
+		uploadReceipt: (body) => receipts.uploadReceipt(body),
+		readReceipt: (id, body) => receipts.readReceipt(id, body),
+		saveReceipt: (body) => receipts.saveReceipt(body),
+		removeReceipt: (id, body) => receipts.removeReceipt(id, body),
+		receiptFile: (id) => receipts.receiptFile(id),
 		reminders: () => reminders.reminders(),
 		saveReminder: (body) => reminders.saveReminder(body),
 		setReminderDone: (id, body) => reminders.setReminderDone(id, body),

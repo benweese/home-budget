@@ -2770,6 +2770,74 @@ interactions.push(
 	},
 );
 
+// Receipts (/receipts): the ones to check beside the saved ones for both people, none yet, the check form with its photo, typing one in and
+// every mistake on its field, the totals warning, Remove asking first, and a photo added and read.
+const RECEIPTS = "receipts?as=member&receipts=list";
+const onReceipts =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { name: "Add a receipt", level: 2 }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const seeReceiptForm = (name) => (p) => p.getByRole("heading", { name, level: 2 }).waitFor();
+/** The mock checks only a file's first bytes, so a tiny PDF is enough. */
+const addReceiptFile = (page) =>
+	page
+		.getByLabel("Photo or PDF of the receipt")
+		.setInputFiles({ name: "slip.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 x") });
+interactions.push(
+	{
+		name: "receipts: one to check and two saved, one that doesn't add up",
+		path: RECEIPTS,
+		forced: true,
+		run: onReceipts(),
+	},
+	{
+		name: "receipts: none yet",
+		path: "receipts?as=admin&receipts=empty",
+		run: onReceipts((p) => p.getByRole("heading", { name: "No receipts yet" }).waitFor()),
+	},
+	{
+		name: "receipts: checking one, with its photo and charges",
+		path: RECEIPTS,
+		forced: true,
+		run: onReceipts(press(/^Check it: Crypt Hardware/), seeReceiptForm("Check this receipt"), (p) =>
+			p.getByRole("img", { name: "The receipt you added" }).waitFor(),
+		),
+	},
+	{
+		name: "receipts: every mistake typing one in, with the summary",
+		path: RECEIPTS,
+		run: onReceipts(press("Type one in"), press("Save the receipt"), (p) =>
+			p.getByRole("heading", { name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "receipts: lines that don't add up, with the box",
+		path: RECEIPTS,
+		forced: true,
+		run: onReceipts(press("Type one in"), async (p) => {
+			await p.getByLabel("Total", { exact: true }).fill("5.00");
+			await p.getByLabel("Price").fill("4.00");
+			await p.getByRole("checkbox", { name: "Save it even though it doesn't add up" }).waitFor();
+		}),
+	},
+	{
+		name: "receipts: a file added and read, waiting to be checked",
+		path: "receipts?as=member&receipts=empty",
+		run: onReceipts(addReceiptFile, seeReceiptForm("Check this receipt"), (p) =>
+			p.getByRole("link", { name: "Download the PDF" }).waitFor(),
+		),
+	},
+	{
+		name: "receipts: Remove asks first",
+		path: RECEIPTS,
+		run: onReceipts(press(/^Remove: Spooky Toys/), (p) =>
+			p.getByText("Remove this receipt?").waitFor({ timeout: 5_000 }),
+		),
+	},
+);
+
 // The docked Ask Bob box (under the heading of Can I spend this?, the Dashboard, the Ledger and Envelopes): its suggested questions in the
 // fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, and the Member's box.
 const dockField = (page) => page.getByRole("textbox", { name: "Ask Bob", exact: true });
@@ -3353,12 +3421,13 @@ const ledgerEdits = () => [
 		run: onLedger(pressEntry("Pugsley's school trip"), formTitle(/^Edit transaction: Pugsley/)),
 	},
 	{
-		name: "ledger: edit a Pending bank charge (no Remove, and why)",
+		name: "ledger: edit a Pending bank charge (its amount is open, with why, and Remove)",
 		path: LEDGER,
 		run: onLedger(
 			pressEntry("The Raven's Roost", "back"),
 			formTitle(/^Edit transaction: The Raven/),
-			seeText(/can't be removed/),
+			seeText(/You can change it until it posts/),
+			(p) => p.getByRole("button", { name: "Remove this transaction" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -4016,6 +4085,12 @@ const result = await runA11yChecks({
 				"reminders?as=admin&mock=loading",
 				"reminders?as=admin&mock=error",
 				"reminders",
+				"receipts?as=member&receipts=list",
+				"receipts?as=admin&receipts=list",
+				"receipts?as=admin&receipts=empty",
+				"receipts?as=admin&mock=loading",
+				"receipts?as=admin&mock=error",
+				"receipts",
 				"report?as=member",
 				"report?as=admin",
 				"report?as=member&bugreport=off",

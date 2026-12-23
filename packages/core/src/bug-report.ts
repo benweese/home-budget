@@ -150,6 +150,7 @@ export const REPORT_PAGES = [
 	"taxes",
 	"planned-costs",
 	"reminders",
+	"receipts",
 	"what-if",
 	"year-review",
 	"recap",

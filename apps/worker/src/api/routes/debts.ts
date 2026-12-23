@@ -88,9 +88,17 @@ export const debtRoutes = new Hono<AppEnv>()
 		smallBody,
 		validate("json", debtPlanCreateBodySchema),
 		async (c) => {
-			const { requestId, name, recurringId } = c.req.valid("json");
+			const { requestId, name, recurringId, rolloverOrder } = c.req.valid("json");
 			return c.json(
-				await createPlan(c.get("db"), c.get("clock"), c.get("viewer"), requestId, name, recurringId ?? null),
+				await createPlan(
+					c.get("db"),
+					c.get("clock"),
+					c.get("viewer"),
+					requestId,
+					name,
+					recurringId ?? null,
+					rolloverOrder,
+				),
 			);
 		},
 	)
@@ -102,9 +110,19 @@ export const debtRoutes = new Hono<AppEnv>()
 		validate("json", debtPlanEditBodySchema),
 		async (c) => {
 			const { id } = c.req.valid("param");
-			const { requestId, basis, name, recurringId } = c.req.valid("json");
+			const { requestId, basis, name, recurringId, rolloverOrder } = c.req.valid("json");
 			return c.json(
-				await editPlan(c.get("db"), c.get("clock"), c.get("viewer"), requestId, id, basis, name, recurringId),
+				await editPlan(
+					c.get("db"),
+					c.get("clock"),
+					c.get("viewer"),
+					requestId,
+					id,
+					basis,
+					name,
+					recurringId,
+					rolloverOrder,
+				),
 			);
 		},
 	)

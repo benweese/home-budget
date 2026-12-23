@@ -125,6 +125,9 @@ export function workersAiModel(
 	};
 }
 
+/** The binding itself, for the receipt reader (which also turns PDFs into text). Read here so no other file touches it. */
+export const aiBinding = (env: Bindings): BobAi | undefined => env.AI;
+
 /** The model for this deployment, or undefined when Workers AI isn't bound (Bob then answers only the suggested questions). */
 export const modelFrom = (
 	env: Bindings,

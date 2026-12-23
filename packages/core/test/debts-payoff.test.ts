@@ -581,6 +581,54 @@ describe("simulatePayoff: debts in a debt management plan (MR-481)", () => {
 		expect(m1.find((x) => x.debtId === "a-low")?.paidCents).toBe(1_000);
 	});
 
+	it("with the highest-rate order the freed money goes to the higher rate, not the smaller balance (avalanche and snowball alike)", () => {
+		const p = inPlan("p", "revolving", 1_000, 0, 10_000);
+		const big = inPlan("big", "revolving", 100_000, 2999, 1_000);
+		const small = inPlan("small", "revolving", 20_000, 0, 1_000);
+		const result = simulatePayoff({
+			today,
+			debts: [p, big, small],
+			extraCents: 0,
+			planRollover: "highest_rate",
+		});
+		for (const plan of [result.plan, result.snowball]) {
+			const m1 = plan.steps.at(0)?.payments ?? [];
+			expect(m1.find((x) => x.debtId === "big")?.paidCents).toBe(10_000);
+			expect(m1.find((x) => x.debtId === "small")?.paidCents).toBe(1_000);
+		}
+	});
+
+	it("with the highest-rate order a tie on rate goes to the smaller balance, then the smaller id", () => {
+		const p = inPlan("p", "revolving", 1_000, 0, 10_000);
+		const bigger = inPlan("a", "revolving", 60_000, 2000, 1_000);
+		const smaller = inPlan("z", "revolving", 50_000, 2000, 1_000);
+		let m1 =
+			simulatePayoff({
+				today,
+				debts: [p, bigger, smaller],
+				extraCents: 0,
+				planRollover: "highest_rate",
+			}).plan.steps.at(0)?.payments ?? [];
+		expect(m1.find((x) => x.debtId === "z")?.paidCents).toBe(10_000);
+		const x = inPlan("x", "revolving", 50_000, 2000, 1_000);
+		const y = inPlan("y", "revolving", 50_000, 2000, 1_000);
+		m1 =
+			simulatePayoff({ today, debts: [p, y, x], extraCents: 0, planRollover: "highest_rate" }).plan.steps.at(
+				0,
+			)?.payments ?? [];
+		expect(m1.find((q) => q.debtId === "x")?.paidCents).toBe(10_000);
+	});
+
+	it("smallest_balance given outright is the same as leaving it out", () => {
+		const p = inPlan("p", "revolving", 1_000, 0, 10_000);
+		const big = inPlan("big", "revolving", 100_000, 2999, 1_000);
+		const small = inPlan("small", "revolving", 20_000, 0, 1_000);
+		const debts = [p, big, small];
+		expect(simulatePayoff({ today, debts, extraCents: 0, planRollover: "smallest_balance" })).toEqual(
+			simulatePayoff({ today, debts, extraCents: 0 }),
+		);
+	});
+
 	it("a tie on rate and balance goes to the smaller id", () => {
 		const p = inPlan("p", "revolving", 1_000, 0, 10_000);
 		const x = inPlan("x", "revolving", 50_000, 2000, 1_000);
