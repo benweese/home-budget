@@ -22,7 +22,7 @@ bought (MR-492), the days and gifts bought (MR-493), closing a year (MR-494) and
 
 - `packages/core`: `christmas.ts` (the form and write checks, `daysUntilChristmas`, `christmasPage`) and `christmas-wire.ts` (the shapes that
   cross the wire).
-- `apps/worker`: tables `christmas_gifts`, `christmas_budgets` and `christmas_seasons` (migration `0054_christmas.sql`, with triggers that
+- `apps/worker`: tables `christmas_gifts`, `christmas_budgets` and `christmas_seasons` (migration `0059_christmas.sql`, with triggers that
   refuse a delete or a replace and keep a closed year read-only), routes `GET /api/christmas`, `POST /api/christmas/gifts`,
   `POST /api/christmas/gifts/:id/remove`, `PUT /api/christmas/budgets` and `POST /api/christmas/close` (admin).
 - `apps/web`: the data source's `christmas`, `saveChristmasGift`, `removeChristmasGift`, `setChristmasBudget` and `closeChristmasYear`
@@ -30,8 +30,9 @@ bought (MR-492), the days and gifts bought (MR-493), closing a year (MR-494) and
 
 ## Known limits
 
-- Version 1 is the list, the budgets and the close. Not built yet: receipts (scanned or emailed, with extraction), the fund summary PDF,
-  the document backup, importing the older trackers, and flags for a fund charge with no receipt.
+- Version 1 is the list, the budgets and the close. The app's [Receipts page](./receipts) keeps and reads receipts and its spending
+  breakdown makes a PDF of a fund or a tag to send, but neither is tied to a gift yet. Not built for Christmas: attaching a receipt to a
+  gift, taking receipts by email, importing the older trackers, and flags for a fund charge with no receipt.
 - The "#xmas" tag's total is not shown next to the budgets: the page counts the gifts you mark bought, not the Ledger's lines.
 - A Fund gift only names its fund; the page does not move or check that fund's money.
 - A year's budget can be changed (also to $0.00) but not cleared, and a closed year cannot be reopened.

@@ -23,6 +23,7 @@ const PAGES: readonly NavLink[] = [
 	{ path: "/plans", label: "Savings plans", current: false, desktopOnly: false },
 	{ path: "/planned-costs", label: "Planned costs", current: false, desktopOnly: false },
 	{ path: "/reminders", label: "Reminders", current: false, desktopOnly: false },
+	{ path: "/receipts", label: "Receipts", current: false, desktopOnly: false },
 	{ path: "/bob", label: "Ask Bob", current: false, desktopOnly: false },
 ];
 /** The Dashboard with a made-up count, only here to show the badge slot (a later change feeds it the flag count). */

@@ -14,8 +14,14 @@ import {
 	type DebtKind,
 	type PromoReminder,
 } from "./debts.ts";
-import { planSummary, type DebtPlan } from "./debt-plans.ts";
-import { monthsText, PAYOFF_MAX_MONTHS, simulatePayoff, type PayoffPlan } from "./debts-payoff.ts";
+import { PLAN_ROLLOVER_WORDS, planSummary, type DebtPlan } from "./debt-plans.ts";
+import {
+	monthsText,
+	PAYOFF_MAX_MONTHS,
+	simulatePayoff,
+	type PayoffPlan,
+	type PlanRolloverOrder,
+} from "./debts-payoff.ts";
 import { daysBetween, type IsoDate } from "./dates.ts";
 import { formatMoney } from "./format.ts";
 
@@ -124,6 +130,9 @@ export interface DebtPlanSection {
 	readonly state: "paid_off" | "never" | "none";
 	readonly billLinked: boolean;
 	readonly billText: string;
+	/** Who gets the money a debt in the plan frees (MR-488), and it in words. */
+	readonly rolloverOrder: PlanRolloverOrder;
+	readonly rolloverText: string;
 	/** The one monthly payment: the sum of the enrolled debts' amounts. */
 	readonly paymentCents: number;
 	readonly paymentText: string;
@@ -305,9 +314,18 @@ function compareDebts(a: Debt, b: Debt): number {
 	);
 }
 
+/** The plan's rollover order; smallest balance first when the plan has none set. */
+const rolloverOf = (plan: DebtPlan | undefined): PlanRolloverOrder =>
+	plan?.rolloverOrder ?? "smallest_balance";
+
 function summaryOf(snapshot: DebtsSnapshot, active: readonly Debt[]): PayoffSummary | null {
 	if (active.length === 0) return null;
-	const result = simulatePayoff({ today: snapshot.today, debts: active, extraCents: snapshot.extraCents });
+	const result = simulatePayoff({
+		today: snapshot.today,
+		debts: active,
+		extraCents: snapshot.extraCents,
+		planRollover: rolloverOf(snapshot.plan),
+	});
 	const { plan, snowball } = result;
 	const warnings = plan.warnings.map((w) => w.text);
 	if (plan.status === "none") {
@@ -391,6 +409,8 @@ function planSectionOf(snapshot: DebtsSnapshot, payoff: PayoffSummary | null): D
 		name: plan.name,
 		state,
 		billLinked: plan.billLinked,
+		rolloverOrder: rolloverOf(plan),
+		rolloverText: PLAN_ROLLOVER_WORDS[rolloverOf(plan)].text,
 		billText: plan.billLinked
 			? "One bill on the Recurring items list pays this plan."
 			: "No bill is linked to this plan yet.",

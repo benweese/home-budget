@@ -288,7 +288,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The JSON text of a reply: its thinking block removed, one fenced block opened; anything else is left as it is. */
-function jsonText(raw: string): string {
+export function jsonText(raw: string): string {
 	const text = bobStripThinking(raw).trim();
 	if (!text.startsWith("```")) return text;
 	const lines = text.split(/\r?\n/);

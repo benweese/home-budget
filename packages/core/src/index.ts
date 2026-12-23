@@ -402,6 +402,7 @@ export {
 	debtPlanCheck,
 	PLAN_OWN_BILL_WORDS,
 	planBillWords,
+	PLAN_ROLLOVER_WORDS,
 	planSummary,
 	type DebtPlan,
 	type DebtPlanNameCheck,
@@ -411,6 +412,8 @@ export {
 export {
 	monthsText,
 	PAYOFF_MAX_MONTHS,
+	PLAN_ROLLOVER_ORDERS,
+	type PlanRolloverOrder,
 	simulatePayoff,
 	type PayoffClear,
 	type PayoffInput,
@@ -570,6 +573,22 @@ export {
 	type WorksheetSection,
 	type WorksheetTotal,
 } from "./tax/worksheet.ts";
+export {
+	parseTaxPrefill,
+	TAX_PREFILL_MAX_NAMES,
+	TAX_PREFILL_MAX_REPLY_CHARS,
+	TAX_PREFILL_NAME_MAX,
+	taxPrefillInput,
+	taxPrefillMessages,
+	taxPrefillTargets,
+	taxPrefillTotal,
+	type TaxPrefillInput,
+	type TaxPrefillLine,
+	type TaxPrefillName,
+	type TaxPrefillParse,
+	type TaxPrefillProposal,
+	type TaxPrefillTarget,
+} from "./tax/prefill.ts";
 export {
 	editDistance,
 	NO_ENVELOPE_TAG,
@@ -753,6 +772,7 @@ export {
 	type AmountDiffers,
 	type BalanceCheck,
 	type BankItem,
+	type BankLink,
 	type MatchContext,
 	type MatchedPair,
 	type ReconcileCounts,
@@ -2015,6 +2035,14 @@ export {
 	type UpcomingBillsOptions,
 } from "./upcoming-bills.ts";
 export { WEEK_AHEAD_DAYS, weekAhead, weekAheadSentence, type WeekAhead } from "./week-ahead.ts";
+export {
+	PRIVATE_BILL_NAME,
+	WEEK_CARD_BILLS,
+	weekAheadCard,
+	type WeekAheadCard,
+	type WeekCardBill,
+	type WeekCardDay,
+} from "./week-ahead-card.ts";
 export * from "./what-if.ts";
 export * from "./what-if-cuts.ts";
 export * from "./what-if-query.ts";
@@ -2150,6 +2178,23 @@ export {
 	type RemindersData,
 	type RemindersPage,
 } from "./reminders.ts";
+export {
+	BREAKDOWN_TAG_MAX,
+	BREAKDOWN_WORDS,
+	breakdownAmountText,
+	breakdownName,
+	breakdownPage,
+	type BreakdownFigure,
+	type BreakdownLine,
+	type BreakdownLineKind,
+	type BreakdownPage,
+	type BreakdownPick,
+	type BreakdownQuery,
+	type BreakdownReceipt,
+	type BreakdownReport,
+} from "./breakdown.ts";
+export * from "./receipts.ts";
+export * from "./receipt-read.ts";
 export * from "./christmas.ts";
 export * from "./christmas-entry.ts";
 export * from "./christmas-links.ts";

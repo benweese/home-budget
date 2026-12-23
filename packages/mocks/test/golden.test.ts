@@ -7,7 +7,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+	type PullInput,
 	backupFundView,
+	breakdownAmountText,
+	breakdownPage,
 	fundsHeldCents,
 	largeDepositFlags,
 	SAVINGS_IN_REASON_WORDS,
@@ -43,12 +46,24 @@ import {
 	taxesSnapshotFor,
 	taxYearActionsFor,
 	taxYearAsideCheck,
+	parseTaxPrefill,
+	taxPrefillInput,
+	taxPrefillTargets,
+	taxPrefillTotal,
 	taxYearDeleteCheck,
 	taxYearCheck,
 	taxesPage,
 	whereItLivesCheck,
 	worksheetFor,
 	type TaxValues,
+	type BreakdownPick,
+	parseReceiptReading,
+	receiptFormCheck,
+	RECEIPT_WORDS,
+	receiptGapText,
+	receiptSaveCheck,
+	receiptsPage,
+	suggestCharges,
 } from "@home-budget/core";
 import { flagsView, insightsView } from "./bob-views.ts";
 import {
@@ -401,6 +416,8 @@ import {
 	plannedCostFixtures,
 	christmasFixtures,
 	christmasGiftFixtures,
+	receiptChargeFixtures,
+	receiptFixtures,
 	reminderFixtures,
 	recentSnapshot,
 	redLedgerSnapshot,
@@ -2724,11 +2741,14 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 			expect(!post.ok && post.kind === "refused" && post.message).toBe(
 				"Only the bank posts a line. It moves to Posted when the bank's check sees it.",
 			);
-			// The bank's pending charge keeps the bank's amount and can be set back to Charged by hand.
+			// The bank's pending charge opens its amount too (it can be removed), and can be set back to Charged by hand.
 			const roost = idOf(gomez, "The Raven's Roost", "2026-12-02");
 			expect(ledgerEditForm(gomez, roost, demoNow)).toMatchObject({
-				amount: { editable: false, hint: "The bank sets this amount." },
-				remove: { available: false },
+				amount: {
+					editable: true,
+					hint: "The bank sent this amount. You can change it until it posts, and then the bank's amount wins.",
+				},
+				remove: { available: true },
 			});
 			const back = ledgerEditCheck(
 				gomez,
@@ -2743,7 +2763,7 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 				},
 				demoNow,
 			);
-			expect(back.ok && back.plan.write).toMatchObject({ amountCents: -2_650, status: "charged" });
+			expect(back.ok && back.plan.write).toMatchObject({ amountCents: -100, status: "charged" });
 			// Moving onto Tue Dec 1 (posted and locked) is refused in words.
 			const moved = ledgerEditCheck(gomez, { ...request, date: "2026-12-01" }, demoNow);
 			expect(!moved.ok && moved.kind === "fields" && moved.problems).toEqual([
@@ -3266,25 +3286,81 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 		},
 	);
 
+	rule("MR-117", "anything not Posted is removed, for good; Posted and locked ones say why not", () => {
+		const hardware = idOf(gomez, "Lurch Hardware", "2026-12-03");
+		const removed = ledgerRemoveCheck(gomez, hardware);
+		expect(removed.ok && removed.plan.confirmation).toBe(
+			"Removed. Lurch Hardware is out of the balance. It is deleted for good.",
+		);
+		const roost = ledgerRemoveCheck(gomez, idOf(gomez, "The Raven's Roost", "2026-12-02"));
+		expect(roost.ok && roost.plan.confirmation).toBe(
+			"Removed. The Raven's Roost is out of the balance. It is deleted for good.",
+		);
+		const bulbs = ledgerRemoveCheck(gomez, idOf(gomez, "Fester's Bulb Barn", "2026-11-30"));
+		expect(!bulbs.ok && bulbs.message).toBe(
+			"Posted transactions can't be removed. To remove one, set it back to Charged first.",
+		);
+		const grocer = ledgerRemoveCheck(gomez, idOf(gomez, "Graveside Grocer", "2026-11-30"));
+		expect(!grocer.ok && grocer.message).toBe(
+			"That one is locked: the bank confirmed it, so it can't be removed.",
+		);
+	});
+
 	rule(
-		"MR-117",
-		"only Planned and Charged are removed, for good; Pending, Posted and locked ones say why not",
+		"MR-499",
+		"a pending line stays the person's: an edited amount holds and a removed one isn't added again; once it posts the bank wins",
 		() => {
-			const hardware = idOf(gomez, "Lurch Hardware", "2026-12-03");
-			const removed = ledgerRemoveCheck(gomez, hardware);
-			expect(removed.ok && removed.plan.confirmation).toBe(
-				"Removed. Lurch Hardware is out of the balance. It is deleted for good.",
-			);
-			const roost = ledgerRemoveCheck(gomez, idOf(gomez, "The Raven's Roost", "2026-12-02"));
-			expect(!roost.ok && roost.message).toBe(
-				"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.",
-			);
-			const bulbs = ledgerRemoveCheck(gomez, idOf(gomez, "Fester's Bulb Barn", "2026-11-30"));
-			expect(bulbs.ok).toBe(false);
-			const grocer = ledgerRemoveCheck(gomez, idOf(gomez, "Graveside Grocer", "2026-11-30"));
-			expect(!grocer.ok && grocer.message).toBe(
-				"That one is locked: the bank confirmed it, so it can't be removed.",
-			);
+			const roost: ReconcileEntry = {
+				id: "e-roost",
+				date: d("2026-12-02"),
+				amountCents: -3_180,
+				note: "The Raven's Roost with the tip",
+				status: "pending",
+				source: "bank",
+				confirmed: false,
+			};
+			const pull = (pending: boolean, extra: Partial<PullInput>) =>
+				pullReconcile({
+					bankItems: [
+						{
+							id: "b-roost",
+							amountCents: -2_650,
+							description: "RAVENS ROOST",
+							pending,
+							...(pending ? {} : { posted: d("2026-12-03") }),
+						},
+					],
+					entries: [],
+					aliases: [],
+					movements: [],
+					words: {
+						virtualCard: { start: "VCX", marker: "VCARDCO" },
+						debitLeads: [],
+						cardWord: "Card",
+						placeCodes: [],
+						transferWords: [],
+					},
+					accounts: [],
+					cards: [],
+					mortgageWords: [],
+					paycheckWords: [],
+					virtualCardOwner: "gomez",
+					today: d("2026-12-03"),
+					windowFrom: d("2026-11-20"),
+					rollState: new Map(),
+					rollCapDays: 3,
+					...extra,
+				});
+			const link = { bankLineId: "b-roost", entryId: "e-roost", removed: false };
+			const held = pull(true, { entries: [roost], bankLinks: [link] });
+			expect([held.adds.length, held.updates.length]).toEqual([0, 0]);
+			const gone = { ...link, removed: true };
+			expect(pull(true, { bankLinks: [gone] }).adds).toEqual([]);
+			expect(pull(false, { bankLinks: [gone] }).adds.map((a) => a.entry.amountCents)).toEqual([-2_650]);
+			const posted = pull(false, { entries: [roost], bankLinks: [link] });
+			expect(posted.updates.map((u) => [u.after.amountCents, u.after.previousAmountCents])).toEqual([
+				[-2_650, -3_180],
+			]);
 		},
 	);
 
@@ -5150,6 +5226,47 @@ describe("Debt management plan (MR-480 to MR-483)", () => {
 	);
 
 	rule(
+		"MR-488",
+		"the plan's rollover order picks where freed money goes: smallest balance first by default, or highest rate first (smaller balance on a tie, then id)",
+		() => {
+			// P owes $10.00 of its $100.00 and frees $90.00. Each of Q, R, S and T is paid $10.00 a month of its own.
+			const p = enrolled("p", "P", 1_000, 0, 10_000);
+			const q = enrolled("q", "Q", 100_000, 1000, 1_000);
+			const r = enrolled("r", "R", 100_000, 2000, 1_000);
+			const s = enrolled("s", "S", 50_000, 500, 1_000);
+			const t = enrolled("t", "T", 30_000, 2000, 1_000);
+			const debts = [p, q, r, s, t];
+			const paidIn = (planRollover?: "smallest_balance" | "highest_rate") => {
+				const m1 = simulatePayoff({
+					today: demoToday,
+					debts,
+					extraCents: 0,
+					...(planRollover === undefined ? {} : { planRollover }),
+				}).plan.steps.at(0);
+				return Object.fromEntries(
+					["p", "q", "r", "s", "t"].map((id) => [id, m1?.payments.find((x) => x.debtId === id)?.paidCents]),
+				);
+			};
+			// Smallest balance first (T owes $300.00, the least): it takes the $90.00. Leaving the order out is the same.
+			expect(paidIn("smallest_balance")).toEqual({ p: 1_000, q: 1_000, r: 1_000, s: 1_000, t: 10_000 });
+			expect(paidIn()).toEqual(paidIn("smallest_balance"));
+			// Highest rate first: R and T share 20%, and the smaller balance (T) wins the tie, so Q, S and R keep their own $10.00.
+			expect(paidIn("highest_rate")).toEqual({ p: 1_000, q: 1_000, r: 1_000, s: 1_000, t: 10_000 });
+			// Without T, the 20% card with the bigger balance beats the smaller 5% one, which smallest balance first would have paid.
+			const without = debts.filter((x) => x.id !== "t");
+			const rateOnly = simulatePayoff({
+				today: demoToday,
+				debts: without,
+				extraCents: 0,
+				planRollover: "highest_rate",
+			});
+			const sizeOnly = simulatePayoff({ today: demoToday, debts: without, extraCents: 0 });
+			expect(rateOnly.plan.steps.at(0)?.payments.find((x) => x.debtId === "r")?.paidCents).toBe(10_000);
+			expect(sizeOnly.plan.steps.at(0)?.payments.find((x) => x.debtId === "s")?.paidCents).toBe(10_000);
+		},
+	);
+
+	rule(
 		"MR-482",
 		"the plan's own date, interest and payment, never since moved by extra money; one debt that never clears makes the plan never",
 		() => {
@@ -5346,7 +5463,7 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 	});
 });
 
-describe("Taxes (MR-444 to MR-456)", () => {
+describe("Taxes (MR-444 to MR-456, MR-489)", () => {
 	// Built from parts: no Social Security shaped run sits in the source.
 	const ssn = ["123", "45", "6789"].join("-");
 	const ein = ["12", "3456789"].join("-");
@@ -5688,6 +5805,42 @@ describe("Taxes (MR-444 to MR-456)", () => {
 		});
 		expect(taxYearActionsFor(2026, true, today).delete?.blockedText).toContain("can be deleted from 2031 on");
 	});
+
+	rule(
+		"MR-489",
+		"Bob names places and the app adds up their payments; a number Bob adds is never read",
+		() => {
+			const paid = (id: string, date: string, text: string, amountCents: number) => ({
+				id,
+				date,
+				text,
+				amountCents,
+			});
+			const input = taxPrefillInput(
+				[
+					...["01", "02", "03", "04", "05", "06"].map((m) =>
+						paid(`care-${m}`, `2025-${m}-05`, "Little Lynx Day Care", -52_000),
+					),
+					paid("grocer", "2025-02-01", "Corner Grocer", -21_000),
+					paid("refund", "2025-03-01", "Little Lynx Day Care", 5_000),
+					paid("older", "2024-12-31", "Little Lynx Day Care", -52_000),
+				],
+				2025,
+			);
+			const care = input.names.find((n) => n.name === "Little Lynx Day Care");
+			const targets = taxPrefillTargets(["childcare"]);
+			const reply = (group: object): string => JSON.stringify({ groups: [group] });
+			const read = parseTaxPrefill(reply({ form: "childcare", names: [care?.ref] }), input, targets);
+			expect(read.ok && read.proposals.map((p) => p.totalCents)).toEqual([312_000]);
+			expect(taxPrefillTotal(care === undefined ? [] : [care], new Set())).toBe(0);
+			const withNumber = parseTaxPrefill(
+				reply({ form: "childcare", names: [care?.ref], total: 1 }),
+				input,
+				targets,
+			);
+			expect(withNumber).toEqual({ ok: true, proposals: [], dropped: 1 });
+		},
+	);
 });
 
 describe("the monthly recap (MR-410 to MR-416)", () => {
@@ -8616,4 +8769,181 @@ describe("Bob and the taxes (MR-490)", () => {
 			expect(refusalFor("Which tax deductions can we claim?")?.kind).toBe("refused");
 		},
 	);
+});
+
+describe("Spending breakdown (MR-510 to MR-513)", () => {
+	const now = new Date("2026-12-03T15:00:00Z");
+	const line = (
+		id: string,
+		day: string,
+		amountCents: number,
+		note: string,
+		extra: Partial<ForecastEntry> = {},
+	): ForecastEntry => ({
+		id,
+		date: d(day),
+		amountCents,
+		status: "posted",
+		note,
+		parts: [],
+		...extra,
+	});
+	const fester = (
+		id: string,
+		day: string,
+		amountCents: number,
+		note: string,
+		extra: Partial<ForecastEntry> = {},
+	): ForecastEntry =>
+		line(id, day, amountCents, note, {
+			parts: [{ envelopeId: "fester", cents: Math.abs(amountCents) }],
+			...extra,
+		});
+	const snapshotWith = (entries: readonly ForecastEntry[]) => {
+		const start = ledgerSnapshot("gomez");
+		return { ...start, entryFacts: [], ledger: { ...start.ledger, entries } };
+	};
+	const reportOf = (entries: readonly ForecastEntry[], pick: BreakdownPick) =>
+		breakdownPage(snapshotWith(entries), now, { pick }).report;
+	const totals = (entries: readonly ForecastEntry[], pick: BreakdownPick) =>
+		reportOf(entries, pick)?.figures.map((f) => [f.label, f.cents]);
+
+	rule("MR-510", "a fund's charges and checks back, oldest first, with what was left", () => {
+		const entries = [
+			fester("toy", "2026-11-05", -4_500, "Toy #fester"),
+			fester("back", "2026-11-20", -2_000, "Fund check back #fester", { fundReturn: true }),
+			fester("paid", "2026-11-21", 5_000, "Back from savings #fester"),
+			fester("soon", "2026-12-02", -900, "Ribbon #fester", { status: "planned" }),
+		];
+		const pick: BreakdownPick = { kind: "fund", id: "fester" };
+		expect(reportOf(entries, pick)?.lines.map((l) => l.id)).toEqual(["toy", "back"]);
+		expect(reportOf(entries, pick)?.plannedLeftOut).toBe(1);
+		expect(totals(entries, pick)).toEqual([
+			["Started with", 25_000],
+			["Spent", 4_500],
+			["Given back", 2_000],
+			["Left", 18_500],
+		]);
+	});
+
+	rule("MR-511", "a tag's lines, the typed share of one, and money that came back", () => {
+		const entries = [
+			line("boots", "2026-11-05", -5_000, "Boots #sandals:30"),
+			line("refund", "2026-11-09", 500, "Refund #sandals"),
+		];
+		expect(totals(entries, { kind: "tag", tag: "sandals" })).toEqual([
+			["Spent", 3_000],
+			["Came back", 500],
+			["Total", 2_500],
+		]);
+	});
+
+	rule("MR-513", "a line's checked receipts come with it; one that shows more says so", () => {
+		const [first] = receiptFixtures("list");
+		if (first === undefined) throw new Error("no receipt");
+		const entries = [
+			fester("toy", "2026-11-05", -3_250, "Toy #fester"),
+			line("boots", "2026-11-06", -5_000, "Boots #sandals:30"),
+		];
+		const receipts = [
+			{ ...first, entryId: "toy" },
+			{ ...first, id: "draft", status: "review" as const, entryId: "toy" },
+			{ ...first, id: "boot", entryId: "boots" },
+		];
+		const found = (pick: BreakdownPick) =>
+			breakdownPage(snapshotWith(entries), now, { pick }, [], receipts).report?.receipts.map((r) => [
+				r.id,
+				r.showsMore,
+			]);
+		expect(found({ kind: "fund", id: "fester" })).toEqual([["receipt-toys", false]]);
+		expect(found({ kind: "tag", tag: "sandals" })).toEqual([["boot", true]]);
+	});
+
+	rule("MR-512", "no tag and no card digits leave, and a minus marks money that came back", () => {
+		const report = reportOf([fester("toy", "2026-11-05", -4_500, "TOY SHOP *482 #fester #xmas")], {
+			kind: "fund",
+			id: "fester",
+		});
+		expect(report?.lines.map((l) => l.name)).toEqual(["TOY SHOP"]);
+		expect(JSON.stringify(report)).not.toMatch(/482|#/);
+		expect(breakdownAmountText(-4_500)).toBe("$45.00");
+		expect(breakdownAmountText(500)).toBe("-$5.00");
+	});
+});
+
+describe("receipts (MR-502 to MR-506)", () => {
+	const list = receiptFixtures("list");
+	const charges = receiptChargeFixtures();
+	const typed = {
+		id: undefined,
+		basis: undefined,
+		store: "Night Market",
+		number: "",
+		date: "2026-12-01",
+		total: "5.00",
+		tax: "",
+		lines: [{ description: "", amount: "" }],
+		entryId: "",
+		acceptGap: false,
+	};
+
+	rule(
+		"MR-502",
+		"a receipt needs a store, a day and a total; a changed or removed one is not written",
+		() => {
+			expect(receiptFormCheck(typed)).toMatchObject({ ok: true, request: { totalCents: 500, lines: [] } });
+			expect(receiptFormCheck({ ...typed, store: "", total: "0" })).toMatchObject({
+				ok: false,
+				first: "store",
+				errors: { store: RECEIPT_WORDS.store, total: RECEIPT_WORDS.total },
+			});
+			const check = receiptFormCheck(typed);
+			if (!check.ok) throw new Error("should read");
+			expect(
+				receiptSaveCheck({ ...check.request, id: "receipt-toys", basis: "old" }, list.at(0), new Set()),
+			).toMatchObject({
+				kind: "stale",
+			});
+			expect(receiptSaveCheck({ ...check.request, id: "receipt-never" }, undefined, new Set())).toMatchObject(
+				{
+					kind: "gone",
+				},
+			);
+		},
+	);
+
+	rule("MR-503", "lines and tax must add up to the total, and a gap is said in words", () => {
+		expect(receiptGapText(3_250, 250, [{ cents: 2_200 }, { cents: 800 }])).toBeUndefined();
+		expect(receiptGapText(1_899, null, [{ cents: 1_500 }])).toBe(
+			"The lines and tax add up to $15.00, $3.99 less than the total of $18.99.",
+		);
+	});
+
+	rule("MR-504", "a charge near the amount and day is suggested, the store's own first", () => {
+		const toys = list.find((r) => r.id === "receipt-toys");
+		if (toys === undefined) throw new Error("no toys receipt");
+		expect(suggestCharges(toys, charges).map((c) => c.id)).toEqual(["charge-toys"]);
+		expect(suggestCharges({ ...toys, totalCents: 4_000 }, charges)).toEqual([]);
+	});
+
+	rule("MR-505", "a receipt on a charge the viewer may not see is left out with it", () => {
+		// The Worker and the mock hand the page only what the viewer may read; the page words what is left.
+		const seen = list.filter((r) => r.entryId === null);
+		const page = receiptsPage(
+			seen,
+			charges.filter((c) => c.id !== "charge-toys"),
+		);
+		expect([...page.toCheck, ...page.saved].map((r) => r.id)).toEqual([
+			"receipt-hardware",
+			"receipt-apothecary",
+		]);
+		expect(page.saved.at(0)?.chargeText).toBe("Not attached to a charge.");
+	});
+
+	rule("MR-506", "what the model reads is a bounded draft, with a trailing minus read as a discount", () => {
+		expect(
+			parseReceiptReading('{"total":"21.50","lines":[{"description":"Coupon","amount":"2.00-"}]}'),
+		).toMatchObject({ totalCents: 2_150, lines: [{ description: "Coupon", cents: -200 }] });
+		expect(parseReceiptReading('{"note":"nothing"}')).toBeUndefined();
+	});
 });

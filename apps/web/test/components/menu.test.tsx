@@ -64,6 +64,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/taxes",
 		"/planned-costs",
 		"/reminders",
+		"/receipts",
 		"/what-if",
 		"/bob",
 		"/reconcile",
@@ -78,6 +79,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/settings",
 		"/year-review",
 		"/recap",
+		"/breakdown",
 		"/report",
 	]);
 	// The Account page is the foot's link, the admin's editors, Settings and Report a problem are rows on the Account page, the rest the sidebar's list.
@@ -94,6 +96,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/settings",
 		"/year-review",
 		"/recap",
+		"/breakdown",
 		"/report",
 	]);
 	for (const route of listed) {
@@ -117,6 +120,7 @@ test("the sidebar's list is the everyday pages, in the order the owner chose, fo
 		["/taxes", "Taxes"],
 		["/planned-costs", "Planned costs"],
 		["/reminders", "Reminders"],
+		["/receipts", "Receipts"],
 		["/what-if", "What if"],
 		["/bob", "Ask Bob"],
 	]);
@@ -128,9 +132,7 @@ test("every row on the Account page has a name and one plain line, the editors a
 	const rows = routes.filter((r) => r.home === "account");
 	for (const route of rows) {
 		expect(route.audience, route.path).toBe(
-			route.path === "/report" || route.path === "/year-review" || route.path === "/recap"
-				? undefined
-				: "admin",
+			["/report", "/year-review", "/recap", "/breakdown"].includes(route.path) ? undefined : "admin",
 		);
 		expect(route.nav?.trim().length ?? 0, route.path).toBeGreaterThan(2);
 		expect(route.about?.trim().length ?? 0, route.path).toBeGreaterThan(10);
@@ -149,16 +151,23 @@ test("every row on the Account page has a name and one plain line, the editors a
 		["/settings", "Settings and help"],
 		["/year-review", "Settings and help"],
 		["/recap", "Settings and help"],
+		["/breakdown", "Settings and help"],
 		["/report", "Settings and help"],
 	]);
-	// A Member is offered Year in review, Monthly recap and Report a problem, and nothing of the admin's.
+	// A Member is offered Year in review, Monthly recap, Spending breakdown and Report a problem, and nothing of the admin's.
 	expect(accountLinks(routes, "member").map((l) => [l.path, l.section])).toEqual([
 		["/year-review", "Settings and help"],
 		["/recap", "Settings and help"],
+		["/breakdown", "Settings and help"],
 		["/report", "Settings and help"],
 	]);
 	// While the role is not known: the same, so the page is always reachable.
-	expect(accountLinks(routes).map((l) => l.path)).toEqual(["/year-review", "/recap", "/report"]);
+	expect(accountLinks(routes).map((l) => l.path)).toEqual([
+		"/year-review",
+		"/recap",
+		"/breakdown",
+		"/report",
+	]);
 	// It is a row on the Account page and never a sidebar link.
 	expect(routes.find((r) => r.path === "/year-review")).toMatchObject({
 		home: "account",
@@ -254,11 +263,13 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"Taxes",
 		"Planned costs",
 		"Reminders",
+		"Receipts",
 		"What if",
 		"Ask Bob",
 	]);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -282,6 +293,7 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"/taxes?as=admin",
 		"/planned-costs?as=admin",
 		"/reminders?as=admin",
+		"/receipts?as=admin",
 		"/what-if?as=admin",
 		"/bob?as=admin",
 	]);
@@ -319,6 +331,7 @@ test("desktop, admin: on a Manage page no page link is marked, and the foot link
 	await page.viewport(1280, 900);
 	const root = await readyShell("/cards", "?as=admin");
 	expect(visibleNavLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
 		null,
 		null,
 		null,
@@ -384,6 +397,7 @@ test("desktop, member: the same pages, no Reconcile, editors, Settings or Manage
 		"Taxes",
 		"Planned costs",
 		"Reminders",
+		"Receipts",
 		"What if",
 		"Ask Bob",
 	]);
@@ -424,6 +438,7 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 		"Debts",
 		"Planned costs",
 		"Reminders",
+		"Receipts",
 		"What if",
 		"Ask Bob",
 	]);
@@ -435,7 +450,7 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 	await page.viewport(1280, 900);
 	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages and Taxes, which needs the width.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(12);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(13);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".tab-bar")).toBeNull();
 });
@@ -465,7 +480,7 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
-	for (let i = 0; i < 12; i++) {
+	for (let i = 0; i < 13; i++) {
 		await userEvent.tab();
 		walked.push(pageName(document.activeElement?.textContent));
 	}
@@ -480,6 +495,7 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 		"Taxes",
 		"Planned costs",
 		"Reminders",
+		"Receipts",
 		"What if",
 		"Ask Bob",
 		// The foot link: the name, a hidden comma and the second line.

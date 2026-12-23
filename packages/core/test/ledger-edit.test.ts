@@ -279,10 +279,10 @@ describe("who may do what", () => {
 		expect(canChangePrivate(typed("x", { privateBy: "gomez" }), "morticia")).toBe(false);
 	});
 
-	it("removes only Planned and Charged", () => {
+	it("removes anything that hasn't posted", () => {
 		expect(canRemoveStatus("planned")).toBe(true);
 		expect(canRemoveStatus("charged")).toBe(true);
-		expect(canRemoveStatus("pending")).toBe(false);
+		expect(canRemoveStatus("pending")).toBe(true);
 		expect(canRemoveStatus("posted")).toBe(false);
 	});
 });
@@ -363,11 +363,17 @@ describe("the edit form: other states", () => {
 		expect(form("charged").values.envelopeId).toBe("");
 	});
 
-	it("a Pending one from the bank has no Remove, says why, and keeps the bank's amount", () => {
+	it("a Pending one from the bank opens its amount and Remove, and says what posting does", () => {
 		const f = form("pending");
-		expect(f.remove.available).toBe(false);
-		expect(f.remove.reason).toBe(REMOVE_NOT_OFFERED);
-		expect(f.amount).toEqual({ editable: false, hint: "The bank sets this amount." });
+		expect(f.remove.available).toBe(true);
+		expect(f.remove.reason).toBeUndefined();
+		expect(f.remove.consequence).toBe(
+			"It leaves the balance and its envelope, and it is deleted for good. You can undo this right after, but not later. The bank's pending line isn't added again. If the bank posts it, it shows up then.",
+		);
+		expect(f.amount).toEqual({
+			editable: true,
+			hint: "The bank sent this amount. You can change it until it posts, and then the bank's amount wins.",
+		});
 		expect(f.status.hint).toContain("If it drops off the bank's feed, the bank moves it back to Charged.");
 		expect(f.day.editable).toBe(true);
 		expect(f.envelope.editable).toBe(true);
@@ -380,6 +386,48 @@ describe("the edit form: other states", () => {
 		});
 		expect(form("p", s).status.hint).not.toContain("feed");
 		expect(form("p", s).amount.editable).toBe(true);
+		expect(form("p", s).amount.hint).toBe("Dollars and cents, like 12.50.");
+		expect(form("p", s).remove.consequence).toMatch(/If the bank posts it, it shows up then\.$/);
+		expect(form("p", s).remove.consequence).not.toContain("pending line");
+	});
+
+	it("a Charged one the bank brought in (its pending line went away) opens its amount too", () => {
+		const s = ledgerOf({
+			entries: [row("c", "2026-12-02", -100, { note: "X" })],
+			facts: [bank("c")],
+		});
+		expect(form("c", s).amount.editable).toBe(true);
+		expect(form("c", s).remove.consequence).toContain("The bank's pending line isn't added again.");
+	});
+
+	it("a bank line that posted and was set back to Charged says it comes straight back", () => {
+		const s = ledgerOf({
+			entries: [row("c", "2026-12-02", -100, { note: "X" })],
+			facts: [bank("c", { postedOn: d("2026-12-02") })],
+		});
+		expect(form("c", s).remove.consequence).toContain(
+			"The bank has already posted it, so the next bank check adds it again.",
+		);
+		expect(form("c", s).remove.consequence).not.toContain("pending line");
+	});
+
+	it("a Posted line the bank sent but hasn't confirmed keeps the bank's amount, with no Remove", () => {
+		const s = ledgerOf({
+			entries: [row("p", "2026-12-02", -100, { status: "posted", note: "X" })],
+			facts: [bank("p")],
+		});
+		expect(form("p", s).amount).toEqual({ editable: false, hint: "The bank sets this amount." });
+		expect(form("p", s).remove.available).toBe(false);
+		expect(form("p", s).remove.reason).toBe(REMOVE_NOT_OFFERED);
+		const request = {
+			...edit("charged"),
+			entryId: "p",
+			amountText: "9",
+			note: "X",
+			date: d("2026-12-02"),
+			status: "posted" as const,
+		};
+		expect(saved(ledgerEditCheck(s, request, now)).write.amountCents).toBe(-100);
 	});
 
 	it("a Posted one set by hand is still open, with no Remove", () => {
@@ -701,13 +749,14 @@ describe("saving an edit", () => {
 		expect(out.write.amountCents).toBe(-500);
 	});
 
-	it("keeps the bank's amount whatever was typed", () => {
-		const plan = saved(ledgerEditCheck(snapshot, edit("pending", { amountText: "999.99" }), now));
-		expect(plan.write.amountCents).toBe(-2_650);
-		expect(plan.write.parts).toEqual([{ envelopeId: "shopping", cents: 2_650 }]);
-		// A blank or unreadable amount doesn't matter either: the bank's is kept.
-		expect(saved(ledgerEditCheck(snapshot, edit("pending", { amountText: "" }), now)).write.amountCents).toBe(
-			-2_650,
+	it("saves a new amount over the bank's on a Pending line, envelope part and all", () => {
+		const plan = saved(ledgerEditCheck(snapshot, edit("pending", { amountText: "31.00" }), now));
+		expect(plan.write.amountCents).toBe(-3_100);
+		expect(plan.write.parts).toEqual([{ envelopeId: "shopping", cents: 3_100 }]);
+		expect(plan.write.status).toBe("pending");
+		// The bank's line is now checked like any amount: a blank one is a problem.
+		expect(fields(ledgerEditCheck(snapshot, edit("pending", { amountText: "" }), now)).firstField).toBe(
+			"amount",
 		);
 	});
 
@@ -1524,10 +1573,10 @@ describe("removing", () => {
 	});
 
 	it("refuses a Pending or Posted one, telling the person to set it back to Charged", () => {
-		expect(ledgerRemoveCheck(snapshot, "pending")).toEqual({ ok: false, message: REMOVE_NOT_OFFERED });
+		expect(ledgerRemoveCheck(snapshot, "pending").ok).toBe(true);
 		expect(ledgerRemoveCheck(snapshot, "hand")).toEqual({ ok: false, message: REMOVE_NOT_OFFERED });
 		expect(REMOVE_NOT_OFFERED).toBe(
-			"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.",
+			"Posted transactions can't be removed. To remove one, set it back to Charged first.",
 		);
 	});
 

@@ -16,6 +16,7 @@ these pages record the rules and why the app is built the way it is.
 - [Help and Emergency](./help-and-emergency): the plain-language pages for the people who use the app, and how they are built.
 - [Partner's page](./partner-page): "Can I spend this?" for the member: the answers, Add it, Undo, Move money and the message to the admin.
 - [Year in review](./year-review): where a year's money went: by envelope and store, what the funds saved, and seven plain-English insights, with what counts, privacy and limits.
+- [Spending breakdown](./breakdown): one fund's or one tag's spending as a PDF to send to someone, and what it leaves out.
 - [Monthly recap](./recap): how last month went against the average of the six before it, by envelope, store and owner, on the page and in Discord, with what counts, privacy and limits.
 - [The dashboard](./dashboard): the admin's page, from the verdict at the top to Add a charge, and what a member sees of it.
 - [The Lynx Ledger](./ledger-page): the day-by-day view, the Danger zone, moving between days and Add a transaction.
@@ -33,6 +34,7 @@ these pages record the rules and why the app is built the way it is.
 - [Planned costs](./planned-costs): costs the household knows are coming: needs feed the forecast on their day, and a want gets a "Can we afford it?" answer.
 - [Christmas](./christmas): a gift list for each year, a budget for each buyer, days till Christmas and gifts bought; the admin closes a year.
 - [Reminders](./reminders): free-form reminders (text and a day) the household shares; due and overdue ones show in the app, and Bob pings Discord once on the day.
+- [Receipts](./receipts): a photo or PDF of what was bought, read by Bob into a form that a person checks, with a warning when the items don't add up to the total.
 - [Savings plans](./savings-plans): the planner: how long to save for something and what to set aside, goals on envelopes, private plans, and the one way a plan is written.
 - [What if](./what-if): try a raise, a job loss, a skipped bill or a new expense without saving anything, see the balance line move, and how long the money would last if income stopped.
 - [Debts](./debts): what the household owes, when each debt is paid off, the plan that clears store deals before their deadlines, and what to set aside from each paycheck.

@@ -44,6 +44,7 @@ import { AddCharge } from "./AddCharge.tsx";
 import { BalanceChart, ChartNumbers } from "./BalanceChart.tsx";
 import type { DashboardController } from "./dashboard-controller.ts";
 import { InsightsWidget, type InsightsWidgetId } from "./insights-widgets.tsx";
+import { WeekAheadCardView } from "./week-ahead-widget.tsx";
 import { YearReviewWidget } from "./year-review-widget.tsx";
 
 /** What a widget's view is given. `ctrl` is missing where the page is shown without a form (the gallery). */
@@ -311,6 +312,7 @@ export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	// The Flags card reads on its own (the dashboard controller's `flags`); without one (the gallery's plain views) it draws nothing.
 	flags: { render: ({ ctrl }) => (ctrl?.flags === undefined ? null : <FlagsCard flags={ctrl.flags} />) },
 	tiles: { render: ({ home, widget }) => <Tiles home={home} widget={widget} />, settingsView: TileSettings },
+	"week-ahead": { render: ({ home }) => <WeekAheadCardView card={home.week} /> },
 	savings: { render: ({ home }) => <Savings home={home} /> },
 	"owed-to-family": {
 		render: ({ home }) => <Owed home={home} />,

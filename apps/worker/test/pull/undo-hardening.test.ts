@@ -170,6 +170,7 @@ describe("a run whose changes all lost a race is not the run an undo offers", ()
 				oldRollState: new Map(),
 				nextRollState: new Map(),
 				accounts: [],
+				links: [],
 			},
 		});
 		expect(saved).toEqual({ added: 0, changed: 0 });
@@ -421,6 +422,7 @@ describe("what a run changed is put back whole", () => {
 					["whole-b", { origin: parseIsoDate("2026-12-09") }],
 				]),
 				accounts: [],
+				links: [],
 			},
 		});
 		const after = await entryRow("whole-a");

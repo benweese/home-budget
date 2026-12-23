@@ -167,8 +167,7 @@ CREATE TABLE `christmas_seasons` (
 		AND ((length("christmas_seasons"."closed_at") = 20 AND substr("christmas_seasons"."closed_at", 20, 1) = 'Z')
 			OR (length("christmas_seasons"."closed_at") BETWEEN 22 AND 30 AND substr("christmas_seasons"."closed_at", 20, 1) = '.' AND substr("christmas_seasons"."closed_at", -1) = 'Z'
 				AND substr("christmas_seasons"."closed_at", 21, length("christmas_seasons"."closed_at") - 21) NOT GLOB '*[^0-9]*')))))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 -- The guards every history table has. A gift is never deleted (a removed one is archived), never replaced, and its id, year, who added it and when never change.
 CREATE TRIGGER `christmas_gifts_no_delete` BEFORE DELETE ON `christmas_gifts` BEGIN SELECT RAISE(ABORT, 'Rows are archived, never deleted'); END;
 --> statement-breakpoint

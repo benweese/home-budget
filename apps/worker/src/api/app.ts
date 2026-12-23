@@ -29,6 +29,7 @@ import { flagRoutes } from "./routes/flags.ts";
 import { insightsRoutes } from "./routes/insights.ts";
 import { yearReviewRoutes } from "./routes/year-review.ts";
 import { recapRoutes } from "./routes/recap.ts";
+import { breakdownRoutes } from "./routes/breakdown.ts";
 import { envelopeWeekRoutes } from "./routes/envelope-week.ts";
 import { weeklyAmountRoutes } from "./routes/weekly-amount.ts";
 import { devJobRoutes, devRoutesOff } from "./routes/dev-jobs.ts";
@@ -38,6 +39,7 @@ import { planRoutes } from "./routes/plans.ts";
 import { christmasRoutes } from "./routes/christmas.ts";
 import { plannedCostRoutes } from "./routes/planned-costs.ts";
 import { readRoutes } from "./routes/read.ts";
+import { receiptRoutes } from "./routes/receipts.ts";
 import { reminderRoutes } from "./routes/reminders.ts";
 import { saleEventRoutes } from "./routes/sale-events.ts";
 import { tagRoutes } from "./routes/tags.ts";
@@ -91,11 +93,13 @@ export const api = new Hono<AppEnv>()
 	.route("/", insightsRoutes)
 	.route("/", yearReviewRoutes)
 	.route("/", recapRoutes)
+	.route("/", breakdownRoutes)
 	.route("/", envelopeWeekRoutes)
 	.route("/", weeklyAmountRoutes)
 	.route("/", accountRoutes)
 	.route("/", tagRoutes)
 	.route("/", saleEventRoutes)
 	.route("/", reminderRoutes)
+	.route("/", receiptRoutes)
 	.route("/", adminRoutes)
 	.route("/", devJobRoutes);

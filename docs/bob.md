@@ -525,8 +525,8 @@ Cached input is cheaper than the full price; counting it at the full price only 
   is not to be hammered), and it is why the first real call should be checked with `bob:smoke` before Bob is turned on.
 - **`BOB_DAILY_NEURON_CAP`** (an optional plain variable) overrides the default. It must be a plain whole number from 0 to
   1,000,000; anything else (blank, a sign, a decimal, `1e3`, a unit, a huge number) is ignored and the default stays. `0` switches
-  typed questions off for the day while the suggested questions keep working. Keep it at least 910 under the free allowance
-  (10,000 minus 910 is the highest cap that can't leave the free tier on the last question).
+  typed questions off for the day while the suggested questions keep working. Keep it at least 1,492 under the free allowance, which is
+  what reading a [receipt](./receipts) reserves (10,000 minus 1,492 is the highest cap that can't leave the free tier on the last question).
 - Every id with no active person row is **one asker** with ONE allowance of 30 a day (see "Who is asking").
 - Resting answers are friendly and say which limit it was: "I'm resting for now: the typed questions share a daily allowance, and
   today's is used up. It starts over at 7:00 PM today. The suggested questions still work.", or, for the per-asker limit, "You've asked me

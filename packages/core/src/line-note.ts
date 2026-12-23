@@ -29,7 +29,7 @@ export const LINE_NOTE_WORDS = {
 
 /**
  * The same box on a line that pulled money from savings (MR-402): it asks why, in a few words. Answering is optional (an empty box
- * keeps no note), it is saved as the line's note like any other, and it changes nothing about the money. The year in review reads these.
+ * keeps no note), it is saved as the line's note like any other, and it changes nothing about the money. The year in review reads these (its "Why money came out of savings" section).
  */
 export const SAVINGS_IN_REASON_WORDS = {
 	legend: "Why did you pull this from savings?",

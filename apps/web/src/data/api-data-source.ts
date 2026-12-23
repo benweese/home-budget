@@ -53,6 +53,12 @@ import {
 	christmasSaveResultSchema,
 	plannedRemoveResultSchema,
 	plannedSaveResultSchema,
+	receiptFileSchema,
+	receiptReadResultSchema,
+	receiptRemoveResultSchema,
+	receiptSaveResultSchema,
+	receiptsDataSchema,
+	receiptUploadResultSchema,
 	reminderDoneResultSchema,
 	reminderRemoveResultSchema,
 	reminderSaveResultSchema,
@@ -67,6 +73,7 @@ import {
 	debtPlanWriteResultSchema,
 	debtWriteResultSchema,
 	taxesResponseSchema,
+	taxPrefillResultSchema,
 	taxWriteResultSchema,
 	planWriteResultSchema,
 	plansSnapshotSchema,
@@ -84,6 +91,8 @@ import {
 	bulkFixAnswerSchema,
 	bulkUndoAnswerSchema,
 	findParamsOf,
+	breakdownParamsOf,
+	breakdownPageSchema,
 	ledgerFoundSchema,
 	ledgerSearchAnswerSchema,
 	searchParamsOf,
@@ -139,6 +148,8 @@ import type {
 	TaxItemEditBody,
 	TaxItemStatusBody,
 	TaxItemValuesBody,
+	TaxPrefillBody,
+	TaxPrefillResult,
 	TaxWriteResult,
 	TaxYearCreateBody,
 	TaxYearEditBody,
@@ -179,6 +190,16 @@ import type {
 	PlannedRemoveResult,
 	PlannedSaveBody,
 	PlannedSaveResult,
+	ReceiptFile,
+	ReceiptReadBody,
+	ReceiptReadResult,
+	ReceiptRemoveBody,
+	ReceiptRemoveResult,
+	ReceiptSaveBody,
+	ReceiptSaveResult,
+	ReceiptsData,
+	ReceiptUploadBody,
+	ReceiptUploadResult,
 	ReminderDoneBody,
 	ReminderDoneResult,
 	ReminderRemoveBody,
@@ -229,7 +250,14 @@ import type {
 	TagSaveBody,
 	TagSaveResult,
 } from "@home-budget/core/wire";
-import { AVATAR_COLOURS, AVATAR_KEYS, AVATAR_PICTURE_MAX_CHARS, avatarPictureOf } from "@home-budget/core";
+import {
+	type BreakdownPage,
+	type BreakdownQuery,
+	AVATAR_COLOURS,
+	AVATAR_KEYS,
+	AVATAR_PICTURE_MAX_CHARS,
+	avatarPictureOf,
+} from "@home-budget/core";
 import type {
 	AuditHistoryPage,
 	PlanProposal,
@@ -760,6 +788,15 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(await client.api.ledger.find.$get({ query: findParamsOf(query) }), ledgerFoundSchema),
 			),
 
+		breakdown: (query: BreakdownQuery = {}): Promise<BreakdownPage> =>
+			call(async () => {
+				const text = new URLSearchParams(breakdownParamsOf(query)).toString();
+				return parsed(
+					await sendWithLogin(`${base}/api/breakdown${text === "" ? "" : `?${text}`}`),
+					breakdownPageSchema,
+				);
+			}),
+
 		bulkFixEnvelopes: (request: BulkFixRequest): Promise<BulkFixAnswer> =>
 			call(async () =>
 				parsed(
@@ -1141,6 +1178,38 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		closeChristmasYear: (body: ChristmasCloseBody): Promise<ChristmasCloseResult> =>
 			call(async () =>
 				parsed(await sendJson(`${base}/api/christmas/close`, body), christmasCloseResultSchema),
+			),
+
+		receipts: (): Promise<ReceiptsData> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/receipts`), receiptsDataSchema)),
+
+		uploadReceipt: (body: ReceiptUploadBody): Promise<ReceiptUploadResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/receipts/upload`, body), receiptUploadResultSchema),
+			),
+
+		readReceipt: (id: string, body: ReceiptReadBody): Promise<ReceiptReadResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/receipts/${encodeURIComponent(id)}/read`, body),
+					receiptReadResultSchema,
+				),
+			),
+
+		saveReceipt: (body: ReceiptSaveBody): Promise<ReceiptSaveResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/receipts`, body), receiptSaveResultSchema)),
+
+		removeReceipt: (id: string, body: ReceiptRemoveBody): Promise<ReceiptRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/receipts/${encodeURIComponent(id)}/remove`, body),
+					receiptRemoveResultSchema,
+				),
+			),
+
+		receiptFile: (id: string): Promise<ReceiptFile> =>
+			call(async () =>
+				parsed(await sendWithLogin(`${base}/api/receipts/${encodeURIComponent(id)}/file`), receiptFileSchema),
 			),
 
 		reminders: (): Promise<RemindersData> =>
@@ -1527,6 +1596,14 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/taxes/items/${encodeURIComponent(id)}/values`, body, "PATCH"),
 					taxWriteResultSchema,
+				),
+			),
+
+		proposeTaxPrefill: (body: TaxPrefillBody): Promise<TaxPrefillResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/taxes/prefill`, { taxYear: body.taxYear }),
+					taxPrefillResultSchema,
 				),
 			),
 

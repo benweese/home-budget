@@ -204,6 +204,31 @@ export function undoStatements(
 			sql`NOT EXISTS (SELECT 1 FROM entries e WHERE e.id = reconcile_changes.entry_id AND e.archived_at IS NULL)`,
 		),
 		mark("edited", sql`1 = 1`),
+		// An envelope part the run moved with the amount goes back with it, if it is still what the run left.
+		db
+			.update(t.entryParts)
+			.set({
+				cents: sql`(SELECT json_extract(c.before_json, '$.part.was') FROM reconcile_changes c
+					WHERE c.run_id = ${runId} AND c.entry_id = ${t.entryParts.entryId})`,
+			})
+			.where(
+				and(
+					sql`${t.entryParts.entryId} IN (${revertedChanged})`,
+					sql`${t.entryParts.cents} = (SELECT json_extract(c.before_json, '$.part.now') FROM reconcile_changes c
+						WHERE c.run_id = ${runId} AND c.entry_id = ${t.entryParts.entryId})`,
+					guard,
+				),
+			),
+		// What this run paired on the lines just taken back is forgotten, so the next pull matches them afresh (MR-499).
+		db
+			.delete(t.bankLinks)
+			.where(
+				and(
+					eq(t.bankLinks.runId, runId),
+					sql`${t.bankLinks.entryId} IN (SELECT entry_id FROM reconcile_changes WHERE run_id = ${runId} AND undone = 'reverted')`,
+					guard,
+				),
+			),
 		// 5. The undo itself, with the counts the rows say, then its audit lines.
 		db.insert(t.reconcileUndos).select(
 			sql`SELECT ${runId}, ${requestId}, ${person}, ${at},

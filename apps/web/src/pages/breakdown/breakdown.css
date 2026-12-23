@@ -1,0 +1,92 @@
+/* The Spending breakdown page: the picker, what the PDF says, then the buttons, in one column in reading order. A line is a
+   small grid: name and amount on one row, the day and any note under. Colours, sizes and spacing come from the tokens; no
+   animation; no inline styles (the CSP). The sign carries which way money went, the colour is the second signal. */
+
+.bd {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	max-width: 56rem;
+}
+.bd > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.bd-intro,
+.bd-muted,
+.bd-day,
+.bd-note {
+	color: var(--hb-color-text-muted);
+}
+.bd-form,
+.bd-preview,
+.bd-send {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.bd-form > *,
+.bd-preview > *,
+.bd-send > * {
+	min-width: 0;
+	margin: 0;
+}
+.bd-range {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+	gap: var(--hb-space-3);
+}
+.bd-figures,
+.bd-lines {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+}
+.bd-figure,
+.bd-line {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 var(--hb-space-3);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.bd-figure dd {
+	margin: 0;
+}
+.bd-line {
+	padding-block: var(--hb-space-2);
+	border-top: 1px solid var(--hb-color-divider);
+}
+.bd-name {
+	flex: 1 1 10rem;
+	min-width: 0;
+}
+.bd-day,
+.bd-note {
+	flex: 1 0 100%;
+}
+.bd-status:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.bd-status > p {
+	margin: 0;
+}
+.bd-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}
+
+.bd-attach {
+	grid-column: 1 / -1;
+}
