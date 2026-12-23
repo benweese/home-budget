@@ -2981,13 +2981,6 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					debt: input(unique("Contract Holder "), { tag }),
 				});
 				expect(again).toMatchObject({ result: "saved", debtId: id });
-				const loan = await refusedTag(admin, word(), {
-					kind: "informal",
-					aprBp: undefined,
-					minimumCents: 0,
-					tracksFamilyLoan: true,
-				});
-				expect(loan).toContain("takes no tag");
 			});
 
 			it("a Member can't give a debt a tag: a 403", async () => {

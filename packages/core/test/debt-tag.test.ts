@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-	TAG_FAMILY_LOAN_WORDS,
 	debtCheck,
 	debtLiveCents,
 	debtTagMoves,
 	debtTagProblem,
 	debtTagWords,
+	familyLoanEntryMove,
+	familyLoanOwed,
 	parseIsoDate,
 	type Debt,
 	type DebtTagContext,
 	type DebtTagEntry,
+	type MovementRow,
 	type TagVocabulary,
 } from "../src/index.ts";
 
@@ -250,7 +252,7 @@ describe("the tag in debtCheck (MR-484)", () => {
 			tracksFamilyLoan: true,
 			tag: "family",
 		});
-		expect(loan).toMatchObject({ ok: false, first: "tag", errors: { tag: TAG_FAMILY_LOAN_WORDS } });
+		expect(loan).toMatchObject({ ok: true, debt: { tag: "family", tracksFamilyLoan: true } });
 		expect(
 			debtCheck({
 				name: "Family",
@@ -266,5 +268,77 @@ describe("the tag in debtCheck (MR-484)", () => {
 		expect(
 			debtCheck({ name: "Aunt", kind: "informal", balanceCents: 1, minimumCents: 0, tag: "aunt" }).ok,
 		).toBe(true);
+	});
+});
+
+describe("familyLoanEntryMove: the family loan with a tag (MR-137, MR-485)", () => {
+	// Fictional words: the loan's tag, and a Money movements row that reads some of the same lines.
+	const tagged = {
+		debtId: "loan",
+		vocabulary: {
+			envelopes: [{ tag: "groceries", envelopeId: "env-groceries" }],
+			owners: [],
+			debts: [
+				{ tag: "uncle", debtId: "loan" },
+				{ tag: "examplecard", debtId: "card" },
+			],
+		} satisfies TagVocabulary,
+	};
+	const movements: readonly MovementRow[] = [
+		{ match: "cousin loan", moneyIn: "family loan in", moneyOut: "family loan payback" },
+	];
+	const move = (over: Partial<DebtTagEntry>, loan: typeof tagged | null = tagged) =>
+		familyLoanEntryMove(line({ note: "Venmo #uncle", ...over }), movements, loan ?? undefined);
+	const day = d("2026-12-05");
+
+	it("counts a tagged line that no Money movements word reads: out lowers, in raises", () => {
+		expect(move({})).toEqual({ date: day, cents: -25_000, onTypedDay: true });
+		expect(move({ amountCents: 40_000 })).toEqual({ date: day, cents: 40_000, onTypedDay: true });
+	});
+
+	it("counts a line once when both its tag and a word read it", () => {
+		expect(move({ note: "cousin loan #uncle" })).toEqual({ date: day, cents: -25_000, onTypedDay: false });
+	});
+
+	it("keeps the words' date rule for a line they already read, so adding a tag can't count it twice", () => {
+		// The number typed on a day already holds that day's word lines; a tag on one of them must not add it again.
+		const read = move({ note: "cousin loan #uncle" });
+		const owed = familyLoanOwed([{ from: day, cents: 100_000 }], read === undefined ? [] : [read], day);
+		expect(owed).toBe(100_000);
+	});
+
+	it("takes the tag's part of a split, not the whole line the word would take", () => {
+		expect(move({ note: "cousin loan #uncle:100 #groceries" })).toMatchObject({
+			cents: -10_000,
+			onTypedDay: false,
+		});
+		expect(move({ note: "#examplecard:200 #uncle" })?.cents).toBe(-5_000);
+	});
+
+	it("still reads the words on a line without the tag, as before", () => {
+		expect(move({ note: "cousin loan" })).toEqual({ date: day, cents: -25_000 });
+		expect(move({ note: "cousin loan" }, null)).toEqual({ date: day, cents: -25_000 });
+		// Another debt's tag is not the loan's.
+		expect(move({ note: "cousin loan #examplecard" })).toEqual({ date: day, cents: -25_000 });
+	});
+
+	it("reads no tag when the loan has none", () => {
+		expect(move({}, null)).toBeUndefined();
+	});
+
+	it("waits for a planned line, and ignores a zero one and a stranger's", () => {
+		expect(move({ status: "planned" })).toBeUndefined();
+		expect(move({ amountCents: 0 })).toBeUndefined();
+		expect(move({ note: "Venmo #uncles" })).toBeUndefined();
+	});
+
+	it("counts a tagged line from the typed day on; a word line only after it", () => {
+		const base = [{ from: day, cents: 100_000 }];
+		const owed = (moves: readonly { date: typeof day; cents: number; onTypedDay?: boolean }[]) =>
+			familyLoanOwed(base, moves, d("2026-12-10"));
+		expect(owed([{ date: day, cents: -1_000, onTypedDay: true }])).toBe(99_000);
+		expect(owed([{ date: day, cents: -1_000 }])).toBe(100_000);
+		expect(owed([{ date: d("2026-12-04"), cents: -1_000, onTypedDay: true }])).toBe(100_000);
+		expect(owed([{ date: d("2026-12-11"), cents: -1_000, onTypedDay: true }])).toBe(100_000);
 	});
 });

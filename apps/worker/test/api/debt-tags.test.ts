@@ -165,17 +165,15 @@ describe("a debt's tag (MR-484)", () => {
 		expect(await refusedTag({ ...CARD, tag: "x".repeat(31) })).toBe("Use at most 30 characters.");
 	});
 
-	test("the family loan takes no tag: refused in words, when added and when ticked later", async () => {
+	test("the family loan takes a tag like any other debt: ticked when added, or later", async () => {
 		const loan = {
 			name: "Loan From Cousin",
 			kind: "informal" as const,
 			balanceCents: 10_000,
 			minimumCents: 0,
 		};
-		expect(await refusedTag({ ...loan, tracksFamilyLoan: true, tag: "cousin" })).toBe(
-			"The family loan moves by the Money movements words, so it takes no tag. Leave this blank, or untick the family loan.",
-		);
 		const tagged = await added({ ...loan, name: "Aunt", tag: "auntdebt" });
+		// The seed already has a family loan, so ticking another is refused for that, not for the tag.
 		const basis = (await read()).meta[tagged]?.basis ?? "";
 		const ticked = await answer(
 			await send("gomez", "PATCH", `/api/debts/${tagged}`, {
@@ -184,7 +182,7 @@ describe("a debt's tag (MR-484)", () => {
 				debt: { ...loan, name: "Aunt", tag: "auntdebt", tracksFamilyLoan: true },
 			}),
 		);
-		expect(ticked).toMatchObject({ result: "refused", first: "tag" });
+		expect(ticked).toMatchObject({ result: "refused", first: "familyLoan" });
 	});
 
 	test("a tag in a new envelope or the tag list can't take a debt's word", async () => {

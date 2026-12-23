@@ -53,6 +53,8 @@ export const DEBTS_WORDS = {
 	balanceHint: "In dollars, as the statement says.",
 	balanceHintTagged:
 		"In dollars, as it stood before today's tagged Ledger lines. With a tag, lines dated the day you save or later count on top of it; earlier lines are already in the number. Save, then log a payment dated today and it counts.",
+	balanceHintFamilyTagged:
+		"In dollars, as it stands now. With a tag, lines dated after the day you save count on top of it. A line dated that day counts only if Money movements does not already read it as the family loan.",
 	tag: "Tag (optional)",
 	tagHint:
 		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out and raises it when money comes in. Lowercase letters and hyphens only.",
@@ -74,7 +76,7 @@ export const DEBTS_WORDS = {
 	deferredHint: "Optional. The amount the statement shows. Leave blank if it shows none.",
 	familyLoan: "This is the family loan",
 	familyLoanHint:
-		"Money you tag as a family loan in the Ledger changes this balance (borrowed adds, paid back takes off), and the dashboard's Owed card reads it. Only one debt can be the family loan.",
+		"Family-loan lines from Money movements, and lines with this debt's tag, change this balance (borrowed adds, paid back takes off). The dashboard's Owed card reads it. Only one debt can be the family loan.",
 	recurring: "Payment on the Recurring items list",
 	recurringHint: "Optional. Links this debt to the bill that pays it, so marking it paid off ends that bill.",
 	recurringNone: "None",

@@ -309,6 +309,13 @@
       "when": 1798002268808,
       "tag": "0058_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "6",
+      "when": 1798052541432,
+      "tag": "0059_family_loan_tag",
+      "breakpoints": true
     }
   ]
 }
