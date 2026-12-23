@@ -82,10 +82,10 @@ jobs:
       # "verbose" prints each test as it finishes, so a browser test file that hangs shows how far it got. The step's own
       # limit ends a hang before the job's does.
       - if: github.event_name == 'pull_request'
-        run: npx vitest run --reporter=verbose --shard=${{ matrix.shard }}
+        run: npx vitest run --reporter=verbose --reporter=github-actions --shard=${{ matrix.shard }}
         timeout-minutes: 12
       - if: github.event_name != 'pull_request'
-        run: npx vitest run --reporter=verbose --reporter=blob --coverage --shard=${{ matrix.shard }}
+        run: npx vitest run --reporter=verbose --reporter=github-actions --reporter=blob --coverage --shard=${{ matrix.shard }}
         timeout-minutes: 15
       - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -94,7 +94,8 @@ jobs:
           path: .vitest/blob
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 1
+          overwrite: true
+          retention-days: 3
 
   # One coverage report for the whole suite, from the shards' results.
   coverage:

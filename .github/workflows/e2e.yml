@@ -1,8 +1,8 @@
 # End-to-end tests (home-budget-e2e, Playwright) against THIS pull request's own code, on a local `wrangler dev`:
 # never production, never a remote database. Chromium runs every time (the desktop and phone-sized projects on the demo
 # build, and the local-API project: a fresh local D1 and the stub login). The WebKit projects (iPhone, iPad: the household's
-# phones run Safari's engine) run on a pull request that changes what those projects load (apps/web, packages, the package
-# files, or this workflow), and when started by hand, in their own jobs (one per project, in parallel with the Chromium
+# phones run Safari's engine) run on a pull request that changes what those projects load (apps/web, apps/worker, packages, the
+# package files, tsconfig, .nvmrc, or this workflow), and when started by hand, in their own jobs (one per project, in parallel with the Chromium
 # job, each with its own time limit). A WebKit failure fails the run like a Chromium one. The last job, "e2e", is the one
 # result for a required check: green only when Chromium and both WebKit jobs are. There is no nightly run, because code
 # only changes in pull requests. The test code is home-budget-e2e's main, unless it has a branch with this pull request's
@@ -140,8 +140,8 @@ jobs:
           persist-credentials: false
           # Two commits: on a pull request the checkout is the merge with main, and its first parent is main.
           fetch-depth: 2
-      # Does this run need WebKit (iPhone, iPad)? A pull request that touches the web app or a package it is built from, or a
-      # manual run.
+      # Does this run need WebKit (iPhone, iPad)? A pull request that touches the web app, the Worker that serves it or a
+      # package it is built from, or a manual run.
       # A push to main never runs WebKit here (the chromium job warms the cache).
       - name: Work out the browsers
         id: browsers
@@ -155,7 +155,7 @@ jobs:
             # If the diff can't be read, play safe and run WebKit.
             if ! files="$(git diff --name-only HEAD^1 HEAD)"; then webkit=true; fi
             echo "$files"
-            if echo "$files" | grep -Eq '^(apps/web/|packages/|package(-lock)?\.json$|\.github/workflows/e2e\.yml$)'; then webkit=true; fi
+            if echo "$files" | grep -Eq '^(apps/(web|worker)/|packages/|package(-lock)?\.json$|tsconfig[^/]*\.json$|\.nvmrc$|\.github/workflows/e2e\.yml$)'; then webkit=true; fi
           fi
           echo "webkit=$webkit" >> "$GITHUB_OUTPUT"
           echo "install=webkit" >> "$GITHUB_OUTPUT"

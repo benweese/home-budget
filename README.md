@@ -21,7 +21,7 @@ A simple family cash-flow app: forecast what's safe to spend, weekly envelopes, 
   come in separate pull requests.
 
 End-to-end and accessibility tests live in [home-budget-e2e](https://github.com/benweese/home-budget-e2e);
-the `e2e` workflow runs them (Chromium only) against every pull request's own code.
+the `e2e` workflow runs them against every pull request's own code (Chromium always; iPhone and iPad WebKit when the app changes).
 
 ## Develop
 
