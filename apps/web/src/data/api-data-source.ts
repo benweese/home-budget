@@ -60,6 +60,7 @@ import {
 	debtPlanWriteResultSchema,
 	debtWriteResultSchema,
 	taxesResponseSchema,
+	taxPrefillResultSchema,
 	taxWriteResultSchema,
 	planWriteResultSchema,
 	plansSnapshotSchema,
@@ -132,6 +133,8 @@ import type {
 	TaxItemEditBody,
 	TaxItemStatusBody,
 	TaxItemValuesBody,
+	TaxPrefillBody,
+	TaxPrefillResult,
 	TaxWriteResult,
 	TaxYearCreateBody,
 	TaxYearEditBody,
@@ -1463,6 +1466,14 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/taxes/items/${encodeURIComponent(id)}/values`, body, "PATCH"),
 					taxWriteResultSchema,
+				),
+			),
+
+		proposeTaxPrefill: (body: TaxPrefillBody): Promise<TaxPrefillResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/taxes/prefill`, { taxYear: body.taxYear }),
+					taxPrefillResultSchema,
 				),
 			),
 
