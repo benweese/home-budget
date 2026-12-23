@@ -5,7 +5,7 @@ import { createDb } from "../../src/db/index.ts";
 import * as t from "../../src/db/schema.ts";
 import { call, NOW, seedApi, sql, type Who } from "./helpers.ts";
 
-// MR-510 to MR-512: one fund's or one tag's lines and totals, to send outside the household. It reads the whole history, and
+// MR-510 to MR-513: one fund's or one tag's lines and totals, to send outside the household. It reads the whole history, and
 // what the viewer may not read never gets in. Old lines are inserted here (the demo's today is Dec 3).
 
 seedApi();
@@ -56,7 +56,7 @@ const read = async (as: Who, query = "") => {
 	return breakdownPageSchema.parse(body);
 };
 
-describe("the spending breakdown (MR-510 to MR-512)", () => {
+describe("the spending breakdown (MR-510 to MR-513)", () => {
 	test("seeds old lines, and a private fund of the other person's", async () => {
 		await insert({ id: "bd-old", date: "2025-03-05", cents: -1_250, note: "Old stall #sandals" });
 		await insert({
@@ -126,6 +126,36 @@ describe("the spending breakdown (MR-510 to MR-512)", () => {
 		expect((await read("gomez", "?fund=hush")).notFound).toBe(true);
 		const morticia = await read("morticia", "?fund=hush");
 		expect(morticia.report?.lines.map((l) => l.name)).toEqual(["Quiet thing"]);
+	});
+
+	test("a tag's checked receipts come with it, and nobody's Private or unchecked one (MR-513)", async () => {
+		const add = (id: string, entryId: string, status: "review" | "confirmed", archivedAt?: string) =>
+			db()
+				.insert(t.receipts)
+				.values({
+					id,
+					status,
+					store: "Printed Store",
+					boughtOn: "2025-03-05",
+					totalCents: 1_250,
+					entryId,
+					fileKey: `receipts/${id}.jpg`,
+					fileType: "image/jpeg",
+					createdBy: "morticia",
+					createdAt: STAMP,
+					updatedAt: STAMP,
+					archivedAt: archivedAt ?? null,
+				});
+		await add("r-good", "bd-old", "confirmed");
+		await add("r-draft", "bd-old", "review");
+		await add("r-removed", "bd-old", "confirmed", STAMP);
+		await add("r-hers", "bd-hers", "confirmed");
+		const page = await read("gomez", "?tag=sandals");
+		expect(page.report?.receipts.map((r) => [r.id, r.lineId, r.name, r.file])).toEqual([
+			["r-good", "bd-old", "Old stall", "image/jpeg"],
+		]);
+		expect(JSON.stringify(page)).not.toMatch(/Printed|r-hers/);
+		expect((await read("morticia", "?tag=moonstones")).report?.receipts.map((r) => r.id)).toEqual(["r-hers"]);
 	});
 
 	test.each([

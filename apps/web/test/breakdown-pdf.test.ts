@@ -1,8 +1,12 @@
 import { inflateSync } from "node:zlib";
 import { parseIsoDate, type BreakdownLine } from "@home-budget/core";
-import { PDFDocument } from "pdf-lib";
+import { degrees, PDFDocument, PDFName, PDFNumber } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { breakdownPdf, type BreakdownPdfInput } from "../src/pages/breakdown/breakdown-pdf.ts";
+import {
+	breakdownPdf,
+	type BreakdownPdfInput,
+	type BreakdownPdfReceipt,
+} from "../src/pages/breakdown/breakdown-pdf.ts";
 
 /** Every piece of text the PDF draws, in order: pdf-lib writes each as a hex string before `Tj`, in compressed streams. */
 function textsOf(bytes: Uint8Array): string[] {
@@ -51,8 +55,8 @@ const input = (over: Partial<BreakdownPdfInput> = {}): BreakdownPdfInput => ({
 });
 
 const made = async (over: Partial<BreakdownPdfInput> = {}) => {
-	const { bytes, pages } = await breakdownPdf(input(over));
-	return { bytes, pages, texts: textsOf(bytes) };
+	const { bytes, pages, unopened } = await breakdownPdf(input(over));
+	return { bytes, pages, unopened, texts: textsOf(bytes) };
 };
 
 describe("the breakdown PDF", () => {
@@ -141,5 +145,187 @@ describe("the breakdown PDF", () => {
 		const { texts } = await made({ lines: [] });
 		expect(texts).toContain("Started with");
 		expect(texts).not.toContain("Date");
+	});
+});
+
+/** One white pixel, as each kind of picture. */
+const PNG =
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const JPEG =
+	"/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
+const bytesOf = (base64: string): Uint8Array => new Uint8Array(Buffer.from(base64, "base64"));
+
+async function twoPagePdf(): Promise<Uint8Array> {
+	const doc = await PDFDocument.create();
+	for (const angle of [0, 90]) {
+		const page = doc.addPage([200, 400]);
+		page.drawText("shop", { x: 20, y: 300 });
+		page.setRotation(degrees(angle));
+	}
+	return doc.save();
+}
+
+const receipt = (over: Partial<BreakdownPdfReceipt> = {}): BreakdownPdfReceipt => ({
+	lineId: "1",
+	name: "Shop 1",
+	dayText: "Nov 5, 2026",
+	amountCents: -4_500,
+	type: "image/png",
+	data: bytesOf(PNG),
+	...over,
+});
+
+describe("the receipts in the PDF", () => {
+	it("puts each photo on its own page after the lines, numbered, and marks the line", async () => {
+		const lines = [line(1), line(2)];
+		const { pages, texts, unopened } = await made({
+			lines,
+			receipts: [receipt(), receipt({ type: "image/jpeg", data: bytesOf(JPEG) })],
+		});
+		expect(unopened).toEqual([]);
+		expect(pages).toBe(3);
+		expect(texts).toContain("(Receipt 1, 2)");
+		expect(texts).toContain("Receipt 1 of 2: Shop 1");
+		expect(texts).toContain("Receipt 2 of 2: Shop 1");
+		expect(texts).toContain("Nov 5, 2026, $45.00 in this report");
+		expect(texts).toContain("Page 3 of 3");
+	});
+
+	it("copies every page of a PDF receipt, a turned one too", async () => {
+		const { pages, texts, unopened } = await made({
+			receipts: [receipt({ type: "application/pdf", data: await twoPagePdf() })],
+		});
+		expect(unopened).toEqual([]);
+		expect(pages).toBe(3);
+		expect(texts).toContain("Page 1 of 2 of this receipt");
+		expect(texts).toContain("Page 2 of 2 of this receipt");
+	});
+
+	const pdfOf = async (
+		build: (doc: PDFDocument) => void,
+		over: Partial<BreakdownPdfReceipt> = {},
+	): Promise<BreakdownPdfReceipt> => {
+		const doc = await PDFDocument.create();
+		build(doc);
+		return receipt({ type: "application/pdf", data: await doc.save({ addDefaultPage: false }), ...over });
+	};
+	const drawn = (doc: PDFDocument) => {
+		const page = doc.addPage([200, 400]);
+		page.drawText("shop", { x: 20, y: 300 });
+		return page;
+	};
+	const annotate = (doc: PDFDocument, subtype: string) => {
+		const page = drawn(doc);
+		const note = doc.context.register(
+			doc.context.obj({ Type: "Annot", Subtype: subtype, Rect: [0, 0, 50, 50] }),
+		);
+		page.node.set(PDFName.of("Annots"), doc.context.obj([note]));
+	};
+
+	it.each(["Square", "Redact", "Ink", "Widget", "FreeText"])(
+		"leaves out a PDF with a %s on it, since copying the page would drop what may be covering something",
+		async (subtype) => {
+			const { pages, unopened } = await made({
+				receipts: [
+					await pdfOf((doc) => {
+						annotate(doc, subtype);
+					}),
+				],
+			});
+			expect(unopened).toEqual(["Shop 1 (Nov 5, 2026)"]);
+			expect(pages).toBe(1);
+		},
+	);
+
+	it("leaves out a PDF whose list of marks can't be read", async () => {
+		const { unopened } = await made({
+			receipts: [
+				await pdfOf((doc) => {
+					drawn(doc).node.set(PDFName.of("Annots"), PDFNumber.of(1));
+				}),
+			],
+		});
+		expect(unopened).toEqual(["Shop 1 (Nov 5, 2026)"]);
+	});
+
+	it("keeps a PDF whose only marks are links", async () => {
+		const { pages, unopened } = await made({
+			receipts: [
+				await pdfOf((doc) => {
+					annotate(doc, "Link");
+				}),
+			],
+		});
+		expect(unopened).toEqual([]);
+		expect(pages).toBe(2);
+	});
+
+	it("copies only what a cropped page shows", async () => {
+		const { bytes } = await made({
+			receipts: [
+				await pdfOf((doc) => {
+					drawn(doc).setCropBox(10, 250, 120, 100);
+				}),
+			],
+		});
+		const out = await PDFDocument.load(bytes);
+		const boxes = out.context.enumerateIndirectObjects().flatMap(([, object]) => {
+			const text = object.toString();
+			const found = /\/BBox \[ ([\d. ]+) \]/.exec(text)?.[1];
+			return found === undefined ? [] : [found];
+		});
+		expect(boxes).toContain("10 250 130 350");
+	});
+
+	it("skips a blank page, and says so about a PDF with nothing on any page", async () => {
+		const some = await made({
+			receipts: [
+				await pdfOf((doc) => {
+					drawn(doc);
+					doc.addPage([200, 400]);
+				}),
+			],
+		});
+		expect(some.unopened).toEqual([]);
+		expect(some.pages).toBe(2);
+		for (const build of [
+			(doc: PDFDocument) => {
+				doc.addPage([200, 400]);
+			},
+			() => undefined,
+		]) {
+			const none = await made({ receipts: [await pdfOf(build)] });
+			expect(none.unopened).toEqual(["Shop 1 (Nov 5, 2026)"]);
+			expect(none.pages).toBe(1);
+			expect(none.texts).not.toContain("(Receipt 1)");
+		}
+	});
+
+	it("still makes the PDF when one page of a receipt can't be copied", async () => {
+		const { pages, unopened } = await made({
+			receipts: [
+				await pdfOf((doc) => {
+					drawn(doc);
+					drawn(doc).node.set(PDFName.of("Contents"), PDFNumber.of(7));
+				}),
+				receipt({ name: "Shop 2" }),
+			],
+		});
+		expect(unopened).toEqual(["Shop 1 (Nov 5, 2026)"]);
+		expect(pages).toBe(2);
+	});
+
+	it("leaves out a file it can't open, says which, and numbers the rest without a hole", async () => {
+		const { pages, texts, unopened } = await made({
+			lines: [line(1), line(2)],
+			receipts: [
+				receipt({ name: "Broken", type: "application/pdf", data: new Uint8Array([1, 2, 3]) }),
+				receipt({ lineId: "2", name: "Shop 2" }),
+			],
+		});
+		expect(unopened).toEqual(["Broken (Nov 5, 2026)"]);
+		expect(pages).toBe(2);
+		expect(texts).toContain("Receipt 1 of 1: Shop 2");
+		expect(texts).not.toContain("(Receipt 2)");
 	});
 });

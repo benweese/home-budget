@@ -2190,6 +2190,7 @@ export {
 	type BreakdownPage,
 	type BreakdownPick,
 	type BreakdownQuery,
+	type BreakdownReceipt,
 	type BreakdownReport,
 } from "./breakdown.ts";
 export * from "./receipts.ts";

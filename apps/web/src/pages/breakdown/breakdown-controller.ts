@@ -11,9 +11,10 @@ import {
 	isIsoDate,
 	type BreakdownPage,
 	type BreakdownQuery,
+	type BreakdownReceipt,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
-import type { BreakdownPdfInput } from "./breakdown-pdf.ts";
+import type { BreakdownPdf, BreakdownPdfInput, BreakdownPdfReceipt } from "./breakdown-pdf.ts";
 import { BREAKDOWN_PAGE_WORDS as W } from "./breakdown-words.ts";
 
 export type LoadState =
@@ -28,21 +29,46 @@ export interface BreakdownForm {
 	readonly to: string;
 	readonly heading: string;
 	readonly includeNotes: boolean;
+	/** The receipts a person ticked or unticked, by id; any other follows {@link attaches}. */
+	readonly attach: Readonly<Record<string, boolean>>;
+}
+
+/** Past this an email is likely to be turned away (most providers stop at 25 MB, and the file grows on the way). */
+export const EMAIL_MAX_BYTES = 18 * 1024 * 1024;
+
+/**
+ * Whether a receipt goes in the PDF: it needs a file, and one that shows more than the report does is left out until a person
+ * ticks it.
+ */
+export function attaches(receipt: BreakdownReceipt, form: Pick<BreakdownForm, "attach">): boolean {
+	return receipt.file !== null && (form.attach[receipt.id] ?? !receipt.showsMore);
 }
 
 export type PdfState =
 	| { readonly kind: "none" }
 	| { readonly kind: "making" }
-	| { readonly kind: "ready"; readonly url: string; readonly file: File; readonly pages: number }
+	| {
+			readonly kind: "ready";
+			readonly url: string;
+			readonly file: File;
+			readonly pages: number;
+			/** The names of the lines whose receipt couldn't be opened. */
+			readonly unopened: readonly string[];
+	  }
 	| { readonly kind: "failed"; readonly message: string };
 
-export const EMPTY_FORM: BreakdownForm = { pick: "", from: "", to: "", heading: "", includeNotes: false };
+export const EMPTY_FORM: BreakdownForm = {
+	pick: "",
+	from: "",
+	to: "",
+	heading: "",
+	includeNotes: false,
+	attach: {},
+};
 
 /** What the browser does for the page, so a test can stand in for it. */
 export interface BreakdownBrowser {
-	make(
-		input: BreakdownPdfInput,
-	): Promise<{ readonly bytes: Uint8Array<ArrayBuffer>; readonly pages: number }>;
+	make(input: BreakdownPdfInput): Promise<BreakdownPdf>;
 	createUrl(file: File): string;
 	revokeUrl(url: string): void;
 	canShare(file: File): boolean;
@@ -128,7 +154,8 @@ export function createBreakdownController(source: DataSource, host: BreakdownBro
 	/** Picks what to report on, or a day of the range, and reads again (unless the range runs backwards). */
 	function choose(change: Partial<Pick<BreakdownForm, "pick" | "from" | "to">>): Promise<void> {
 		const heading = change.pick === undefined ? form.value.heading : "";
-		form.value = { ...form.value, ...change, heading };
+		const attach = change.pick === undefined ? form.value.attach : {};
+		form.value = { ...form.value, ...change, heading, attach };
 		if (rangeError(form.value) !== undefined) {
 			drop();
 			return Promise.resolve();
@@ -136,7 +163,25 @@ export function createBreakdownController(source: DataSource, host: BreakdownBro
 		return load();
 	}
 
-	function write(change: Partial<Pick<BreakdownForm, "heading" | "includeNotes">>): void {
+	/**
+	 * The files of the ticked receipts, one at a time: a phone holds few of them at once comfortably. It stops once the PDF
+	 * it is for (`mine`) is no longer wanted.
+	 */
+	async function filesOf(
+		receipts: readonly BreakdownReceipt[],
+		mine: number,
+	): Promise<BreakdownPdfReceipt[]> {
+		const out: BreakdownPdfReceipt[] = [];
+		for (const { id, lineId, name, dayText, amountCents } of receipts) {
+			if (mine !== making) break;
+			const { type, data } = await source.receiptFile(id);
+			const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+			out.push({ lineId, name, dayText, amountCents, type, data: bytes });
+		}
+		return out;
+	}
+
+	function write(change: Partial<Pick<BreakdownForm, "heading" | "includeNotes" | "attach">>): void {
 		drop();
 		form.value = { ...form.value, ...change };
 	}
@@ -150,6 +195,33 @@ export function createBreakdownController(source: DataSource, host: BreakdownBro
 		drop();
 		const mine = making;
 		pdf.value = { kind: "making" };
+		// Read again first: a receipt moved or a line split elsewhere since this page loaded must not be sent as it was.
+		let fresh: BreakdownPage;
+		try {
+			fresh = await source.breakdown(queryOf(form.value));
+		} catch {
+			if (mine !== making) return;
+			pdf.value = { kind: "failed", message: W.recheckFailed };
+			return;
+		}
+		if (mine !== making) return;
+		if (JSON.stringify(fresh.report) !== JSON.stringify(report)) {
+			state.value = { kind: "ready", page: fresh };
+			pdf.value = { kind: "failed", message: W.changed };
+			return;
+		}
+		let receipts: BreakdownPdfReceipt[];
+		try {
+			receipts = await filesOf(
+				report.receipts.filter((r) => attaches(r, form.value)),
+				mine,
+			);
+		} catch {
+			if (mine !== making) return;
+			pdf.value = { kind: "failed", message: W.receiptFailed };
+			return;
+		}
+		if (mine !== making) return;
 		try {
 			const made = await host.make({
 				title: heading,
@@ -158,10 +230,17 @@ export function createBreakdownController(source: DataSource, host: BreakdownBro
 				figures: report.figures,
 				lines: report.lines,
 				includeNotes: form.value.includeNotes,
+				receipts,
 			});
 			if (mine !== making) return;
 			const file = new File([made.bytes], fileName(heading, today), { type: "application/pdf" });
-			pdf.value = { kind: "ready", url: host.createUrl(file), file, pages: made.pages };
+			pdf.value = {
+				kind: "ready",
+				url: host.createUrl(file),
+				file,
+				pages: made.pages,
+				unopened: made.unopened,
+			};
 		} catch {
 			if (mine !== making) return;
 			pdf.value = { kind: "failed", message: W.failed };

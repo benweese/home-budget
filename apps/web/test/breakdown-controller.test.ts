@@ -1,10 +1,12 @@
+import type { BreakdownReceipt } from "@home-budget/core";
 import { demoNow } from "@home-budget/mocks";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import {
 	createBreakdownController,
 	fileName,
+	attaches,
 	queryOf,
 	rangeError,
 	EMPTY_FORM,
@@ -20,7 +22,7 @@ function host(over: Partial<BreakdownBrowser> = {}) {
 	const browser: BreakdownBrowser = {
 		make: (input) => {
 			made.push(input);
-			return Promise.resolve({ bytes: new Uint8Array([1]), pages: 2 });
+			return Promise.resolve({ bytes: new Uint8Array([1]), pages: 2, unopened: [] });
 		},
 		createUrl: () => `blob:${String(made.length)}`,
 		revokeUrl: (url) => {
@@ -82,6 +84,7 @@ describe("the breakdown controller", () => {
 			figures: reportOf(ctrl)?.figures,
 			lines: reportOf(ctrl)?.lines,
 			includeNotes: true,
+			receipts: [],
 		});
 		const pdf = ctrl.pdf.value;
 		expect(pdf).toMatchObject({ kind: "ready", url: "blob:1", pages: 2 });
@@ -128,17 +131,22 @@ describe("the breakdown controller", () => {
 
 	it("drops a PDF that finishes after something changed", async () => {
 		let finish = (): void => undefined;
+		let started = false;
 		const h = host({
 			make: () =>
 				new Promise((resolve) => {
+					started = true;
 					finish = () => {
-						resolve({ bytes: new Uint8Array([1]), pages: 1 });
+						resolve({ bytes: new Uint8Array([1]), pages: 1, unopened: [] });
 					};
 				}),
 		});
 		const ctrl = await withFund(h);
 		const running = ctrl.make();
 		expect(ctrl.pdf.value.kind).toBe("making");
+		await vi.waitFor(() => {
+			expect(started).toBe(true);
+		});
 		ctrl.write({ heading: "Changed" });
 		finish();
 		await running;
@@ -220,5 +228,149 @@ describe("the breakdown controller", () => {
 		});
 		expect(rangeError({ from: "2026-12-01", to: "2026-12-01" })).toBeUndefined();
 		expect(fileName("!!!", "2026-12-03")).toBe("breakdown-2026-12-03.pdf");
+	});
+});
+
+const receipt = (id: string, over: Partial<BreakdownReceipt> = {}): BreakdownReceipt => ({
+	id,
+	lineId: "line",
+	name: "Toy Shop",
+	dayText: "Nov 5, 2026",
+	amountCents: -4_500,
+	file: "image/png",
+	showsMore: false,
+	...over,
+});
+
+/** The mock, with these receipts on whatever report is read; each file holds its receipt's id. */
+function withReceipts(receipts: readonly BreakdownReceipt[], fetched: string[] = []): DataSource {
+	const from = source();
+	return {
+		...from,
+		breakdown: async (query) => {
+			const page = await from.breakdown(query);
+			return page.report === undefined ? page : { ...page, report: { ...page.report, receipts } };
+		},
+		receiptFile: (id) => {
+			fetched.push(id);
+			return id === "gone"
+				? Promise.reject(new DataSourceError("That file isn't there."))
+				: Promise.resolve({ type: "image/png" as const, data: btoa(id) });
+		},
+	};
+}
+
+describe("the receipts that go in the PDF", () => {
+	const all = [receipt("a"), receipt("wide", { showsMore: true }), receipt("typed", { file: null })];
+
+	it("leaves out a typed one always, and one that shows more until it is ticked", () => {
+		expect(all.map((r) => attaches(r, EMPTY_FORM))).toEqual([true, false, false]);
+		expect(all.map((r) => attaches(r, { attach: { a: false, wide: true, typed: true } }))).toEqual([
+			false,
+			true,
+			false,
+		]);
+	});
+
+	it("fetches only the ticked ones and hands their bytes to the PDF", async () => {
+		const h = host();
+		const fetched: string[] = [];
+		const ctrl = await withFund(h, withReceipts(all, fetched));
+		await ctrl.make();
+		expect(fetched).toEqual(["a"]);
+		expect(h.made[0]?.receipts).toEqual([
+			{
+				lineId: "line",
+				name: "Toy Shop",
+				dayText: "Nov 5, 2026",
+				amountCents: -4_500,
+				type: "image/png",
+				data: new TextEncoder().encode("a"),
+			},
+		]);
+		ctrl.write({ attach: { wide: true } });
+		expect(ctrl.pdf.value.kind).toBe("none");
+		await ctrl.make();
+		expect(fetched).toEqual(["a", "a", "wide"]);
+	});
+
+	it("makes no PDF when a file can't be fetched, rather than one with a receipt missing", async () => {
+		const h = host();
+		const ctrl = await withFund(h, withReceipts([receipt("a"), receipt("gone")]));
+		await ctrl.make();
+		expect(h.made).toEqual([]);
+		expect(ctrl.pdf.value).toEqual({ kind: "failed", message: W.receiptFailed });
+	});
+
+	it("shows what changed instead of making a PDF from a report that has gone stale", async () => {
+		const h = host();
+		let receipts = [receipt("a")];
+		const fetched: string[] = [];
+		const from = withReceipts([], fetched);
+		const ctrl = await withFund(h, {
+			...from,
+			breakdown: async (query) => {
+				const page = await from.breakdown(query);
+				return page.report === undefined ? page : { ...page, report: { ...page.report, receipts } };
+			},
+		});
+		receipts = [receipt("a", { showsMore: true })];
+		await ctrl.make();
+		expect(h.made).toEqual([]);
+		expect(fetched).toEqual([]);
+		expect(ctrl.pdf.value).toEqual({ kind: "failed", message: W.changed });
+		expect(reportOf(ctrl)?.receipts).toEqual(receipts);
+		await ctrl.make();
+		expect(h.made[0]?.receipts).toEqual([]);
+	});
+
+	it("stops fetching as soon as something changes", async () => {
+		const h = host();
+		const fetched: string[] = [];
+		const from = withReceipts([receipt("a"), receipt("b")]);
+		let release = (): void => undefined;
+		const ctrl = await withFund(h, {
+			...from,
+			receiptFile: async (id) => {
+				fetched.push(id);
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+				return { type: "image/png", data: "" };
+			},
+		});
+		const running = ctrl.make();
+		await vi.waitFor(() => {
+			expect(fetched).toEqual(["a"]);
+		});
+		ctrl.write({ heading: "Changed" });
+		release();
+		await running;
+		expect(fetched).toEqual(["a"]);
+		expect(h.made).toEqual([]);
+		expect(ctrl.pdf.value.kind).toBe("none");
+	});
+
+	it("says the page couldn't be checked when it can't be read again", async () => {
+		const h = host();
+		let down = false;
+		const from = source();
+		const ctrl = await withFund(h, {
+			...from,
+			breakdown: (query) => (down ? Promise.reject(new DataSourceError("Down.")) : from.breakdown(query)),
+		});
+		down = true;
+		await ctrl.make();
+		expect(h.made).toEqual([]);
+		expect(ctrl.pdf.value).toEqual({ kind: "failed", message: W.recheckFailed });
+	});
+
+	it("forgets the ticks on a new pick, not on a new day", async () => {
+		const ctrl = await withFund(host(), withReceipts(all));
+		ctrl.write({ attach: { wide: true } });
+		await ctrl.choose({ from: "2026-11-01" });
+		expect(ctrl.form.value.attach).toEqual({ wide: true });
+		await ctrl.choose({ pick: "fund:fester" });
+		expect(ctrl.form.value.attach).toEqual({});
 	});
 });
