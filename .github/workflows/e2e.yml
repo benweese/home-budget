@@ -1,10 +1,12 @@
 # End-to-end tests (home-budget-e2e, Playwright) against THIS pull request's own code, on a local `wrangler dev`:
 # never production, never a remote database. Chromium runs every time (the desktop and phone-sized projects on the demo
-# build, and the local-API project: a fresh local D1 and the stub login). The WebKit projects (iPhone, iPad) run on a
-# pull request that changes how the web app looks or behaves (apps/web, packages/ui-tokens, or this workflow), and when
-# started by hand, in their own job (e2e-webkit, one run per project, in parallel with the Chromium job, each with its own
-# time limit: together in one job they ran past its 25 minutes and the whole check was cancelled). There is no nightly run any more, because code only changes in pull requests. The test code is
-# home-budget-e2e's main, unless it has a branch with this pull request's name (then that branch).
+# build, and the local-API project: a fresh local D1 and the stub login). The WebKit projects (iPhone, iPad: the household's
+# phones run Safari's engine) run on a pull request that changes what those projects load (apps/web, packages, the package
+# files, or this workflow), and when started by hand, in their own jobs (one per project, in parallel with the Chromium
+# job, each with its own time limit). A WebKit failure fails the run like a Chromium one. The last job, "e2e", is the one
+# result for a required check: green only when Chromium and both WebKit jobs are. There is no nightly run, because code
+# only changes in pull requests. The test code is home-budget-e2e's main, unless it has a branch with this pull request's
+# name (then that branch).
 # The browser download is cached (Chromium and WebKit under one key); only runs on main write the cache, never a pull
 # request, so a push to main is what keeps it warm.
 name: e2e
@@ -24,8 +26,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  e2e:
-    name: e2e
+  chromium:
+    name: e2e Chromium
     runs-on: ubuntu-latest
     # The Chromium run takes about 18 to 21 minutes and a slow runner adds a third (it hit 25 twice): leave headroom.
     timeout-minutes: 35
@@ -121,7 +123,7 @@ jobs:
           path: e2e/playwright-report
           retention-days: 7
 
-  # Same setup as the e2e job above: keep the two in step.
+  # Same setup as the chromium job above: keep the two in step.
   e2e-webkit:
     name: e2e WebKit (${{ matrix.project }})
     strategy:
@@ -138,8 +140,9 @@ jobs:
           persist-credentials: false
           # Two commits: on a pull request the checkout is the merge with main, and its first parent is main.
           fetch-depth: 2
-      # Does this run need WebKit (iPhone, iPad)? A pull request that touches the web app or its look, or a manual run.
-      # A push to main never runs WebKit here (the e2e job warms the cache).
+      # Does this run need WebKit (iPhone, iPad)? A pull request that touches the web app or a package it is built from, or a
+      # manual run.
+      # A push to main never runs WebKit here (the chromium job warms the cache).
       - name: Work out the browsers
         id: browsers
         env:
@@ -152,7 +155,7 @@ jobs:
             # If the diff can't be read, play safe and run WebKit.
             if ! files="$(git diff --name-only HEAD^1 HEAD)"; then webkit=true; fi
             echo "$files"
-            if echo "$files" | grep -Eq '^(apps/web/|packages/ui-tokens/|\.github/workflows/e2e\.yml$)'; then webkit=true; fi
+            if echo "$files" | grep -Eq '^(apps/web/|packages/|package(-lock)?\.json$|\.github/workflows/e2e\.yml$)'; then webkit=true; fi
           fi
           echo "webkit=$webkit" >> "$GITHUB_OUTPUT"
           echo "install=webkit" >> "$GITHUB_OUTPUT"
@@ -220,26 +223,32 @@ jobs:
         working-directory: e2e
         env:
           BROWSERS: ${{ steps.browsers.outputs.install }}
-      # WebKit is informational for now: on 5 December the nightly already failed 7 tests, all of them the /gallery page
-      # timing out on load in WebKit (it holds tens of thousands of nodes). Those failures are not what a pull request
-      # changed, so they don't turn the required check red; they show as a warning on the run and in the report.
       - name: Run the WebKit tests (iPhone, iPad)
-        id: webkit-tests
         if: steps.browsers.outputs.webkit == 'true'
-        continue-on-error: true
-        # Its own limit, below the job's: a slow WebKit run is stopped here, so the report still uploads and the job
-        # isn't cancelled at 25 minutes (which turned the whole check red even though Chromium passed).
+        # Its own limit, below the job's: a stuck run is stopped here, so the report still uploads.
         timeout-minutes: 20
         run: npx playwright test --project=${{ matrix.project }}
         working-directory: e2e
         env:
           APP_DIR: ${{ github.workspace }}
-      - name: Say so when WebKit failed
-        if: steps.browsers.outputs.webkit == 'true' && (steps.webkit-tests.outcome == 'failure')
-        run: echo "::warning title=WebKit tests failed::The ${{ matrix.project }} project failed or timed out. Chromium passed. Open the playwright-report artifact; the /gallery page is slow to load in WebKit (its axe scan runs in Chromium only)."
-      - if: steps.browsers.outputs.webkit == 'true' && (failure() || steps.webkit-tests.outcome == 'failure')
+      - if: steps.browsers.outputs.webkit == 'true' && failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.project }}
           path: e2e/playwright-report
           retention-days: 7
+
+  # One result to require on main: a required check keeps one fixed name, so the pieces report into this.
+  e2e:
+    name: e2e
+    needs: [chromium, e2e-webkit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHROMIUM: ${{ needs.chromium.result }}
+          WEBKIT: ${{ needs.e2e-webkit.result }}
+        run: |
+          echo "Chromium: $CHROMIUM, WebKit: $WEBKIT"
+          [ "$CHROMIUM" = "success" ] && [ "$WEBKIT" = "success" ]
