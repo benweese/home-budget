@@ -13,7 +13,7 @@
  * 4,000 x 0.0409 + 1,000 x 0.2909 = 455 neurons.
  *
  * The cap defaults to 8,000 a day: 80% of the free allowance, so the last question to get in (it reserves its worst case, 910
- * neurons, before it runs and may take the day past the cap by less than that) or something else on the account using
+ * neurons, or a receipt read's 1,492, before it runs and may take the day past the cap by less than that) or something else on the account using
  * Workers AI can't push the day past 10,000 and onto the paid rate. The cap's day is the UTC day, because that is when
  * Cloudflare's allowance starts over (00:00 UTC); the per-asker limit follows the household's day instead. That is about 55
  * typical questions, or 17 questions where every call is a worst case. Each person may also use 30 model-backed questions a day,

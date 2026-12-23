@@ -16,8 +16,9 @@ import {
 	type TaxPerson,
 	type TaxValues,
 } from "@home-budget/core";
+import type { TaxPrefillResult as PrefillResult } from "@home-budget/core/wire";
 import type { ComponentChildren } from "preact";
-import type { Screen } from "./pages/taxes/taxes-controller.ts";
+import type { PrefillState, Screen } from "./pages/taxes/taxes-controller.ts";
 import { blankTaxDraft, blankTaxItemForm, taxDraftOf, taxItemFormOf } from "./pages/taxes/taxes-form.ts";
 import { TaxesView, type TaxesUi } from "./pages/taxes/TaxesPage.tsx";
 import { TAXES_WORDS as W } from "./pages/taxes/taxes-words.ts";
@@ -278,6 +279,88 @@ const valuesScreen = (
 	errors,
 });
 
+const SUGGESTION = {
+	kind: "proposal",
+	taxYear: 2025,
+	proposals: [
+		{
+			formKind: "childcare",
+			fieldKey: "amountPaidCents",
+			label: "Amount paid for child care",
+			names: [
+				{ ref: "n1", name: "Little Lynx Day Care", count: 6, totalCents: 312_000 },
+				{ ref: "n2", name: "Summer Day Camp Cobweb", count: 1, totalCents: 45_000 },
+			],
+			totalCents: 357_000,
+		},
+	],
+	dropped: 0,
+	looked: 120,
+	omitted: 14,
+} as const;
+
+/** The "Suggest from my spending" box on a childcare form, in each state it can be in. */
+function suggestStates(
+	view: TaxesPage | undefined,
+): readonly { readonly title: string; readonly node: ComponentChildren }[] {
+	const box = (title: string, state: PrefillState, draft = blankTaxDraft()) => ({
+		title: `Form: childcare numbers, Bob's suggestion ${title}`,
+		node: show(view, {
+			screen: valuesScreen("childcare", draft),
+			prefill: { state, onSuggest: none, onTick: none, onUse: none },
+		}),
+	});
+	const done = (result: PrefillResult, ticked: readonly string[], used = false): PrefillState => ({
+		kind: "done",
+		result,
+		ticked: new Set(ticked),
+		used,
+	});
+	return [
+		box("not asked yet", { kind: "idle" }),
+		box("while Bob reads", { kind: "working" }),
+		box("with both places ticked", done(SUGGESTION, ["n1", "n2"])),
+		box("with one place unticked", done(SUGGESTION, ["n1"])),
+		box(
+			"used (the box is filled, not saved)",
+			done(SUGGESTION, ["n1", "n2"], true),
+			taxDraftOf("childcare", {
+				kind: "childcare",
+				providerName: "",
+				providerTaxId: "",
+				amountPaidCents: 357_000,
+				childLabel: "",
+			}),
+		),
+		box(
+			"when Bob is resting",
+			done(
+				{
+					kind: "resting",
+					text: "I'm resting for now: the model shares a daily allowance, and today's is used up. It starts over at 7:00 PM today. You can still type the amounts yourself.",
+					back: "2026-12-04T01:00:00.000Z",
+				},
+				[],
+			),
+		),
+		box(
+			"with no model",
+			done(
+				{
+					kind: "unavailable",
+					text: "Bob's model isn't available right now, so there is nothing to suggest. Nothing was changed. Try again later.",
+				},
+				[],
+			),
+		),
+		box(
+			"with nothing that fits",
+			done({ kind: "proposal", taxYear: 2025, proposals: [], dropped: 0, looked: 40, omitted: 0 }, []),
+		),
+		box("when the call failed", { kind: "problem" }),
+	];
+}
+
 export function taxesStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const admin = pageOf("list", "admin");
 	const member = pageOf("list", "member");
@@ -382,6 +465,7 @@ export function taxesStates(): readonly { readonly title: string; readonly node:
 			title: `Form: numbers from a ${TAX_FORM_WORDS[kind].short}, nothing typed`,
 			node: show(admin, { screen: valuesScreen(kind) }),
 		})),
+		...suggestStates(admin),
 		{
 			title: "Form: a W-2 with saved numbers and its box 12 line",
 			node: show(admin, { screen: valuesScreen("w2", taxDraftOf("w2", w2Values)) }),

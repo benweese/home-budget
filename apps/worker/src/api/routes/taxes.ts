@@ -14,12 +14,15 @@ import {
 	taxItemEditBodySchema,
 	taxItemStatusBodySchema,
 	taxItemValuesBodySchema,
+	taxPrefillBodySchema,
+	taxPrefillResultSchema,
 	taxYearAsideBodySchema,
 	taxYearCreateBodySchema,
 	taxYearEditBodySchema,
 	taxYearResultBodySchema,
 } from "@home-budget/core/wire";
 import { Hono } from "hono";
+import { proposeTaxPrefill } from "../../bob/tax-prefill.ts";
 import { requireAdmin } from "../auth.ts";
 import type { AppEnv } from "../env.ts";
 import { idParam, validate } from "../schemas.ts";
@@ -46,6 +49,23 @@ export const taxRoutes = new Hono<AppEnv>()
 		const response = await loadTaxesResponse(c.get("db"), c.get("clock"), c.get("viewer"), year);
 		return c.json(taxesResponseSchema.parse(response));
 	})
+	// Bob's suggestions for a year's childcare, NEST 529 and vehicle tax amounts. Admin only (403 first); it writes nothing: the page
+	// fills a form's box only when the admin presses "Use this amount", and the form's own save checks it.
+	.post(
+		"/taxes/prefill",
+		requireAdmin("taxes"),
+		smallBody,
+		validate("json", taxPrefillBodySchema),
+		async (c) => {
+			const result = await proposeTaxPrefill(
+				c.env,
+				{ db: c.get("db"), clock: c.get("clock"), viewer: c.get("viewer") },
+				c.req.valid("json"),
+			);
+			// Checked on the way out against the schema the page parses with.
+			return c.json(taxPrefillResultSchema.parse(result));
+		},
+	)
 	.post(
 		"/taxes/years",
 		requireAdmin("taxes"),

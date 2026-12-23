@@ -1007,3 +1007,50 @@
 	margin-block-start: var(--hb-space-2);
 	accent-color: var(--hb-color-brand);
 }
+
+/* This week: the bills of the next seven days, a day's name over its bills (name wraps, amount never breaks). */
+.dash-week-total,
+.dash-week-quiet {
+	margin: 0;
+}
+.dash-week-days,
+.dash-week-bills {
+	display: grid;
+	gap: var(--hb-space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.dash-week-days {
+	gap: var(--hb-space-3);
+}
+.dash-week-day {
+	margin: 0;
+	font-size: var(--hb-text-base);
+	font-weight: 700;
+}
+/* The amount drops to its own line rather than squeezing the name until words break (large text). */
+.dash-week-bills > li {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 var(--hb-space-3);
+}
+.dash-week-name {
+	flex: 1 1 10rem;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+.dash-week-was,
+.dash-week-more {
+	color: var(--hb-color-text-muted);
+}
+.dash-week-low {
+	display: flex;
+	gap: var(--hb-space-2);
+	align-items: flex-start;
+	margin: 0;
+}
+.dash-week-low--warn {
+	font-weight: 700;
+}

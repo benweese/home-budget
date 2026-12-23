@@ -3,13 +3,14 @@
  * the run, its pull-log lines, and, for a live run, the entries it adds and changes with an audit line each, the roll
  * state, the bank's balances and the job-health row. A dry run saves the run, the log lines and the health row only.
  *
- * Nothing is replaced or deleted: entries are inserted or updated (guarded on the `updated_at` the pull read, so a
+ * Nothing of the record is replaced or deleted (`bank_links`, which only says which entry a bank line is, is rewritten):
+ * entries are inserted or updated (guarded on the `updated_at` the pull read, so a
  * change a person made in between wins and the pull's change to that entry is skipped), and an audit line follows each.
  * Audit lines and the run row hold counts, ids and dates, never the bank's text.
  */
 
 import type { EntryStatus, IsoDate, PullAdd, PullMove, PullUpdate, RollState } from "@home-budget/core";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
@@ -65,6 +66,8 @@ export interface LiveWrites {
 	readonly stored: ReadonlyMap<string, StoredEntry>;
 	readonly oldRollState: ReadonlyMap<string, RollState>;
 	readonly nextRollState: ReadonlyMap<string, RollState>;
+	/** Bank lines newly paired with an entry: pending ones, and removed ones that have posted (MR-499). */
+	readonly links: readonly { readonly bankLineId: string; readonly entryId: string }[];
 	readonly accounts: readonly AccountMatch[];
 }
 
@@ -138,6 +141,8 @@ export const beforeJson = (
 	before: StoredEntry,
 	roll: RollState | undefined,
 	rollAfter: RollState | undefined,
+	/** The envelope part the run moved along with the amount, if it did. */
+	part?: { readonly was: number; readonly now: number },
 ): string =>
 	JSON.stringify({
 		date: before.date,
@@ -150,6 +155,7 @@ export const beforeJson = (
 		owner: before.owner,
 		sortOrder: before.sortOrder ?? null,
 		expectedFinalCents: before.expectedFinalCents ?? null,
+		part: part ?? null,
 		roll: roll === undefined ? null : { origin: roll.origin ?? null, vanishedOn: roll.vanishedOn ?? null },
 		// What the run left as the roll state (null: none). An undo puts `roll` back only where the roll state is still this.
 		rollAfter:
@@ -170,6 +176,25 @@ const changeRowAfterUpdate = (
 		sql`SELECT NULL, ${run}, ${entryId}, 'changed', NULL, ${before}, NULL
 			WHERE EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND updated_at = ${at})`,
 	);
+
+/**
+ * Remembers that a bank line is this entry (MR-499). Written only while the entry is there, so a Remove that got in
+ * first keeps its mark; the old row for the line goes first (no upserts here).
+ */
+const linkRows = (
+	db: Db,
+	run: string,
+	link: { readonly bankLineId: string; readonly entryId: string },
+): BatchItem<"sqlite">[] => {
+	const there = sql`EXISTS (SELECT 1 FROM entries WHERE id = ${link.entryId} AND archived_at IS NULL)`;
+	return [
+		db.delete(t.bankLinks).where(and(eq(t.bankLinks.bankLineId, link.bankLineId), there)),
+		db.insert(t.bankLinks).select(
+			sql`SELECT ${link.bankLineId}, ${link.entryId}, ${run}, NULL WHERE ${there}
+				AND NOT EXISTS (SELECT 1 FROM bank_links WHERE bank_line_id = ${link.bankLineId})`,
+		),
+	];
+};
 
 const facts = (e: {
 	date: IsoDate;
@@ -258,8 +283,22 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 					bankLineId: add.bank.id,
 				}),
 			);
+			if (add.bank.id.trim() !== "") {
+				if (add.bank.pending) {
+					statements.push(...linkRows(db, run.id, { bankLineId: add.bank.id, entryId: id }));
+				} else {
+					// A removed pending line that posted is this entry now, so that Remove can no longer be undone.
+					statements.push(
+						db
+							.update(t.bankLinks)
+							.set({ entryId: id, runId: run.id, removedAt: null })
+							.where(and(eq(t.bankLinks.bankLineId, add.bank.id), isNotNull(t.bankLinks.removedAt))),
+					);
+				}
+			}
 			added++;
 		});
+		for (const link of live.links) statements.push(...linkRows(db, run.id, link));
 
 		// One UPDATE per changed entry: the bank's change (status, amount, confirmation) and the roll's day together.
 		const moveTo = new Map(live.moves.map((m) => [m.entryId, m.to]));
@@ -330,6 +369,25 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 					run.id,
 				),
 			);
+			// An envelope that held the whole old amount follows the new one, so it isn't charged what the bank didn't take.
+			const only = before.parts.length === 1 ? before.parts.at(0) : undefined;
+			const part =
+				only?.cents === Math.abs(before.amountCents) && after.amountCents !== before.amountCents
+					? { was: only.cents, now: Math.abs(after.amountCents) }
+					: undefined;
+			if (part !== undefined) {
+				statements.push(
+					db
+						.update(t.entryParts)
+						.set({ cents: part.now })
+						.where(
+							and(
+								eq(t.entryParts.entryId, entryId),
+								sql`EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND updated_at = ${at})`,
+							),
+						),
+				);
+			}
 			// What the undo needs to put it back, only if this change landed.
 			statements.push(
 				changeRowAfterUpdate(
@@ -337,7 +395,7 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 					run.id,
 					entryId,
 					at,
-					beforeJson(before, live.oldRollState.get(entryId), live.nextRollState.get(entryId)),
+					beforeJson(before, live.oldRollState.get(entryId), live.nextRollState.get(entryId), part),
 				),
 			);
 		}

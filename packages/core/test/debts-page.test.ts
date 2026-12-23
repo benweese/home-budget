@@ -582,6 +582,31 @@ describe("debtsPage: the debt management plan section (MR-482)", () => {
 			"Debts outside the plan are listed separately and still get the extra money.",
 		);
 	});
+	it("words the rollover order: smallest balance first unless the plan says otherwise", () => {
+		const unset = debtsPage(snap([a, b], { plan }), "admin").plan;
+		expect(unset).toMatchObject({
+			rolloverOrder: "smallest_balance",
+			rolloverText:
+				"When a debt in the plan is paid off, its payment goes to the debt in the plan with the smallest balance.",
+		});
+		const rate = debtsPage(snap([a, b], { plan: { ...plan, rolloverOrder: "highest_rate" } }), "member").plan;
+		expect(rate).toMatchObject({
+			rolloverOrder: "highest_rate",
+			rolloverText:
+				"When a debt in the plan is paid off, its payment goes to the debt in the plan with the highest rate.",
+		});
+	});
+	it("the rollover order moves where a freed payment goes, in the page's own run", () => {
+		// B ($40.00, 0%) clears in month 1 and frees $60.00 of its $100.00. A ($300.00, 12%) has the smaller balance, C ($900.00, 24%)
+		// the higher rate: the order decides which one gets it.
+		const c = inPlan("c", 90_000, 2400, 1_000, "Plan Card C");
+		const small = debtsPage(snap([a, b, c], { plan }), "admin").plan;
+		const rate = debtsPage(
+			snap([a, b, c], { plan: { ...plan, rolloverOrder: "highest_rate" } }),
+			"admin",
+		).plan;
+		expect(small?.totalInterestCents).toBeGreaterThan(rate?.totalInterestCents ?? 0);
+	});
 	it("says when no bill is linked", () => {
 		const section = debtsPage(snap([a], { plan: { ...plan, billLinked: false } }), "member").plan;
 		expect(section).toMatchObject({ billLinked: false, billText: "No bill is linked to this plan yet." });

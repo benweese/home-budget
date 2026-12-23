@@ -23,6 +23,7 @@ import type {
 	PlannedScenario,
 	ChristmasScenario,
 	ReminderScenario,
+	ReceiptScenario,
 	SettingsScenario,
 } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
@@ -94,6 +95,8 @@ export interface MockOptions {
 	readonly christmas?: ChristmasScenario;
 	/** Which reminders the Reminders page starts with (`?reminders=list|empty`); none = no reminders, so every other page reads the ordinary household. */
 	readonly reminders?: ReminderScenario;
+	/** Which receipts the Receipts page starts with (`?receipts=list|empty`); none = none. */
+	readonly receipts?: ReceiptScenario;
 	/** `?tax=off`: a household whose sales tax rate is 0, so the checks add no tax and the page has no "No sales tax" box (MR-182). */
 	readonly tax?: "off";
 	/** `?place=omaha-ne`: the household's default tax place (an id from core's table of tax places); none = the app's default. */
@@ -273,6 +276,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const taxes = MOCK_TAXES_STARTS.find((s) => s === params.get("taxes"));
 	const planned = MOCK_PLANNED_STARTS.find((s) => s === params.get("planned"));
 	const christmas = MOCK_CHRISTMAS_STARTS.find((s) => s === params.get("christmas"));
+	const receipts = (["empty", "list"] as const).find((start) => start === params.get("receipts"));
 	const reminders = MOCK_REMINDERS_STARTS.find((s) => s === params.get("reminders"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
@@ -320,6 +324,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(planned === undefined ? {} : { planned }),
 		...(christmas === undefined ? {} : { christmas }),
 		...(reminders === undefined ? {} : { reminders }),
+		...(receipts === undefined ? {} : { receipts }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),
 		...(yearReview === undefined ? {} : { yearReview }),

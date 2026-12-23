@@ -61,12 +61,14 @@ import { debtsStates } from "./gallery-debts.tsx";
 import { taxesStates } from "./gallery-taxes.tsx";
 import { christmasStates } from "./gallery-christmas.tsx";
 import { plannedStates } from "./gallery-planned.tsx";
+import { receiptsStates } from "./gallery-receipts.tsx";
 import { remindersStates } from "./gallery-reminders.tsx";
 import { plansStates } from "./gallery-plans.tsx";
 import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
 import { yearReviewStates } from "./gallery-year-review.tsx";
 import { recapStates } from "./gallery-recap.tsx";
+import { breakdownStates } from "./gallery-breakdown.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
@@ -674,7 +676,7 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	["planned", "Edit transaction: a Planned charge (every field, Remove offered)"],
 	[
 		"pending",
-		"Edit transaction: a Pending charge from the bank (the amount is the bank's, no Remove, and why)",
+		"Edit transaction: a Pending charge from the bank (its amount is open until it posts, Remove offered)",
 	],
 	["posted-by-hand", "Edit transaction: Posted by hand, Awaiting the bank (still open, no Remove)"],
 	[
@@ -2254,6 +2256,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-breakdown") && (
+				<section class="gallery-section" aria-labelledby="g-breakdown">
+					<h2 id="g-breakdown">Spending breakdown page states</h2>
+					<p>
+						The page that turns one fund or one tag into a PDF to send: nothing picked, a fund with its lines,
+						a tag with money that came back and notes, a PDF ready to download or share, a pick that is gone,
+						days the wrong way round, loading and an error with Try again.
+					</p>
+					{breakdownStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-recap") && (
 				<section class="gallery-section" aria-labelledby="g-recap">
 					<h2 id="g-recap">Monthly recap page states</h2>
@@ -2480,13 +2498,32 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-receipts") && (
+				<section class="gallery-section" aria-labelledby="g-receipts">
+					<h2 id="g-receipts">Receipts page states</h2>
+					<p>
+						Loading, an error with Try again, none yet, nowhere to keep photos, the ones to check beside the
+						saved ones, Remove asking first, every notice, and the form: what was read beside its photo, lines
+						that don't add up, a PDF, a photo loading or missing, typing one in, every mistake, and a save on
+						its way.
+					</p>
+					{receiptsStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-bill-calendar") && (
 				<section class="gallery-section" aria-labelledby="g-bill-calendar">
 					<h2 id="g-bill-calendar">Bill calendar page states</h2>
 					<p>
 						Loading, an error with Try again, a month as a list of weeks and as a table (where the page is
 						wide enough), a month with a day under the cushion and a day below zero, a month with nothing due,
-						a month where the forecast ends partway, and a month wholly beyond the forecast.
+						a month where the forecast ends partway, and a month wholly beyond the forecast. After them, the
+						dashboard's This week card: bills, a day under the cushion, nothing due, and more bills than it
+						lists.
 					</p>
 					{billCalendarStates().map(({ title, node }) => (
 						<State key={title} title={title}>

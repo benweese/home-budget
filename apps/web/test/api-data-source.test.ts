@@ -2645,6 +2645,25 @@ describe("Year in review", () => {
 	});
 });
 
+describe("Spending breakdown", () => {
+	it("reads GET /api/breakdown with what was picked, and takes the page as core's schema has it", async () => {
+		const answer = await createMockDataSource({ as: "member", now: demoNow }).breakdown({
+			pick: { kind: "fund", id: "fester" },
+		});
+		const server = fakeServer(() => json(answer));
+		const source = await server.open();
+		expect(await source.breakdown({ pick: { kind: "fund", id: "fester" } })).toEqual(answer);
+		await source.breakdown();
+		await source.breakdown({
+			pick: { kind: "tag", tag: "a&b" },
+			from: parseIsoDate("2026-11-01"),
+			to: parseIsoDate("2026-12-01"),
+		});
+		expect(server.calls.every((c) => c.method === "GET" && c.path === "/api/breakdown")).toBe(true);
+		expect(server.searches).toEqual(["?fund=fester", "", "?tag=a%26b&from=2026-11-01&to=2026-12-01"]);
+	});
+});
+
 describe("Monthly recap", () => {
 	it("reads GET /api/recap, with the month and the owner when they are asked, and takes the view as core's schema has it", async () => {
 		const view = await createMockDataSource({ as: "member", now: demoNow }).getRecap();

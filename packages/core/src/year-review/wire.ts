@@ -224,5 +224,17 @@ export const yearReviewViewSchema: z.ZodType<YearReviewView> = z.strictObject({
 		netCents: cents,
 		sentence: text,
 	}),
+	savingsReasons: z.strictObject({
+		rows: z.array(z.strictObject({ reason: z.string().max(200), cents, count, sharePercent: percent })),
+		otherCents: cents,
+		otherCount: count,
+		noReasonCents: cents,
+		noReasonCount: count,
+		privateCents: cents,
+		privateCount: count,
+		totalCents: cents,
+		count,
+		sentence: text,
+	}),
 	insights: z.array(yearInsightSchema),
 });

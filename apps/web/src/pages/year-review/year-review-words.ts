@@ -132,5 +132,10 @@ export const YEAR_REVIEW_WORDS = {
 		paidBackNote: "Paid back is shown, and never counted as saved.",
 	},
 	allFunds: "All funds",
+	savingsHeading: "Why money came out of savings",
+	savingsOther: "Other reasons",
+	savingsNoReason: "No reason written",
+	savingsPrivate: "Private transactions, reasons hidden",
+	savingsTimes: (n: number): string => count(n, "time", "times"),
 	tryAgain: "Try again",
 } as const;

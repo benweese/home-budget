@@ -68,6 +68,9 @@
 		},
 		"@esbuild-kit/core-utils": {
 			"esbuild": "0.28.2"
+		},
+		"vite-prerender-plugin": {
+			"node-html-parser": "9.0.22"
 		}
 	}
 }

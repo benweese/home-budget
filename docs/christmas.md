@@ -41,7 +41,7 @@ between the sections (no other page is linked), and a year picker shows older ye
 
 - `packages/core`: `christmas.ts` (the form and write checks, `daysUntilChristmas`, `christmasPage`), `christmas-links.ts`, `christmas-lists.ts` and `christmas-wire.ts` (the shapes that
   cross the wire).
-- `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons` and `christmas_people` (migration `0054_christmas.sql`, with triggers that
+- `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons` and `christmas_people` (migration `0059_christmas.sql`, with triggers that
   refuse a delete or a replace and keep a closed year read-only), routes `GET /api/christmas`, `POST /api/christmas/gifts`,
   `POST /api/christmas/gifts/:id/remove`, `PUT /api/christmas/budgets`, `POST /api/christmas/entries`,
   `POST /api/christmas/entries/:id/remove` and `POST /api/christmas/close` (admin).
@@ -50,8 +50,9 @@ between the sections (no other page is linked), and a year picker shows older ye
 
 ## Known limits
 
-- Not built yet: receipts (scanned or emailed, with extraction), the fund summary PDF,
-  the document backup, importing the older trackers, and flags for a fund charge with no receipt.
+- Version 1 is the list, the budgets and the close. The app's [Receipts page](./receipts) keeps and reads receipts and its spending
+  breakdown makes a PDF of a fund or a tag to send, but neither is tied to a gift yet. Not built for Christmas: attaching a receipt to a
+  gift, taking receipts by email, importing the older trackers, and flags for a fund charge with no receipt.
 - Links are checked for shape only; the page never fetches them.
 - The "#xmas" tag's total is not shown next to the budgets: the page counts the gifts you mark bought, not the Ledger's lines.
 - A Fund gift only names its fund; the page does not move or check that fund's money.

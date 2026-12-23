@@ -21,6 +21,7 @@ import { CardsPage } from "./pages/cards/CardsPage.tsx";
 import { TagsPage } from "./pages/tags/TagsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { BobPage } from "./pages/bob/BobPage.tsx";
+import { BreakdownPage } from "./pages/breakdown/BreakdownPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
 import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
@@ -29,6 +30,7 @@ import { TaxesPage } from "./pages/taxes/TaxesPage.tsx";
 import { DesktopOnly } from "./components/DesktopOnly.tsx";
 import { ChristmasPage } from "./pages/christmas/ChristmasPage.tsx";
 import { PlannedPage } from "./pages/planned/PlannedPage.tsx";
+import { ReceiptsPage } from "./pages/receipts/ReceiptsPage.tsx";
 import { RemindersPage } from "./pages/reminders/RemindersPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
 import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
@@ -413,6 +415,23 @@ export function RemindersRoute({ load = getDataSource }: { load?: () => Promise<
 	);
 }
 
+/** Receipts: both people add and check them, so it needs no role here; the server hides what is private to the other (MR-505). */
+export function ReceiptsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <ReceiptsPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Receipts</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /**
  * Taxes: both people read the checklist and the result, the admin alone the numbers (the Worker answers the role in `page.canEdit` and strips a member's numbers), so it needs no role here. It is a
  * wide-screen page: below 56rem the "This screen is desktop only" card is shown and the page's data is never read.
@@ -513,6 +532,23 @@ export function YearReviewRoute({ load = getDataSource }: { load?: () => Promise
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Year in review</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/** The Spending breakdown once its data source is ready (or "Loading…" / an error with Try again until then). */
+export function BreakdownRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <BreakdownPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Spending breakdown</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -771,6 +807,12 @@ export const routes: readonly Route[] = [
 		render: () => <RemindersRoute />,
 	},
 	{
+		path: PATHS.receipts,
+		title: "Receipts",
+		nav: "Receipts",
+		render: () => <ReceiptsRoute />,
+	},
+	{
 		path: PATHS.whatIf,
 		title: "What if",
 		nav: "What if",
@@ -901,6 +943,14 @@ export const routes: readonly Route[] = [
 		about:
 			"How last month went against the average of the six before it, by envelope and store, and who spent it.",
 		render: () => <RecapRoute />,
+	},
+	{
+		path: PATHS.breakdown,
+		title: "Spending breakdown",
+		nav: "Spending breakdown",
+		home: "account",
+		about: "One fund's or one tag's spending as a PDF, to email or hand to someone.",
+		render: () => <BreakdownRoute />,
 	},
 	{
 		path: PATHS.report,

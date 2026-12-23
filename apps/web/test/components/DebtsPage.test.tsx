@@ -897,6 +897,20 @@ test("changing the plan starts from its name, and Cancel puts focus back on Chan
 	await expect.poll(() => document.activeElement?.textContent).toBe(W.planChange);
 });
 
+test("the plan form has a labelled rollover order: smallest balance first by default, and the choice shows on the plan", async () => {
+	const { root } = await open({ debts: "list" }, "admin");
+	await page.getByRole("button", { name: W.planSetUp }).click();
+	const order = page.getByRole("combobox", { name: W.planRollover });
+	await expect.element(order).toHaveValue("smallest_balance");
+	await page.getByRole("textbox", { name: W.planName }).fill(PLAN_NAME);
+	await order.selectOptions("highest_rate");
+	await page.getByRole("button", { name: W.planSave, exact: true }).click();
+	await expect.element(planHeading()).toBeVisible();
+	expect(root.querySelector(".debts-plan")?.textContent).toContain("Highest rate first");
+	await page.getByRole("button", { name: W.planChange }).click();
+	await expect.element(page.getByRole("combobox", { name: W.planRollover })).toHaveValue("highest_rate");
+});
+
 test("the debt form has the plan box: it relabels rate and amount, hides the bill link and limits the kinds", async () => {
 	await open({ debts: "plan" }, "admin");
 	await addButton().click();

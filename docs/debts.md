@@ -58,7 +58,7 @@ A debt management plan is one monthly payment to an agency, which splits it acro
 - **The plan's payment** is the sum of the monthly amounts of its open debts that still owe something (a $0.00 debt drops out). The plan section shows it, the date the plan is debt free, the interest inside the plan
   and each debt's rate, amount and payoff.
 - **The plan and the rest:** debts in the plan are never the target of extra money. When one of them is paid off, its amount rolls to the other open debts in the
-  plan (**smallest balance first**, then the higher plan rate), never to the debts outside it. That order is **unverified** against how the agency really does it (it is believed to go smallest to largest) and is only a model: the real split is whatever amounts you type. A household with no plan gets the same dates it did before.
+  plan, never to the debts outside it. Which one gets it is the plan's **Where a paid-off debt's payment goes** setting (MR-488, the admin sets it under Change plan): **smallest balance first** (the default) or **highest rate first**. Your agency decides, so match what it does; the setting is only a model and the real split is whatever amounts you type. A household with no plan gets the same dates it did before.
 - **End plan** (admin) is available once every debt in the plan is paid off; it asks first, on the page, then ends the plan's bill. An ended plan stays on record
   and can't be changed. Marking a plan debt paid off touches no bill.
 - Everyone reads the plan; only the admin changes it.
@@ -168,7 +168,7 @@ Debts live in the `debts` table (migration 0048; the tag column, migration 0053)
 ### Known limits
 
 - **Debt management plan:** the agency's fee is not modelled; the plan rate and amount are typed, not verified against the agency; the rollover rule (a freed amount goes
-  to the other open debts in the plan, smallest balance first, then the higher plan rate) is an assumption and is **unverified** against the agency (the owner believes smallest to largest but is not sure), so it is only a model and the real split is whatever amounts are typed; there is one active plan at a time; interest is estimated at the typed rates; no note
+  to the other open debts in the plan, in the order the admin picked: smallest balance first, or highest rate first) is a model of the agency, which the household has not verified, so it is only a model and the real split is whatever amounts are typed; there is one active plan at a time; interest is estimated at the typed rates; no note
   is made when the plan's bill amount differs from the sum of its debts.
 
 - A debt does not create its payment rule: it has no payment day, so adding a rule stays on the Recurring items page and the debt only links to it.

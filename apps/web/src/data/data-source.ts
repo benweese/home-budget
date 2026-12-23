@@ -6,7 +6,7 @@
  * core result type the Worker's own re-check produces.
  */
 
-import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
+import { type BreakdownPage, type BreakdownQuery, LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
 	AuditFilter,
 	AuditHistoryPage,
@@ -110,6 +110,16 @@ import type {
 	PlannedRemoveResult,
 	PlannedSaveBody,
 	PlannedSaveResult,
+	ReceiptFile,
+	ReceiptReadBody,
+	ReceiptReadResult,
+	ReceiptRemoveBody,
+	ReceiptRemoveResult,
+	ReceiptSaveBody,
+	ReceiptSaveResult,
+	ReceiptsData,
+	ReceiptUploadBody,
+	ReceiptUploadResult,
 	ReminderDoneBody,
 	ReminderDoneResult,
 	ReminderRemoveBody,
@@ -142,6 +152,8 @@ import type {
 	TaxItemEditBody,
 	TaxItemStatusBody,
 	TaxItemValuesBody,
+	TaxPrefillBody,
+	TaxPrefillResult,
 	TaxWriteResult,
 	TaxYearCreateBody,
 	TaxYearEditBody,
@@ -298,7 +310,7 @@ export interface LockTransactionRequest {
 export type LockTransactionResult =
 	{ readonly ok: true; readonly plan: LedgerLockPlan } | { readonly ok: false; readonly message: string };
 
-/** Remove (delete for good) a Planned or Charged transaction. `requestId` makes a retry delete once. */
+/** Remove (delete for good) a transaction that has not posted. `requestId` makes a retry delete once. */
 export interface RemoveTransactionRequest {
 	readonly entryId: string;
 	readonly requestId: string;
@@ -433,7 +445,7 @@ export interface DataSource {
 	 */
 	setPrivate(request: SetPrivateRequest): Promise<EditTransactionResult>;
 	/**
-	 * Deletes a Planned or Charged transaction for good: no archive, no copy kept (core's `ledgerRemoveCheck`). The audit log
+	 * Deletes a transaction that has not posted for good: no archive, no copy kept (core's `ledgerRemoveCheck`). The audit log
 	 * says only that a delete happened. The answer names the `undoId` of the Undo that is good right after it.
 	 */
 	removeTransaction(request: RemoveTransactionRequest): Promise<RemoveTransactionResult>;
@@ -699,6 +711,21 @@ export interface DataSource {
 	saveChristmasEntry(body: ChristmasEntryBody): Promise<ChristmasEntryResult>;
 	/** Removes (archives) an entry of one of those lists. */
 	removeChristmasEntry(id: string, body: ChristmasEntryRemoveBody): Promise<ChristmasEntryRemoveResult>;
+	/** The receipts this person may see and the charges one can be attached to (both roles, MR-502 to MR-506). */
+	receipts(): Promise<ReceiptsData>;
+	/** Sends a photo or PDF: kept, then waiting to be read and checked. A repeat of one request id adds it once. */
+	uploadReceipt(body: ReceiptUploadBody): Promise<ReceiptUploadResult>;
+	/** Asks the model to draft a receipt nobody has read yet. It saves nothing as fact; `unread` or `resting` means type it in. */
+	readReceipt(id: string, body: ReceiptReadBody): Promise<ReceiptReadResult>;
+	/**
+	 * Saves what a person checked (no `id` = typed in by hand). The server checks again with core: `refused` carries its words, a receipt
+	 * changed since it was read is `stale`, one that isn't there `gone`. A repeat of one request id writes once.
+	 */
+	saveReceipt(body: ReceiptSaveBody): Promise<ReceiptSaveResult>;
+	/** Removes (archives) one receipt, `gone` when it isn't there. Same request-id rule. */
+	removeReceipt(id: string, body: ReceiptRemoveBody): Promise<ReceiptRemoveResult>;
+	/** The photo or PDF of one receipt. */
+	receiptFile(id: string): Promise<ReceiptFile>;
 	/** The household's free-form reminders (both roles, MR-471 to MR-474) and the household's day: the page, the sidebar's count. */
 	reminders(): Promise<RemindersData>;
 	/**
@@ -1011,6 +1038,13 @@ export interface DataSource {
 	 */
 	deleteTaxYear(body: TaxYearAsideBody): Promise<TaxWriteResult>;
 	/**
+	 * Asks Bob's model to PROPOSE amounts for a year's childcare, NEST 529 and vehicle tax forms from the household's spending (admin
+	 * only: a Member's call rejects with {@link DataSourceError} status 403). It changes nothing and stores nothing: the page puts an
+	 * amount into a form's box only when the admin presses "Use this amount", and saving it is {@link saveTaxValues}. Resting, no model
+	 * and an answer that couldn't be read are answers (`kind`), not errors.
+	 */
+	proposeTaxPrefill(body: TaxPrefillBody): Promise<TaxPrefillResult>;
+	/**
 	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
 	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and
 	 * lose their name). One read serves every Insights widget on the page. Rejects with {@link DataSourceError} when it can't
@@ -1035,6 +1069,12 @@ export interface DataSource {
 	 * has not started or a person who is not in the household included); "no history yet" is an answer, not an error.
 	 */
 	getRecap(ask?: RecapAsk): Promise<RecapView>;
+	/**
+	 * The spending breakdown's one read (MR-510 to MR-513), both roles: the funds and tags that can be picked and, when one is
+	 * asked for, its lines and totals, made by core for the person asking. It reaches back as far as the history does. Rejects with
+	 * {@link DataSourceError} when it can't be read; a pick that isn't offered is an answer (`notFound`), not an error.
+	 */
+	breakdown(query?: BreakdownQuery): Promise<BreakdownPage>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }
