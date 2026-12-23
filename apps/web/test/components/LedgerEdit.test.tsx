@@ -101,17 +101,14 @@ test("a Planned charge: every field is open, the title names it, and Save change
 	expect(root.querySelector(".ledger-entry--open button")?.getAttribute("aria-expanded")).toBe("true");
 });
 
-test("a Pending charge from the bank: the amount is the bank's, there is no Remove, and the page says why", async () => {
+test("a Pending charge from the bank: its amount and Remove are open until it posts", async () => {
 	const { text } = state("pending");
-	const amount = page.getByRole("textbox", { name: "Amount" });
-	await expect.element(amount).toHaveAttribute("readonly");
-	await expect.element(amount).toHaveAttribute("aria-readonly", "true");
-	expect(text).toContain("The bank sets this amount.");
-	expect(text).toContain("If it drops off the bank's feed, the bank moves it back to Charged.");
+	await expect.element(page.getByRole("textbox", { name: "Amount" })).not.toHaveAttribute("readonly");
 	expect(text).toContain(
-		"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.",
+		"The bank sent this amount. You can change it until it posts, and then the bank's amount wins.",
 	);
-	expect(page.getByRole("button", { name: "Remove this transaction" }).elements().length).toBe(0);
+	expect(text).toContain("If it drops off the bank's feed, the bank moves it back to Charged.");
+	await expect.element(page.getByRole("button", { name: "Remove this transaction" })).toBeVisible();
 	await expect.element(page.getByLabelText("Status")).toHaveValue("pending");
 });
 
@@ -514,28 +511,23 @@ test("Close on the line that says what was done shuts it and moves focus to the 
 	});
 });
 
-test("a Pending bank charge has no Remove and keeps the bank's amount", async () => {
+test("a Pending bank charge takes a new amount and can be removed", async () => {
 	await page.viewport(1280, 900);
 	await open();
 	await vi.waitFor(async () => {
 		await expect.element(entryButton("The Raven's Roost")).toBeVisible();
 	});
 	await userEvent.click(entryButton("The Raven's Roost"));
-	await expect.element(page.getByRole("textbox", { name: "Amount" })).toHaveAttribute("readonly");
-	expect(page.getByRole("button", { name: "Remove this transaction" }).elements().length).toBe(0);
-	await expect
-		.element(
-			page.getByText(
-				"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.",
-			),
-		)
-		.toBeVisible();
-	// Set back to Charged by hand: now it can be removed.
-	await userEvent.selectOptions(page.getByLabelText("Status"), "charged");
+	await userEvent.fill(page.getByRole("textbox", { name: "Amount" }), "31.80");
 	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
-	await expect.element(page.getByText(/^Saved\. The Raven's Roost, −\$26\.50, Charged\./)).toBeVisible();
+	await expect.element(page.getByText(/^Saved\. The Raven's Roost, −\$31\.80, Pending\./)).toBeVisible();
 	await userEvent.click(entryButton("The Raven's Roost"));
-	await expect.element(page.getByRole("button", { name: "Remove this transaction" })).toBeVisible();
+	await userEvent.click(page.getByRole("button", { name: "Remove this transaction" }));
+	await expect.element(page.getByText(/The bank's pending line isn't added again\./)).toBeVisible();
+	await userEvent.click(page.getByRole("button", { name: "Yes, remove it" }));
+	await expect
+		.element(page.getByText("Removed. The Raven's Roost is out of the balance. It is deleted for good."))
+		.toBeVisible();
 });
 
 test("a locked entry opens read-only; Private is saved on its own, with Undo", async () => {

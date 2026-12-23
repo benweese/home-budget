@@ -1002,6 +1002,7 @@ describe("what a live pull does to entries that need care", () => {
 				oldRollState: new Map(),
 				nextRollState: new Map([[read.id, { origin: parseIsoDate("2026-12-01") }]]),
 				accounts: [],
+				links: [],
 			},
 		});
 		expect(saved.changed).toBe(0);
@@ -1058,6 +1059,7 @@ describe("what a live pull does to entries that need care", () => {
 				oldRollState: new Map([[read.id, { origin: parseIsoDate("2026-12-01") }]]),
 				nextRollState: new Map(),
 				accounts: [],
+				links: [],
 			},
 		});
 		expect(saved.changed).toBe(0);

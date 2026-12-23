@@ -756,6 +756,7 @@ export {
 	type AmountDiffers,
 	type BalanceCheck,
 	type BankItem,
+	type BankLink,
 	type MatchContext,
 	type MatchedPair,
 	type ReconcileCounts,

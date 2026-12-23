@@ -578,16 +578,15 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				});
 			});
 
-			it("Remove is for Planned and Charged only", async () => {
+			it("Remove takes a Pending transaction too, and Undo brings it back", async () => {
 				const source = await world.open("gomez");
 				const id = await add(source, unique("ledger remove pending "));
 				await source.editTransaction(same(id, "keep", { status: "pending" }));
-				const refused = await source.removeTransaction({ entryId: id, requestId: requestId() });
-				expect(refused.ok).toBe(false);
-				expect(refused.ok ? "" : refused.message).toContain("set it back to Charged");
-				expect((await rowOf(source, id)).entry).toBeDefined();
-				await source.editTransaction(same(id, "keep", { status: "charged" }));
-				expect((await source.removeTransaction({ entryId: id, requestId: requestId() })).ok).toBe(true);
+				const removed = await source.removeTransaction({ entryId: id, requestId: requestId() });
+				if (!removed.ok) throw new Error("the remove should have worked");
+				expect((await rowOf(source, id)).entry).toBeUndefined();
+				expect(await source.undoLedgerChange(removed.undoId, requestId())).toMatchObject({ kind: "undone" });
+				expect((await rowOf(source, id)).entry?.status).toBe("pending");
 			});
 
 			it("Undo puts an edit back as it was, once, and only right after", async () => {

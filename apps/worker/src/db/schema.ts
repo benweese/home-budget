@@ -1346,6 +1346,28 @@ export const flagDismissals = sqliteTable(
 );
 
 /**
+ * The bank lines seen pending, by the bank's own id (an opaque id: no amount, date or name), and the entry each one is
+ * (MR-499): a pull puts a known line back on its own entry whatever a person has changed there, and never adds again a
+ * pending line whose entry a person removed (`removed_at`). `run_id` is the live pull that last paired it, so "Undo the
+ * last reconcile" can forget that pairing. Working data like `roll_state`: rows are updated and deleted. No foreign key to
+ * entries: a Ledger Remove deletes an entry for real.
+ */
+export const bankLinks = sqliteTable(
+	"bank_links",
+	{
+		bankLineId: text("bank_line_id").primaryKey().notNull(),
+		entryId: text("entry_id").notNull(),
+		runId: text("run_id"),
+		removedAt: text("removed_at"),
+	},
+	(t) => [
+		check("bank_links_line", sql`length(trim(${t.bankLineId})) > 0`),
+		check("bank_links_removed_at", isoTimestamp(t.removedAt)),
+		index("bank_links_entry_idx").on(t.entryId),
+	],
+);
+
+/**
  * What one live reconcile run wrote to one entry, kept so the admin can take the run back (docs/reconcile-page.md "Undo the last
  * run", MR-370). One row per entry a live pull added (`added`) or changed (`changed`, with the entry as it was in `before_json`,
  * and its roll state), written in the pull's own batch and only for a change that landed. `bank_line_id` is the bank's own id for
@@ -1526,6 +1548,7 @@ export const TABLES = [
 	entries,
 	entryParts,
 	rollState,
+	bankLinks,
 	ledgerWork,
 	aliases,
 	moneyMovements,

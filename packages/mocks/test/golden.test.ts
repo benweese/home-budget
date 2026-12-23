@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+	type PullInput,
 	backupFundView,
 	fundsHeldCents,
 	largeDepositFlags,
@@ -2710,11 +2711,14 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 			expect(!post.ok && post.kind === "refused" && post.message).toBe(
 				"Only the bank posts a line. It moves to Posted when the bank's check sees it.",
 			);
-			// The bank's pending charge keeps the bank's amount and can be set back to Charged by hand.
+			// The bank's pending charge opens its amount too (it can be removed), and can be set back to Charged by hand.
 			const roost = idOf(gomez, "The Raven's Roost", "2026-12-02");
 			expect(ledgerEditForm(gomez, roost, demoNow)).toMatchObject({
-				amount: { editable: false, hint: "The bank sets this amount." },
-				remove: { available: false },
+				amount: {
+					editable: true,
+					hint: "The bank sent this amount. You can change it until it posts, and then the bank's amount wins.",
+				},
+				remove: { available: true },
 			});
 			const back = ledgerEditCheck(
 				gomez,
@@ -2729,7 +2733,7 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 				},
 				demoNow,
 			);
-			expect(back.ok && back.plan.write).toMatchObject({ amountCents: -2_650, status: "charged" });
+			expect(back.ok && back.plan.write).toMatchObject({ amountCents: -100, status: "charged" });
 			// Moving onto Tue Dec 1 (posted and locked) is refused in words.
 			const moved = ledgerEditCheck(gomez, { ...request, date: "2026-12-01" }, demoNow);
 			expect(!moved.ok && moved.kind === "fields" && moved.problems).toEqual([
@@ -3252,25 +3256,81 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 		},
 	);
 
+	rule("MR-117", "anything not Posted is removed, for good; Posted and locked ones say why not", () => {
+		const hardware = idOf(gomez, "Lurch Hardware", "2026-12-03");
+		const removed = ledgerRemoveCheck(gomez, hardware);
+		expect(removed.ok && removed.plan.confirmation).toBe(
+			"Removed. Lurch Hardware is out of the balance. It is deleted for good.",
+		);
+		const roost = ledgerRemoveCheck(gomez, idOf(gomez, "The Raven's Roost", "2026-12-02"));
+		expect(roost.ok && roost.plan.confirmation).toBe(
+			"Removed. The Raven's Roost is out of the balance. It is deleted for good.",
+		);
+		const bulbs = ledgerRemoveCheck(gomez, idOf(gomez, "Fester's Bulb Barn", "2026-11-30"));
+		expect(!bulbs.ok && bulbs.message).toBe(
+			"Posted transactions can't be removed. To remove one, set it back to Charged first.",
+		);
+		const grocer = ledgerRemoveCheck(gomez, idOf(gomez, "Graveside Grocer", "2026-11-30"));
+		expect(!grocer.ok && grocer.message).toBe(
+			"That one is locked: the bank confirmed it, so it can't be removed.",
+		);
+	});
+
 	rule(
-		"MR-117",
-		"only Planned and Charged are removed, for good; Pending, Posted and locked ones say why not",
+		"MR-499",
+		"a pending line stays the person's: an edited amount holds and a removed one isn't added again; once it posts the bank wins",
 		() => {
-			const hardware = idOf(gomez, "Lurch Hardware", "2026-12-03");
-			const removed = ledgerRemoveCheck(gomez, hardware);
-			expect(removed.ok && removed.plan.confirmation).toBe(
-				"Removed. Lurch Hardware is out of the balance. It is deleted for good.",
-			);
-			const roost = ledgerRemoveCheck(gomez, idOf(gomez, "The Raven's Roost", "2026-12-02"));
-			expect(!roost.ok && roost.message).toBe(
-				"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.",
-			);
-			const bulbs = ledgerRemoveCheck(gomez, idOf(gomez, "Fester's Bulb Barn", "2026-11-30"));
-			expect(bulbs.ok).toBe(false);
-			const grocer = ledgerRemoveCheck(gomez, idOf(gomez, "Graveside Grocer", "2026-11-30"));
-			expect(!grocer.ok && grocer.message).toBe(
-				"That one is locked: the bank confirmed it, so it can't be removed.",
-			);
+			const roost: ReconcileEntry = {
+				id: "e-roost",
+				date: d("2026-12-02"),
+				amountCents: -3_180,
+				note: "The Raven's Roost with the tip",
+				status: "pending",
+				source: "bank",
+				confirmed: false,
+			};
+			const pull = (pending: boolean, extra: Partial<PullInput>) =>
+				pullReconcile({
+					bankItems: [
+						{
+							id: "b-roost",
+							amountCents: -2_650,
+							description: "RAVENS ROOST",
+							pending,
+							...(pending ? {} : { posted: d("2026-12-03") }),
+						},
+					],
+					entries: [],
+					aliases: [],
+					movements: [],
+					words: {
+						virtualCard: { start: "VCX", marker: "VCARDCO" },
+						debitLeads: [],
+						cardWord: "Card",
+						placeCodes: [],
+						transferWords: [],
+					},
+					accounts: [],
+					cards: [],
+					mortgageWords: [],
+					paycheckWords: [],
+					virtualCardOwner: "gomez",
+					today: d("2026-12-03"),
+					windowFrom: d("2026-11-20"),
+					rollState: new Map(),
+					rollCapDays: 3,
+					...extra,
+				});
+			const link = { bankLineId: "b-roost", entryId: "e-roost", removed: false };
+			const held = pull(true, { entries: [roost], bankLinks: [link] });
+			expect([held.adds.length, held.updates.length]).toEqual([0, 0]);
+			const gone = { ...link, removed: true };
+			expect(pull(true, { bankLinks: [gone] }).adds).toEqual([]);
+			expect(pull(false, { bankLinks: [gone] }).adds.map((a) => a.entry.amountCents)).toEqual([-2_650]);
+			const posted = pull(false, { entries: [roost], bankLinks: [link] });
+			expect(posted.updates.map((u) => [u.after.amountCents, u.after.previousAmountCents])).toEqual([
+				[-2_650, -3_180],
+			]);
 		},
 	);
 

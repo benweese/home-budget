@@ -54,6 +54,7 @@ export const UPLOAD_TABLES: readonly UploadTable[] = [
  */
 export const NOT_UPLOADED: readonly string[] = [
 	"audit_log",
+	"bank_links",
 	"bob_asks",
 	"bob_proposals",
 	"debts",

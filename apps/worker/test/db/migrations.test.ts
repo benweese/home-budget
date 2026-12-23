@@ -114,7 +114,9 @@ describe("the migrations", () => {
 		const names = results.map((r) => r.name).sort();
 		const all = TABLES.map((t) => getTableName(t));
 		// Working data (replaced when an entry's split is edited; run state; the ledger's short-lived rows) is unguarded on purpose.
-		const history = all.filter((n) => !["entry_parts", "roll_state", "ledger_work"].includes(n));
+		const history = all.filter(
+			(n) => !["entry_parts", "roll_state", "ledger_work", "bank_links"].includes(n),
+		);
 		// Settings and the one job-health row may be replaced; every other history table may not.
 		const replaceable = ["settings", "job_health"];
 		const idTables = [
