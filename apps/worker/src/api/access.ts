@@ -202,6 +202,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/taxes/years", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/years", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/years/result", access: "admin", action: "taxes" },
+	{ method: "POST", path: "/api/taxes/prefill", access: "admin", action: "taxes" },
 	{ method: "POST", path: "/api/taxes/years/set-aside", access: "admin", action: "taxes" },
 	{ method: "POST", path: "/api/taxes/years/bring-back", access: "admin", action: "taxes" },
 	{ method: "POST", path: "/api/taxes/years/delete", access: "admin", action: "taxes" },

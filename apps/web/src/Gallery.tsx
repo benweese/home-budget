@@ -674,7 +674,7 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	["planned", "Edit transaction: a Planned charge (every field, Remove offered)"],
 	[
 		"pending",
-		"Edit transaction: a Pending charge from the bank (the amount is the bank's, no Remove, and why)",
+		"Edit transaction: a Pending charge from the bank (its amount is open until it posts, Remove offered)",
 	],
 	["posted-by-hand", "Edit transaction: Posted by hand, Awaiting the bank (still open, no Remove)"],
 	[

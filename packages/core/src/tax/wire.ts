@@ -23,6 +23,7 @@ import {
 } from "./checklist.ts";
 import {
 	TAX_FORM_KINDS,
+	TAX_MAX_CENTS,
 	type ChildcareValues,
 	type Form1098Values,
 	type Form1099IntValues,
@@ -36,6 +37,7 @@ import {
 } from "./forms.ts";
 import type { TaxesPage, TaxesSnapshot, TaxItemMove, TaxItemRow, TaxStartYear, TaxYearData } from "./page.ts";
 import type { TaxReminder } from "./reminders.ts";
+import type { TaxPrefillProposal } from "./prefill.ts";
 import type { TaxYearActions } from "./year-actions.ts";
 import { TAX_RESULT_KINDS, type TaxResult, type TaxResultField, type TaxResultView } from "./result.ts";
 import type {
@@ -57,6 +59,8 @@ const requestId = z.string().min(1).max(54);
 const basis = z.string().min(1).max(40);
 const sum = z.number().int();
 const cents = z.number().int();
+/** The most a suggested amount may be (the forms' own limit). */
+const TAX_WIRE_MAX_CENTS = TAX_MAX_CENTS;
 const year = z.number().int().min(TAX_YEAR_MIN).max(TAX_YEAR_MAX);
 /** A typed word: the length is a shape check only; `taxTextCheck` decides what is allowed (and refuses a Social Security number). */
 const word = z.string().max(2_000);
@@ -496,3 +500,68 @@ export const TAX_GONE_WORDS = "That form is not on the list any more.";
 export const TAX_YEAR_GONE_WORDS = "That tax year is not on the list any more.";
 /** The line over a refusal's per-field words (the same on the Worker and the mock). */
 export const TAX_REFUSED_WORDS = "Some of what you entered needs another look.";
+
+// ---------------------------------------------------------------------------------------------------------------
+// AI prefill (admin only): `POST /api/taxes/prefill`
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Asks Bob to suggest amounts for a year's childcare, NEST 529 and vehicle tax forms. */
+export interface TaxPrefillBody {
+	readonly taxYear: number;
+}
+export const taxPrefillBodySchema: z.ZodType<TaxPrefillBody> = z.object({ taxYear: year }).strict();
+
+const prefillName = z.object({
+	ref: z.string().min(1).max(10),
+	name: z.string().min(1).max(60),
+	count: z.number().int().min(1),
+	totalCents: z.number().int().min(1).max(TAX_WIRE_MAX_CENTS),
+});
+
+const prefillProposal: z.ZodType<TaxPrefillProposal> = z.object({
+	formKind: z.enum(TAX_FORM_KINDS),
+	fieldKey: z.string().min(1).max(40),
+	label: z.string().min(1).max(80),
+	names: z.array(prefillName).min(1).max(120),
+	totalCents: z.number().int().min(0).max(TAX_WIRE_MAX_CENTS),
+});
+
+/**
+ * What a prefill answers. A refusal to work (resting, no model, an answer that couldn't be read) is still an answer, never an
+ * error: only a body that doesn't fit, or a person who isn't the admin, is. Nothing about a proposal is stored.
+ */
+export type TaxPrefillResult =
+	| {
+			readonly kind: "proposal";
+			readonly taxYear: number;
+			readonly proposals: readonly TaxPrefillProposal[];
+			/** Groups the model proposed that did not pass the checks and were thrown away. */
+			readonly dropped: number;
+			/** How many places the year's spending was grouped into for the model, and how many more were cut for size. */
+			readonly looked: number;
+			readonly omitted: number;
+	  }
+	| { readonly kind: "resting"; readonly text: string; readonly back: string }
+	| { readonly kind: "unavailable"; readonly text: string }
+	| { readonly kind: "junk"; readonly text: string };
+
+export const taxPrefillResultSchema: z.ZodType<TaxPrefillResult> = z.union([
+	z.object({
+		kind: z.literal("proposal"),
+		taxYear: year,
+		proposals: z.array(prefillProposal).max(3),
+		dropped: z.number().int().min(0),
+		looked: z.number().int().min(0),
+		omitted: z.number().int().min(0),
+	}),
+	z.object({ kind: z.literal("resting"), text: z.string(), back: z.string() }),
+	z.object({ kind: z.literal("unavailable"), text: z.string() }),
+	z.object({ kind: z.literal("junk"), text: z.string() }),
+]);
+
+/** The words for each way a prefill can fail to give a proposal (the Worker and the mock say the same). */
+export const TAX_PREFILL_UNAVAILABLE_WORDS =
+	"Bob's model isn't available right now, so there is nothing to suggest. Nothing was changed. Try again later.";
+export const TAX_PREFILL_JUNK_WORDS = "Bob couldn't read his own answer: try again. Nothing was changed.";
+export const TAX_PREFILL_NONE_WORDS =
+	"This year has no childcare, NEST 529 or vehicle tax form to suggest an amount for. Add one first.";

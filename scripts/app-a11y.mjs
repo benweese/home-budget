@@ -3421,12 +3421,13 @@ const ledgerEdits = () => [
 		run: onLedger(pressEntry("Pugsley's school trip"), formTitle(/^Edit transaction: Pugsley/)),
 	},
 	{
-		name: "ledger: edit a Pending bank charge (no Remove, and why)",
+		name: "ledger: edit a Pending bank charge (its amount is open, with why, and Remove)",
 		path: LEDGER,
 		run: onLedger(
 			pressEntry("The Raven's Roost", "back"),
 			formTitle(/^Edit transaction: The Raven/),
-			seeText(/can't be removed/),
+			seeText(/You can change it until it posts/),
+			(p) => p.getByRole("button", { name: "Remove this transaction" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

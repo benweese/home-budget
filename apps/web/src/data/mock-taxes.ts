@@ -16,6 +16,10 @@ import {
 	taxYearAsideCheck,
 	taxYearDeleteCheck,
 	moveTaxStatus,
+	parseTaxPrefill,
+	taxPrefillInput,
+	taxPrefillTargets,
+	type TaxPrefillLine,
 	parseIsoDate,
 	taxesPage,
 	taxesSnapshotFor,
@@ -42,6 +46,8 @@ import {
 	type TaxItemEditBody,
 	type TaxItemStatusBody,
 	type TaxItemValuesBody,
+	type TaxPrefillBody,
+	type TaxPrefillResult,
 	type TaxWriteField,
 	type TaxWriteResult,
 	type TaxYearCreateBody,
@@ -64,6 +70,7 @@ export interface MockTaxes {
 	setTaxYearAside(body: TaxYearAsideBody): Promise<TaxWriteResult>;
 	bringTaxYearBack(body: TaxYearAsideBody): Promise<TaxWriteResult>;
 	deleteTaxYear(body: TaxYearAsideBody): Promise<TaxWriteResult>;
+	proposeTaxPrefill(body: TaxPrefillBody): Promise<TaxPrefillResult>;
 	/** What the Worker would write in the audit log, in order: fixed words and ids, never a number, a name or a note. */
 	taxAudit(): readonly string[];
 }
@@ -97,6 +104,33 @@ const yearBasis = (held: HeldYear): string => `y${String(held.version)}`;
 
 const heldOf = (items: readonly TaxItem[]): HeldItem[] =>
 	items.map((item) => ({ item, version: 1, removed: false }));
+
+/**
+ * The made-up year of spending the demo's Bob reads: fictional Addams-household places, each with a few lines. The canned reply names
+ * the three that fit the forms; core sums them, so the page sees exactly what it would see from the Worker.
+ */
+const lines = (taxYear: number): readonly TaxPrefillLine[] => {
+	const line = (id: string, month: string, text: string, cents: number): TaxPrefillLine => ({
+		id: `${text}-${id}`,
+		date: `${String(taxYear)}-${month}-10`,
+		text,
+		amountCents: -cents,
+	});
+	return [
+		...["01", "02", "03", "04", "05", "06"].map((m, i) => line(String(i), m, "Little Lynx Day Care", 52_000)),
+		...["03", "09"].map((m, i) => line(String(i), m, "Lynx County Treasurer Vehicle Tax", 94_000)),
+		...["01", "04", "07", "10"].map((m, i) => line(String(i), m, "Nest 529 Deposit", 62_500)),
+		...["01", "02", "03"].map((m, i) => line(String(i), m, "Corner Grocer", 21_000 + i * 100)),
+		...["02", "05"].map((m, i) => line(String(i), m, "Hemlock Hardware", 8_400 + i * 100)),
+	];
+};
+
+/** The canned model's answer: the places it thinks belong to each form, by the refs it was shown. */
+const CANNED_PREFILL: readonly { readonly form: string; readonly names: readonly string[] }[] = [
+	{ form: "childcare", names: ["Little Lynx Day Care"] },
+	{ form: "nest-529", names: ["Nest 529 Deposit"] },
+	{ form: "ne-vehicle-tax", names: ["Lynx County Treasurer Vehicle Tax"] },
+];
 
 /** The years a scenario starts with: the shown one, and the one before it when the scenario compares with it. */
 function startYears(snapshot: TaxesSnapshot, days: number): HeldYear[] {
@@ -526,6 +560,36 @@ export function createMockTaxes(options: {
 				return remember(body.requestId, request, { result: "saved", message: SAVED, taxYear: body.taxYear });
 			}),
 
+		proposeTaxPrefill: (body) => {
+			const blocked = guard();
+			if (blocked !== undefined) return blocked;
+			const year = years.find((y) => y.taxYear === body.taxYear && y.listed);
+			const targets = taxPrefillTargets(year === undefined ? [] : liveItems(year).map((i) => i.formKind));
+			const input = taxPrefillInput(lines(body.taxYear), body.taxYear);
+			const empty: TaxPrefillResult = {
+				kind: "proposal",
+				taxYear: body.taxYear,
+				proposals: [],
+				dropped: 0,
+				looked: 0,
+				omitted: 0,
+			};
+			if (targets.length === 0) return Promise.resolve(empty);
+			const refOf = (name: string): string => input.names.find((n) => n.name === name)?.ref ?? "";
+			const reply = JSON.stringify({
+				groups: CANNED_PREFILL.map((g) => ({ form: g.form, names: g.names.map(refOf) })),
+			});
+			const read = parseTaxPrefill(reply, input, targets);
+			if (!read.ok) return Promise.resolve(empty);
+			return Promise.resolve({
+				kind: "proposal",
+				taxYear: body.taxYear,
+				proposals: read.proposals,
+				dropped: read.dropped,
+				looked: input.looked,
+				omitted: input.omitted,
+			});
+		},
 		taxAudit: () => audit,
 	};
 }

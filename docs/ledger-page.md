@@ -79,7 +79,7 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
 - **Planned, Charged, Pending, or Posted and not yet confirmed:** every field is open. Amount, What is it?, Which day?,
   Which envelope? and Status, each mistake on its own field and once in a summary ("Nothing was saved. Fix the 2 marked
   fields and try again."), with focus on the first. A day that is posted and locked takes nothing moved onto it.
-  A bank-sourced entry's Amount is read-only (the bank sets it). Income can only go to a fund, with the reason beside it.
+  A bank-sourced entry's Amount can be changed until it posts; once Posted it is read-only (the bank sets it). A Planned, Charged or Pending entry can be removed; a removed pending charge isn't added again, and if the bank posts it, it comes back. Income can only go to a fund, with the reason beside it.
 - **The fields are a grid.** Amount, What is it? and Which day? share one row, Which envelope? and Status the next (the Add form's
   three share one too). In a row every control is the same height (44px at least) with the same top and bottom edge, and the
   labels, hints and errors each line up too, so a long hint or an error under one field never moves its neighbour's box. The

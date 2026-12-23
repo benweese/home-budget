@@ -574,6 +574,22 @@ export {
 	type WorksheetTotal,
 } from "./tax/worksheet.ts";
 export {
+	parseTaxPrefill,
+	TAX_PREFILL_MAX_NAMES,
+	TAX_PREFILL_MAX_REPLY_CHARS,
+	TAX_PREFILL_NAME_MAX,
+	taxPrefillInput,
+	taxPrefillMessages,
+	taxPrefillTargets,
+	taxPrefillTotal,
+	type TaxPrefillInput,
+	type TaxPrefillLine,
+	type TaxPrefillName,
+	type TaxPrefillParse,
+	type TaxPrefillProposal,
+	type TaxPrefillTarget,
+} from "./tax/prefill.ts";
+export {
 	editDistance,
 	NO_ENVELOPE_TAG,
 	NOTE_TAG_PATTERN,
@@ -756,6 +772,7 @@ export {
 	type AmountDiffers,
 	type BalanceCheck,
 	type BankItem,
+	type BankLink,
 	type MatchContext,
 	type MatchedPair,
 	type ReconcileCounts,

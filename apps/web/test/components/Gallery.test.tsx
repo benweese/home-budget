@@ -149,7 +149,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-flags")).toBe(22);
 	expect(count("g-plans")).toBe(24);
 	expect(count("g-debts")).toBe(55);
-	expect(count("g-taxes")).toBe(51);
+	expect(count("g-taxes")).toBe(60);
 	expect(count("g-planned")).toBe(20);
 	expect(count("g-reminders")).toBe(19);
 	expect(count("g-receipts")).toBe(20);
@@ -197,8 +197,8 @@ test("each state of the Lynx Ledger has a caption, and the Danger zone says its 
 	const edits = states.slice(13, 27).map((s) => s.querySelector(".ledger-edit")?.textContent ?? "");
 	expect(edits.filter((f) => f !== "").length).toBe(14);
 	expect(edits[0]).toContain("Edit transaction: Sample market");
-	expect(edits[1]).toContain("The bank sets this amount.");
-	expect(edits[1]).toContain("Pending and Posted transactions can't be removed.");
+	expect(edits[1]).toContain("You can change it until it posts");
+	expect(edits[1]).toContain("Remove this transaction");
 	expect(edits[3]).toContain("The note stays open because it needed one");
 	expect(edits[6]).toContain("Only Wednesday can undo it.");
 	expect(edits[7]).toContain("Income has no envelope.");
