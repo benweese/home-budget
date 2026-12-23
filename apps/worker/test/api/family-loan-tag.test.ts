@@ -31,9 +31,8 @@ async function addEntry(date: string, amountCents: number, note: string): Promis
 }
 
 const owed = async (now?: string): Promise<number> => {
-	const res = await call("/api/balances", { as: "morticia", ...(now === undefined ? {} : { now }) });
-	expect(res.status).toBe(200);
-	return ((await res.json()) as { owedToFamilyCents: number }).owedToFamilyCents;
+	const res = await client("morticia", now === undefined ? {} : { now }).api.balances.$get({ query: {} });
+	return ok(res, await res.json()).owedToFamilyCents;
 };
 const debtsRead = async (now?: string) => {
 	const res = await call("/api/debts", { as: "gomez", ...(now === undefined ? {} : { now }) });
