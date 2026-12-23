@@ -49,7 +49,7 @@ import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { loadDebtRows } from "./debts-data.ts";
 import { loadHousehold } from "./load.ts";
-import { loadTagRows, tagWordsOf } from "./tags-data.ts";
+import { tagWordsOf } from "./tags-data.ts";
 import { auditWhen } from "./item-writes.ts";
 import { loadRecurringSnapshot } from "./recurring-data.ts";
 import { persistItemEnd, persistItemRemove } from "./recurring-writes.ts";
@@ -190,16 +190,15 @@ const refusedTag = (message: string): DebtWriteResult => ({
 
 /**
  * Why the tag can't be used, or undefined: it must mean nothing else yet (an envelope's, a fund's, a person's, `#none`, a private
- * envelope's (said without naming it), a word on the tag list, another debt's). `debtId` is the debt being saved, whose own tag is
+ * envelope's (said without naming it), another debt's). `debtId` is the debt being saved, whose own tag is
  * not "taken". Paid-off debts keep their tags, like closed envelopes.
  */
 async function tagProblem(db: Db, viewer: Viewer, debtId: string, tag: string): Promise<string | undefined> {
-	const [household, defined] = await Promise.all([loadHousehold(db), loadTagRows(db)]);
+	const household = await loadHousehold(db);
 	const others = household.debtTags.filter((d) => d.debtId !== debtId);
 	return debtTagProblem(tag, {
 		// The other debts' words are said by the check below ("Another debt already uses ..."), so they are left out of the words.
 		words: tagWordsOf({ ...household, debtTags: [] }, viewer, true),
-		definedNames: defined.map((r) => r.name),
 		otherDebtTags: others.map((d) => d.tag),
 	});
 }

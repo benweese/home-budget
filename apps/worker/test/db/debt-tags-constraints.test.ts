@@ -59,21 +59,14 @@ describe("debts.tag: the table says what core's tagNameProblem says (MR-484)", (
 		).toMatch(/UNIQUE|constraint/i);
 	});
 
-	test("the family loan has no tag", async () => {
-		expect(await failure(() => debt("tag-family", "family", { kind: "informal", family: 1 }))).toMatch(
-			/debts_tag/,
-		);
-		// The seeded family loan can't take one either.
+	test("the family loan may have a tag like any other debt (MR-137)", async () => {
+		await sqlRun("UPDATE debts SET tag = 'family' WHERE tracks_family_loan = 1");
+		// The same shape and one-word-one-debt rules hold for it.
 		expect(
-			await failure(() => sqlRun("UPDATE debts SET tag = 'family' WHERE tracks_family_loan = 1")),
+			await failure(() => sqlRun("UPDATE debts SET tag = 'Family' WHERE tracks_family_loan = 1")),
 		).toMatch(/debts_tag/);
-		// And a tagged debt can't become it, once the seeded one is out of the way.
-		await sqlRun(
-			"UPDATE debts SET status = 'paid_off', ended_at = '2026-12-04', balance_cents = 0 WHERE tracks_family_loan = 1",
-		);
-		await debt("tag-informal", "aunt", { kind: "informal" });
 		expect(
-			await failure(() => sqlRun("UPDATE debts SET tracks_family_loan = 1 WHERE id = 'tag-informal'")),
-		).toMatch(/debts_tag/);
+			await failure(() => sqlRun("UPDATE debts SET tag = 'examplecard' WHERE tracks_family_loan = 1")),
+		).toMatch(/UNIQUE|constraint/i);
 	});
 });

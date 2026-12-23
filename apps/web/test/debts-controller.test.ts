@@ -888,16 +888,13 @@ describe("a debt's tag in the controller (MR-484 to MR-487)", () => {
 		expect(ctrl.page()?.active.find((r) => r.name === "Test Card")?.tagText).toBe("#brand-new");
 	});
 
-	it("a tag already on another debt, or on the tag list, is refused from the server's check too", async () => {
+	it("a tag already on another debt is refused from the server's check too", async () => {
 		const ctrl = await started(planAdmin());
 		ctrl.openAdd();
 		fillCard(ctrl);
 		ctrl.setField("tag", "storecard");
 		await ctrl.save();
 		expect(ctrl.form.value?.errors.tag).toBe("Another debt already uses #storecard. Pick another word.");
-		ctrl.setField("tag", "bill");
-		await ctrl.save();
-		expect(ctrl.form.value?.errors.tag).toBe("#bill is already on the tag list. Pick another word.");
 	});
 
 	it("the change form starts from the tag, and a debt can keep its own tag", async () => {
@@ -910,16 +907,16 @@ describe("a debt's tag in the controller (MR-484 to MR-487)", () => {
 		expect(ctrl.page()?.active.find((r) => r.id === id)?.tagText).toBe("#medicalcard");
 	});
 
-	it("the family loan can't take a tag: the words are under the tag field", async () => {
+	it("the family loan takes a tag like any other debt, and its card says so", async () => {
 		const ctrl = await started(admin());
-		ctrl.openAdd();
-		ctrl.setField("kind", "informal");
-		ctrl.setField("name", "Relative");
-		ctrl.setField("balanceText", "100");
-		ctrl.setField("tracksFamilyLoan", true);
+		const loan = ctrl.page()?.active.find((r) => r.tracksFamilyLoan);
+		ctrl.openEdit(loan?.id ?? "");
 		ctrl.setField("tag", "relative");
 		await ctrl.save();
-		expect(ctrl.form.value?.errors.tag).toContain("takes no tag");
+		expect(ctrl.form.value).toBeUndefined();
+		const after = ctrl.page()?.active.find((r) => r.tracksFamilyLoan);
+		expect(after?.tagText).toBe("#relative");
+		expect(after?.tagHelp).toContain("never twice");
 	});
 
 	it("one payment tagged in the Ledger lowers each debt it names, and the plan's date moves", async () => {

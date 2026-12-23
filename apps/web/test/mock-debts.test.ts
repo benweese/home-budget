@@ -524,7 +524,7 @@ describe("the mock's debt tags (MR-484 to MR-487)", () => {
 		expect(error).toHaveProperty("status", 403);
 	});
 
-	it("a word that means something else, is on the list, is another debt's or can't be read is refused with core's words", async () => {
+	it("a word that means something else, is another debt's or can't be read is refused with core's words", async () => {
 		const source = admin();
 		await source.addDebt({ requestId: rid(), debt: tagged });
 		const words = async (tag: string) => {
@@ -532,7 +532,6 @@ describe("the mock's debt tags (MR-484 to MR-487)", () => {
 			return result.result === "refused" ? result.errors.tag : undefined;
 		};
 		expect(await words("groceries")).toContain("an envelope's tag");
-		expect(await words("bill")).toBe("#bill is already on the tag list. Pick another word.");
 		expect(await words("TaggedCard")).toBe("Another debt already uses #taggedcard. Pick another word.");
 		expect(await words("card2")).toContain("lowercase letters and hyphens");
 	});

@@ -1,7 +1,8 @@
 /**
  * What the household owes the family (MR-137). The family loan is a debt on the Debts page (money owed to a person, marked as the
  * family loan): its typed balance, as of the day it was typed, is where it starts. From the day after that, every entry a money movement row reads as "family loan in"
- * (money borrowed) adds to it and every "family loan payback" takes from it. Pure: the Worker lists the entries'
+ * (money borrowed) adds to it and every "family loan payback" takes from it. The debt may also have a tag like any other debt
+ * (MR-484): a line that carries it moves the balance too (`familyLoanEntryMove` in `debt-tag.ts`). Pure: the Worker lists the entries'
  * moves, core adds them up.
  */
 
@@ -17,6 +18,8 @@ import type { MovementKind } from "./matching.ts";
 export interface FamilyLoanMove {
 	readonly date: IsoDate;
 	readonly cents: number;
+	/** Only the loan's tag reads this line: it counts on the day the balance was typed too, as a tagged line does for any debt (MR-485). */
+	readonly onTypedDay?: boolean;
 }
 
 /** The facts of an entry this rule reads. */
@@ -45,7 +48,7 @@ export function familyLoanMove(
 
 /**
  * What is owed on `today`: the amount in force, plus the moves dated after the day that amount took effect
- * and up to today (a move on that day is already in the number typed). None when no amount is set (or it is off):
+ * and up to today (a move on that day is already in the number typed, unless it is a tagged line: `onTypedDay`). None when no amount is set (or it is off):
  * moves alone never make a balance. It can go below 0 when more is paid back than was owed; the page says so.
  */
 export function familyLoanOwed(
@@ -63,7 +66,9 @@ export function familyLoanOwed(
 	const from = base.from;
 	let owed = base.cents;
 	for (const move of moves) {
-		if (compareDates(move.date, from) > 0 && compareDates(move.date, today) <= 0) owed += move.cents;
+		const after = compareDates(move.date, from);
+		if ((after > 0 || (after === 0 && move.onTypedDay === true)) && compareDates(move.date, today) <= 0)
+			owed += move.cents;
 	}
 	return owed;
 }

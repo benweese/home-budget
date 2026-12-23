@@ -9,7 +9,8 @@ import { addDays, type IsoDate } from "./dates.ts";
 import type { Debt } from "./debts.ts";
 import { takenWordProblem, tidyTagName, tagNameProblem, type TagWord } from "./defined-tags.ts";
 import type { EntryStatus } from "./entries.ts";
-import { familyLoanOwed } from "./family-loan.ts";
+import { familyLoanMove, familyLoanOwed, type FamilyLoanEntry, type FamilyLoanMove } from "./family-loan.ts";
+import type { MovementRow } from "./matching.ts";
 import { readNoteTags, tagKey, type TagVocabulary } from "./tags.ts";
 
 /** What one Ledger line does to one debt: below 0 lowers the balance (a payment), above 0 raises it (a debt outside the plan only). */
@@ -47,6 +48,27 @@ export function debtTagMoves(entry: DebtTagEntry, vocabulary: TagVocabulary): De
 }
 
 /**
+ * What a line does to the family loan (MR-137), which may also have a tag like any debt. A line that carries the loan's tag is read the
+ * way any debt's tagged line is (MR-485): its own part, counted from the typed day on. Any other line is read by the Money movements
+ * words. A line both would read counts once, for its tag's part, but keeps the words' date rule (after the typed day): the number typed
+ * already holds it, so adding a tag can't take it off twice. `loan` is the family loan's id and the note vocabulary; leave it out when the
+ * loan has no tag.
+ */
+export function familyLoanEntryMove(
+	entry: FamilyLoanEntry,
+	movements: readonly MovementRow[],
+	loan?: { readonly debtId: string; readonly vocabulary: TagVocabulary },
+): FamilyLoanMove | undefined {
+	const tagged =
+		loan === undefined
+			? undefined
+			: debtTagMoves(entry, loan.vocabulary).find((move) => move.debtId === loan.debtId);
+	const worded = familyLoanMove(entry, movements);
+	if (tagged === undefined) return worded;
+	return { date: tagged.date, cents: tagged.cents, onTypedDay: worded === undefined };
+}
+
+/**
  * What a tagged debt owes on `today`: its typed balance as of its day, plus its moves dated on that day or later and up to today (the
  * number typed is what was owed before that day's lines; a line from the day before is already in it), held at $0.00 (a debt is never below zero). None for a debt that has
  * no tag or is paid off: its balance is what was typed.
@@ -76,16 +98,15 @@ export function debtLiveCents(
 export interface DebtTagContext {
 	/** Every word that already means something in a note (an envelope, a fund, a person, a debt, a private envelope). */
 	readonly words: readonly TagWord[];
-	/** The names on the defined tag list, archived ones too (an old note keeps its meaning). */
-	readonly definedNames: readonly string[];
 	/** The other debts' tags, paid-off ones too: a tag is never handed on, so an old note keeps its meaning. */
 	readonly otherDebtTags: readonly string[];
 }
 
 /**
  * Why a debt can't have this tag, in words, or undefined when it is free. `tag` is as typed ("" = no tag, always fine). The shape is the
- * defined tag list's (lowercase letters and single hyphens); the word must mean nothing yet: not an envelope's, a fund's, a person's,
- * `#none` or `#private`, not on the tag list, not another debt's (a paid-off debt keeps its tag, like a closed envelope).
+ * defined tag list's (lowercase letters and single hyphens); the word must not already move money or name someone: not an envelope's, a
+ * fund's, a person's, `#none` or `#private`, and not another debt's (a paid-off debt keeps its tag, like a closed envelope). A word that
+ * is only on the tag list is free: a list tag is a label, and once a debt takes the word, notes read it as the debt.
  */
 export function debtTagProblem(tag: string, context: DebtTagContext): string | undefined {
 	const name = tidyTagName(tag);
@@ -95,9 +116,6 @@ export function debtTagProblem(tag: string, context: DebtTagContext): string | u
 	const taken = takenWordProblem(name, context.words);
 	if (taken !== undefined) return taken;
 	const key = tagKey(name);
-	if (context.definedNames.some((n) => tagKey(n) === key)) {
-		return `#${name} is already on the tag list. Pick another word.`;
-	}
 	if (context.otherDebtTags.some((t) => tagKey(t) === key)) {
 		return `Another debt already uses #${name}. Pick another word.`;
 	}

@@ -428,7 +428,9 @@ const dashboardFields = {
 	familyLoanOwed: z.array(datedAmount),
 	backupFundTargetCents: opt(centsSchema),
 	familyLenderName: opt(z.string().max(MAX_SETTING_TEXT)),
-	familyLoanMoves: opt(z.array(z.object({ date: isoDateSchema, cents: z.number().int() }))),
+	familyLoanMoves: opt(
+		z.array(z.object({ date: isoDateSchema, cents: z.number().int(), onTypedDay: opt(z.boolean()) })),
+	),
 	settingsProblems: opt(z.array(text)),
 	dashboardOrder: opt(z.array(z.string().max(40)).max(40)),
 	dashboardLayout: opt(
