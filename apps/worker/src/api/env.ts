@@ -8,6 +8,11 @@ import type { BackupBucket, BackupDb } from "../backup/types.ts";
 import type { BobAi } from "../bob/ai.ts";
 import type { Db, Role } from "../db/index.ts";
 
+/** Reading back one stored object (an `R2Bucket` fits). */
+export interface StoredFiles {
+	get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+}
+
 /**
  * The Worker's bindings. `AUTH_MODE` and `NOW_OVERRIDE` are local-development switches, set in `wrangler.jsonc`'s
  * `vars` and the test config only: with anything else (or nothing) the login must be a real, verified Access token
@@ -17,8 +22,8 @@ import type { Db, Role } from "../db/index.ts";
 export interface Bindings {
 	/** The database. `BackupDb` is the part the backup calls (a `D1Database` has it already); naming it here keeps the front end's type check of these types, which has no Workers globals, working. */
 	readonly DB: D1Database & BackupDb;
-	/** The R2 bucket the nightly backup writes to (`src/backup/`). Missing → the backup job fails (nothing is written). */
-	readonly BACKUPS?: BackupBucket | undefined;
+	/** The private R2 bucket: the nightly backup writes to it (`src/backup/`), and receipt files live under `receipts/` in it. Missing → the backup job fails (nothing is written) and no receipt file can be kept. */
+	readonly BACKUPS?: (BackupBucket & StoredFiles) | undefined;
 	/** The backup's encryption key: 32 random bytes in base64, a Worker secret (never a plain variable, never in a config file). Missing or bad → the backup job fails. */
 	readonly BACKUP_KEY?: string | undefined;
 	/** `stub` accepts an unsigned dev token (see `auth.ts`). Anything else (or nothing) verifies the real Access token. */

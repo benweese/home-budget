@@ -38,3 +38,4 @@ SELECT 'debt_plans' AS table_name, count(*) AS row_count FROM debt_plans;
 SELECT 'debts' AS table_name, count(*) AS row_count FROM debts;
 SELECT 'tax_years' AS table_name, count(*) AS row_count FROM tax_years;
 SELECT 'tax_items' AS table_name, count(*) AS row_count FROM tax_items;
+SELECT 'receipts' AS table_name, count(*) AS row_count FROM receipts;

@@ -61,6 +61,16 @@ import {
 	reminderDoneResultSchema,
 	reminderRemoveBodySchema,
 	reminderRemoveResultSchema,
+	receiptFileSchema,
+	receiptReadBodySchema,
+	receiptReadResultSchema,
+	receiptRemoveBodySchema,
+	receiptRemoveResultSchema,
+	receiptSaveBodySchema,
+	receiptSaveResultSchema,
+	receiptUploadBodySchema,
+	receiptUploadResultSchema,
+	receiptsDataSchema,
 	plannedRemoveBodySchema,
 	plannedRemoveResultSchema,
 	plannedSaveBodySchema,
@@ -167,6 +177,8 @@ import {
 	cleanupWizardLines,
 	cleanupWizardRead,
 	plannedCostFixtures,
+	receiptChargeFixtures,
+	receiptFixtures,
 	reminderFixtures,
 	recapInput,
 	taxItems2025,
@@ -1958,5 +1970,83 @@ describe("the Reminders page on the wire (MR-471 to MR-474)", () => {
 		for (const answer of [{ kind: "removed" }, { kind: "gone", message: "m" }])
 			expect(reminderRemoveResultSchema.parse(overTheWire(answer))).toEqual(answer);
 		expect(reminderRemoveResultSchema.safeParse({ kind: "stale", message: "m" }).success).toBe(false);
+	});
+});
+
+describe("receipts on the wire (MR-502)", () => {
+	const data = {
+		today: "2026-12-03",
+		receipts: receiptFixtures("list"),
+		charges: receiptChargeFixtures(),
+		storage: true,
+	};
+
+	it("the page's data survives JSON", () => {
+		expect(receiptsDataSchema.parse(JSON.parse(JSON.stringify(data)))).toEqual(data);
+		expect(receiptsDataSchema.safeParse({ ...data, storage: "yes" }).success).toBe(false);
+	});
+
+	it("takes the four presses with their ids and nothing extra", () => {
+		const upload = { requestId: "contract-request-1", type: "image/png", data: "aGk=" };
+		const save = {
+			requestId: "contract-request-1",
+			store: "Night Market",
+			receiptNumber: null,
+			boughtOn: "2026-12-01",
+			totalCents: 500,
+			taxCents: null,
+			lines: [{ description: "Candle", cents: 500 }],
+			entryId: null,
+			acceptGap: false,
+		};
+		const id = { requestId: "contract-request-1" };
+		for (const [schema, body] of [
+			[receiptUploadBodySchema, upload],
+			[receiptSaveBodySchema, save],
+			[receiptReadBodySchema, id],
+			[receiptRemoveBodySchema, id],
+		] as const) {
+			expect(schema.safeParse(body).success).toBe(true);
+			expect(schema.safeParse({ ...body, createdBy: "gomez" }).success).toBe(false);
+			expect(schema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		}
+		expect(receiptUploadBodySchema.safeParse({ ...upload, type: "image/gif" }).success).toBe(false);
+		expect(receiptSaveBodySchema.safeParse({ ...save, totalCents: 1.5 }).success).toBe(false);
+		expect(receiptSaveBodySchema.safeParse({ ...save, boughtOn: "2026-02-30" }).success).toBe(false);
+	});
+
+	it("reads each answer back", () => {
+		for (const [schema, answers] of [
+			[
+				receiptUploadResultSchema,
+				[
+					{ kind: "added", id: "a" },
+					{ kind: "refused", message: "No." },
+				],
+			],
+			[
+				receiptReadResultSchema,
+				[
+					{ kind: "read" },
+					{ kind: "unread", message: "No." },
+					{ kind: "resting", message: "No." },
+					{ kind: "gone", message: "No." },
+				],
+			],
+			[
+				receiptSaveResultSchema,
+				[
+					{ kind: "saved", id: "a" },
+					{ kind: "refused", errors: { gap: "No." }, first: "gap" },
+					{ kind: "stale", message: "No." },
+					{ kind: "gone", message: "No." },
+				],
+			],
+			[receiptRemoveResultSchema, [{ kind: "removed" }, { kind: "gone", message: "No." }]],
+			[receiptFileSchema, [{ type: "application/pdf", data: "aGk=" }]],
+		] as const) {
+			for (const answer of answers) expect(schema.parse(answer)).toEqual(answer);
+			expect(schema.safeParse({ kind: "other" }).success).toBe(false);
+		}
 	});
 });

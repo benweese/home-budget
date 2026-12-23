@@ -60,6 +60,7 @@ import { billCalendarStates } from "./gallery-bill-calendar.tsx";
 import { debtsStates } from "./gallery-debts.tsx";
 import { taxesStates } from "./gallery-taxes.tsx";
 import { plannedStates } from "./gallery-planned.tsx";
+import { receiptsStates } from "./gallery-receipts.tsx";
 import { remindersStates } from "./gallery-reminders.tsx";
 import { plansStates } from "./gallery-plans.tsx";
 import { whatIfStates } from "./gallery-what-if.tsx";
@@ -2455,6 +2456,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						reminder, and a save on its way.
 					</p>
 					{remindersStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-receipts") && (
+				<section class="gallery-section" aria-labelledby="g-receipts">
+					<h2 id="g-receipts">Receipts page states</h2>
+					<p>
+						Loading, an error with Try again, none yet, nowhere to keep photos, the ones to check beside the
+						saved ones, Remove asking first, every notice, and the form: what was read beside its photo, lines
+						that don't add up, a PDF, a photo loading or missing, typing one in, every mistake, and a save on
+						its way.
+					</p>
+					{receiptsStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>
