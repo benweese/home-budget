@@ -168,7 +168,6 @@ describe("debtTagProblem (MR-484)", () => {
 			{ tag: "morticia", kind: "owner" },
 			{ tag: "secret", kind: "hidden" },
 		],
-		definedNames: ["bill", "eating-out"],
 		otherDebtTags: ["samplecard"],
 	};
 
@@ -189,10 +188,11 @@ describe("debtTagProblem (MR-484)", () => {
 		expect(debtTagProblem("none", context)).toContain("#none");
 	});
 
-	it("refuses a word on the tag list or another debt's, ignoring case and hyphens", () => {
-		expect(debtTagProblem("Eatingout", context)).toBe(
-			"#eatingout is already on the tag list. Pick another word.",
-		);
+	it("takes a word that is only on the tag list: a list tag is a label, it moves no money", () => {
+		expect(debtTagProblem("bill", context)).toBeUndefined();
+	});
+
+	it("refuses another debt's word, ignoring case and hyphens", () => {
 		expect(debtTagProblem("sample-card", context)).toBe(
 			"Another debt already uses #sample-card. Pick another word.",
 		);

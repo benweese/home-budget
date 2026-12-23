@@ -2959,11 +2959,10 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(await refusedTag(admin, "groceries")).toBe(
 					"#groceries is already an envelope's tag, and that meaning stays. Pick another word.",
 				);
-				expect(await refusedTag(admin, "bill")).toBe("#bill is already on the tag list. Pick another word.");
 				expect(await refusedTag(admin, "card2")).toContain("lowercase letters and hyphens");
 			});
 
-			it("another debt's tag is refused, a debt keeps its own, and the family loan takes none", async () => {
+			it("another debt's tag is refused, a debt keeps its own, and a tag list word is free", async () => {
 				const admin = await world.open("gomez");
 				const tag = word();
 				const made = await admin.addDebt({
@@ -2981,6 +2980,13 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					debt: input(unique("Contract Holder "), { tag }),
 				});
 				expect(again).toMatchObject({ result: "saved", debtId: id });
+				const listed = await admin.addDebt({
+					requestId: `contract-tag-${unique("l")}`,
+					debt: input(unique("Contract Listed "), { tag: "gift" }),
+				});
+				expect(listed.result).toBe("saved");
+				// The word is the debt's now, so the pickers stop offering it as a list tag.
+				expect((await admin.definedTags()).tags.map((t) => t.name)).not.toContain("gift");
 			});
 
 			it("a Member can't give a debt a tag: a 403", async () => {

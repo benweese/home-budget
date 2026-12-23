@@ -47,7 +47,7 @@ import {
 	type DebtWriteResult,
 } from "@home-budget/core/wire";
 import { dateInZone } from "@home-budget/core";
-import { debtsScenario, definedTagRecords, shiftDay, tagWords, type DebtsScenario } from "@home-budget/mocks";
+import { debtsScenario, shiftDay, tagWords, type DebtsScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
 export interface MockDebts {
@@ -162,11 +162,10 @@ export function createMockDebts(options: {
 		});
 	};
 
-	/** Why the tag can't be used (the same words as the Worker's), or undefined. The words and the tag list are the mock's own. */
+	/** Why the tag can't be used (the same words as the Worker's), or undefined. The words are the mock's own. */
 	const tagProblem = (debtId: string | undefined, tag: string): string | undefined =>
 		debtTagProblem(tag, {
 			words: tagWords(),
-			definedNames: definedTagRecords().map((r) => r.name),
 			otherDebtTags: rows.flatMap((r) =>
 				r.debt.id === debtId || r.debt.tag === undefined ? [] : [r.debt.tag],
 			),

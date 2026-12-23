@@ -57,9 +57,9 @@ export const DEBTS_WORDS = {
 		"In dollars, as it stands now. With a tag, lines dated after the day you save count on top of it. A line dated that day counts only if Money movements does not already read it as the family loan.",
 	tag: "Tag (optional)",
 	tagHint:
-		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out and raises it when money comes in. Lowercase letters and hyphens only.",
+		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out and raises it when money comes in. Lowercase letters and hyphens only. A word from your Tags page works too; it then means this debt, not that tag.",
 	tagHintInPlan:
-		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out. Money coming in is ignored, because the accounts in the plan are closed. Lowercase letters and hyphens only.",
+		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out. Money coming in is ignored, because the accounts in the plan are closed. Lowercase letters and hyphens only. A word from your Tags page works too; it then means this debt, not that tag.",
 	tagLabel: "Tag",
 	apr: "Yearly rate (%)",
 	aprHint: "For example 24.99. Use 0 if there is none.",

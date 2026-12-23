@@ -888,16 +888,13 @@ describe("a debt's tag in the controller (MR-484 to MR-487)", () => {
 		expect(ctrl.page()?.active.find((r) => r.name === "Test Card")?.tagText).toBe("#brand-new");
 	});
 
-	it("a tag already on another debt, or on the tag list, is refused from the server's check too", async () => {
+	it("a tag already on another debt is refused from the server's check too", async () => {
 		const ctrl = await started(planAdmin());
 		ctrl.openAdd();
 		fillCard(ctrl);
 		ctrl.setField("tag", "storecard");
 		await ctrl.save();
 		expect(ctrl.form.value?.errors.tag).toBe("Another debt already uses #storecard. Pick another word.");
-		ctrl.setField("tag", "bill");
-		await ctrl.save();
-		expect(ctrl.form.value?.errors.tag).toBe("#bill is already on the tag list. Pick another word.");
 	});
 
 	it("the change form starts from the tag, and a debt can keep its own tag", async () => {

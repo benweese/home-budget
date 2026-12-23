@@ -98,16 +98,15 @@ export function debtLiveCents(
 export interface DebtTagContext {
 	/** Every word that already means something in a note (an envelope, a fund, a person, a debt, a private envelope). */
 	readonly words: readonly TagWord[];
-	/** The names on the defined tag list, archived ones too (an old note keeps its meaning). */
-	readonly definedNames: readonly string[];
 	/** The other debts' tags, paid-off ones too: a tag is never handed on, so an old note keeps its meaning. */
 	readonly otherDebtTags: readonly string[];
 }
 
 /**
  * Why a debt can't have this tag, in words, or undefined when it is free. `tag` is as typed ("" = no tag, always fine). The shape is the
- * defined tag list's (lowercase letters and single hyphens); the word must mean nothing yet: not an envelope's, a fund's, a person's,
- * `#none` or `#private`, not on the tag list, not another debt's (a paid-off debt keeps its tag, like a closed envelope).
+ * defined tag list's (lowercase letters and single hyphens); the word must not already move money or name someone: not an envelope's, a
+ * fund's, a person's, `#none` or `#private`, and not another debt's (a paid-off debt keeps its tag, like a closed envelope). A word that
+ * is only on the tag list is free: a list tag is a label, and once a debt takes the word, notes read it as the debt.
  */
 export function debtTagProblem(tag: string, context: DebtTagContext): string | undefined {
 	const name = tidyTagName(tag);
@@ -117,9 +116,6 @@ export function debtTagProblem(tag: string, context: DebtTagContext): string | u
 	const taken = takenWordProblem(name, context.words);
 	if (taken !== undefined) return taken;
 	const key = tagKey(name);
-	if (context.definedNames.some((n) => tagKey(n) === key)) {
-		return `#${name} is already on the tag list. Pick another word.`;
-	}
 	if (context.otherDebtTags.some((t) => tagKey(t) === key)) {
 		return `Another debt already uses #${name}. Pick another word.`;
 	}

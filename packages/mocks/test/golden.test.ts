@@ -5362,14 +5362,14 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 				{ tag: "groceries", kind: "envelope" as const },
 				{ tag: "fester", kind: "fund" as const },
 			],
-			definedNames: ["bill"],
 			otherDebtTags: [],
 		};
 		expect(debtTagProblem("examplecard", context)).toBeUndefined();
 		expect(debtTagProblem("groceries", context)).toBe(
 			"#groceries is already an envelope's tag, and that meaning stays. Pick another word.",
 		);
-		expect(debtTagProblem("bill", context)).toBe("#bill is already on the tag list. Pick another word.");
+		// A word that is only on the tag list is free: the list is labels, so no money hangs on it.
+		expect(debtTagProblem("bill", context)).toBeUndefined();
 		expect(debtTagProblem("fester", context)).toContain("a fund's tag");
 		const loan = debtCheck({
 			name: "Family",
