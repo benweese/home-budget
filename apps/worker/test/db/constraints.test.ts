@@ -401,7 +401,7 @@ describe("no delete path", () => {
 		// Three working tables carry no guard; debt_plans starts empty (its guard test is debt-plans-constraints.test.ts); fund_corrections, plan_deposits, bob_proposals, reconcile_changes and reconcile_undos have no
 		// seeded row, so each has its own guard test (fund_corrections below, plan_deposits in plans.test.ts, bob_proposals in
 		// bob/proposals.test.ts, reconcile_changes and reconcile_undos in pull/undo.test.ts); sale_events and reminders start empty (api/sale-events.test.ts, db/reminders-constraints.test.ts); the christmas tables start empty (db/christmas-constraints.test.ts).
-		expect(protectedTables).toHaveLength(t.TABLES.length - 18);
+		expect(protectedTables).toHaveLength(t.TABLES.length - 17);
 		expect(t.TABLES.map((x) => getTableName(x))).toEqual(expect.arrayContaining(protectedTables));
 	});
 

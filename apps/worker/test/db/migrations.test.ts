@@ -142,7 +142,6 @@ describe("the migrations", () => {
 			"christmas_gifts",
 			"christmas_people",
 			"christmas_cards",
-			"christmas_receipts",
 			"christmas_plans",
 		];
 		const expected = [
@@ -191,18 +190,14 @@ describe("the migrations", () => {
 			"christmas_people_archived_once",
 			"christmas_cards_created_fixed",
 			"christmas_cards_archived_once",
-			"christmas_receipts_created_fixed",
-			"christmas_receipts_archived_once",
 			"christmas_plans_created_fixed",
 			"christmas_plans_archived_once",
 			"christmas_people_closed_insert",
 			"christmas_people_closed_update",
-			"christmas_receipts_closed_insert",
-			"christmas_receipts_closed_update",
 			"christmas_plans_closed_insert",
 			"christmas_plans_closed_update",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(41);
+		expect(history).toHaveLength(40);
 	});
 });

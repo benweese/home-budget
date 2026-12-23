@@ -1148,40 +1148,6 @@ export const christmasCards = sqliteTable(
 	],
 );
 
-/** Unused: no code reads or writes it. Receipts are their own feature, and the table leaves with the migration's next renumbering. */
-export const christmasReceipts = sqliteTable(
-	"christmas_receipts",
-	{
-		id: text("id").primaryKey(),
-		year: integer("year").notNull(),
-		item: text("item").notNull(),
-		store: text("store"),
-		number: text("number"),
-		totalCents: integer("total_cents").notNull(),
-		createdBy: text("created_by")
-			.notNull()
-			.references(() => people.id),
-		createdAt: text("created_at").notNull(),
-		archivedAt: text("archived_at"),
-	},
-	(t) => [
-		check("christmas_receipts_year", sql`${t.year} BETWEEN 2020 AND 2100`),
-		check("christmas_receipts_item", sql`length(trim(${t.item})) BETWEEN 1 AND 120`),
-		check("christmas_receipts_store", sql`${t.store} IS NULL OR length(trim(${t.store})) BETWEEN 1 AND 60`),
-		check(
-			"christmas_receipts_number",
-			sql`${t.number} IS NULL OR length(trim(${t.number})) BETWEEN 1 AND 60`,
-		),
-		check(
-			"christmas_receipts_total",
-			sql`${wholeCents(t.totalCents)} AND ${t.totalCents} BETWEEN 1 AND 100000000`,
-		),
-		check("christmas_receipts_created_at", isoTimestamp(t.createdAt)),
-		check("christmas_receipts_archived_at", isoTimestamp(t.archivedAt)),
-		index("christmas_receipts_year_idx").on(t.year, t.id),
-	],
-);
-
 /** A season's December plans (MR-521): a day of December, an optional time and what. Triggers: migration 0054's. */
 export const christmasPlans = sqliteTable(
 	"christmas_plans",
@@ -1766,7 +1732,6 @@ export const TABLES = [
 	christmasGifts,
 	christmasPeople,
 	christmasCards,
-	christmasReceipts,
 	christmasPlans,
 	accounts,
 	reconcileRuns,

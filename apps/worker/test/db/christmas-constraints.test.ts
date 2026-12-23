@@ -214,27 +214,6 @@ const lists: readonly { table: string; good: Row; bad: readonly Row[]; closes: b
 		closes: false,
 	},
 	{
-		table: "christmas_receipts",
-		good: {
-			...base,
-			id: "r1",
-			year: 2032,
-			item: "Chess set",
-			store: null,
-			number: "DEMO-1",
-			total_cents: 100,
-		},
-		bad: [
-			{ item: " " },
-			{ total_cents: 0 },
-			{ total_cents: 1.5 },
-			{ total_cents: 100_000_001 },
-			{ store: "" },
-			{ number: "x".repeat(61) },
-		],
-		closes: true,
-	},
-	{
 		table: "christmas_plans",
 		good: { ...base, id: "t1", year: 2033, day: 12, time: "18:00", what: "See the lights", done: 0 },
 		bad: [

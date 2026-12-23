@@ -25,7 +25,6 @@ SELECT 'christmas_budgets' AS table_name, count(*) AS row_count FROM christmas_b
 SELECT 'christmas_gifts' AS table_name, count(*) AS row_count FROM christmas_gifts;
 SELECT 'christmas_people' AS table_name, count(*) AS row_count FROM christmas_people;
 SELECT 'christmas_cards' AS table_name, count(*) AS row_count FROM christmas_cards;
-SELECT 'christmas_receipts' AS table_name, count(*) AS row_count FROM christmas_receipts;
 SELECT 'christmas_plans' AS table_name, count(*) AS row_count FROM christmas_plans;
 SELECT 'accounts' AS table_name, count(*) AS row_count FROM accounts;
 SELECT 'reconcile_runs' AS table_name, count(*) AS row_count FROM reconcile_runs;
