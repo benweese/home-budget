@@ -65,14 +65,13 @@ const saved = async (as: Who, over: object = {}) => {
 	expect(res.status).toBe(200);
 	return christmasSaveResultSchema.parse(await res.json());
 };
-const made1 = async (as: Who, over: object = {}): Promise<ChristmasGift> => {
+const made1 = async (
+	as: Who,
+	over: { readonly year?: number; readonly [key: string]: unknown } = {},
+): Promise<ChristmasGift> => {
 	const answer = await saved(as, over);
 	if (answer.kind !== "saved") throw new Error(`not saved: ${JSON.stringify(answer)}`);
-	const found = await giftOf(
-		answer.id,
-		as,
-		typeof (over as { year?: number }).year === "number" ? (over as { year: number }).year : 2026,
-	);
+	const found = await giftOf(answer.id, as, over.year ?? 2026);
 	if (found === undefined) throw new Error("not listed");
 	return found;
 };
