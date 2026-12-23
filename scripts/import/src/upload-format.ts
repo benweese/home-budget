@@ -61,7 +61,6 @@ export const NOT_UPLOADED: readonly string[] = [
 	"christmas_gifts",
 	"christmas_people",
 	"christmas_plans",
-	"christmas_receipts",
 	"christmas_seasons",
 	"debts",
 	"debt_plans",

@@ -153,37 +153,6 @@ CREATE TABLE `christmas_plans` (
 );
 --> statement-breakpoint
 CREATE INDEX `christmas_plans_year_idx` ON `christmas_plans` (`year`,`id`);--> statement-breakpoint
-CREATE TABLE `christmas_receipts` (
-	`id` text PRIMARY KEY NOT NULL,
-	`year` integer NOT NULL,
-	`item` text NOT NULL,
-	`store` text,
-	`number` text,
-	`total_cents` integer NOT NULL,
-	`created_by` text NOT NULL,
-	`created_at` text NOT NULL,
-	`archived_at` text,
-	FOREIGN KEY (`created_by`) REFERENCES `people`(`id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "christmas_receipts_year" CHECK("christmas_receipts"."year" BETWEEN 2020 AND 2100),
-	CONSTRAINT "christmas_receipts_item" CHECK(length(trim("christmas_receipts"."item")) BETWEEN 1 AND 120),
-	CONSTRAINT "christmas_receipts_store" CHECK("christmas_receipts"."store" IS NULL OR length(trim("christmas_receipts"."store")) BETWEEN 1 AND 60),
-	CONSTRAINT "christmas_receipts_number" CHECK("christmas_receipts"."number" IS NULL OR length(trim("christmas_receipts"."number")) BETWEEN 1 AND 60),
-	CONSTRAINT "christmas_receipts_total" CHECK(("christmas_receipts"."total_cents" IS NULL OR (typeof("christmas_receipts"."total_cents") = 'integer' AND "christmas_receipts"."total_cents" BETWEEN -9007199254740991 AND 9007199254740991)) AND "christmas_receipts"."total_cents" BETWEEN 1 AND 100000000),
-	CONSTRAINT "christmas_receipts_created_at" CHECK(("christmas_receipts"."created_at" IS NULL OR (substr("christmas_receipts"."created_at", 11, 1) = 'T'
-		AND substr("christmas_receipts"."created_at", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr("christmas_receipts"."created_at", 1, 10)) IS substr("christmas_receipts"."created_at", 1, 10)
-		AND substr("christmas_receipts"."created_at", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr("christmas_receipts"."created_at", 12, 8)) IS substr("christmas_receipts"."created_at", 12, 8)
-		AND ((length("christmas_receipts"."created_at") = 20 AND substr("christmas_receipts"."created_at", 20, 1) = 'Z')
-			OR (length("christmas_receipts"."created_at") BETWEEN 22 AND 30 AND substr("christmas_receipts"."created_at", 20, 1) = '.' AND substr("christmas_receipts"."created_at", -1) = 'Z'
-				AND substr("christmas_receipts"."created_at", 21, length("christmas_receipts"."created_at") - 21) NOT GLOB '*[^0-9]*'))))),
-	CONSTRAINT "christmas_receipts_archived_at" CHECK(("christmas_receipts"."archived_at" IS NULL OR (substr("christmas_receipts"."archived_at", 11, 1) = 'T'
-		AND substr("christmas_receipts"."archived_at", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr("christmas_receipts"."archived_at", 1, 10)) IS substr("christmas_receipts"."archived_at", 1, 10)
-		AND substr("christmas_receipts"."archived_at", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr("christmas_receipts"."archived_at", 12, 8)) IS substr("christmas_receipts"."archived_at", 12, 8)
-		AND ((length("christmas_receipts"."archived_at") = 20 AND substr("christmas_receipts"."archived_at", 20, 1) = 'Z')
-			OR (length("christmas_receipts"."archived_at") BETWEEN 22 AND 30 AND substr("christmas_receipts"."archived_at", 20, 1) = '.' AND substr("christmas_receipts"."archived_at", -1) = 'Z'
-				AND substr("christmas_receipts"."archived_at", 21, length("christmas_receipts"."archived_at") - 21) NOT GLOB '*[^0-9]*')))))
-);
---> statement-breakpoint
-CREATE INDEX `christmas_receipts_year_idx` ON `christmas_receipts` (`year`,`id`);--> statement-breakpoint
 CREATE TABLE `christmas_seasons` (
 	`year` integer PRIMARY KEY NOT NULL,
 	`closed_on` text NOT NULL,
@@ -255,20 +224,6 @@ CREATE TRIGGER `christmas_cards_id_fixed` BEFORE UPDATE OF `id` ON `christmas_ca
 CREATE TRIGGER `christmas_cards_created_fixed` BEFORE UPDATE OF `created_by`, `created_at` ON `christmas_cards` BEGIN SELECT RAISE(ABORT, 'Who added a card and when never change'); END;
 --> statement-breakpoint
 CREATE TRIGGER `christmas_cards_archived_once` BEFORE UPDATE OF `archived_at` ON `christmas_cards` WHEN OLD.archived_at IS NOT NULL BEGIN SELECT RAISE(ABORT, 'A removed card stays removed'); END;
---> statement-breakpoint
-CREATE TRIGGER `christmas_receipts_no_delete` BEFORE DELETE ON `christmas_receipts` BEGIN SELECT RAISE(ABORT, 'Rows are archived, never deleted'); END;
---> statement-breakpoint
-CREATE TRIGGER `christmas_receipts_no_replace` BEFORE INSERT ON `christmas_receipts` WHEN EXISTS (SELECT 1 FROM `christmas_receipts` WHERE id = NEW.id) BEGIN SELECT RAISE(ABORT, 'A row with that key already exists: rows are archived, never replaced'); END;
---> statement-breakpoint
-CREATE TRIGGER `christmas_receipts_id_fixed` BEFORE UPDATE OF `id`, `year` ON `christmas_receipts` BEGIN SELECT RAISE(ABORT, 'A receipt keeps its id and its year'); END;
---> statement-breakpoint
-CREATE TRIGGER `christmas_receipts_created_fixed` BEFORE UPDATE OF `created_by`, `created_at` ON `christmas_receipts` BEGIN SELECT RAISE(ABORT, 'Who added a receipt and when never change'); END;
---> statement-breakpoint
-CREATE TRIGGER `christmas_receipts_archived_once` BEFORE UPDATE OF `archived_at` ON `christmas_receipts` WHEN OLD.archived_at IS NOT NULL BEGIN SELECT RAISE(ABORT, 'A removed receipt stays removed'); END;
---> statement-breakpoint
-CREATE TRIGGER `christmas_receipts_closed_insert` BEFORE INSERT ON `christmas_receipts` WHEN EXISTS (SELECT 1 FROM `christmas_seasons` WHERE year = NEW.year) BEGIN SELECT RAISE(ABORT, 'A closed season is read-only'); END;
---> statement-breakpoint
-CREATE TRIGGER `christmas_receipts_closed_update` BEFORE UPDATE ON `christmas_receipts` WHEN EXISTS (SELECT 1 FROM `christmas_seasons` WHERE year = OLD.year) BEGIN SELECT RAISE(ABORT, 'A closed season is read-only'); END;
 --> statement-breakpoint
 CREATE TRIGGER `christmas_plans_no_delete` BEFORE DELETE ON `christmas_plans` BEGIN SELECT RAISE(ABORT, 'Rows are archived, never deleted'); END;
 --> statement-breakpoint
