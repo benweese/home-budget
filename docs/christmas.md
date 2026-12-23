@@ -41,7 +41,7 @@ between the sections (no other page is linked), and a year picker shows older ye
 
 - `packages/core`: `christmas.ts` (the form and write checks, `daysUntilChristmas`, `christmasPage`), `christmas-links.ts`, `christmas-lists.ts` and `christmas-wire.ts` (the shapes that
   cross the wire).
-- `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons` and `christmas_people` (migration `0059_christmas.sql`, with triggers that
+- `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons` and `christmas_people` (migration `0060_christmas.sql`, with triggers that
   refuse a delete or a replace and keep a closed year read-only), routes `GET /api/christmas`, `POST /api/christmas/gifts`,
   `POST /api/christmas/gifts/:id/remove`, `PUT /api/christmas/budgets`, `POST /api/christmas/entries`,
   `POST /api/christmas/entries/:id/remove` and `POST /api/christmas/close` (admin).

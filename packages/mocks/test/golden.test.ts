@@ -137,6 +137,7 @@ import {
 	aliasMergeApplyPlan,
 	aliasMergeCheck,
 	aliasMergeDefaults,
+	familyLoanEntryMove,
 	familyLoanMove,
 	familyLoanOwed,
 	entryMovement,
@@ -5369,20 +5370,20 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 		note,
 	});
 
-	rule("MR-484", "a tag has the list's shape, means nothing else yet, and the family loan has none", () => {
+	rule("MR-484", "a tag has the list's shape, and means nothing else yet, the family loan's too", () => {
 		const context = {
 			words: [
 				{ tag: "groceries", kind: "envelope" as const },
 				{ tag: "fester", kind: "fund" as const },
 			],
-			definedNames: ["bill"],
 			otherDebtTags: [],
 		};
 		expect(debtTagProblem("examplecard", context)).toBeUndefined();
 		expect(debtTagProblem("groceries", context)).toBe(
 			"#groceries is already an envelope's tag, and that meaning stays. Pick another word.",
 		);
-		expect(debtTagProblem("bill", context)).toBe("#bill is already on the tag list. Pick another word.");
+		// A word that is only on the tag list is free: the list is labels, so no money hangs on it.
+		expect(debtTagProblem("bill", context)).toBeUndefined();
 		expect(debtTagProblem("fester", context)).toContain("a fund's tag");
 		const loan = debtCheck({
 			name: "Family",
@@ -5392,9 +5393,7 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 			tracksFamilyLoan: true,
 			tag: "family",
 		});
-		expect(loan.ok ? "" : loan.errors.tag).toBe(
-			"The family loan moves by the Money movements words, so it takes no tag. Leave this blank, or untick the family loan.",
-		);
+		expect(loan.ok ? loan.debt.tag : "").toBe("family");
 	});
 
 	rule(
@@ -6893,6 +6892,16 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 			expect(familyLoanOwed(base, moves, d("2026-12-03"))).toBe(1_285_000);
 			// No amount in Settings: the card isn't set up, whatever the entries say.
 			expect(familyLoanOwed([], moves, d("2026-12-03"))).toBeUndefined();
+			// With a tag on the loan, a tagged line counts too (from the typed day on), and one both read counts once, by its tag.
+			const loan = {
+				debtId: "loan",
+				vocabulary: { envelopes: [], owners: [], debts: [{ tag: "fester-loan", debtId: "loan" }] },
+			};
+			const tagged = [
+				{ ...entry("2026-12-03", -5_000, "posted"), note: "Venmo #fester-loan" },
+				{ ...entry("2026-12-03", -2_000, "posted"), note: "Fester loan #fester-loan" },
+			].flatMap((e) => familyLoanEntryMove(e, movements, loan) ?? []);
+			expect(familyLoanOwed(base, [...moves, ...tagged], d("2026-12-03"))).toBe(1_278_000);
 		},
 	);
 

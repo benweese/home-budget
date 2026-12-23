@@ -67,14 +67,10 @@ export interface Debt {
 	readonly planId?: string | undefined;
 	/**
 	 * The debt's tag (MR-484), without the `#`: a Ledger note that carries it moves this balance (MR-485). None when the debt has no tag. The
-	 * family loan has none: it moves by the Money movements words (MR-137).
+	 * family loan may have one too, on top of the Money movements words (MR-137).
 	 */
 	readonly tag?: string | undefined;
 }
-
-/** Said when the debt that tracks the family loan is given a tag. */
-export const TAG_FAMILY_LOAN_WORDS =
-	"The family loan moves by the Money movements words, so it takes no tag. Leave this blank, or untick the family loan.";
 
 /** The kinds that may be enrolled in a debt management plan (MR-480): the ones an agency takes in. */
 export const isPlanKind = (kind: DebtKind): boolean => kind === "revolving" || kind === "installment";
@@ -189,7 +185,7 @@ const isCents = (n: number): boolean => Number.isSafeInteger(n) && n >= 0 && n <
  * - a promo purchase needs a rate (what is charged back if the deadline is missed), a deadline and a payment of more than $0.00; the interest so far is optional;
  * - a payment plan needs a payment of more than $0.00 and may have a rate and an end day;
  * - money owed to a person has no rate (blank or 0 is fine, anything else is refused), no end day and no deadline, and may have no set payment;
- *   only that kind may be marked as the family loan (`tracksFamilyLoan`), and the family loan has no tag;
+ *   only that kind may be marked as the family loan (`tracksFamilyLoan`);
  * - any kind may have a tag (MR-484): lower case letters and single hyphens, up to 30 characters, a leading `#` dropped;
  * - a debt in a debt management plan (`inPlan`) is a credit card or a loan with an end day only (MR-480); its rate is the plan's (0 is fine) and its payment
  *   the monthly amount the agency applies to it, so the rules above hold for it as they do for the kind.
@@ -259,11 +255,8 @@ export function debtCheck(input: DebtInput): DebtCheck {
 
 	const tag = tidyTagName(input.tag ?? "");
 	if (tag !== "") {
-		if (input.tracksFamilyLoan === true) errors.tag = TAG_FAMILY_LOAN_WORDS;
-		else {
-			const problem = tagNameProblem(tag);
-			if (problem !== undefined) errors.tag = problem;
-		}
+		const problem = tagNameProblem(tag);
+		if (problem !== undefined) errors.tag = problem;
 	}
 
 	const first = FIELD_ORDER.find((field) => Object.hasOwn(errors, field));

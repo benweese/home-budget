@@ -862,7 +862,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		fail: () => (broken ? unreachable() : undefined),
 	});
 	debtTags = () => debtsMock.debtTagWords();
-	const mockTags = createMockTags(role, options.tags, () => (broken ? unreachable() : undefined));
+	const mockTags = createMockTags(
+		role,
+		options.tags,
+		() => (broken ? unreachable() : undefined),
+		() => debtTags(),
+	);
 	const mockSales = createMockSaleEvents(
 		role,
 		options.sales,

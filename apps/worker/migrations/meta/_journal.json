@@ -313,8 +313,15 @@
     {
       "idx": 57,
       "version": "6",
-      "when": 1798050740639,
-      "tag": "0059_christmas",
+      "when": 1798052541432,
+      "tag": "0059_family_loan_tag",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "6",
+      "when": 1798063979356,
+      "tag": "0060_christmas",
       "breakpoints": true
     }
   ]

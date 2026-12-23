@@ -9,7 +9,7 @@ import {
 	postedBalanceToday,
 	buildForecast,
 	entryMovement,
-	familyLoanMove,
+	familyLoanEntryMove,
 	familyLoanDebtOwed,
 	debtTagMoves,
 	HOUSEHOLD,
@@ -31,6 +31,7 @@ import {
 	type ForecastInput,
 	type DebtTagMove,
 	type FamilyLoanMove,
+	type TagVocabulary,
 	type ForecastRecurring,
 	type IsoDate,
 	type MortgageKind,
@@ -60,22 +61,20 @@ export function entryMortgageKind(
 	return mortgageNoteKind(entry.note, entry.amountCents, movements, mortgageWords);
 }
 
-/** What each entry does to what the household owes the family: the money movement rows decide (MR-137). */
+/** What each entry does to what the household owes the family: the loan's tag, else the money movement rows (MR-137). */
 export function familyLoanMovesOf(household: Household): FamilyLoanMove[] {
+	const loan = household.familyLoanDebt;
+	const tagged =
+		loan?.tag === undefined ? undefined : { debtId: loan.id, vocabulary: debtVocabularyOf(household) };
 	return household.entries.flatMap((entry) => {
-		const move = familyLoanMove(entry, household.movementRows);
+		const move = familyLoanEntryMove(entry, household.movementRows, tagged);
 		return move === undefined ? [] : [move];
 	});
 }
 
-/**
- * What each entry does to the debts that have a tag (MR-485, MR-486). The note is read with every tag the household has (private
- * envelopes and closed ones too, and the other spellings), because a bare tag takes what the other parts leave. Only the line's own
- * note counts, never a person's note on it. Only numbers leave this function: no note, tag or envelope name.
- */
-export function debtTagMovesOf(household: Household): DebtTagMove[] {
-	if (household.debtTags.length === 0) return [];
-	const vocabulary = withTagAliases(
+/** Every tag the household has (private and closed envelopes and the other spellings too), with the debts' own. */
+function debtVocabularyOf(household: Household): TagVocabulary {
+	return withTagAliases(
 		{
 			envelopes: household.everyEnvelope.map((e) => ({ tag: e.tag, envelopeId: e.id })),
 			owners: [
@@ -86,6 +85,16 @@ export function debtTagMovesOf(household: Household): DebtTagMove[] {
 		},
 		everyTagAlias(household.settingRows),
 	).vocabulary;
+}
+
+/**
+ * What each entry does to the debts that have a tag (MR-485, MR-486). The note is read with every tag the household has (private
+ * envelopes and closed ones too, and the other spellings), because a bare tag takes what the other parts leave. Only the line's own
+ * note counts, never a person's note on it. Only numbers leave this function: no note, tag or envelope name.
+ */
+export function debtTagMovesOf(household: Household): DebtTagMove[] {
+	if (household.debtTags.length === 0) return [];
+	const vocabulary = debtVocabularyOf(household);
 	return household.entries.flatMap((entry) => debtTagMoves(entry, vocabulary));
 }
 

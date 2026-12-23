@@ -111,11 +111,6 @@ describe("a debt's tag (MR-484)", () => {
 		expect(await refusedTag({ ...CARD, tag: "morticia" })).toContain("a person's tag");
 		expect(await refusedTag({ ...CARD, tag: "none" })).toContain("#none");
 		expect(await refusedTag({ ...CARD, tag: "eating-out" })).toContain("already");
-		expect(await refusedTag({ ...CARD, tag: "bill" })).toBe(
-			"#bill is already on the tag list. Pick another word.",
-		);
-		// An archived tag on the list still reads as defined, so its word is not free either.
-		expect(await refusedTag({ ...CARD, tag: "old-crypt-fees" })).toContain("already on the tag list");
 		expect((await rows("SELECT COUNT(*) AS n FROM debts")).at(0)?.n).toBe(before);
 	});
 
@@ -165,17 +160,15 @@ describe("a debt's tag (MR-484)", () => {
 		expect(await refusedTag({ ...CARD, tag: "x".repeat(31) })).toBe("Use at most 30 characters.");
 	});
 
-	test("the family loan takes no tag: refused in words, when added and when ticked later", async () => {
+	test("the family loan takes a tag like any other debt: ticked when added, or later", async () => {
 		const loan = {
 			name: "Loan From Cousin",
 			kind: "informal" as const,
 			balanceCents: 10_000,
 			minimumCents: 0,
 		};
-		expect(await refusedTag({ ...loan, tracksFamilyLoan: true, tag: "cousin" })).toBe(
-			"The family loan moves by the Money movements words, so it takes no tag. Leave this blank, or untick the family loan.",
-		);
 		const tagged = await added({ ...loan, name: "Aunt", tag: "auntdebt" });
+		// The seed already has a family loan, so ticking another is refused for that, not for the tag.
 		const basis = (await read()).meta[tagged]?.basis ?? "";
 		const ticked = await answer(
 			await send("gomez", "PATCH", `/api/debts/${tagged}`, {
@@ -184,7 +177,17 @@ describe("a debt's tag (MR-484)", () => {
 				debt: { ...loan, name: "Aunt", tag: "auntdebt", tracksFamilyLoan: true },
 			}),
 		);
-		expect(ticked).toMatchObject({ result: "refused", first: "tag" });
+		expect(ticked).toMatchObject({ result: "refused", first: "familyLoan" });
+	});
+
+	test("a word that is only on the tag list can be a debt's tag: the debt's meaning wins, and the list row says so", async () => {
+		await added({ ...CARD, name: "Bill Card", tag: "bill" });
+		// An archived row's word is free for a debt too.
+		await added({ ...CARD, name: "Crypt Card", tag: "old-crypt-fees" });
+		const offered = await call("/api/tags", { as: "gomez" });
+		expect(JSON.stringify(await offered.json())).not.toContain('"name":"bill"');
+		const snapshot = await call("/api/tags/snapshot", { as: "gomez" });
+		expect(JSON.stringify(await snapshot.json())).toContain('{"tag":"bill","kind":"debt"}');
 	});
 
 	test("a tag in a new envelope or the tag list can't take a debt's word", async () => {

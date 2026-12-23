@@ -14,6 +14,7 @@ import {
 	takenWordProblem,
 	type DefinedTag,
 	type TagsSnapshot,
+	type TagWord,
 } from "@home-budget/core";
 import {
 	pickerTagOf,
@@ -48,6 +49,8 @@ export function createMockTags(
 	start: TagsScenario | undefined,
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	fail: () => Promise<never> | undefined,
+	/** The debts' tags (MR-484): a word a debt holds means the debt, as the Worker's words say. */
+	debtTags: () => readonly { readonly tag: string }[] = () => [],
 ): MockTags {
 	const seed = tagsSnapshot(start ?? "list");
 	let rows: readonly DefinedTag[] = seed.tags;
@@ -57,7 +60,11 @@ export function createMockTags(
 	let made = 0;
 	const guard = (): Promise<never> | undefined =>
 		role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
-	const read = (): TagsSnapshot => ({ ...seed, tags: rows });
+	const words = (): TagsSnapshot["words"] => [
+		...seed.words,
+		...debtTags().map((d): TagWord => ({ tag: d.tag, kind: "debt" })),
+	];
+	const read = (): TagsSnapshot => ({ ...seed, words: words(), tags: rows });
 
 	return {
 		definedTags: () =>
@@ -65,7 +72,7 @@ export function createMockTags(
 			Promise.resolve({
 				// Like the Worker: a word that has come to mean something else is not offered, with no reason.
 				tags: rows
-					.filter((r) => !r.archived && takenWordProblem(r.name, seed.words) === undefined)
+					.filter((r) => !r.archived && takenWordProblem(r.name, words()) === undefined)
 					.sort(byLabel)
 					.map(pickerTagOf),
 			}),

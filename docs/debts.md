@@ -27,16 +27,18 @@ the arithmetic. The pure maths and the page's words are in `packages/core`, the 
   what was typed, plus the Ledger's family-loan lines (borrowed adds, paid back takes off) after that day, up to today, held at
   $0.00 on this page if more was paid back than was owed (the dashboard's Owed card says who owes whom). Saving it again with a
   balance starts it over from today. Only one active debt can be the family loan. A store or Apple card is a debt entered by hand
-  and never a ledger line.
+  and never a ledger line. It may have a tag like any other debt (below); the Money movements words keep working beside it, and a line both
+  read counts once.
 
 ## A debt's tag
 
-A debt may have a **tag**, so Ledger payments and charges tagged with it move that debt's live balance, the way the family loan's tagged lines move its balance
+A debt may have a **tag**, so Ledger payments and charges tagged with it move that debt's live balance, the way the family loan's Money movements lines move its balance
 ([MR-484 to MR-487](./money-rules)). It is the same idea as an envelope's tag: a word typed after `#` in a note.
 
 - **Set it** (admin) in the add or change form: **Tag (optional)**, a hint under it and the word without the `#`. It has the tag list's shape (lower case letters and
-  hyphens, up to 30 characters). It must mean nothing else yet: an envelope's, a fund's, a person's, `#none`, a word on the tag list or another debt's is refused in
-  plain words under the field, and a private envelope's word is refused without saying what it is. A paid-off debt keeps its tag. **The family loan takes none.**
+  hyphens, up to 30 characters). It must mean nothing else yet: an envelope's, a fund's, a person's, `#none` or another debt's is refused in
+  plain words under the field, and a private envelope's word is refused without saying what it is. A word that is only on the Tags page is free: once the debt takes it, notes read it as the debt, so archive the list tag (Insights stops totalling it). A paid-off debt keeps its tag. **The family loan takes one too:**
+  a tagged line moves it like any debt's, its Money movements lines (without the tag) still count, and a line both read counts once, by its tag.
 - **Live balance:** a tagged debt shows **the balance that was typed plus the tagged Ledger lines dated on the day it was typed or later, up to today**. Money out of
   checking with the tag is a payment and lowers it; money in raises it (an assumption: a charge or the reversal of a payment). **A debt in the debt management plan is a closed account:** only a payment lowers it, and tagged money in is ignored (it neither raises nor lowers it); its card and the form say so. The typed number is what was owed before the day shown, so a line dated that day or later counts and a line from the day before is already in it (a payment logged on the typed day before the save counts twice: type the balance as it stood before that day's lines, or save first). A Planned line and a line after today wait, and the page holds the balance at $0.00. The card says "Balance as of Dec 1, 2026 plus tagged Ledger lines",
   shows the tag and one line on what it does.
@@ -190,5 +192,4 @@ Debts live in the `debts` table (migration 0048; the tag column, migration 0053)
   - An overpaid debt shows $0.00 and is saved as $0.00 if the debt is changed.
   - A debt's tag can't be a word that a Settings spelling already gives an envelope or a person (it is refused in words), but the Settings spelling check doesn't know debt tags: a spelling added later that matches a debt's tag is read as the envelope's.
   - Two admins saving the same new tag at once: the unique index holds, but the loser sees an error, not the words.
-  - The mock Tags page's list of words doesn't show a debt's tag.
-- **Family loan:** a move dated on the day the balance was typed counts as already in that number, so a loan line added later for that same day isn't counted (also true after saving the debt again, which retypes the balance as of today). Saving from a stale form keeps the number it showed. An overpaid loan shows $0.00 here and is saved as $0.00 if the debt is edited. Two admins marking a family loan at once: the table's unique index holds, but the loser sees an error, not the words.
+- **Family loan:** a Money movements line (without the debt's tag) dated on the day the balance was typed counts as already in that number, so a loan line added later for that same day isn't counted (also true after saving the debt again, which retypes the balance as of today). Saving from a stale form keeps the number it showed. An overpaid loan shows $0.00 here and is saved as $0.00 if the debt is edited. Two admins marking a family loan at once: the table's unique index holds, but the loser sees an error, not the words.

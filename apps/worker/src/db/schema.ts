@@ -527,7 +527,7 @@ export const debts = sqliteTable(
 		tracksFamilyLoan: bool("tracks_family_loan").notNull().default(false),
 		/** The debt management plan this debt is enrolled in (MR-480); its rate and payment are then the plan's. Null = not in a plan. */
 		planId: text("plan_id").references(() => debtPlans.id),
-		/** The word a Ledger note types after `#` to move this debt's balance (MR-484); null = none. Lower case letters and hyphens; the family loan has none. */
+		/** The word a Ledger note types after `#` to move this debt's balance (MR-484); null = none. Lower case letters and hyphens. */
 		tag: text("tag"),
 		createdBy: text("created_by")
 			.notNull()
@@ -549,10 +549,10 @@ export const debts = sqliteTable(
 			sql`${t.planId} IS NULL OR (${t.kind} IN ('revolving', 'installment') AND ${t.recurringId} IS NULL)`,
 		),
 		index("debts_plan_idx").on(t.planId),
-		// A tag is read in notes like the tag list's names (core's `tagNameProblem`), and the family loan moves by its own words. Nobody else holds it: the index.
+		// A tag is read in notes like the tag list's names (core's `tagNameProblem`). Nobody else holds it: the index.
 		check(
 			"debts_tag",
-			sql`${t.tag} IS NULL OR (length(${t.tag}) BETWEEN 1 AND 30 AND ${t.tag} GLOB '[a-z]*' AND ${t.tag} NOT GLOB '*[^a-z-]*' AND ${t.tag} NOT GLOB '*--*' AND ${t.tag} NOT GLOB '*-' AND ${t.tracksFamilyLoan} = 0)`,
+			sql`${t.tag} IS NULL OR (length(${t.tag}) BETWEEN 1 AND 30 AND ${t.tag} GLOB '[a-z]*' AND ${t.tag} NOT GLOB '*[^a-z-]*' AND ${t.tag} NOT GLOB '*--*' AND ${t.tag} NOT GLOB '*-')`,
 		),
 		uniqueIndex("debts_tag_idx").on(t.tag),
 		check("debts_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
@@ -992,7 +992,7 @@ export const plannedCosts = sqliteTable(
 /**
  * Christmas gifts (MR-491 to MR-495): one row per gift on a season's list (`year`). `purchased_on` is set exactly when the gift is
  * bought; `actual_cents` (the real price) only then. `fund_id` is the fund envelope a Fund gift is paid from. A removed gift, and one
- * not bought when its season closed, is archived (`archived_at`), never deleted. Its triggers are migration 0059's.
+ * not bought when its season closed, is archived (`archived_at`), never deleted. Its triggers are migration 0060's.
  */
 export const christmasGifts = sqliteTable(
 	"christmas_gifts",
@@ -1052,7 +1052,7 @@ export const christmasGifts = sqliteTable(
 
 /**
  * A season's budget for one buyer (MR-492): set in place (the audit line keeps who changed it and when), one row per year and buyer.
- * Rows are never deleted. Its triggers are migration 0059's.
+ * Rows are never deleted. Its triggers are migration 0060's.
  */
 export const christmasBudgets = sqliteTable(
 	"christmas_budgets",
@@ -1076,7 +1076,7 @@ export const christmasBudgets = sqliteTable(
 
 /**
  * A Christmas season that was closed (MR-494). A season with no row is open. A closed season stays closed: its row is never changed or
- * deleted (migration 0059's triggers).
+ * deleted (migration 0060's triggers).
  */
 export const christmasSeasons = sqliteTable(
 	"christmas_seasons",
@@ -1096,7 +1096,7 @@ export const christmasSeasons = sqliteTable(
 );
 
 /**
- * People listed by name on a season's list, with or without gifts (MR-498). Removed ones are archived. Triggers: migration 0059's.
+ * People listed by name on a season's list, with or without gifts (MR-498). Removed ones are archived. Triggers: migration 0060's.
  */
 export const christmasPeople = sqliteTable(
 	"christmas_people",
@@ -1121,7 +1121,7 @@ export const christmasPeople = sqliteTable(
 
 /**
  * The Christmas card list (MR-499), a standing list that is not tied to a season. `address` is personal data: it is never put in an
- * audit line or a log. `sent_year` is the last Christmas the card was sent for. Triggers: migration 0059's.
+ * audit line or a log. `sent_year` is the last Christmas the card was sent for. Triggers: migration 0060's.
  */
 export const christmasCards = sqliteTable(
 	"christmas_cards",
@@ -1157,7 +1157,7 @@ export const christmasCards = sqliteTable(
 	],
 );
 
-/** A season's December plans (MR-501): a day of December, an optional time and what. Triggers: migration 0059's. */
+/** A season's December plans (MR-501): a day of December, an optional time and what. Triggers: migration 0060's. */
 export const christmasPlans = sqliteTable(
 	"christmas_plans",
 	{
