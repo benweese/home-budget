@@ -285,3 +285,35 @@
 	gap: var(--hb-space-2);
 	margin-block-start: var(--hb-space-3);
 }
+
+/* Bob's suggested amount on a numbers form: a bordered card above the boxes, the places as checkboxes, never colour alone. */
+.taxes-suggest {
+	box-sizing: border-box;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	min-width: 0;
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	margin-block: var(--hb-space-3);
+	overflow-wrap: anywhere;
+}
+
+.taxes-suggest h3 {
+	margin: 0;
+}
+
+.taxes-suggest-places {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.taxes-suggest-places legend {
+	padding: 0;
+	font-weight: 600;
+}

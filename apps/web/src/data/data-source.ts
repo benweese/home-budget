@@ -139,6 +139,8 @@ import type {
 	TaxItemEditBody,
 	TaxItemStatusBody,
 	TaxItemValuesBody,
+	TaxPrefillBody,
+	TaxPrefillResult,
 	TaxWriteResult,
 	TaxYearCreateBody,
 	TaxYearEditBody,
@@ -295,7 +297,7 @@ export interface LockTransactionRequest {
 export type LockTransactionResult =
 	{ readonly ok: true; readonly plan: LedgerLockPlan } | { readonly ok: false; readonly message: string };
 
-/** Remove (delete for good) a Planned or Charged transaction. `requestId` makes a retry delete once. */
+/** Remove (delete for good) a transaction that has not posted. `requestId` makes a retry delete once. */
 export interface RemoveTransactionRequest {
 	readonly entryId: string;
 	readonly requestId: string;
@@ -430,7 +432,7 @@ export interface DataSource {
 	 */
 	setPrivate(request: SetPrivateRequest): Promise<EditTransactionResult>;
 	/**
-	 * Deletes a Planned or Charged transaction for good: no archive, no copy kept (core's `ledgerRemoveCheck`). The audit log
+	 * Deletes a transaction that has not posted for good: no archive, no copy kept (core's `ledgerRemoveCheck`). The audit log
 	 * says only that a delete happened. The answer names the `undoId` of the Undo that is good right after it.
 	 */
 	removeTransaction(request: RemoveTransactionRequest): Promise<RemoveTransactionResult>;
@@ -997,6 +999,13 @@ export interface DataSource {
 	 * `refused` in words. Its forms go with it and only a tombstone (who, when, the year number) is kept. `stale` and `gone` as the rest.
 	 */
 	deleteTaxYear(body: TaxYearAsideBody): Promise<TaxWriteResult>;
+	/**
+	 * Asks Bob's model to PROPOSE amounts for a year's childcare, NEST 529 and vehicle tax forms from the household's spending (admin
+	 * only: a Member's call rejects with {@link DataSourceError} status 403). It changes nothing and stores nothing: the page puts an
+	 * amount into a form's box only when the admin presses "Use this amount", and saving it is {@link saveTaxValues}. Resting, no model
+	 * and an answer that couldn't be read are answers (`kind`), not errors.
+	 */
+	proposeTaxPrefill(body: TaxPrefillBody): Promise<TaxPrefillResult>;
 	/**
 	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
 	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and

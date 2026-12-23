@@ -11,12 +11,13 @@
 import { batch, signal } from "@preact/signals";
 import {
 	centsInputText,
+	taxPrefillTotal,
 	type TaxesPage,
 	type TaxFormKind,
 	type TaxItem,
 	type TaxItemStatus,
 } from "@home-budget/core";
-import type { TaxesResponse, TaxWriteField, TaxWriteResult } from "@home-budget/core/wire";
+import type { TaxesResponse, TaxPrefillResult, TaxWriteField, TaxWriteResult } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import {
@@ -37,6 +38,23 @@ export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly response: TaxesResponse };
+
+/** The "Suggest from my spending" box on a numbers form: nothing asked yet, waiting for Bob, Bob's answer (with the places left ticked), or a failed ask. */
+export type PrefillState =
+	| { readonly kind: "idle" }
+	| { readonly kind: "working" }
+	| {
+			readonly kind: "done";
+			readonly result: TaxPrefillResult;
+			/** The refs of the places still ticked. */
+			readonly ticked: ReadonlySet<string>;
+			/** The amount was put into the form's box. */
+			readonly used: boolean;
+	  }
+	| { readonly kind: "problem" };
+
+/** The forms Bob can suggest an amount for. */
+export const PREFILL_FORM_KINDS: readonly TaxFormKind[] = ["childcare", "nest-529", "ne-vehicle-tax"];
 
 export type WriteErrors = Readonly<Partial<Record<TaxWriteField, string>>>;
 
@@ -169,6 +187,7 @@ export function createTaxesController(
 	const confirmingDelete = signal(false);
 	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
 	const staleList = signal(false);
+	const prefill = signal<PrefillState>({ kind: "idle" });
 	/** The year on screen: undefined until the person picks one (the page then shows the newest). */
 	let shownYear: number | undefined;
 	/** One request id per press, kept until the server answers so a retry writes once; an edit makes the next press a new one. */
@@ -312,6 +331,7 @@ export function createTaxesController(
 		batch(() => {
 			notice.value = undefined;
 			confirmingRemove.value = undefined;
+			prefill.value = { kind: "idle" };
 			screen.value = {
 				kind: "values",
 				id,
@@ -455,8 +475,76 @@ export function createTaxesController(
 	const cancel = (): void => {
 		const was = screen.value;
 		requests.delete(textKey(was));
+		prefill.value = { kind: "idle" };
 		screen.value = { kind: "list" };
 		moveFocus(openerOf(was));
+	};
+
+	/** The proposal for the form on screen, when Bob's answer holds one. */
+	const suggestionOf = (state: PrefillState, formKind: TaxFormKind) =>
+		state.kind === "done" && state.result.kind === "proposal"
+			? state.result.proposals.find((p) => p.formKind === formKind)
+			: undefined;
+
+	/** Asks Bob to suggest an amount for the form on screen (admin only). An answer that comes after the person left the form is dropped. */
+	const suggest = async (): Promise<void> => {
+		const current = screen.value;
+		const year = responseOf()?.snapshot.year;
+		if (
+			current.kind !== "values" ||
+			year === undefined ||
+			!mayEdit() ||
+			!PREFILL_FORM_KINDS.includes(current.formKind) ||
+			prefill.value.kind === "working"
+		) {
+			return;
+		}
+		prefill.value = { kind: "working" };
+		try {
+			const result = await source.proposeTaxPrefill({ taxYear: year.taxYear });
+			const now = screen.value;
+			if (now.kind !== "values" || now.id !== current.id) return;
+			prefill.value = {
+				kind: "done",
+				result,
+				ticked: new Set(
+					suggestionOf({ kind: "done", result, ticked: new Set(), used: false }, current.formKind)?.names.map(
+						(n) => n.ref,
+					) ?? [],
+				),
+				used: false,
+			};
+		} catch {
+			const now = screen.value;
+			if (now.kind === "values" && now.id === current.id) prefill.value = { kind: "problem" };
+		}
+	};
+
+	/** One suggested place ticked or unticked. */
+	const tick = (ref: string, on: boolean): void => {
+		const state = prefill.value;
+		if (state.kind !== "done") return;
+		const ticked = new Set(state.ticked);
+		if (on) ticked.add(ref);
+		else ticked.delete(ref);
+		prefill.value = { ...state, ticked, used: false };
+	};
+
+	/** Puts the ticked places' total (core's sum) into the form's box. The admin still has to save. */
+	const useSuggestion = (): void => {
+		const current = screen.value;
+		const state = prefill.value;
+		if (current.kind !== "values" || state.kind !== "done" || !mayEdit()) return;
+		const found = suggestionOf(state, current.formKind);
+		const field = TAX_FORM_FIELDS[current.formKind].find((f) => f.key === found?.fieldKey);
+		// Nothing ticked is not an amount: the box keeps what it had.
+		if (found === undefined || field === undefined || state.ticked.size === 0) return;
+		const text = centsInputText(taxPrefillTotal(found.names, state.ticked));
+		batch(() => {
+			setValue(field.key, field.error, text);
+			prefill.value = { ...state, used: true };
+		});
+		moveFocus(`field:${field.error}`);
 	};
 
 	const saveValues = async (): Promise<void> => {
@@ -683,6 +771,10 @@ export function createTaxesController(
 		confirmingDelete,
 		focusTarget,
 		staleList,
+		prefill,
+		suggest,
+		tick,
+		useSuggestion,
 		page,
 		itemOf,
 		start,
