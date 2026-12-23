@@ -177,7 +177,7 @@ export type ChristmasField =
 	| "sent";
 
 /** The fields in the order the form shows them: the first with a mistake gets focus. */
-export const CHRISTMAS_FIELD_ORDER: readonly ChristmasField[] = [
+export const CHRISTMAS_FIELD_ORDER = [
 	"recipient",
 	"item",
 	"links",
@@ -191,7 +191,7 @@ export const CHRISTMAS_FIELD_ORDER: readonly ChristmasField[] = [
 	"actual",
 	"wrapped",
 	"sent",
-];
+] as const satisfies readonly ChristmasField[];
 
 export type ChristmasErrors = Readonly<Partial<Record<ChristmasField, string>>>;
 
