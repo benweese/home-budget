@@ -6529,6 +6529,7 @@ describe("Retirement (MR-540 to MR-550)", () => {
 			rows: [{ id: "ret-001", last4: "0042", bankAccountId: "" }],
 			accounts: [{ id: "b1", name: "Brokerage (0042)", balanceCents: 100 }],
 			claimed: new Set<string>(),
+			householdLast4: new Set<string>(),
 			errored: new Set<string>(),
 			today: day,
 		};
@@ -6536,6 +6537,7 @@ describe("Retirement (MR-540 to MR-550)", () => {
 			{ id: "ret-001", bankAccountId: "b1", cents: 100, asOf: day, rebind: true },
 		]);
 		expect(retirementBankBalances({ ...input, claimed: new Set(["b1"]) })).toEqual([]);
+		expect(retirementBankBalances({ ...input, householdLast4: new Set(["0042"]) })).toEqual([]);
 	});
 
 	rule("MR-550", "the admin changes it, and a day after today is refused", () => {

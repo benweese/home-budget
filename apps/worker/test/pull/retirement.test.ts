@@ -51,11 +51,6 @@ const balances = (accountId: string) =>
 const linked = async (id: string) =>
 	(await db().select().from(t.retirementAccounts).where(eq(t.retirementAccounts.id, id))).at(0)
 		?.bankAccountId;
-const auditLines = async () =>
-	(await db().select().from(t.auditLog).where(eq(t.auditLog.tableName, "retirement_balances"))).filter(
-		(line) => line.actorKind === "reconcile",
-	);
-
 const plan = (balance: string, day?: string) => account("acct-plan", "Brokerage (0042)", balance, day);
 
 describe("the retirement step of a pull", () => {
@@ -64,6 +59,14 @@ describe("the retirement step of a pull", () => {
 		await pull(bank(plan("130000.00")), "2026-12-03T12:00:00Z", "dry-run");
 		expect(await balances("ret-001")).toEqual(before);
 		expect(await linked("ret-001")).toBe("");
+	});
+
+	test("adds no line to the change history: a balance from the bank is not a change anyone made", async () => {
+		const count = async () =>
+			(await db().select().from(t.auditLog).where(eq(t.auditLog.tableName, "retirement_balances"))).length;
+		const before = await count();
+		await pull(bank(plan("129000.00", "2026-12-02")), "2026-12-03T12:30:00Z");
+		expect(await count()).toBe(before);
 	});
 
 	test("fills the account with the last 4 and remembers the bank account", async () => {
@@ -75,18 +78,36 @@ describe("the retirement step of a pull", () => {
 			13_000_000,
 			"bank",
 		]);
-		const lines = await auditLines();
-		expect(lines).toHaveLength(1);
-		expect(lines[0]).toMatchObject({ actorId: null, after: '{"asOf":"2026-12-03"}' });
 	});
 
-	test("writes only when something changed, and replaces the same day's figure", async () => {
+	test("a typed figure for a day wins over the bank's for that day", async () => {
+		await env.DB.prepare(
+			"UPDATE retirement_balances SET cents = 12345600, source = 'manual' WHERE account_id = 'ret-001' AND as_of = '2026-12-03'",
+		).run();
+		await pull(bank(plan("130000.00")), "2026-12-03T13:30:00Z");
+		const today = (await balances("ret-001")).filter((b) => b.asOf === "2026-12-03");
+		expect(today.map((b) => [b.cents, b.source])).toEqual([[12_345_600, "manual"]]);
+		await env.DB.prepare(
+			"UPDATE retirement_balances SET cents = 13000000, source = 'bank' WHERE account_id = 'ret-001' AND as_of = '2026-12-03'",
+		).run();
+	});
+
+	test("never takes a card's account, whatever its last 4", async () => {
+		await env.DB.prepare("UPDATE retirement_accounts SET last4 = '3141' WHERE id = 'ret-002'").run();
+		await env.DB.prepare(
+			"INSERT INTO cards (id, last4, owner, created_at) VALUES ('card-test', '3141', 'gomez', '2026-12-01T00:00:00.000Z')",
+		).run();
+		const before = await balances("ret-002");
+		await pull(bank(account("acct-visa", "Visa (3141)", "0.00")), "2026-12-03T13:45:00Z");
+		expect(await balances("ret-002")).toEqual(before);
+		expect(await linked("ret-002")).toBe("");
+	});
+
+	test("replaces the same day's figure", async () => {
 		await pull(bank(plan("130000.00")), "2026-12-03T14:00:00Z");
-		expect(await auditLines()).toHaveLength(1);
 		await pull(bank(plan("131000.00")), "2026-12-03T15:00:00Z");
 		const today = (await balances("ret-001")).filter((b) => b.asOf === "2026-12-03");
 		expect(today.map((b) => b.cents)).toEqual([13_100_000]);
-		expect(await auditLines()).toHaveLength(2);
 	});
 
 	test("never takes an account the household's own Accounts use", async () => {

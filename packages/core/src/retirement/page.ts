@@ -20,6 +20,7 @@ import {
 	scenarioRatesBp,
 	SS_EARLIEST_AGE,
 	socialSecurityClaimAge,
+	ageInMonth,
 	socialSecurityMonthlyCents,
 	socialSecurityRange,
 } from "./math.ts";
@@ -211,7 +212,9 @@ function personView(snapshot: RetirementSnapshot, person: RetirementPerson, slid
 					highCents: growthCents(savings.highCents, assumptions.withdrawalBp),
 				};
 
-	const claimAge = socialSecurityClaimAge(age);
+	// Retiring at an age already past means claiming now, not back then.
+	const ageNow = birthMonth === undefined ? age : Math.max(age, ageInMonth(birthMonth, today));
+	const claimAge = socialSecurityClaimAge(ageNow);
 	const socialSecurity =
 		estimate === undefined
 			? undefined

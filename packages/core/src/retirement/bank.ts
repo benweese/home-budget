@@ -1,7 +1,7 @@
 /**
  * Which bank account fills which retirement account's balance (MR-549). A retirement account is found by the bank account it used
- * before, else by the last 4 digits in the bank's name for it; only a single candidate counts, and an account the household's own
- * Accounts use (checking, savings, trust) is never taken. Pure.
+ * before. One never filled is found by its last 4, which must end the account's number in the bank's name for it; only a single
+ * candidate counts, and an account or last 4 that belongs to the household's own Accounts or to a card is never taken. Pure.
  */
 
 import { daysBetween, type IsoDate } from "../dates.ts";
@@ -30,11 +30,20 @@ export interface RetirementBankBalance {
 	readonly rebind: boolean;
 }
 
+/** The name's last run of 4 or more digits is where a bank puts the account's number: a year in a fund's name isn't it. */
+const endsWithLast4 = (name: string, last4: string): boolean =>
+	name
+		.match(/\d{4,}/g)
+		?.at(-1)
+		?.endsWith(last4) === true;
+
 export function retirementBankBalances(input: {
 	readonly rows: readonly RetirementLinkRow[];
 	readonly accounts: readonly BankBalanceFacts[];
 	/** Bank accounts the household's own Accounts rows are using. */
 	readonly claimed: ReadonlySet<string>;
+	/** The last 4 of every household account and card: a new link never takes a bank account showing one. */
+	readonly householdLast4: ReadonlySet<string>;
 	/** Bank accounts the bank reported a problem with. */
 	readonly errored: ReadonlySet<string>;
 	readonly today: IsoDate;
@@ -49,8 +58,10 @@ export function retirementBankBalances(input: {
 	const taken = new Set([...held.values()].map((account) => account.id));
 	const wanted = rows.flatMap((row) => {
 		const { last4 } = row;
-		if (held.has(row.id) || last4 === undefined || last4 === "") return [];
-		const candidates = free.filter((account) => !taken.has(account.id) && account.name.includes(last4));
+		// A linked row whose account is missing from this answer waits for it: never move it to a look-alike.
+		if (row.bankAccountId !== "" || last4 === undefined || last4 === "") return [];
+		if (input.householdLast4.has(last4)) return [];
+		const candidates = free.filter((account) => !taken.has(account.id) && endsWithLast4(account.name, last4));
 		const only = candidates.length === 1 ? candidates[0] : undefined;
 		return only === undefined ? [] : [{ row, account: only }];
 	});

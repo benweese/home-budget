@@ -268,6 +268,22 @@ describe("birth month, estimates and assumptions", () => {
 		expect((await enter("ret-est-gomez", 2)).result).toBe("stale");
 	});
 
+	test("corrects an estimate saved with a full-length request id", async () => {
+		const enter = async (basis: string, requestId: string) =>
+			send("POST", "/api/retirement/estimates", {
+				requestId,
+				personId: "gomez",
+				basis,
+				at62Cents: 210_000,
+				at67Cents: 300_000,
+				at70Cents: 340_000,
+			});
+		const basis = (await read()).meta.estimates.gomez ?? "";
+		expect((await answer(await enter(basis, crypto.randomUUID()))).result).toBe("saved");
+		const next = (await read()).meta.estimates.gomez ?? "";
+		expect((await answer(await enter(next, crypto.randomUUID()))).result).toBe("saved");
+	});
+
 	test("files an estimate under the server's year", async () => {
 		const res = await send(
 			"POST",

@@ -26,7 +26,11 @@ export const retirementMonth = (birthMonth: string, age: number): string =>
 export const monthsUntilRetirement = (birthMonth: string, age: number, today: IsoDate): number =>
 	Math.max(0, monthIndex(retirementMonth(birthMonth, age)) - monthIndex(today.slice(0, 7)));
 
-/** The age on December 31 of `year` (every birthday of that year has happened by then). */
+/** Whole years old in today's month. */
+export const ageInMonth = (birthMonth: string, today: IsoDate): number =>
+	Math.floor((monthIndex(today.slice(0, 7)) - monthIndex(birthMonth)) / 12);
+
+/** Years old on December 31 (the age the contribution limits go by). */
 export const ageAtEndOfYear = (birthMonth: string, year: number): number =>
 	year - Number(birthMonth.slice(0, 4));
 

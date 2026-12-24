@@ -19,7 +19,8 @@ growth, inflation, what Social Security will pay, and the balances themselves. A
   retirement age slider moves them without a request and the two can't disagree.
 - **The bank's balance is a separate step after the pull.** It has its own write, after the reconcile's has been saved, inside its
   own `try`. A failure says so in the pull's one line and changes nothing else. It takes a bank account only when exactly one
-  unclaimed account matches.
+  unclaimed account matches, never one a household account or card could be, and never moves a link once made.
+  A wrong or missing match only costs typing the balance.
 - **Nothing missing is zero**, and only the month and year of a birth date are kept.
 
 ## Consequences

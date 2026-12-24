@@ -238,7 +238,7 @@ export function FlagsBody({ load, flags }: FlagsBodyProps) {
 /**
  * The open reminders that are due or overdue (MR-475): their words and how late in words, oldest first, the rest counted, and the way
  * to the Reminders page. Read-only: a tick-off is on that page. The yearly ask for Social Security estimates (MR-548) is a row here
- * too, the admin's; it has no link (the Retirement page is in the sidebar).
+ * too, the admin's; it has no link (the Retirement page is a row on the Account page).
  */
 function DueReminders({
 	due,

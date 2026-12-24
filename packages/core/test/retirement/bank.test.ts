@@ -17,7 +17,15 @@ const run = (
 	accounts: readonly BankBalanceFacts[],
 	claimed: readonly string[] = [],
 	errored: readonly string[] = [],
-) => retirementBankBalances({ rows, accounts, claimed: new Set(claimed), errored: new Set(errored), today });
+) =>
+	retirementBankBalances({
+		rows,
+		accounts,
+		claimed: new Set(claimed),
+		householdLast4: new Set(),
+		errored: new Set(errored),
+		today,
+	});
 
 const row = { id: "ret-1", last4: "0042", bankAccountId: "" };
 
@@ -49,10 +57,30 @@ describe("matching a retirement account to the bank", () => {
 		).toEqual([{ id: "ret-1", bankAccountId: "b2", cents: 500_000, asOf: "2026-12-02", rebind: false }]);
 	});
 
-	it("falls back to the last 4 when the saved account is gone", () => {
-		expect(run([{ ...row, bankAccountId: "old" }], [bank("b1", "Plan 0042")])).toMatchObject([
-			{ bankAccountId: "b1", rebind: true },
-		]);
+	it("never moves a linked row to another account when its own is missing", () => {
+		expect(run([{ ...row, bankAccountId: "old" }], [bank("b1", "Visa (0042)")])).toEqual([]);
+	});
+
+	it("reads the last 4 as the end of the account's number in the name, not any run of digits", () => {
+		for (const name of ["Target Retirement 2045 Fund (9999)", "Plan 20456", "Plan 12045678"]) {
+			expect(run([{ ...row, last4: "2045" }], [bank("b1", name)])).toEqual([]);
+		}
+		for (const name of ["Plan ...2045", "2045 - 401(k)", "Target 2060 Fund x2045", "Plan 99992045"]) {
+			expect(run([{ ...row, last4: "2045" }], [bank("b1", name)])).toHaveLength(1);
+		}
+	});
+
+	it("never takes an account whose last 4 belong to a card or a household account", () => {
+		expect(
+			retirementBankBalances({
+				rows: [row],
+				accounts: [bank("b1", "Visa (0042)")],
+				claimed: new Set(),
+				householdLast4: new Set(["0042"]),
+				errored: new Set(),
+				today,
+			}),
+		).toEqual([]);
 	});
 
 	it("doesn't take an account another row already holds by its saved id", () => {

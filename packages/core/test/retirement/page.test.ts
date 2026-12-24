@@ -84,6 +84,18 @@ describe("one person's projection", () => {
 		expect(personOf(snapshot(), "gomez", { gomez: 62 }).socialSecurityNote).toBe("");
 	});
 
+	it("never claims Social Security at an age already past", () => {
+		const born = (birthMonth: string, age: number) =>
+			personOf(snapshot({ people: [{ id: "gomez", name: "Gomez", birthMonth, targetAge: age }] }), "gomez")
+				.socialSecurity?.claimAge;
+		// Born December 1960: 66 on December 3, 2026.
+		expect(born("1960-12", 65)).toBe(66);
+		expect(born("1960-12", 68)).toBe(68);
+		// Born January 1961: still 65.
+		expect(born("1961-01", 65)).toBe(65);
+		expect(born("1950-01", 65)).toBe(70);
+	});
+
 	it("adds no more months once the retirement age has come", () => {
 		const gomez = personOf(
 			snapshot({ people: [{ id: "gomez", name: "Gomez", birthMonth: "1960-01", targetAge: 65 }] }),

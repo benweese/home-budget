@@ -34,7 +34,8 @@ const day: z.ZodType<IsoDate> = z.string().refine(isIsoDate, { error: "Not a YYY
 const id = z.string().min(1).max(64);
 const requestId = z.string().min(1).max(54);
 /** The row's version the person saw; "" while there is no row yet. */
-const basis = z.string().max(40);
+/** An estimate's version is its row id, which holds a request id, so the two lengths go together. */
+const basis = z.string().max(64);
 const cents = z.number().int();
 /** A typed word: the length is a shape check only; the checks decide what is allowed. */
 const word = z.string().max(200);

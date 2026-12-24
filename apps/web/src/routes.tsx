@@ -382,7 +382,7 @@ export function PlansRoute({ load = getDataSource }: { load?: () => Promise<Data
 	);
 }
 
-/** Retirement: both people can read it (the page answers the role in `canEdit`); only the admin's sidebar links it. */
+/** Retirement: both people can read it (the page answers the role in `canEdit`); only the admin's Account page links it. */
 export function RetirementRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
 	if (state.kind === "ready") return <RetirementPage source={state.value} />;
