@@ -27,6 +27,9 @@ describe("the Retirement page's styles", () => {
 		expect(body(css, ".retirement-name")).toContain("overflow-wrap: anywhere");
 		expect(body(css, ".retirement-figures > *")).toContain("overflow-wrap: anywhere");
 		expect(body(css, ".retirement-warning .hb-chip")).toContain("white-space: normal");
+		for (const level of ["h2", "h3", "h4"]) {
+			expect(body(css, `.retirement ${level}`)).toContain("overflow-wrap: anywhere");
+		}
 	});
 
 	it("the slider is a full-width, 44px target with a focus ring", () => {
