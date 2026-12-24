@@ -194,3 +194,70 @@ describe("the Flags card's Reminders due section (MR-475)", () => {
 		expect(box.height).toBeGreaterThanOrEqual(44);
 	});
 });
+
+describe("the Social Security estimate reminder in the same section (MR-548)", () => {
+	const due = (as: "admin" | "member", reminders: readonly Reminder[] = []): DataSource => ({
+		...createMockDataSource({ as, retirement: "due" }),
+		reminders: () => Promise.resolve({ today, reminders }),
+	});
+
+	test("the admin sees it, with no Reminders link when there is no reminder of their own", async () => {
+		const { root } = await open(due("admin"));
+		await expect.element(section()).toBeVisible();
+		const items = section().getByRole("listitem");
+		await expect.element(items).toHaveLength(1);
+		expect(items.first().element().textContent).toContain("Due");
+		expect(items.first().element().textContent).toContain("Pull Social Security estimates from ssa.gov");
+		expect(root.querySelector(".flag-reminders a")).toBeNull();
+	});
+
+	test("it is listed first, above the household's own reminders, which keep their link", async () => {
+		await open(due("admin", [rem("a", "Call the crypt insurance guy", "2026-12-03")]));
+		const items = section().getByRole("listitem");
+		await expect.element(items).toHaveLength(2);
+		expect(items.nth(0).element().textContent).toContain("ssa.gov");
+		expect(items.nth(1).element().textContent).toContain("Call the crypt insurance guy");
+		await expect.element(page.getByRole("link", { name: "Open Reminders" })).toBeVisible();
+	});
+
+	test("the member is not asked", async () => {
+		const { root } = await open(due("member"));
+		await vi.waitFor(() => {
+			expect(root.querySelector(".flag-item")).not.toBeNull();
+		});
+		expect(root.textContent).not.toContain("ssa.gov");
+	});
+
+	test("this year's estimates entered: nothing is asked", async () => {
+		const { root } = await open({
+			...createMockDataSource({ as: "admin" }),
+			reminders: () => Promise.resolve({ today, reminders: [] }),
+		});
+		await vi.waitFor(() => {
+			expect(root.querySelector(".flag-item")).not.toBeNull();
+		});
+		expect(root.textContent).not.toContain("ssa.gov");
+	});
+
+	test("with no flags, the card doesn't claim there is nothing to look at", async () => {
+		const source = due("admin");
+		await open({
+			...source,
+			flagsSnapshot: async () => ({ ...(await source.flagsSnapshot()), flags: [], moreCount: 0 }),
+		});
+		await expect.element(page.getByText("No flags to answer.")).toBeVisible();
+		await expect.element(page.getByText(/ssa\.gov/)).toBeVisible();
+	});
+
+	test("a retirement read that fails says nothing", async () => {
+		const { root } = await open({
+			...due("admin"),
+			retirement: () => Promise.reject(new Error("boom")),
+		});
+		await vi.waitFor(() => {
+			expect(root.querySelector(".flag-item")).not.toBeNull();
+		});
+		expect(root.textContent).not.toContain("ssa.gov");
+		expect(root.textContent).not.toContain("boom");
+	});
+});
