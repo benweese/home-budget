@@ -64,6 +64,20 @@ import {
 	receiptSaveCheck,
 	receiptsPage,
 	suggestCharges,
+	contributionLimitCents,
+	contributionLimitsFor,
+	growthCents,
+	monthsUntilRetirement,
+	projectBalanceCents,
+	retirementBalanceCheck,
+	retirementBankBalances,
+	retirementMonth,
+	retirementPage,
+	retirementReminder,
+	scenarioRatesBp,
+	socialSecurityClaimAge,
+	socialSecurityMonthlyCents,
+	socialSecurityRange,
 } from "@home-budget/core";
 import { flagsView, insightsView } from "./bob-views.ts";
 import {
@@ -449,6 +463,7 @@ import {
 	taxItems2025,
 	taxPeople,
 	taxesSnapshot,
+	retirementFixture,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -6429,6 +6444,107 @@ describe("Christmas (MR-491 to MR-498)", () => {
 	);
 });
 
+describe("Retirement (MR-540 to MR-550)", () => {
+	const day = d("2026-12-03");
+	const fixture = retirementFixture;
+
+	rule("MR-540", "a month grows by a twelfth of the yearly rate, then the money goes in", () => {
+		expect(growthCents(10_000_000, 500)).toBe(41_667);
+		expect(projectBalanceCents(10_000_000, 50_000, 500, 1)).toBe(10_091_667);
+		expect(projectBalanceCents(10_000_000, 50_000, 500, 2)).toBe(10_183_716);
+		expect(projectBalanceCents(10_000_000, 50_000, 500, 0)).toBe(10_000_000);
+	});
+
+	rule("MR-541", "low and high are the rate less and plus the spread, never below zero", () => {
+		expect(scenarioRatesBp(500, 200)).toEqual({ low: 300, middle: 500, high: 700 });
+		expect(scenarioRatesBp(100, 200)).toEqual({ low: 0, middle: 100, high: 300 });
+	});
+
+	rule("MR-542", "retirement is the birth month that many years on", () => {
+		expect(retirementMonth("1978-04", 65)).toBe("2043-04");
+		expect(monthsUntilRetirement("1978-04", 65, day)).toBe(196);
+		expect(monthsUntilRetirement("1960-01", 65, day)).toBe(0);
+	});
+
+	rule("MR-543", "Social Security is a straight line between 62, 67 and 70", () => {
+		const figures = { at62Cents: 190_000, at67Cents: 270_000, at70Cents: 335_000 };
+		expect(socialSecurityMonthlyCents(figures, 65)).toBe(238_000);
+		expect(socialSecurityMonthlyCents(figures, 68)).toBe(291_667);
+		expect(socialSecurityClaimAge(58)).toBe(62);
+		expect(socialSecurityMonthlyCents(figures, socialSecurityClaimAge(58))).toBe(190_000);
+	});
+
+	rule("MR-544", "the low case is 78% of the estimate", () => {
+		expect(socialSecurityRange(238_000, 78)).toEqual({ lowCents: 185_640, highCents: 238_000 });
+	});
+
+	rule("MR-545", "a 4% year divided by 12, plus Social Security, added up for the household", () => {
+		expect(growthCents(90_000_000, 400)).toBe(300_000);
+		const page = retirementPage(fixture(), "admin");
+		expect(page.household.income).toEqual({ lowCents: 710_814, highCents: 1_072_312 });
+		expect(
+			retirementPage({ ...fixture(), accounts: [], estimates: [] }, "admin").household.income,
+		).toBeUndefined();
+	});
+
+	rule("MR-546", "a balance more than 35 days old asks for a new one", () => {
+		const stale = (asOf: string) => {
+			const snapshot = fixture();
+			const accounts = snapshot.accounts.map((a) => ({
+				...a,
+				balance: { asOf: d(asOf), cents: 1, source: "manual" as const },
+			}));
+			return retirementPage({ ...snapshot, accounts }, "admin").people[0]?.accounts[0]?.staleText;
+		};
+		expect(stale("2026-10-29")).toBe("");
+		expect(stale("2026-10-28")).toBe("Update this month's balance: the last one is 36 days old.");
+	});
+
+	rule("MR-547", "own money a year against the year's limit at the age on December 31", () => {
+		const limits = contributionLimitsFor(2026);
+		expect(contributionLimitCents("workplace", 46, limits)).toBe(2_450_000);
+		expect(contributionLimitCents("workplace", 50, limits)).toBe(3_250_000);
+		expect(contributionLimitCents("workplace", 62, limits)).toBe(3_575_000);
+		expect(contributionLimitCents("workplace", 64, limits)).toBe(3_250_000);
+		expect(contributionLimitCents("ira", 46, limits)).toBe(750_000);
+		expect(contributionLimitCents("ira", 50, limits)).toBe(860_000);
+		const next = contributionLimitsFor(2027);
+		expect([next.workplaceCents, next.catchUp50Cents, next.catchUp60to63Cents]).toEqual([
+			2_550_000, 850_000, 1_175_000,
+		]);
+		expect([next.iraCents, next.iraCatchUp50Cents]).toEqual([750_000, 110_000]);
+		expect(contributionLimitsFor(2030).year).toBe(2027);
+	});
+
+	rule("MR-548", "from January each person without this year's estimate is named", () => {
+		const snapshot = fixture();
+		expect(retirementReminder(snapshot)).toBeUndefined();
+		const gomezOnly = { ...snapshot, estimates: snapshot.estimates.filter((e) => e.personId === "gomez") };
+		expect(retirementReminder(gomezOnly)?.text).toContain("Morticia");
+		expect(retirementReminder({ ...snapshot, today: d("2027-01-01") })?.text).toContain("Gomez and Morticia");
+	});
+
+	rule("MR-549", "the bank fills the account whose last 4 one unclaimed bank account holds", () => {
+		const input = {
+			rows: [{ id: "ret-001", last4: "0042", bankAccountId: "" }],
+			accounts: [{ id: "b1", name: "Brokerage (0042)", balanceCents: 100 }],
+			claimed: new Set<string>(),
+			errored: new Set<string>(),
+			today: day,
+		};
+		expect(retirementBankBalances(input)).toEqual([
+			{ id: "ret-001", bankAccountId: "b1", cents: 100, asOf: day, rebind: true },
+		]);
+		expect(retirementBankBalances({ ...input, claimed: new Set(["b1"]) })).toEqual([]);
+	});
+
+	rule("MR-550", "the admin changes it, and a day after today is refused", () => {
+		expect(retirementPage(fixture(), "admin").canEdit).toBe(true);
+		expect(retirementPage(fixture(), "member").canEdit).toBe(false);
+		expect(retirementBalanceCheck({ cents: 1, asOf: "2026-12-04" }, day)).toMatchObject({ ok: false });
+	});
+});
+
 describe("money rules guard", () => {
 	it("every rule in docs/money-rules.md has a golden fixture or a reason it has none", () => {
 		const doc = readFileSync(new URL("../../../docs/money-rules.md", import.meta.url), "utf8");
@@ -8236,7 +8352,7 @@ function fail(): never {
 
 describe("What if (MR-302, MR-303)", () => {
 	const snapshot = partnerSnapshot("morticia");
-	const today = parseIsoDate(dateInZone(demoNow, snapshot.timeZone));
+	const today = d(dateInZone(demoNow, snapshot.timeZone));
 	const people = snapshot.people.map((p) => ({ id: p.id, name: p.name }));
 	const tried = (scenarios: Parameters<typeof whatIf>[1]) =>
 		whatIf({ forecast: { ...snapshot.ledger, today }, people }, scenarios);

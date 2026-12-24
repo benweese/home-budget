@@ -868,3 +868,41 @@ A gift list for each Christmas season (a year), with a budget for each buyer, th
 
 - **MR-521: December plans.** A plan has a day (1 to 31 December of the season's year), an optional time on the 24-hour clock, what it is (1 to 120 characters) and a done tick; at most 200 a season. Plans are listed by day, then by time, one with no time last. A closed year's plans are read-only.
   - Example: on Sat, Dec 19, "See the lights" at 6:00 PM comes before "Bake cookies" with no time.
+
+## Retirement
+
+Two people's 401(k), 403(b) and IRA balances, what goes in each month, Social Security estimates and what that may make a month after
+retiring. Every figure is in **today's dollars** (growth is after inflation) and is shown as a range. The pure parts are in
+`packages/core/src/retirement/`; the Worker's are `apps/worker/src/api/retirement-writes.ts`, `routes/retirement.ts` and
+`pull/retirement.ts`. ([Retirement page](./retirement), [ADR 0051](./adr/0051-retirement-ranges-in-todays-dollars))
+
+- **MR-540: Month by month.** Savings are projected one month at a time: the month's growth is `balance × yearly rate ÷ 12`, rounded half up to the cent (the debt interest rule), and then the month's own and employer contributions are added. Contributions stop at retirement. A person's accounts are added together first. No floats are stored or carried from month to month.
+  - Example: $100,000.00 at 5% with $500.00 going in: month one grows $416.67 to $100,916.67; month two grows $420.49 to $101,837.16.
+- **MR-541: Low, middle, high.** The rate is the growth assumption (5% unless changed, 0% to 12%), and the low and high cases are that rate less and plus the spread (2% unless changed, 0% to 5%). The low case never goes below 0%.
+  - Example: 5% with a 2% spread is 3%, 5% and 7%; 1% with a 2% spread is 0%, 1% and 3%.
+- **MR-542: The retirement month.** A person has a **birth month** (never the day) and a target retirement age (65 unless changed). Retirement is the birth month that many years on, and the months projected are the ones from the current month to it, never fewer than none. Each person's slider moves the age from 55 to 70 and reworks that person's figures without saving; the admin can save it as the target. Once the month has come, the balances are used as they are.
+  - Example: born April 1978, retiring at 65 is April 2043, 196 months after December 2026. Born January 1960, age 65 came in January 2025: no more months are added.
+- **MR-543: Social Security.** Estimates are typed once a year from ssa.gov: the monthly amount claiming at 62, 67 and 70 (none may be less than the one before it, at most $20,000.00). The newest year's is used. The claim age is the retirement age held to 62 to 70: retiring sooner claims at 62. Between the figures the amount is a straight line, rounded half up.
+  - Example: $1,900.00, $2,700.00 and $3,350.00 make $2,380.00 at 65 and $2,916.67 at 68; retiring at 58 claims $1,900.00 at 62.
+- **MR-544: The Social Security range.** The high case is the estimate; the low case is a percent of it, 78 unless changed, rounded half up. The 2026 Trustees Report [projects](https://www.ssa.gov/oact/tr/2026/II_A_highlights.html) the retirement trust fund can pay about 78% of scheduled benefits after late 2032.
+  - Example: $2,380.00 reads as $1,856.40 to $2,380.00.
+- **MR-545: The monthly estimate.** A year's withdrawal (4% of the savings at retirement unless changed, 1% to 10%) divided by 12, rounded half up, plus Social Security: low with low and high with high. It is a rule of thumb, not advice. The household total adds the people who can be estimated, assumes each has retired at the age on their slider, and says who is left out or counted only in part. **Nothing missing is shown as zero**: with no birth month there is no projection and no monthly estimate, with no balance no savings figure, with no estimate no Social Security, and each says so.
+  - Example: savings of $900,000.00 take $3,000.00 a month. The Addams demo's household reads $7,108.14 to $10,723.12 a month.
+- **MR-546: Balances.** A balance has a day and is typed or comes from the bank; an account keeps one a day, the newest day is the one used, and older days are kept. A balance more than **35 days** old says to update it. An account with no balance is left out, its contributions too, and named.
+  - Example: on Thu, Dec 3, a balance from Oct 29 is 35 days old and fine; one from Oct 28 reads "Update this month's balance: the last one is 36 days old."
+- **MR-547: Contribution limits.** Each person's **own** contributions (a month × 12; employer money does not count) are added by kind (401(k) with 403(b); IRA) and compared with the IRS limit for this calendar year at the age reached by December 31. Over it, the page says by how much. The limits are one table in `retirement/limits.ts`, with its sources; a year not in it uses the newest one and says so.
+
+  | Year | 401(k)/403(b) | Catch-up 50+ | Catch-up 60 to 63 (instead) | IRA    | IRA catch-up 50+ |
+  | ---- | ------------- | ------------ | --------------------------- | ------ | ---------------- |
+  | 2026 | $24,500       | $8,000       | $11,250                     | $7,500 | $1,100           |
+  | 2027 | $25,500       | $8,500       | $11,750                     | $7,500 | $1,100           |
+
+  Higher earners may have to make catch-ups as Roth; the page says so and checks nothing.
+  - Example: at 46, $2,041.67 a month is $24,500.04 a year, $0.04 over 2026's $24,500.00. At 50 the limit is $32,500.00, at 62 it is $35,750.00, at 64 it is $32,500.00 again.
+
+- **MR-548: The January reminder.** From January 1, while anyone with retirement data (a birth month, an account or an estimate) has no estimate entered in the current year, the admin sees "Pull Social Security estimates from ssa.gov" on the Retirement page and in the Flags card's reminders due. It stays until entered. With no retirement data there is none. It is worked out when asked, not stored or sent.
+  - Example: with only Gomez's 2026 estimate, Morticia's is asked for; on Jan 1, 2027 both are.
+- **MR-549: The bank's balance.** After a **live** bank pull has been saved, a retirement account with a last 4 (or a bank account it was filled from before) takes that account's balance, dated by the bank's balance day. Only a single bank account that the household's own Accounts don't use counts: none, two, or one wanted by two retirement accounts changes nothing, and so does a balance that is missing, below zero or reported with a problem. It is a separate step: if it fails the pull has still happened. Typing a balance always works.
+  - Example: "Brokerage (0042)" fills the account with last 4 0042; a "Savings 0042" the household already tracks does not.
+- **MR-550: Who changes it, and what is accepted.** Both people read the page; **only the admin changes it** (a member gets 403 before the body is read), and a member is never sent an account's last 4. Rows are archived, never deleted. Each write is one audit line with ids and kinds only, never an amount or a name, is idempotent on its request id, and is refused when the row changed since the page was read. A name is 1 to 60 characters; a monthly contribution is at most $10,000.00, a balance at most $10,000,000.00, on a day from 2000 to today; an IRA has no employer money; an age is 16 to 100; a person has at most 20 accounts.
+  - Example: Morticia sees Gomez's accounts with no edit buttons; a balance dated tomorrow is refused.
