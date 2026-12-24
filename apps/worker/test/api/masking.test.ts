@@ -490,7 +490,8 @@ describe("a stored SimpleFIN connection never appears in any answer", () => {
 		// Real answers, not a wall of refusals: the Admin and the Member both read plenty.
 		expect(answered).toBeGreaterThan(60);
 		for (const { where, text } of bodies) expect(leak(text), where).toBeUndefined();
-	});
+		// Every GET route times three logins times three keys: it grows with the app, and CI runners passed 5 s.
+	}, 30_000);
 
 	test("the Settings list, the snapshots and the dashboard also hold nothing of it, whatever the layout", async () => {
 		for (const path of [
