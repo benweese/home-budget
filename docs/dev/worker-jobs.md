@@ -94,7 +94,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 - **Never log a key or a row.** The job's only console line is a `BackupError`'s fixed message; the dispatcher keeps only the
   error class and `code`.
 - **A new table** goes in `schema.ts`'s `TABLES` (parents first) AND `scripts/backup-counts.sql`; `test/backup/dump.test.ts` and
-  `scripts/backup-docs.test.ts` fail until both are done. Never `INSERT OR REPLACE` into a restore (the guard triggers), except `settings`, which a migration seeds (`SEEDED_TABLES` in `backup/format.ts`).
+  `scripts/backup-docs.test.ts` fail until both are done. Never `INSERT OR REPLACE` into a restore (the guard triggers), except `settings`, which a migration seeds (`SEEDED_TABLES` in `backup/format.ts`). The four built-in `christmas_buyers` rows are seeded too: their guards refuse a replace, so a restore updates them (`SEEDED_IDS`).
 - **Tests:** `test/backup/*` and `test/jobs/backup-job.test.ts` run in workerd with a simulated R2 (`env.BACKUPS`; it keeps no
   storage class, so that is asserted on the `put` call) and a second empty D1 (`env.SCRATCH`) for the restore round trip.
   `scripts/backup-decrypt.test.ts` is the Node side. Try it locally: `docs/ops-runbook.md` ("The same drill on your own computer").

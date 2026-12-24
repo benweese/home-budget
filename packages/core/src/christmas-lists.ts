@@ -12,7 +12,6 @@ import {
 	CHRISTMAS_RECIPIENT_MAX,
 	CHRISTMAS_STALE_WORDS,
 	upcomingChristmasYear,
-	type ChristmasBuyer,
 	type ChristmasGift,
 } from "./christmas.ts";
 import {
@@ -26,6 +25,8 @@ import {
 	type ChristmasPerson,
 	type ChristmasPlanItem,
 } from "./christmas-entry.ts";
+import { CHRISTMAS_BUYER_WORDS } from "./christmas.ts";
+import type { ChristmasBuyer } from "./christmas-buyers.ts";
 import { plainText } from "./christmas-text.ts";
 import type { IsoDate } from "./dates.ts";
 
@@ -42,6 +43,7 @@ export const CHRISTMAS_ENTRY_FIELD_ORDER = [
 	"name",
 	"delivery",
 	"address",
+	"from",
 	"note",
 	"day",
 	"time",
@@ -63,7 +65,7 @@ export type ChristmasEntryForm =
 			readonly name: string;
 			readonly delivery: ChristmasDelivery;
 			readonly address: string;
-			readonly fromBuyer: ChristmasBuyer | "";
+			readonly fromBuyer: ChristmasBuyer;
 			readonly note: string;
 			readonly sent: boolean;
 	  }
@@ -205,6 +207,8 @@ export interface ChristmasEntryRows {
 	readonly people: readonly ChristmasPerson[];
 	readonly cards: readonly ChristmasCard[];
 	readonly plans: readonly ChristmasPlanItem[];
+	/** The buyers on the list now (MR-581): the ones a card may be from. */
+	readonly buyerIds: ReadonlySet<ChristmasBuyer>;
 }
 
 export type ChristmasEntryPlan =
@@ -307,6 +311,13 @@ export function christmasEntrySaveCheck(
 	if (!checked.ok) return { ok: false, kind: "refused", errors: checked.errors, first: checked.first };
 	const { entry } = checked;
 	if (isByYear(list) && rows.closed) return { ok: false, kind: "closed", message: CHRISTMAS_CLOSED_WORDS };
+	// A card keeps a removed buyer it already has; nothing else takes one.
+	if (entry.list === "card" && entry.fromBuyer !== null && !rows.buyerIds.has(entry.fromBuyer)) {
+		const before = rows.cards.find((c) => c.id === request.id)?.fromBuyer;
+		if (before !== entry.fromBuyer) {
+			return { ok: false, kind: "refused", errors: { from: CHRISTMAS_BUYER_WORDS }, first: "from" };
+		}
+	}
 	if (request.id !== undefined) {
 		const stored = list === "person" ? undefined : storedEntry(rows, list, request.id);
 		if (stored === undefined) return { ok: false, kind: "gone", message: CHRISTMAS_LIST_GONE_WORDS };

@@ -24,7 +24,10 @@ export const ADMIN_ACTIONS = {
 	fundMoney:
 		"change a fund's money: money back from savings, giving money back, or correcting what it has left",
 	debts: "add or change a debt, mark one paid off, or set up, change or end a debt management plan",
+	retirement:
+		"add or change retirement accounts, balances, birth months, Social Security estimates and assumptions",
 	christmasClose: "close a Christmas year",
+	christmasBuyers: "change who buys Christmas gifts",
 	college: "add, change or remove a kid on the College page, or change its assumptions",
 	taxes:
 		"start a tax year, set it aside, bring it back or delete it, type its result, or add, change, move, fill in or remove a tax form",
@@ -61,7 +64,9 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		weeklyAmounts: admin,
 		fundMoney: admin,
 		debts: admin,
+		retirement: admin,
 		christmasClose: admin,
+		christmasBuyers: admin,
 		college: admin,
 		taxes: admin,
 	};
@@ -199,7 +204,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/debts", access: "admin", action: "debts" },
 	{ method: "PATCH", path: "/api/debts/:id", access: "admin", action: "debts" },
 	{ method: "POST", path: "/api/debts/:id/paid-off", access: "admin", action: "debts" },
-	// The Christmas page (MR-491 to MR-495): everyone signed in reads and edits an open year's gifts and budgets; closing a year is the admin's. See routes/christmas.ts.
+	// The Christmas page (MR-491 to MR-495): everyone signed in reads and edits an open year's gifts and budgets; closing a year and the buyer list are the admin's. See routes/christmas.ts.
 	{ method: "GET", path: "/api/christmas", access: "any" },
 	{ method: "POST", path: "/api/christmas/gifts", access: "any" },
 	{ method: "POST", path: "/api/christmas/gifts/:id/remove", access: "any" },
@@ -207,6 +212,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/christmas/entries/:id/remove", access: "any" },
 	{ method: "PUT", path: "/api/christmas/budgets", access: "any" },
 	{ method: "POST", path: "/api/christmas/close", access: "admin", action: "christmasClose" },
+	{ method: "POST", path: "/api/christmas/buyers", access: "admin", action: "christmasBuyers" },
+	{ method: "POST", path: "/api/christmas/buyers/:id/archive", access: "admin", action: "christmasBuyers" },
 	// The debt management plan (MR-480 to MR-483): set it up, change it, end it. Reading it is part of GET /api/debts.
 	{ method: "POST", path: "/api/debts/plan", access: "admin", action: "debts" },
 	{ method: "PATCH", path: "/api/debts/plan/:id", access: "admin", action: "debts" },
@@ -218,6 +225,15 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/college/kids/:id/remove", access: "admin", action: "college" },
 	{ method: "PUT", path: "/api/college/assumptions", access: "admin", action: "college" },
 	// The Taxes page (MR-446 to MR-456): everyone signed in reads the household's tax years, forms and numbers; every write is the admin's.
+	// The Retirement page (MR-540 to MR-550): everyone signed in reads it; every write is the admin's.
+	{ method: "GET", path: "/api/retirement", access: "any" },
+	{ method: "PUT", path: "/api/retirement/people/:id", access: "admin", action: "retirement" },
+	{ method: "POST", path: "/api/retirement/accounts", access: "admin", action: "retirement" },
+	{ method: "PATCH", path: "/api/retirement/accounts/:id", access: "admin", action: "retirement" },
+	{ method: "POST", path: "/api/retirement/accounts/:id/archive", access: "admin", action: "retirement" },
+	{ method: "POST", path: "/api/retirement/accounts/:id/balance", access: "admin", action: "retirement" },
+	{ method: "POST", path: "/api/retirement/estimates", access: "admin", action: "retirement" },
+	{ method: "PUT", path: "/api/retirement/assumptions", access: "admin", action: "retirement" },
 	{ method: "GET", path: "/api/taxes", access: "any" },
 	{ method: "POST", path: "/api/taxes/years", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/years", access: "admin", action: "taxes" },

@@ -22,7 +22,6 @@ import {
 	BOB_ASK_KINDS,
 	BOB_CHANNELS,
 	CADENCE_KINDS,
-	CHRISTMAS_BUYERS,
 	COLLEGE_GOALS,
 	DEBT_KINDS,
 	DEBT_PLAN_ROLLOVER_ORDERS,
@@ -49,6 +48,8 @@ import {
 	TAX_RESULT_KINDS,
 	RECEIPT_STATUSES,
 	RECEIPT_FILE_TYPES,
+	RETIREMENT_ACCOUNT_KINDS,
+	RETIREMENT_BALANCE_SOURCES,
 } from "./enums.ts";
 import type {
 	ActorKind,
@@ -991,6 +992,32 @@ export const plannedCosts = sqliteTable(
 );
 
 /**
+ * Who buys Christmas gifts (MR-580, MR-581): the admin's list. Santa, Family, Fund and Secret Santa are inserted by migration 0062
+ * (`created_by` null). A removed buyer is archived (`archived_at`) and can be restored; a row is never deleted or replaced. Names and
+ * tags are kept unique by the write (`christmas-writes.ts`), not by an index, so a restore of swapped names can't fail half way.
+ */
+export const christmasBuyers = sqliteTable(
+	"christmas_buyers",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		/** The Ledger tag, without the `#`. */
+		tag: text("tag"),
+		sortOrder: integer("sort_order").notNull(),
+		createdBy: text("created_by").references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("christmas_buyers_name", sql`length(trim(${t.name})) BETWEEN 1 AND 30`),
+		check("christmas_buyers_tag", sql`${t.tag} IS NULL OR length(${t.tag}) BETWEEN 1 AND 60`),
+		check("christmas_buyers_sort_order", sql`typeof(${t.sortOrder}) = 'integer' AND ${t.sortOrder} >= 0`),
+		check("christmas_buyers_created_at", isoTimestamp(t.createdAt)),
+		check("christmas_buyers_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/**
  * Christmas gifts (MR-491 to MR-495): one row per gift on a season's list (`year`). `purchased_on` is set exactly when the gift is
  * bought; `actual_cents` (the real price) only then. `fund_id` is the fund envelope a Fund gift is paid from. A removed gift, and one
  * not bought when its season closed, is archived (`archived_at`), never deleted. Its triggers are migration 0060's.
@@ -1006,7 +1033,7 @@ export const christmasGifts = sqliteTable(
 		links: text("links").notNull().default("[]"),
 		plannedCents: integer("planned_cents"),
 		actualCents: integer("actual_cents"),
-		buyer: text("buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>(),
+		buyer: text("buyer").references(() => christmasBuyers.id),
 		store: text("store"),
 		purchasedOn: text("purchased_on"),
 		wrapped: bool("wrapped").notNull().default(false),
@@ -1041,7 +1068,6 @@ export const christmasGifts = sqliteTable(
 			"christmas_gifts_actual",
 			sql`${wholeCents(t.actualCents)} AND (${t.actualCents} IS NULL OR ${t.actualCents} BETWEEN 1 AND 100000000)`,
 		),
-		check("christmas_gifts_buyer", sql`${t.buyer} IS NULL OR ${oneOf(t.buyer, CHRISTMAS_BUYERS)}`),
 		check("christmas_gifts_purchased_on", isoDate(t.purchasedOn)),
 		check(
 			"christmas_gifts_actual_needs_purchase",
@@ -1063,7 +1089,9 @@ export const christmasBudgets = sqliteTable(
 	"christmas_budgets",
 	{
 		year: integer("year").notNull(),
-		buyer: text("buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>().notNull(),
+		buyer: text("buyer")
+			.notNull()
+			.references(() => christmasBuyers.id),
 		cents: integer("cents").notNull(),
 		setBy: text("set_by")
 			.notNull()
@@ -1073,7 +1101,6 @@ export const christmasBudgets = sqliteTable(
 	(t) => [
 		primaryKey({ columns: [t.year, t.buyer] }),
 		check("christmas_budgets_year", sql`${t.year} BETWEEN 2020 AND 2100`),
-		check("christmas_budgets_buyer", oneOf(t.buyer, CHRISTMAS_BUYERS)),
 		check("christmas_budgets_cents", sql`${wholeCents(t.cents)} AND ${t.cents} BETWEEN 0 AND 100000000`),
 		check("christmas_budgets_updated_at", isoTimestamp(t.updatedAt)),
 	],
@@ -1135,7 +1162,7 @@ export const christmasCards = sqliteTable(
 		name: text("name").notNull(),
 		delivery: text("delivery").$type<"email" | "shipping">().notNull(),
 		address: text("address"),
-		fromBuyer: text("from_buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>(),
+		fromBuyer: text("from_buyer").references(() => christmasBuyers.id),
 		note: text("note"),
 		sentYear: integer("sent_year"),
 		createdBy: text("created_by")
@@ -1154,7 +1181,6 @@ export const christmasCards = sqliteTable(
 			"christmas_cards_address",
 			sql`${t.address} IS NULL OR length(trim(${t.address})) BETWEEN 1 AND 200`,
 		),
-		check("christmas_cards_from", sql`${t.fromBuyer} IS NULL OR ${oneOf(t.fromBuyer, CHRISTMAS_BUYERS)}`),
 		check("christmas_cards_note", sql`${t.note} IS NULL OR length(trim(${t.note})) BETWEEN 1 AND 200`),
 		check("christmas_cards_sent_year", sql`${t.sentYear} IS NULL OR ${t.sentYear} BETWEEN 2020 AND 2100`),
 		check("christmas_cards_created_at", isoTimestamp(t.createdAt)),
@@ -1801,6 +1827,191 @@ export const receipts = sqliteTable(
 	],
 );
 
+// ---------------------------------------------------------------------------------------------------------------
+// Retirement (MR-540 to MR-550, ADR 0051). Balances, birth months and estimates are private household data: D1 only.
+
+/** A person's birth month (never the day) and the age they mean to retire at. No row = neither entered. */
+export const retirementProfiles = sqliteTable(
+	"retirement_profiles",
+	{
+		personId: text("person_id")
+			.primaryKey()
+			.references(() => people.id),
+		birthMonth: text("birth_month"),
+		targetAge: integer("target_age").notNull().default(65),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check(
+			"retirement_profiles_birth_month",
+			sql`${t.birthMonth} IS NULL OR (${t.birthMonth} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND substr(${t.birthMonth}, 6, 2) BETWEEN '01' AND '12')`,
+		),
+		check(
+			"retirement_profiles_target_age",
+			sql`typeof(${t.targetAge}) = 'integer' AND ${t.targetAge} BETWEEN 55 AND 70`,
+		),
+		check("retirement_profiles_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("retirement_profiles_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+	],
+);
+
+/** A 401(k), 403(b) or IRA. Removing one archives it; its balances stay. */
+export const retirementAccounts = sqliteTable(
+	"retirement_accounts",
+	{
+		id: text("id").primaryKey(),
+		personId: text("person_id")
+			.notNull()
+			.references(() => people.id),
+		name: text("name").notNull(),
+		kind: text("kind").$type<(typeof RETIREMENT_ACCOUNT_KINDS)[number]>().notNull(),
+		ownMonthlyCents: integer("own_monthly_cents").notNull().default(0),
+		employerMonthlyCents: integer("employer_monthly_cents").notNull().default(0),
+		/** The last 4 digits the bank's name for it holds, for the pull (MR-549). */
+		last4: text("last4"),
+		/** The bank account the pull last filled it from; "" for none. */
+		bankAccountId: text("bank_account_id").notNull().default(""),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check(
+			"retirement_accounts_name",
+			sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`,
+		),
+		check("retirement_accounts_kind", oneOf(t.kind, RETIREMENT_ACCOUNT_KINDS)),
+		check(
+			"retirement_accounts_own",
+			sql`${wholeCents(t.ownMonthlyCents)} AND ${t.ownMonthlyCents} BETWEEN 0 AND 1000000`,
+		),
+		check(
+			"retirement_accounts_employer",
+			sql`${wholeCents(t.employerMonthlyCents)} AND ${t.employerMonthlyCents} BETWEEN 0 AND 1000000 AND (${t.kind} <> 'ira' OR ${t.employerMonthlyCents} = 0)`,
+		),
+		check("retirement_accounts_last4", fourDigits(t.last4)),
+		check("retirement_accounts_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("retirement_accounts_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+		check("retirement_accounts_archived_at", isoTimestamp(t.archivedAt)),
+		index("retirement_accounts_person_idx").on(t.personId),
+	],
+);
+
+/** What an account held on a day, typed or from the bank. One a day; a second write that day replaces the figure. */
+export const retirementBalances = sqliteTable(
+	"retirement_balances",
+	{
+		id: text("id").primaryKey(),
+		accountId: text("account_id")
+			.notNull()
+			.references(() => retirementAccounts.id),
+		asOf: text("as_of").notNull(),
+		cents: integer("cents").notNull(),
+		source: text("source").$type<(typeof RETIREMENT_BALANCE_SOURCES)[number]>().notNull(),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check("retirement_balances_as_of", sql`${isoDate(t.asOf)} AND ${t.asOf} IS NOT NULL`),
+		check("retirement_balances_cents", sql`${wholeCents(t.cents)} AND ${t.cents} BETWEEN 0 AND 1000000000`),
+		check("retirement_balances_source", oneOf(t.source, RETIREMENT_BALANCE_SOURCES)),
+		check("retirement_balances_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("retirement_balances_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+		uniqueIndex("retirement_balances_day_idx").on(t.accountId, t.asOf),
+	],
+);
+
+/** A year's Social Security estimate for a person. Entering it again archives the old row, so what was typed stays. */
+export const retirementEstimates = sqliteTable(
+	"retirement_estimates",
+	{
+		id: text("id").primaryKey(),
+		personId: text("person_id")
+			.notNull()
+			.references(() => people.id),
+		enteredYear: integer("entered_year").notNull(),
+		at62Cents: integer("at62_cents").notNull(),
+		at67Cents: integer("at67_cents").notNull(),
+		at70Cents: integer("at70_cents").notNull(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check(
+			"retirement_estimates_year",
+			sql`typeof(${t.enteredYear}) = 'integer' AND ${t.enteredYear} BETWEEN 2000 AND 2200`,
+		),
+		check(
+			"retirement_estimates_at62",
+			sql`${wholeCents(t.at62Cents)} AND ${t.at62Cents} BETWEEN 0 AND 2000000`,
+		),
+		check(
+			"retirement_estimates_at67",
+			sql`${wholeCents(t.at67Cents)} AND ${t.at67Cents} BETWEEN ${t.at62Cents} AND 2000000`,
+		),
+		check(
+			"retirement_estimates_at70",
+			sql`${wholeCents(t.at70Cents)} AND ${t.at70Cents} BETWEEN ${t.at67Cents} AND 2000000`,
+		),
+		check(
+			"retirement_estimates_created_at",
+			sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`,
+		),
+		check("retirement_estimates_archived_at", isoTimestamp(t.archivedAt)),
+		uniqueIndex("retirement_estimates_year_idx")
+			.on(t.personId, t.enteredYear)
+			.where(sql`${t.archivedAt} IS NULL`),
+	],
+);
+
+/** The household's projection assumptions: one row. No row = the defaults in core. */
+export const retirementAssumptions = sqliteTable(
+	"retirement_assumptions",
+	{
+		id: text("id").primaryKey(),
+		growthBp: integer("growth_bp").notNull(),
+		spreadBp: integer("spread_bp").notNull(),
+		withdrawalBp: integer("withdrawal_bp").notNull(),
+		ssLowPercent: integer("ss_low_percent").notNull(),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check("retirement_assumptions_id", sql`${t.id} = 'household'`),
+		check(
+			"retirement_assumptions_growth",
+			sql`typeof(${t.growthBp}) = 'integer' AND ${t.growthBp} BETWEEN 0 AND 1200`,
+		),
+		check(
+			"retirement_assumptions_spread",
+			sql`typeof(${t.spreadBp}) = 'integer' AND ${t.spreadBp} BETWEEN 0 AND 500`,
+		),
+		check(
+			"retirement_assumptions_withdrawal",
+			sql`typeof(${t.withdrawalBp}) = 'integer' AND ${t.withdrawalBp} BETWEEN 100 AND 1000`,
+		),
+		check(
+			"retirement_assumptions_ss_low",
+			sql`typeof(${t.ssLowPercent}) = 'integer' AND ${t.ssLowPercent} BETWEEN 0 AND 100`,
+		),
+		check(
+			"retirement_assumptions_created_at",
+			sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`,
+		),
+		check(
+			"retirement_assumptions_updated_at",
+			sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`,
+		),
+	],
+);
+
 /**
  * A kid on the College page (MR-560 to MR-566): a typed name and a birth month and year, never a day. Edited in place
  * (`updated_at` is its basis); removing sets `archived_at`, and rows are never deleted (migration 0066's triggers).
@@ -1922,6 +2133,7 @@ export const TABLES = [
 	reminders,
 	plannedCosts,
 	christmasSeasons,
+	christmasBuyers,
 	christmasBudgets,
 	christmasGifts,
 	christmasPeople,
@@ -1945,6 +2157,11 @@ export const TABLES = [
 	taxYears,
 	taxItems,
 	receipts,
+	retirementProfiles,
+	retirementAccounts,
+	retirementBalances,
+	retirementEstimates,
+	retirementAssumptions,
 	collegeKids,
 	collegeAssumptions,
 ] as const;

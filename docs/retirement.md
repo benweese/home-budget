@@ -1,0 +1,70 @@
+# Retirement
+
+A place to see **what the household may have to live on when it stops working**: 401(k), 403(b) and IRA balances, what goes in each
+month, and Social Security estimates from ssa.gov. Every figure is in **today's dollars** and is shown as a **range**
+([MR-540 to MR-550](./money-rules), [ADR 0051](./adr/0051-retirement-ranges-in-todays-dollars)). It is a rule of thumb, not advice.
+
+## In plain words
+
+- **Each person** has a birth month (the month and year, never the day), a retirement age (65 unless changed) and their accounts.
+- **Each account** is a 401(k) or 403(b), or an IRA, with what you put in each month, what the employer puts in (not on an IRA) and
+  its balance. The balance is typed each month, or filled by the bank pull when the bank shows the account.
+- **Social Security** is typed once a year from your statement at ssa.gov: the monthly amount claiming at 62, 67 and 70.
+- **The assumptions** (the admin's to change): growth after inflation 4% a year, low and high 2% either side, 4% of the savings
+  taken each year, and a low case for Social Security of 78% of the estimate.
+- **Where those come from** (checked December 2026). Growth: [J.P. Morgan's 2027 long-term forecast](https://am.jpmorgan.com/us/en/asset-management/adv/about-us/media/press-releases/jp-morgan-releases-2027-long-term-capital-market-assumptions/)
+  is 7% a year for a 60/40 mix with 2.6% global inflation; 4% after inflation is that, rounded down. Withdrawal: the 4% rule of thumb;
+  [Morningstar's 2027 research](https://www.morningstar.com/retirement/why-starting-safe-withdrawal-rates-are-looking-better-2027-retirees)
+  puts a new retiree's starting rate at 4.1%. Social Security: the [2026 Trustees Report](https://www.ssa.gov/oact/tr/2026/II_A_highlights.html).
+- **Nothing missing is shown as zero.** With no birth month, balance or estimate the page says what to add.
+- **Both people** read it; only the admin changes it.
+
+## Using the Retirement page
+
+**Retirement** is a row on the admin's **Account** page. The page itself is at `/retirement`; a Member who opens that address reads it
+and has nothing to press but their own sliders.
+
+- **Together** shows the household's monthly income estimate and its savings at retirement. It assumes each person has retired at the
+  age on their own slider, and says who is left out or counted only in part.
+- **Each person** has a **retirement age** slider from 55 to 70. Moving it reworks their figures at once and saves nothing; the admin
+  can save it as the target. Below it are the monthly income estimate, the savings at retirement (low, middle and high), what comes
+  from the savings and from Social Security, and the claim age (retiring before 62 claims at 62).
+- **Add an account** (admin) asks for a name, the kind, the monthly amounts, the last 4 digits at the bank if you want the pull to
+  fill the balance, and the balance now if you have it.
+- **Update balance** (admin) types this month's balance. A balance more than 35 days old says to update it.
+- **Remove** (admin) asks first. The account leaves the figures; what was typed is kept.
+- **Contribution limits:** if your own contributions for the year are over the IRS limit for your age, the page says by how much.
+- **Each January** the admin is asked to "Pull Social Security estimates from ssa.gov", on this page and in the Flags card's
+  reminders due, until this year's are entered.
+
+## Where it lives
+
+- `packages/core/src/retirement/`: `math.ts` (growth, months, Social Security), `limits.ts` (contribution limits by year, with their
+  sources; add a year there), `checks.ts`, `page.ts` (`retirementPage`, the view model, run again as a slider moves), `reminder.ts`,
+  `bank.ts` (which bank account fills which retirement account) and `wire.ts`.
+- `apps/worker/src/api/`: `retirement-data.ts`, `retirement-writes.ts` and `routes/retirement.ts`;
+  `apps/worker/src/pull/retirement.ts` saves the bank's balances after a live pull.
+- `apps/web/src/pages/retirement/`: `retirement-controller.ts`, `retirement-form.ts`, `RetirementPage.tsx`, `retirement-words.ts`.
+  The mock is `data/mock-retirement.ts` (`?retirement=list|empty|over|due|stale`).
+- Tables (migration 0063): `retirement_profiles`, `retirement_accounts`, `retirement_balances`, `retirement_estimates` and
+  `retirement_assumptions` ([data model](./data-model)).
+
+## The API (Worker)
+
+All routes sit under `/api/retirement`; the shapes are the schemas in `packages/core/src/retirement/wire.ts`.
+
+| Route                                       | Who              | Body                                |
+| ------------------------------------------- | ---------------- | ----------------------------------- |
+| `GET /api/retirement`                       | everyone         |                                     |
+| `PUT /api/retirement/people/:id`            | admin (403 else) | `retirementProfileBodySchema`       |
+| `POST /api/retirement/accounts`             | admin            | `retirementAccountCreateBodySchema` |
+| `PATCH /api/retirement/accounts/:id`        | admin            | `retirementAccountEditBodySchema`   |
+| `POST /api/retirement/accounts/:id/archive` | admin            | `retirementAccountRemoveBodySchema` |
+| `POST /api/retirement/accounts/:id/balance` | admin            | `retirementBalanceBodySchema`       |
+| `POST /api/retirement/estimates`            | admin            | `retirementEstimateBodySchema`      |
+| `PUT /api/retirement/assumptions`           | admin            | `retirementAssumptionsBodySchema`   |
+
+- `GET` answers `{ snapshot, meta, canEdit }`. The page works its figures out from the snapshot with core's `retirementPage`, so a
+  slider needs no request. A Member is never sent an account's last 4.
+- A write answers 200 with `saved`, `refused` (core's words per field), `stale` or `gone`. Each takes a request id and, for a change,
+  the `basis` from `meta`; a repeat of the same press writes once.

@@ -69,6 +69,20 @@ import {
 	receiptSaveCheck,
 	receiptsPage,
 	suggestCharges,
+	contributionLimitCents,
+	contributionLimitsFor,
+	growthCents,
+	monthsUntilRetirement,
+	projectBalanceCents,
+	retirementBalanceCheck,
+	retirementBankBalances,
+	retirementMonth,
+	retirementPage,
+	retirementReminder,
+	scenarioRatesBp,
+	socialSecurityClaimAge,
+	socialSecurityMonthlyCents,
+	socialSecurityRange,
 } from "@home-budget/core";
 import { flagsView, insightsView } from "./bob-views.ts";
 import {
@@ -373,6 +387,7 @@ import {
 	simulateCollege,
 	christmasPage,
 	christmasBasis,
+	christmasBuyerSaveCheck,
 	christmasSaveCheck,
 	christmasCloseCheck,
 	christmasBudgetCheck,
@@ -388,6 +403,7 @@ import {
 	runBobTool,
 } from "@home-budget/core";
 import {
+	christmasBuyerFixtures,
 	ALIAS_VARY_NOW,
 	aliasVaryEntries,
 	accounts,
@@ -463,6 +479,7 @@ import {
 	taxItems2025,
 	taxPeople,
 	taxesSnapshot,
+	retirementFixture,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -6222,9 +6239,10 @@ describe("the backup fund (MR-400 to MR-402)", () => {
 	);
 });
 
-describe("Christmas (MR-491 to MR-498)", () => {
+describe("Christmas (MR-491 to MR-498, MR-530 to MR-532, MR-580, MR-581)", () => {
+	const buyerIds = new Set(christmasBuyerFixtures().map((b) => b.id));
 	const page = (
-		scenario: "list" | "empty" | "over" | "closed" = "list",
+		scenario: "list" | "empty" | "over" | "closed" | "tagged" = "list",
 		role: "admin" | "member" = "admin",
 	) => christmasPage(christmasFixtures(scenario, role));
 
@@ -6261,7 +6279,13 @@ describe("Christmas (MR-491 to MR-498)", () => {
 				fundId: null,
 			};
 			expect(
-				christmasSaveCheck({ year: 2026, closed: false, gifts }, new Set(["fester"]), request, today),
+				christmasSaveCheck(
+					{ year: 2026, closed: false, gifts },
+					new Set(["fester"]),
+					buyerIds,
+					request,
+					today,
+				),
 			).toMatchObject({
 				ok: true,
 				plan: { kind: "create" },
@@ -6270,6 +6294,7 @@ describe("Christmas (MR-491 to MR-498)", () => {
 				christmasSaveCheck(
 					{ year: 2026, closed: false, gifts },
 					new Set(["fester"]),
+					buyerIds,
 					{ ...request, plannedCents: 0 },
 					today,
 				),
@@ -6336,12 +6361,71 @@ describe("Christmas (MR-491 to MR-498)", () => {
 		expect(christmasDifference({ ...crossbow, actualCents: 8_600 })).toBe("Over by $6.00");
 	});
 
+	rule("MR-530", "a buyer goes by its name everywhere the page says it", () => {
+		const named = christmasPage(christmasFixtures("tagged"));
+		expect(named.categories.map((c) => c.label)).toEqual(["Santa", "Family", "Uncle Fester", "Secret Santa"]);
+		expect(named.buyerOptions.map((o) => o.label)).toContain("Uncle Fester");
+		expect(named.groups.flatMap((g) => g.gifts).find((g) => g.id === "xmas-5")?.buyerLabel).toBe(
+			"Uncle Fester",
+		);
+		expect(page().fundBuyerLabel).toBe("Fund");
+	});
+
+	rule("MR-531", "a buyer's tag is never a person's, a debt's or another buyer's", () => {
+		const buyers = christmasBuyerFixtures("tagged");
+		const words = [
+			{ tag: "gomez", kind: "owner" as const },
+			{ tag: "festerjar", kind: "fund" as const },
+		];
+		const add = (tag: string) => christmasBuyerSaveCheck(buyers, words, { name: "Lurch", tag });
+		expect(add("gomez")).toMatchObject({ ok: false });
+		expect(add("xmas")).toMatchObject({ ok: false });
+		expect(add("kringle")).toMatchObject({ ok: true, warnings: [] });
+		expect(add("festerjar")).toMatchObject({ ok: true, warnings: [expect.stringContaining("fund's tag")] });
+	});
+
+	rule("MR-580", "the admin adds a buyer to the four built in; a name is no other buyer's", () => {
+		const buyers = christmasBuyerFixtures("list");
+		expect(buyers.map((b) => b.name)).toEqual(["Santa", "Family", "Fund", "Secret Santa"]);
+		expect(christmasBuyerSaveCheck(buyers, [], { name: "Uncle Fester", tag: null })).toMatchObject({
+			ok: true,
+			plan: { kind: "create", name: "Uncle Fester", tag: null },
+		});
+		expect(christmasBuyerSaveCheck(buyers, [], { name: "santa", tag: null })).toMatchObject({ ok: false });
+	});
+
+	rule("MR-581", "a removed buyer leaves the pickers and keeps what was recorded under it", () => {
+		const data = christmasFixtures("list");
+		const removed = christmasPage({
+			...data,
+			buyers: data.buyers.map((b) => (b.id === "santa" ? { ...b, archived: true } : b)),
+		});
+		expect(removed.buyerOptions.map((o) => o.value)).not.toContain("santa");
+		expect(removed.categories.find((c) => c.buyer === "santa")).toMatchObject({
+			removed: true,
+			spentCents: 7_500,
+		});
+		expect(removed.dashboard.spentCents).toBe(page().dashboard.spentCents);
+	});
+
+	rule("MR-532", "spent is the larger of the bought gifts and the tagged Ledger lines", () => {
+		const tagged = christmasPage(christmasFixtures("tagged"));
+		expect(tagged.categories.map((c) => [c.boughtCents, c.taggedCents, c.spentCents])).toEqual([
+			[7_500, 9_000, 9_000],
+			[4_000, 2_000, 4_000],
+			[0, 3_000, 3_000],
+			[1_500, 0, 1_500],
+		]);
+		expect(tagged.dashboard).toMatchObject({ spentCents: 17_500, leftCents: 10_800 });
+	});
+
 	rule("MR-498", "a person can be listed with no gifts, and removed only while they have none", () => {
 		const data = christmasFixtures("list");
 		const rows = {
 			year: 2026,
 			closed: false,
 			today: data.today,
+			buyerIds,
 			gifts: data.gifts,
 			people: data.people,
 			cards: data.cards,
@@ -6412,7 +6496,7 @@ describe("Christmas (MR-491 to MR-498)", () => {
 			ok: false,
 			kind: "closed",
 		});
-		expect(christmasBudgetCheck({ year: 2026, closed: true }, [], "santa", 100)).toMatchObject({
+		expect(christmasBudgetCheck({ year: 2026, closed: true }, [], buyerIds, "santa", 100)).toMatchObject({
 			kind: "closed",
 		});
 	});
@@ -6429,18 +6513,121 @@ describe("Christmas (MR-491 to MR-498)", () => {
 			const today = parseIsoDate("2026-12-03");
 			const edit = { ...christmasTickRequest(first, "bought", true, today), plannedCents: 9_000 };
 			const open = { year: 2026, closed: false, gifts };
-			expect(christmasSaveCheck(open, new Set(), edit, today)).toMatchObject({
+			expect(christmasSaveCheck(open, new Set(), buyerIds, edit, today)).toMatchObject({
 				ok: true,
 				plan: { kind: "edit" },
 			});
-			expect(christmasSaveCheck(open, new Set(), { ...edit, basis: "old" }, today)).toMatchObject({
+			expect(christmasSaveCheck(open, new Set(), buyerIds, { ...edit, basis: "old" }, today)).toMatchObject({
 				kind: "stale",
 			});
-			expect(christmasSaveCheck(open, new Set(), { ...edit, id: "nope" }, today)).toMatchObject({
+			expect(christmasSaveCheck(open, new Set(), buyerIds, { ...edit, id: "nope" }, today)).toMatchObject({
 				kind: "gone",
 			});
 		},
 	);
+});
+
+describe("Retirement (MR-540 to MR-550)", () => {
+	const day = d("2026-12-03");
+	const fixture = retirementFixture;
+
+	rule("MR-540", "a month grows by a twelfth of the yearly rate, then the money goes in", () => {
+		expect(growthCents(10_000_000, 500)).toBe(41_667);
+		expect(projectBalanceCents(10_000_000, 50_000, 500, 1)).toBe(10_091_667);
+		expect(projectBalanceCents(10_000_000, 50_000, 500, 2)).toBe(10_183_716);
+		expect(projectBalanceCents(10_000_000, 50_000, 500, 0)).toBe(10_000_000);
+	});
+
+	rule("MR-541", "low and high are the rate less and plus the spread, never below zero", () => {
+		expect(scenarioRatesBp(500, 200)).toEqual({ low: 300, middle: 500, high: 700 });
+		expect(scenarioRatesBp(100, 200)).toEqual({ low: 0, middle: 100, high: 300 });
+	});
+
+	rule("MR-542", "retirement is the birth month that many years on", () => {
+		expect(retirementMonth("1978-04", 65)).toBe("2043-04");
+		expect(monthsUntilRetirement("1978-04", 65, day)).toBe(196);
+		expect(monthsUntilRetirement("1960-01", 65, day)).toBe(0);
+	});
+
+	rule("MR-543", "Social Security is a straight line between 62, 67 and 70", () => {
+		const figures = { at62Cents: 190_000, at67Cents: 270_000, at70Cents: 335_000 };
+		expect(socialSecurityMonthlyCents(figures, 65)).toBe(238_000);
+		expect(socialSecurityMonthlyCents(figures, 68)).toBe(291_667);
+		expect(socialSecurityClaimAge(58)).toBe(62);
+		expect(socialSecurityMonthlyCents(figures, socialSecurityClaimAge(58))).toBe(190_000);
+	});
+
+	rule("MR-544", "the low case is 78% of the estimate", () => {
+		expect(socialSecurityRange(238_000, 78)).toEqual({ lowCents: 185_640, highCents: 238_000 });
+	});
+
+	rule("MR-545", "a 4% year divided by 12, plus Social Security, added up for the household", () => {
+		expect(growthCents(90_000_000, 400)).toBe(300_000);
+		const page = retirementPage(fixture(), "admin");
+		expect(page.household.income).toEqual({ lowCents: 665_868, highCents: 988_854 });
+		expect(
+			retirementPage({ ...fixture(), accounts: [], estimates: [] }, "admin").household.income,
+		).toBeUndefined();
+	});
+
+	rule("MR-546", "a balance more than 35 days old asks for a new one", () => {
+		const stale = (asOf: string) => {
+			const snapshot = fixture();
+			const accounts = snapshot.accounts.map((a) => ({
+				...a,
+				balance: { asOf: d(asOf), cents: 1, source: "manual" as const },
+			}));
+			return retirementPage({ ...snapshot, accounts }, "admin").people[0]?.accounts[0]?.staleText;
+		};
+		expect(stale("2026-10-29")).toBe("");
+		expect(stale("2026-10-28")).toBe("Update this month's balance: the last one is 36 days old.");
+	});
+
+	rule("MR-547", "own money a year against the year's limit at the age on December 31", () => {
+		const limits = contributionLimitsFor(2026);
+		expect(contributionLimitCents("workplace", 46, limits)).toBe(2_450_000);
+		expect(contributionLimitCents("workplace", 50, limits)).toBe(3_250_000);
+		expect(contributionLimitCents("workplace", 62, limits)).toBe(3_575_000);
+		expect(contributionLimitCents("workplace", 64, limits)).toBe(3_250_000);
+		expect(contributionLimitCents("ira", 46, limits)).toBe(750_000);
+		expect(contributionLimitCents("ira", 50, limits)).toBe(860_000);
+		const next = contributionLimitsFor(2027);
+		expect([next.workplaceCents, next.catchUp50Cents, next.catchUp60to63Cents]).toEqual([
+			2_550_000, 850_000, 1_175_000,
+		]);
+		expect([next.iraCents, next.iraCatchUp50Cents]).toEqual([750_000, 110_000]);
+		expect(contributionLimitsFor(2030).year).toBe(2027);
+	});
+
+	rule("MR-548", "from January each person without this year's estimate is named", () => {
+		const snapshot = fixture();
+		expect(retirementReminder(snapshot)).toBeUndefined();
+		const gomezOnly = { ...snapshot, estimates: snapshot.estimates.filter((e) => e.personId === "gomez") };
+		expect(retirementReminder(gomezOnly)?.text).toContain("Morticia");
+		expect(retirementReminder({ ...snapshot, today: d("2027-01-01") })?.text).toContain("Gomez and Morticia");
+	});
+
+	rule("MR-549", "the bank fills the account whose last 4 one unclaimed bank account holds", () => {
+		const input = {
+			rows: [{ id: "ret-001", last4: "0042", bankAccountId: "" }],
+			accounts: [{ id: "b1", name: "Brokerage (0042)", balanceCents: 100 }],
+			claimed: new Set<string>(),
+			householdLast4: new Set<string>(),
+			errored: new Set<string>(),
+			today: day,
+		};
+		expect(retirementBankBalances(input)).toEqual([
+			{ id: "ret-001", bankAccountId: "b1", cents: 100, asOf: day, rebind: true },
+		]);
+		expect(retirementBankBalances({ ...input, claimed: new Set(["b1"]) })).toEqual([]);
+		expect(retirementBankBalances({ ...input, householdLast4: new Set(["0042"]) })).toEqual([]);
+	});
+
+	rule("MR-550", "the admin changes it, and a day after today is refused", () => {
+		expect(retirementPage(fixture(), "admin").canEdit).toBe(true);
+		expect(retirementPage(fixture(), "member").canEdit).toBe(false);
+		expect(retirementBalanceCheck({ cents: 1, asOf: "2026-12-04" }, day)).toMatchObject({ ok: false });
+	});
 });
 
 describe("college (MR-560 to MR-566)", () => {
@@ -8349,7 +8536,7 @@ function fail(): never {
 
 describe("What if (MR-302, MR-303)", () => {
 	const snapshot = partnerSnapshot("morticia");
-	const today = parseIsoDate(dateInZone(demoNow, snapshot.timeZone));
+	const today = d(dateInZone(demoNow, snapshot.timeZone));
 	const people = snapshot.people.map((p) => ({ id: p.id, name: p.name }));
 	const tried = (scenarios: Parameters<typeof whatIf>[1]) =>
 		whatIf({ forecast: { ...snapshot.ledger, today }, people }, scenarios);

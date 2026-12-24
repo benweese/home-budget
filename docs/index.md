@@ -39,6 +39,7 @@ these pages record the rules and why the app is built the way it is.
 - [What if](./what-if): try a raise, a job loss, a skipped bill or a new expense without saving anything, see the balance line move, and how long the money would last if income stopped.
 - [Debts](./debts): what the household owes, when each debt is paid off, the plan that clears store deals before their deadlines, and what to set aside from each paycheck.
 - [College](./college): what college may cost each kid, what the 529 savings may cover, the school years with two in college at once, and the monthly saving that would cover it.
+- [Retirement](./retirement): retirement accounts and Social Security estimates, and what they may make a month, as ranges in today's dollars.
 - [Taxes](./taxes): the year's tax forms in one list, which have arrived, where each lives, and the few numbers a photo can't carry, for H&R Block (no tax is ever worked out, and no Social Security number is kept).
 - [The Bill calendar](./bill-calendar): a month of what is due each day and what comes in, with each day's ending balance and where it stands against the cushion.
 - [Bob](./bob): the helper that explains the numbers and proposes small changes for you to confirm: how an answer is made, the tools, the chips, the validator that keeps every number from the facts, and how to add a tool.

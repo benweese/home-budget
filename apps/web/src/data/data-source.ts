@@ -99,6 +99,10 @@ import type {
 	ChristmasCloseBody,
 	ChristmasCloseResult,
 	ChristmasEntryBody,
+	ChristmasBuyerArchiveBody,
+	ChristmasBuyerArchiveResult,
+	ChristmasBuyerBody,
+	ChristmasBuyerResult,
 	ChristmasEntryRemoveBody,
 	ChristmasEntryRemoveResult,
 	ChristmasEntryResult,
@@ -143,6 +147,15 @@ import type {
 	DebtEditBody,
 	DebtPaidOffBody,
 	DebtPlanCreateBody,
+	RetirementAccountCreateBody,
+	RetirementAccountEditBody,
+	RetirementAccountRemoveBody,
+	RetirementAssumptionsBody,
+	RetirementBalanceBody,
+	RetirementEstimateBody,
+	RetirementProfileBody,
+	RetirementResponse,
+	RetirementWriteResult,
 	DebtPlanEditBody,
 	DebtPlanEndBody,
 	DebtPlanWriteResult,
@@ -721,6 +734,13 @@ export interface DataSource {
 	saveChristmasEntry(body: ChristmasEntryBody): Promise<ChristmasEntryResult>;
 	/** Removes (archives) an entry of one of those lists. */
 	removeChristmasEntry(id: string, body: ChristmasEntryRemoveBody): Promise<ChristmasEntryRemoveResult>;
+	/**
+	 * Adds a Christmas buyer or changes its name or tag (MR-580; admin only, a Member's call rejects with status 403). A refusal, a
+	 * stale page or a full list is an answer; one request id per press.
+	 */
+	saveChristmasBuyer(body: ChristmasBuyerBody): Promise<ChristmasBuyerResult>;
+	/** Removes or restores a buyer (MR-581; admin only). Nothing recorded under it changes. */
+	setChristmasBuyerRemoved(id: string, body: ChristmasBuyerArchiveBody): Promise<ChristmasBuyerArchiveResult>;
 	/** The receipts this person may see and the charges one can be attached to (both roles, MR-502 to MR-506). */
 	receipts(): Promise<ReceiptsData>;
 	/** Sends a photo or PDF: kept, then waiting to be read and checked. A repeat of one request id adds it once. */
@@ -1026,6 +1046,24 @@ export interface DataSource {
 	addDebtPlan(body: DebtPlanCreateBody): Promise<DebtPlanWriteResult>;
 	editDebtPlan(id: string, body: DebtPlanEditBody): Promise<DebtPlanWriteResult>;
 	endDebtPlan(id: string, body: DebtPlanEndBody): Promise<DebtPlanWriteResult>;
+
+	/**
+	 * The Retirement page's data (MR-540 to MR-550): everyone reads; a member's answer has no last 4. `canEdit` says whether to show the
+	 * buttons. The page works its figures out from the snapshot itself. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	retirement(): Promise<RetirementResponse>;
+	/**
+	 * The page's writes, all the admin's (a member's rejects 403). Each answers `saved`, `refused` (core's words per field), `stale` or
+	 * `gone` (none of them an error). Hand in the `requestId` of the press so a retry writes once; the same id for something else
+	 * rejects with a 409.
+	 */
+	saveRetirementProfile(personId: string, body: RetirementProfileBody): Promise<RetirementWriteResult>;
+	addRetirementAccount(body: RetirementAccountCreateBody): Promise<RetirementWriteResult>;
+	editRetirementAccount(id: string, body: RetirementAccountEditBody): Promise<RetirementWriteResult>;
+	removeRetirementAccount(id: string, body: RetirementAccountRemoveBody): Promise<RetirementWriteResult>;
+	saveRetirementBalance(id: string, body: RetirementBalanceBody): Promise<RetirementWriteResult>;
+	saveRetirementEstimate(body: RetirementEstimateBody): Promise<RetirementWriteResult>;
+	saveRetirementAssumptions(body: RetirementAssumptionsBody): Promise<RetirementWriteResult>;
 	/**
 	 * Everything the Taxes page reads (both roles, the household's one set of tax years): the snapshot core's `taxesPage` ran on, the
 	 * page for the viewer's role (`page.canEdit` says whether the buttons show), and by form id and for the year what to send back as

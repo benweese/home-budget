@@ -23,6 +23,7 @@ import { bobRoutes } from "./routes/bob.ts";
 import { bugReportRoutes } from "./routes/bug-report.ts";
 import { debtRoutes } from "./routes/debts.ts";
 import { taxRoutes } from "./routes/taxes.ts";
+import { retirementRoutes } from "./routes/retirement.ts";
 import { discordRoutes } from "./routes/discord.ts";
 import { envelopeEditorRoutes } from "./routes/envelope-editor.ts";
 import { flagRoutes } from "./routes/flags.ts";
@@ -89,6 +90,7 @@ export const api = new Hono<AppEnv>()
 	.route("/", planRoutes)
 	.route("/", debtRoutes)
 	.route("/", taxRoutes)
+	.route("/", retirementRoutes)
 	.route("/", plannedCostRoutes)
 	.route("/", christmasRoutes)
 	.route("/", collegeRoutes)

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "aec2ab51-4ffc-41a5-9735-aa2e89bb736a",
-  "prevId": "21285317-bfcb-4ddb-9f22-59dbd1078264",
+  "id": "204d809c-5a8e-4338-a7cc-ab39b65fa51c",
+  "prevId": "236e5017-af1f-4204-9e09-a76f411ac7d9",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -864,6 +864,19 @@
       },
       "indexes": {},
       "foreignKeys": {
+        "christmas_budgets_buyer_christmas_buyers_id_fk": {
+          "name": "christmas_budgets_buyer_christmas_buyers_id_fk",
+          "tableFrom": "christmas_budgets",
+          "tableTo": "christmas_buyers",
+          "columnsFrom": [
+            "buyer"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "christmas_budgets_set_by_people_id_fk": {
           "name": "christmas_budgets_set_by_people_id_fk",
           "tableFrom": "christmas_budgets",
@@ -893,10 +906,6 @@
           "name": "christmas_budgets_year",
           "value": "\"christmas_budgets\".\"year\" BETWEEN 2020 AND 2100"
         },
-        "christmas_budgets_buyer": {
-          "name": "christmas_budgets_buyer",
-          "value": "\"christmas_budgets\".\"buyer\" IN ('santa', 'family', 'fund', 'secret_santa')"
-        },
         "christmas_budgets_cents": {
           "name": "christmas_budgets_cents",
           "value": "(\"christmas_budgets\".\"cents\" IS NULL OR (typeof(\"christmas_budgets\".\"cents\") = 'integer' AND \"christmas_budgets\".\"cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"christmas_budgets\".\"cents\" BETWEEN 0 AND 100000000"
@@ -904,6 +913,100 @@
         "christmas_budgets_updated_at": {
           "name": "christmas_budgets_updated_at",
           "value": "(\"christmas_budgets\".\"updated_at\" IS NULL OR (substr(\"christmas_budgets\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_budgets\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_budgets\".\"updated_at\", 1, 10)) IS substr(\"christmas_budgets\".\"updated_at\", 1, 10)\n\t\tAND substr(\"christmas_budgets\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_budgets\".\"updated_at\", 12, 8)) IS substr(\"christmas_budgets\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"christmas_budgets\".\"updated_at\") = 20 AND substr(\"christmas_budgets\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_budgets\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"christmas_budgets\".\"updated_at\", 20, 1) = '.' AND substr(\"christmas_budgets\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_budgets\".\"updated_at\", 21, length(\"christmas_budgets\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "christmas_buyers": {
+      "name": "christmas_buyers",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tag": {
+          "name": "tag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "christmas_buyers_created_by_people_id_fk": {
+          "name": "christmas_buyers_created_by_people_id_fk",
+          "tableFrom": "christmas_buyers",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "christmas_buyers_name": {
+          "name": "christmas_buyers_name",
+          "value": "length(trim(\"christmas_buyers\".\"name\")) BETWEEN 1 AND 30"
+        },
+        "christmas_buyers_tag": {
+          "name": "christmas_buyers_tag",
+          "value": "\"christmas_buyers\".\"tag\" IS NULL OR length(\"christmas_buyers\".\"tag\") BETWEEN 1 AND 60"
+        },
+        "christmas_buyers_sort_order": {
+          "name": "christmas_buyers_sort_order",
+          "value": "typeof(\"christmas_buyers\".\"sort_order\") = 'integer' AND \"christmas_buyers\".\"sort_order\" >= 0"
+        },
+        "christmas_buyers_created_at": {
+          "name": "christmas_buyers_created_at",
+          "value": "(\"christmas_buyers\".\"created_at\" IS NULL OR (substr(\"christmas_buyers\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_buyers\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_buyers\".\"created_at\", 1, 10)) IS substr(\"christmas_buyers\".\"created_at\", 1, 10)\n\t\tAND substr(\"christmas_buyers\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_buyers\".\"created_at\", 12, 8)) IS substr(\"christmas_buyers\".\"created_at\", 12, 8)\n\t\tAND ((length(\"christmas_buyers\".\"created_at\") = 20 AND substr(\"christmas_buyers\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_buyers\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"christmas_buyers\".\"created_at\", 20, 1) = '.' AND substr(\"christmas_buyers\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_buyers\".\"created_at\", 21, length(\"christmas_buyers\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "christmas_buyers_archived_at": {
+          "name": "christmas_buyers_archived_at",
+          "value": "(\"christmas_buyers\".\"archived_at\" IS NULL OR (substr(\"christmas_buyers\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"christmas_buyers\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"christmas_buyers\".\"archived_at\", 1, 10)) IS substr(\"christmas_buyers\".\"archived_at\", 1, 10)\n\t\tAND substr(\"christmas_buyers\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"christmas_buyers\".\"archived_at\", 12, 8)) IS substr(\"christmas_buyers\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"christmas_buyers\".\"archived_at\") = 20 AND substr(\"christmas_buyers\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"christmas_buyers\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"christmas_buyers\".\"archived_at\", 20, 1) = '.' AND substr(\"christmas_buyers\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"christmas_buyers\".\"archived_at\", 21, length(\"christmas_buyers\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
         }
       }
     },
@@ -983,6 +1086,19 @@
       },
       "indexes": {},
       "foreignKeys": {
+        "christmas_cards_from_buyer_christmas_buyers_id_fk": {
+          "name": "christmas_cards_from_buyer_christmas_buyers_id_fk",
+          "tableFrom": "christmas_cards",
+          "tableTo": "christmas_buyers",
+          "columnsFrom": [
+            "from_buyer"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "christmas_cards_created_by_people_id_fk": {
           "name": "christmas_cards_created_by_people_id_fk",
           "tableFrom": "christmas_cards",
@@ -1011,10 +1127,6 @@
         "christmas_cards_address": {
           "name": "christmas_cards_address",
           "value": "\"christmas_cards\".\"address\" IS NULL OR length(trim(\"christmas_cards\".\"address\")) BETWEEN 1 AND 200"
-        },
-        "christmas_cards_from": {
-          "name": "christmas_cards_from",
-          "value": "\"christmas_cards\".\"from_buyer\" IS NULL OR \"christmas_cards\".\"from_buyer\" IN ('santa', 'family', 'fund', 'secret_santa')"
         },
         "christmas_cards_note": {
           "name": "christmas_cards_note",
@@ -1185,6 +1297,19 @@
         }
       },
       "foreignKeys": {
+        "christmas_gifts_buyer_christmas_buyers_id_fk": {
+          "name": "christmas_gifts_buyer_christmas_buyers_id_fk",
+          "tableFrom": "christmas_gifts",
+          "tableTo": "christmas_buyers",
+          "columnsFrom": [
+            "buyer"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "christmas_gifts_fund_id_envelopes_id_fk": {
           "name": "christmas_gifts_fund_id_envelopes_id_fk",
           "tableFrom": "christmas_gifts",
@@ -1259,10 +1384,6 @@
         "christmas_gifts_actual": {
           "name": "christmas_gifts_actual",
           "value": "(\"christmas_gifts\".\"actual_cents\" IS NULL OR (typeof(\"christmas_gifts\".\"actual_cents\") = 'integer' AND \"christmas_gifts\".\"actual_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND (\"christmas_gifts\".\"actual_cents\" IS NULL OR \"christmas_gifts\".\"actual_cents\" BETWEEN 1 AND 100000000)"
-        },
-        "christmas_gifts_buyer": {
-          "name": "christmas_gifts_buyer",
-          "value": "\"christmas_gifts\".\"buyer\" IS NULL OR \"christmas_gifts\".\"buyer\" IN ('santa', 'family', 'fund', 'secret_santa')"
         },
         "christmas_gifts_purchased_on": {
           "name": "christmas_gifts_purchased_on",
@@ -5459,6 +5580,574 @@
         "reminders_archived_at": {
           "name": "reminders_archived_at",
           "value": "(\"reminders\".\"archived_at\" IS NULL OR (substr(\"reminders\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"reminders\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"reminders\".\"archived_at\", 1, 10)) IS substr(\"reminders\".\"archived_at\", 1, 10)\n\t\tAND substr(\"reminders\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"reminders\".\"archived_at\", 12, 8)) IS substr(\"reminders\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"reminders\".\"archived_at\") = 20 AND substr(\"reminders\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"reminders\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"reminders\".\"archived_at\", 20, 1) = '.' AND substr(\"reminders\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"reminders\".\"archived_at\", 21, length(\"reminders\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "retirement_accounts": {
+      "name": "retirement_accounts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "own_monthly_cents": {
+          "name": "own_monthly_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "employer_monthly_cents": {
+          "name": "employer_monthly_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "last4": {
+          "name": "last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bank_account_id": {
+          "name": "bank_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "retirement_accounts_person_idx": {
+          "name": "retirement_accounts_person_idx",
+          "columns": [
+            "person_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "retirement_accounts_person_id_people_id_fk": {
+          "name": "retirement_accounts_person_id_people_id_fk",
+          "tableFrom": "retirement_accounts",
+          "tableTo": "people",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "retirement_accounts_created_by_people_id_fk": {
+          "name": "retirement_accounts_created_by_people_id_fk",
+          "tableFrom": "retirement_accounts",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "retirement_accounts_name": {
+          "name": "retirement_accounts_name",
+          "value": "length(\"retirement_accounts\".\"name\") BETWEEN 1 AND 60 AND \"retirement_accounts\".\"name\" = trim(\"retirement_accounts\".\"name\")"
+        },
+        "retirement_accounts_kind": {
+          "name": "retirement_accounts_kind",
+          "value": "\"retirement_accounts\".\"kind\" IN ('workplace', 'ira')"
+        },
+        "retirement_accounts_own": {
+          "name": "retirement_accounts_own",
+          "value": "(\"retirement_accounts\".\"own_monthly_cents\" IS NULL OR (typeof(\"retirement_accounts\".\"own_monthly_cents\") = 'integer' AND \"retirement_accounts\".\"own_monthly_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"retirement_accounts\".\"own_monthly_cents\" BETWEEN 0 AND 1000000"
+        },
+        "retirement_accounts_employer": {
+          "name": "retirement_accounts_employer",
+          "value": "(\"retirement_accounts\".\"employer_monthly_cents\" IS NULL OR (typeof(\"retirement_accounts\".\"employer_monthly_cents\") = 'integer' AND \"retirement_accounts\".\"employer_monthly_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"retirement_accounts\".\"employer_monthly_cents\" BETWEEN 0 AND 1000000 AND (\"retirement_accounts\".\"kind\" <> 'ira' OR \"retirement_accounts\".\"employer_monthly_cents\" = 0)"
+        },
+        "retirement_accounts_last4": {
+          "name": "retirement_accounts_last4",
+          "value": "(\"retirement_accounts\".\"last4\" IS NULL OR \"retirement_accounts\".\"last4\" GLOB '[0-9][0-9][0-9][0-9]')"
+        },
+        "retirement_accounts_created_at": {
+          "name": "retirement_accounts_created_at",
+          "value": "(\"retirement_accounts\".\"created_at\" IS NULL OR (substr(\"retirement_accounts\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_accounts\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_accounts\".\"created_at\", 1, 10)) IS substr(\"retirement_accounts\".\"created_at\", 1, 10)\n\t\tAND substr(\"retirement_accounts\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_accounts\".\"created_at\", 12, 8)) IS substr(\"retirement_accounts\".\"created_at\", 12, 8)\n\t\tAND ((length(\"retirement_accounts\".\"created_at\") = 20 AND substr(\"retirement_accounts\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_accounts\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"retirement_accounts\".\"created_at\", 20, 1) = '.' AND substr(\"retirement_accounts\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_accounts\".\"created_at\", 21, length(\"retirement_accounts\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"retirement_accounts\".\"created_at\" IS NOT NULL"
+        },
+        "retirement_accounts_updated_at": {
+          "name": "retirement_accounts_updated_at",
+          "value": "(\"retirement_accounts\".\"updated_at\" IS NULL OR (substr(\"retirement_accounts\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_accounts\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_accounts\".\"updated_at\", 1, 10)) IS substr(\"retirement_accounts\".\"updated_at\", 1, 10)\n\t\tAND substr(\"retirement_accounts\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_accounts\".\"updated_at\", 12, 8)) IS substr(\"retirement_accounts\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"retirement_accounts\".\"updated_at\") = 20 AND substr(\"retirement_accounts\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_accounts\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"retirement_accounts\".\"updated_at\", 20, 1) = '.' AND substr(\"retirement_accounts\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_accounts\".\"updated_at\", 21, length(\"retirement_accounts\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"retirement_accounts\".\"updated_at\" IS NOT NULL"
+        },
+        "retirement_accounts_archived_at": {
+          "name": "retirement_accounts_archived_at",
+          "value": "(\"retirement_accounts\".\"archived_at\" IS NULL OR (substr(\"retirement_accounts\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_accounts\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_accounts\".\"archived_at\", 1, 10)) IS substr(\"retirement_accounts\".\"archived_at\", 1, 10)\n\t\tAND substr(\"retirement_accounts\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_accounts\".\"archived_at\", 12, 8)) IS substr(\"retirement_accounts\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"retirement_accounts\".\"archived_at\") = 20 AND substr(\"retirement_accounts\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_accounts\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"retirement_accounts\".\"archived_at\", 20, 1) = '.' AND substr(\"retirement_accounts\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_accounts\".\"archived_at\", 21, length(\"retirement_accounts\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "retirement_assumptions": {
+      "name": "retirement_assumptions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "growth_bp": {
+          "name": "growth_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "spread_bp": {
+          "name": "spread_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "withdrawal_bp": {
+          "name": "withdrawal_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ss_low_percent": {
+          "name": "ss_low_percent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "retirement_assumptions_id": {
+          "name": "retirement_assumptions_id",
+          "value": "\"retirement_assumptions\".\"id\" = 'household'"
+        },
+        "retirement_assumptions_growth": {
+          "name": "retirement_assumptions_growth",
+          "value": "typeof(\"retirement_assumptions\".\"growth_bp\") = 'integer' AND \"retirement_assumptions\".\"growth_bp\" BETWEEN 0 AND 1200"
+        },
+        "retirement_assumptions_spread": {
+          "name": "retirement_assumptions_spread",
+          "value": "typeof(\"retirement_assumptions\".\"spread_bp\") = 'integer' AND \"retirement_assumptions\".\"spread_bp\" BETWEEN 0 AND 500"
+        },
+        "retirement_assumptions_withdrawal": {
+          "name": "retirement_assumptions_withdrawal",
+          "value": "typeof(\"retirement_assumptions\".\"withdrawal_bp\") = 'integer' AND \"retirement_assumptions\".\"withdrawal_bp\" BETWEEN 100 AND 1000"
+        },
+        "retirement_assumptions_ss_low": {
+          "name": "retirement_assumptions_ss_low",
+          "value": "typeof(\"retirement_assumptions\".\"ss_low_percent\") = 'integer' AND \"retirement_assumptions\".\"ss_low_percent\" BETWEEN 0 AND 100"
+        },
+        "retirement_assumptions_created_at": {
+          "name": "retirement_assumptions_created_at",
+          "value": "(\"retirement_assumptions\".\"created_at\" IS NULL OR (substr(\"retirement_assumptions\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_assumptions\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_assumptions\".\"created_at\", 1, 10)) IS substr(\"retirement_assumptions\".\"created_at\", 1, 10)\n\t\tAND substr(\"retirement_assumptions\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_assumptions\".\"created_at\", 12, 8)) IS substr(\"retirement_assumptions\".\"created_at\", 12, 8)\n\t\tAND ((length(\"retirement_assumptions\".\"created_at\") = 20 AND substr(\"retirement_assumptions\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_assumptions\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"retirement_assumptions\".\"created_at\", 20, 1) = '.' AND substr(\"retirement_assumptions\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_assumptions\".\"created_at\", 21, length(\"retirement_assumptions\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"retirement_assumptions\".\"created_at\" IS NOT NULL"
+        },
+        "retirement_assumptions_updated_at": {
+          "name": "retirement_assumptions_updated_at",
+          "value": "(\"retirement_assumptions\".\"updated_at\" IS NULL OR (substr(\"retirement_assumptions\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_assumptions\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_assumptions\".\"updated_at\", 1, 10)) IS substr(\"retirement_assumptions\".\"updated_at\", 1, 10)\n\t\tAND substr(\"retirement_assumptions\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_assumptions\".\"updated_at\", 12, 8)) IS substr(\"retirement_assumptions\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"retirement_assumptions\".\"updated_at\") = 20 AND substr(\"retirement_assumptions\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_assumptions\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"retirement_assumptions\".\"updated_at\", 20, 1) = '.' AND substr(\"retirement_assumptions\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_assumptions\".\"updated_at\", 21, length(\"retirement_assumptions\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"retirement_assumptions\".\"updated_at\" IS NOT NULL"
+        }
+      }
+    },
+    "retirement_balances": {
+      "name": "retirement_balances",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "as_of": {
+          "name": "as_of",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "retirement_balances_day_idx": {
+          "name": "retirement_balances_day_idx",
+          "columns": [
+            "account_id",
+            "as_of"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "retirement_balances_account_id_retirement_accounts_id_fk": {
+          "name": "retirement_balances_account_id_retirement_accounts_id_fk",
+          "tableFrom": "retirement_balances",
+          "tableTo": "retirement_accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "retirement_balances_as_of": {
+          "name": "retirement_balances_as_of",
+          "value": "(\"retirement_balances\".\"as_of\" IS NULL OR (\"retirement_balances\".\"as_of\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"retirement_balances\".\"as_of\") IS \"retirement_balances\".\"as_of\")) AND \"retirement_balances\".\"as_of\" IS NOT NULL"
+        },
+        "retirement_balances_cents": {
+          "name": "retirement_balances_cents",
+          "value": "(\"retirement_balances\".\"cents\" IS NULL OR (typeof(\"retirement_balances\".\"cents\") = 'integer' AND \"retirement_balances\".\"cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"retirement_balances\".\"cents\" BETWEEN 0 AND 1000000000"
+        },
+        "retirement_balances_source": {
+          "name": "retirement_balances_source",
+          "value": "\"retirement_balances\".\"source\" IN ('manual', 'bank')"
+        },
+        "retirement_balances_created_at": {
+          "name": "retirement_balances_created_at",
+          "value": "(\"retirement_balances\".\"created_at\" IS NULL OR (substr(\"retirement_balances\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_balances\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_balances\".\"created_at\", 1, 10)) IS substr(\"retirement_balances\".\"created_at\", 1, 10)\n\t\tAND substr(\"retirement_balances\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_balances\".\"created_at\", 12, 8)) IS substr(\"retirement_balances\".\"created_at\", 12, 8)\n\t\tAND ((length(\"retirement_balances\".\"created_at\") = 20 AND substr(\"retirement_balances\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_balances\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"retirement_balances\".\"created_at\", 20, 1) = '.' AND substr(\"retirement_balances\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_balances\".\"created_at\", 21, length(\"retirement_balances\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"retirement_balances\".\"created_at\" IS NOT NULL"
+        },
+        "retirement_balances_updated_at": {
+          "name": "retirement_balances_updated_at",
+          "value": "(\"retirement_balances\".\"updated_at\" IS NULL OR (substr(\"retirement_balances\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_balances\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_balances\".\"updated_at\", 1, 10)) IS substr(\"retirement_balances\".\"updated_at\", 1, 10)\n\t\tAND substr(\"retirement_balances\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_balances\".\"updated_at\", 12, 8)) IS substr(\"retirement_balances\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"retirement_balances\".\"updated_at\") = 20 AND substr(\"retirement_balances\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_balances\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"retirement_balances\".\"updated_at\", 20, 1) = '.' AND substr(\"retirement_balances\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_balances\".\"updated_at\", 21, length(\"retirement_balances\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"retirement_balances\".\"updated_at\" IS NOT NULL"
+        }
+      }
+    },
+    "retirement_estimates": {
+      "name": "retirement_estimates",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "entered_year": {
+          "name": "entered_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at62_cents": {
+          "name": "at62_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at67_cents": {
+          "name": "at67_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at70_cents": {
+          "name": "at70_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "retirement_estimates_year_idx": {
+          "name": "retirement_estimates_year_idx",
+          "columns": [
+            "person_id",
+            "entered_year"
+          ],
+          "isUnique": true,
+          "where": "\"retirement_estimates\".\"archived_at\" IS NULL"
+        }
+      },
+      "foreignKeys": {
+        "retirement_estimates_person_id_people_id_fk": {
+          "name": "retirement_estimates_person_id_people_id_fk",
+          "tableFrom": "retirement_estimates",
+          "tableTo": "people",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "retirement_estimates_created_by_people_id_fk": {
+          "name": "retirement_estimates_created_by_people_id_fk",
+          "tableFrom": "retirement_estimates",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "retirement_estimates_year": {
+          "name": "retirement_estimates_year",
+          "value": "typeof(\"retirement_estimates\".\"entered_year\") = 'integer' AND \"retirement_estimates\".\"entered_year\" BETWEEN 2000 AND 2200"
+        },
+        "retirement_estimates_at62": {
+          "name": "retirement_estimates_at62",
+          "value": "(\"retirement_estimates\".\"at62_cents\" IS NULL OR (typeof(\"retirement_estimates\".\"at62_cents\") = 'integer' AND \"retirement_estimates\".\"at62_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"retirement_estimates\".\"at62_cents\" BETWEEN 0 AND 2000000"
+        },
+        "retirement_estimates_at67": {
+          "name": "retirement_estimates_at67",
+          "value": "(\"retirement_estimates\".\"at67_cents\" IS NULL OR (typeof(\"retirement_estimates\".\"at67_cents\") = 'integer' AND \"retirement_estimates\".\"at67_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"retirement_estimates\".\"at67_cents\" BETWEEN \"retirement_estimates\".\"at62_cents\" AND 2000000"
+        },
+        "retirement_estimates_at70": {
+          "name": "retirement_estimates_at70",
+          "value": "(\"retirement_estimates\".\"at70_cents\" IS NULL OR (typeof(\"retirement_estimates\".\"at70_cents\") = 'integer' AND \"retirement_estimates\".\"at70_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"retirement_estimates\".\"at70_cents\" BETWEEN \"retirement_estimates\".\"at67_cents\" AND 2000000"
+        },
+        "retirement_estimates_created_at": {
+          "name": "retirement_estimates_created_at",
+          "value": "(\"retirement_estimates\".\"created_at\" IS NULL OR (substr(\"retirement_estimates\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_estimates\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_estimates\".\"created_at\", 1, 10)) IS substr(\"retirement_estimates\".\"created_at\", 1, 10)\n\t\tAND substr(\"retirement_estimates\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_estimates\".\"created_at\", 12, 8)) IS substr(\"retirement_estimates\".\"created_at\", 12, 8)\n\t\tAND ((length(\"retirement_estimates\".\"created_at\") = 20 AND substr(\"retirement_estimates\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_estimates\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"retirement_estimates\".\"created_at\", 20, 1) = '.' AND substr(\"retirement_estimates\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_estimates\".\"created_at\", 21, length(\"retirement_estimates\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"retirement_estimates\".\"created_at\" IS NOT NULL"
+        },
+        "retirement_estimates_archived_at": {
+          "name": "retirement_estimates_archived_at",
+          "value": "(\"retirement_estimates\".\"archived_at\" IS NULL OR (substr(\"retirement_estimates\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_estimates\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_estimates\".\"archived_at\", 1, 10)) IS substr(\"retirement_estimates\".\"archived_at\", 1, 10)\n\t\tAND substr(\"retirement_estimates\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_estimates\".\"archived_at\", 12, 8)) IS substr(\"retirement_estimates\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"retirement_estimates\".\"archived_at\") = 20 AND substr(\"retirement_estimates\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_estimates\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"retirement_estimates\".\"archived_at\", 20, 1) = '.' AND substr(\"retirement_estimates\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_estimates\".\"archived_at\", 21, length(\"retirement_estimates\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "retirement_profiles": {
+      "name": "retirement_profiles",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "birth_month": {
+          "name": "birth_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "target_age": {
+          "name": "target_age",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 65
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "retirement_profiles_person_id_people_id_fk": {
+          "name": "retirement_profiles_person_id_people_id_fk",
+          "tableFrom": "retirement_profiles",
+          "tableTo": "people",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "retirement_profiles_birth_month": {
+          "name": "retirement_profiles_birth_month",
+          "value": "\"retirement_profiles\".\"birth_month\" IS NULL OR (\"retirement_profiles\".\"birth_month\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND substr(\"retirement_profiles\".\"birth_month\", 6, 2) BETWEEN '01' AND '12')"
+        },
+        "retirement_profiles_target_age": {
+          "name": "retirement_profiles_target_age",
+          "value": "typeof(\"retirement_profiles\".\"target_age\") = 'integer' AND \"retirement_profiles\".\"target_age\" BETWEEN 55 AND 70"
+        },
+        "retirement_profiles_created_at": {
+          "name": "retirement_profiles_created_at",
+          "value": "(\"retirement_profiles\".\"created_at\" IS NULL OR (substr(\"retirement_profiles\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_profiles\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_profiles\".\"created_at\", 1, 10)) IS substr(\"retirement_profiles\".\"created_at\", 1, 10)\n\t\tAND substr(\"retirement_profiles\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_profiles\".\"created_at\", 12, 8)) IS substr(\"retirement_profiles\".\"created_at\", 12, 8)\n\t\tAND ((length(\"retirement_profiles\".\"created_at\") = 20 AND substr(\"retirement_profiles\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_profiles\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"retirement_profiles\".\"created_at\", 20, 1) = '.' AND substr(\"retirement_profiles\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_profiles\".\"created_at\", 21, length(\"retirement_profiles\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"retirement_profiles\".\"created_at\" IS NOT NULL"
+        },
+        "retirement_profiles_updated_at": {
+          "name": "retirement_profiles_updated_at",
+          "value": "(\"retirement_profiles\".\"updated_at\" IS NULL OR (substr(\"retirement_profiles\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"retirement_profiles\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"retirement_profiles\".\"updated_at\", 1, 10)) IS substr(\"retirement_profiles\".\"updated_at\", 1, 10)\n\t\tAND substr(\"retirement_profiles\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"retirement_profiles\".\"updated_at\", 12, 8)) IS substr(\"retirement_profiles\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"retirement_profiles\".\"updated_at\") = 20 AND substr(\"retirement_profiles\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"retirement_profiles\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"retirement_profiles\".\"updated_at\", 20, 1) = '.' AND substr(\"retirement_profiles\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"retirement_profiles\".\"updated_at\", 21, length(\"retirement_profiles\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"retirement_profiles\".\"updated_at\" IS NOT NULL"
         }
       }
     },

@@ -17,6 +17,7 @@ import {
 	ledgerAddCheck,
 	ledgerEditCheck,
 	ledgerEntryState,
+	type TagWord,
 	ledgerPrivateCheck,
 	LEDGER_UNDO_GONE,
 	LEDGER_UNDO_STALE,
@@ -173,6 +174,7 @@ import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockDebts, type MockDebts } from "./mock-debts.ts";
+import { createMockRetirement } from "./mock-retirement.ts";
 import { createMockTaxes, type MockTaxes } from "./mock-taxes.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
 import { createMockChristmas } from "./mock-christmas.ts";
@@ -516,6 +518,27 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		role,
 		start: options.christmas,
 		clock,
+		tagWords: () => {
+			const { tagVocabulary: words, ledger } = readLedger();
+			const funds = new Set(ledger.envelopes.filter((e) => e.kind === "fund").map((e) => e.id));
+			return [
+				...words.envelopes.map((e): TagWord => ({
+					tag: e.tag,
+					kind: funds.has(e.envelopeId) ? "fund" : "envelope",
+				})),
+				...words.owners.map((o): TagWord => ({ tag: o.tag, kind: "owner" })),
+				...(words.debts ?? []).map((d): TagWord => ({ tag: d.tag, kind: "debt" })),
+			];
+		},
+		// Already redacted for this person: another's Private line says nothing, its tags included.
+		ledgerLines: () => {
+			const { ledger, entryFacts } = readLedger();
+			const userNotes = new Map(entryFacts.map((f) => [f.entryId, f.userNote]));
+			return ledger.entries.map((e) => {
+				const userNote = userNotes.get(e.id);
+				return userNote === undefined ? e : { ...e, userNote };
+			});
+		},
 		fail: () => (broken ? unreachable() : undefined),
 	});
 
@@ -860,6 +883,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		fail: () => (broken ? unreachable() : undefined),
 	});
 
+	const retirementMock = createMockRetirement({
+		role,
+		start: options.retirement,
+		clock,
+		timeZone: reconcileStart.timeZone,
+		days,
+		fail: () => (broken ? unreachable() : undefined),
+	});
+
 	// The tag pickers also offer the sale events that are on or coming (MR-443), unless the list already has the word.
 	const debtsMock = createMockDebts({
 		role,
@@ -873,6 +905,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			const snapshot = readLedger();
 			return { entries: snapshot.ledger.entries, vocabulary: snapshot.tagVocabulary };
 		},
+		christmasTags: () => christmasMock.christmasTags(),
 		fail: () => (broken ? unreachable() : undefined),
 	});
 	debtTags = () => debtsMock.debtTagWords();
@@ -1412,6 +1445,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		closeChristmasYear: (body) => christmasMock.closeChristmasYear(body),
 		saveChristmasEntry: (body) => christmasMock.saveChristmasEntry(body),
 		removeChristmasEntry: (id, body) => christmasMock.removeChristmasEntry(id, body),
+		saveChristmasBuyer: (body) => christmasMock.saveChristmasBuyer(body),
+		setChristmasBuyerRemoved: (id, body) => christmasMock.setChristmasBuyerRemoved(id, body),
 		...collegeMock,
 		receipts: () => receipts.receipts(),
 		uploadReceipt: (body) => receipts.uploadReceipt(body),
@@ -1522,6 +1557,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		}),
 		...debtsMock,
 		...taxesMock,
+		...retirementMock,
 		...createMockMovements(role, options.movements, () => (broken ? unreachable() : undefined)),
 		...createMockBorrow(
 			role,

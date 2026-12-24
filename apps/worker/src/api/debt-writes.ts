@@ -200,6 +200,7 @@ async function tagProblem(db: Db, viewer: Viewer, debtId: string, tag: string): 
 		// The other debts' words are said by the check below ("Another debt already uses ..."), so they are left out of the words.
 		words: tagWordsOf({ ...household, debtTags: [] }, viewer, true),
 		otherDebtTags: others.map((d) => d.tag),
+		christmasTags: household.christmasTags,
 	});
 }
 

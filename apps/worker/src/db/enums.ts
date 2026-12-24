@@ -16,9 +16,10 @@ import type {
 	ReceiptFileType,
 } from "@home-budget/core";
 import {
-	CHRISTMAS_BUYERS,
 	COLLEGE_GOALS,
 	DEBT_KINDS,
+	RETIREMENT_ACCOUNT_KINDS,
+	RETIREMENT_BALANCE_SOURCES,
 	MOVEMENT_KINDS,
 	TAX_FORM_KINDS,
 	TAX_ITEM_STATUSES,
@@ -126,9 +127,6 @@ export { TAX_ITEM_STATUSES };
 /** What a tax year's return came to (`tax_years.result_kind`, MR-454): fixed in core, the table's CHECK spells out the same words. */
 export { TAX_RESULT_KINDS };
 
-/** Who buys a Christmas gift (`christmas_gifts.buyer`, `christmas_budgets.buyer`, MR-491): fixed in core, the tables' CHECKs spell out the same words. */
-export { CHRISTMAS_BUYERS };
-
 /** A kid's college goal (`college_kids.goal`, MR-560): fixed in core, the table's CHECK spells out the same words. */
 export { COLLEGE_GOALS };
 
@@ -140,3 +138,6 @@ export const RECEIPT_FILE_TYPES = [
 	"image/png",
 	"application/pdf",
 ] as const satisfies readonly ReceiptFileType[];
+
+/** What a retirement account is, and where a balance of it came from (MR-546, MR-547): fixed in core, the CHECKs spell out the same words. */
+export { RETIREMENT_ACCOUNT_KINDS, RETIREMENT_BALANCE_SOURCES };
