@@ -16,7 +16,7 @@ tiles. The owner picked the hubs.
   **Reports**, Ask Bob, then the Account link at the foot.
 - A hub is a page (`/bills`, `/goals`, `/reports`) listing its pages: one native link and one plain line each, drawn like the
   Account page's lists. Bills and dates holds Bill calendar, Reminders, Planned costs and Receipts. Goals holds Savings plans,
-  Christmas, Debts and Retirement. Reports holds Monthly recap, Year in review, Spending breakdown, What if and Taxes (wide screens only).
+  Christmas, Debts, Retirement and College. Reports holds Monthly recap, Year in review, Spending breakdown, What if and Taxes (wide screens only).
   Every page keeps its address.
 - Monthly recap, Year in review and Spending breakdown move from the Account page to Reports, and Retirement moves from the
   admin's Account page to Goals, where both people see it (a Member reads it, only the admin changes it).
@@ -25,7 +25,7 @@ tiles. The owner picked the hubs.
 - A hub's entry carries the counts of the pages inside it (what is due, on Bills and dates) and is marked
   `aria-current="true"` while you are on one of them.
 - On a phone the third tab of the bottom bar is **Goals** in place of Savings plans ([ADR 0033](./0033-phone-bottom-tab-bar)),
-  marked as the current section on Savings plans, Christmas, Debts and Retirement.
+  marked as the current section on Savings plans, Christmas, Debts, Retirement and College.
 
 ## Consequences
 

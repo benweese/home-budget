@@ -70,6 +70,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/christmas",
 		"/debts",
 		"/retirement",
+		"/college",
 		"/recap",
 		"/year-review",
 		"/breakdown",
@@ -133,7 +134,7 @@ test("each hub holds its pages in order, each with a name and one plain line, an
 	]);
 	const rows = (hub: "bills" | "goals" | "reports") => hubLinks(routes, hub).map((l) => l.path);
 	expect(rows("bills")).toEqual(["/bill-calendar", "/reminders", "/planned-costs", "/receipts"]);
-	expect(rows("goals")).toEqual(["/plans", "/christmas", "/debts", "/retirement"]);
+	expect(rows("goals")).toEqual(["/plans", "/christmas", "/debts", "/retirement", "/college"]);
 	expect(rows("reports")).toEqual(["/recap", "/year-review", "/breakdown", "/what-if", "/taxes"]);
 	for (const route of routes.filter((r) => ["bills", "goals", "reports"].includes(r.home ?? ""))) {
 		expect(route.audience, route.path).toBeUndefined();

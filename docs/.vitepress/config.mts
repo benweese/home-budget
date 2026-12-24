@@ -73,6 +73,7 @@ export default defineConfig({
 					{ text: "Receipts", link: "/receipts" },
 					{ text: "What if", link: "/what-if" },
 					{ text: "Debts", link: "/debts" },
+					{ text: "College", link: "/college" },
 					{ text: "Retirement", link: "/retirement" },
 					{ text: "Taxes", link: "/taxes" },
 					{ text: "The Bill calendar", link: "/bill-calendar" },

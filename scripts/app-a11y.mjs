@@ -2238,6 +2238,90 @@ interactions.push(
 	},
 );
 
+// College (/college): the admin's page (two kids in college at once), the Member's read-only one, a kid in college now and one finished, no kids
+// yet, the add form and every mistake on its field, a kid added, a kid changed, Remove asking first, a kid removed and the assumptions.
+const COLLEGE = "college?as=admin";
+const onCollege =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { name: "Kids", exact: true, level: 2 }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const fillCollegeKid = async (page) => {
+	await page.getByLabel("Name", { exact: true }).fill("Kid D");
+	await page.getByLabel("Birth month").selectOption({ label: "April" });
+	await page.getByLabel("Birth year").fill("2015");
+	await page.getByLabel("529 balance").fill("1000");
+};
+interactions.push(
+	{
+		name: "college: the Member's page, read only",
+		path: "college?as=member",
+		forced: true,
+		run: onCollege((p) => p.getByText("The admin can change them.").waitFor({ timeout: 5_000 })),
+	},
+	{
+		name: "college: two kids in college at once",
+		path: COLLEGE,
+		forced: true,
+		run: onCollege((p) => p.getByText("Two kids are in college at once").waitFor({ timeout: 5_000 })),
+	},
+	{
+		name: "college: in college now and finished",
+		path: "college?as=admin&college=edges",
+		run: onCollege((p) => p.getByText("College finished").first().waitFor({ timeout: 5_000 })),
+	},
+	{
+		name: "college: Add a kid open",
+		path: COLLEGE,
+		forced: true,
+		run: onCollege(press("Add a kid"), (p) =>
+			p.getByRole("heading", { name: "Add a kid", level: 2 }).waitFor(),
+		),
+	},
+	{
+		name: "college: every mistake on its field",
+		path: COLLEGE,
+		forced: true,
+		run: onCollege(press("Add a kid"), press("Save"), (p) =>
+			p.getByText("Type a name.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "college: a kid added",
+		path: "college?as=admin&college=empty",
+		run: onCollege(press("Add a kid"), fillCollegeKid, press("Save"), (p) =>
+			p.getByRole("heading", { name: "Kid D" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "college: Change a kid",
+		path: COLLEGE,
+		run: onCollege(press("Change Kid A"), (p) => p.getByRole("heading", { name: "Change Kid A" }).waitFor()),
+	},
+	{
+		name: "college: Remove asks first",
+		path: COLLEGE,
+		forced: true,
+		run: onCollege(press("Remove Kid C"), (p) => p.getByText("Remove Kid C?").waitFor()),
+	},
+	{
+		name: "college: a kid removed",
+		path: COLLEGE,
+		run: onCollege(press("Remove Kid C"), press("Yes, remove Kid C"), (p) =>
+			p.getByText("Removed Kid C.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "college: the assumptions form",
+		path: COLLEGE,
+		forced: true,
+		run: onCollege(press("Change assumptions"), (p) =>
+			p.getByRole("heading", { name: "Change assumptions", level: 2 }).waitFor(),
+		),
+	},
+);
+
 // Retirement (/retirement): the Member's read-only view, the admin's with its buttons, a slider moved, the January reminder, over a
 // contribution limit, nothing yet, each kind of form, a mistake on its field and Remove asking first.
 const RETIREMENT = "retirement?as=admin";
@@ -4487,6 +4571,13 @@ const result = await runA11yChecks({
 				"debts?as=admin&debts=empty",
 				"debts?as=admin&mock=loading",
 				"debts?as=admin&mock=error",
+				"college?as=admin",
+				"college?as=member",
+				"college?as=admin&college=empty",
+				"college?as=admin&college=edges",
+				"college?as=admin&mock=loading",
+				"college?as=admin&mock=error",
+				"college",
 				"retirement?as=admin",
 				"retirement?as=member",
 				"retirement?as=admin&retirement=empty",

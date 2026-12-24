@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	COLLEGE_DEFAULTS,
 	cleanupWizardSnapshot,
 	buildMonthlyRecap,
 	buildYearReview,
@@ -56,6 +57,13 @@ import {
 	tagsSnapshotSchema,
 	plannedCostsDataSchema,
 	christmasDataSchema,
+	collegeAssumptionsBodySchema,
+	collegeAssumptionsResultSchema,
+	collegeKidCreateBodySchema,
+	collegeKidEditBodySchema,
+	collegeKidRemoveBodySchema,
+	collegeKidResultSchema,
+	collegeResponseSchema,
 	christmasSaveBodySchema,
 	christmasSaveResultSchema,
 	christmasRemoveBodySchema,
@@ -200,6 +208,8 @@ import {
 	cleanupWizardRead,
 	plannedCostFixtures,
 	christmasFixtures,
+	collegeScenario,
+	COLLEGE_SCENARIOS,
 	receiptChargeFixtures,
 	receiptFixtures,
 	reminderFixtures,
@@ -2238,5 +2248,89 @@ describe("the retirement wire", () => {
 		]) {
 			expect(retirementWriteResultSchema.parse(answer)).toEqual(answer);
 		}
+	});
+});
+
+describe("college on the wire (MR-560 to MR-566)", () => {
+	const kid = {
+		name: "Kid D",
+		birthYear: 2015,
+		birthMonth: 4,
+		goal: "undecided",
+		startYear: 2033,
+		balanceCents: 0,
+		balanceAsOf: "2026-12-03",
+		monthlyCents: 1_000,
+		yearCostCents: 100_000,
+	};
+
+	it("the read survives JSON, with and without the optional figures", () => {
+		for (const scenario of COLLEGE_SCENARIOS) {
+			const response = {
+				snapshot: collegeScenario(scenario),
+				canEdit: true,
+				meta: { "college-001": { basis: "v1" } },
+				assumptionsBasis: "none",
+			};
+			expect(collegeResponseSchema.parse(overTheWire(response))).toEqual(response);
+		}
+		expect(collegeResponseSchema.safeParse({ canEdit: true }).success).toBe(false);
+	});
+
+	it("the four writes survive JSON, and an unknown field or a fraction of a cent is refused", () => {
+		const requestId = "req-1";
+		const bodies = [
+			[collegeKidCreateBodySchema, { requestId, kid }],
+			[collegeKidEditBodySchema, { requestId, basis: "v1", kid }],
+			[collegeKidRemoveBodySchema, { requestId, basis: "v1" }],
+			[
+				collegeAssumptionsBodySchema,
+				{
+					requestId,
+					basis: "none",
+					assumptions: { growthBp: 500, costIncreaseBp: 300, fourYearCents: 100, twoYearCents: 100 },
+				},
+			],
+		] as const;
+		for (const [schema, body] of bodies) {
+			expect(schema.parse(overTheWire(body))).toEqual(body);
+			expect(schema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+			expect(schema.safeParse({ ...body, requestId: "x".repeat(55) }).success).toBe(false);
+		}
+		// A price year is the server's to set, so a write can't send one.
+		expect(
+			collegeAssumptionsBodySchema.safeParse({ ...bodies[3][1], assumptions: COLLEGE_DEFAULTS }).success,
+		).toBe(false);
+		for (const change of [
+			{ balanceCents: 1.5 },
+			{ balanceCents: 1_000_000_001 },
+			{ yearCostPriceYear: 2026 },
+			{ birthDay: 3 },
+			{ name: "x".repeat(201) },
+		]) {
+			expect(collegeKidCreateBodySchema.safeParse({ requestId, kid: { ...kid, ...change } }).success).toBe(
+				false,
+			);
+		}
+	});
+
+	it("each answer survives JSON", () => {
+		const kidAnswers = [
+			{ result: "saved", kidId: "college-1", message: "Saved." },
+			{ result: "refused", message: "No.", errors: { name: "Type a name." }, first: "name" },
+			{ result: "refused", message: "The list is full.", errors: {}, first: null },
+			{ result: "stale", message: "Old." },
+			{ result: "gone", message: "Gone." },
+		];
+		for (const answer of kidAnswers)
+			expect(collegeKidResultSchema.parse(overTheWire(answer))).toEqual(answer);
+		const answers = [
+			{ result: "saved", message: "Saved." },
+			{ result: "refused", message: "No.", errors: { growth: "Too high." }, first: "growth" },
+			{ result: "stale", message: "Old." },
+		];
+		for (const answer of answers)
+			expect(collegeAssumptionsResultSchema.parse(overTheWire(answer))).toEqual(answer);
+		expect(collegeKidResultSchema.safeParse({ result: "other" }).success).toBe(false);
 	});
 });
