@@ -73,6 +73,7 @@ export default defineConfig({
 					{ text: "Receipts", link: "/receipts" },
 					{ text: "What if", link: "/what-if" },
 					{ text: "Debts", link: "/debts" },
+					{ text: "Retirement", link: "/retirement" },
 					{ text: "Taxes", link: "/taxes" },
 					{ text: "The Bill calendar", link: "/bill-calendar" },
 					{ text: "Report a problem", link: "/report-a-problem" },
@@ -149,6 +150,10 @@ export default defineConfig({
 					},
 					{ text: "0038 Debts and the payoff plan", link: "/adr/0038-debts-and-the-payoff-plan-in-core" },
 					{ text: "0050 Forwarded bills by email", link: "/adr/0050-forwarded-bills-by-email" },
+					{
+						text: "0051 Retirement: ranges in today's dollars",
+						link: "/adr/0051-retirement-ranges-in-todays-dollars",
+					},
 				],
 			},
 		],

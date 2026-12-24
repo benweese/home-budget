@@ -391,6 +391,11 @@ describe("no delete path", () => {
 		"tax_items",
 		"planned_costs",
 		"christmas_buyers",
+		"retirement_profiles",
+		"retirement_accounts",
+		"retirement_balances",
+		"retirement_estimates",
+		"retirement_assumptions",
 	];
 
 	test.each(protectedTables)("%s refuses DELETE", async (table) => {

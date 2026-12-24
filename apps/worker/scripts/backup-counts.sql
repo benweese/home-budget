@@ -46,3 +46,8 @@ SELECT 'debts' AS table_name, count(*) AS row_count FROM debts;
 SELECT 'tax_years' AS table_name, count(*) AS row_count FROM tax_years;
 SELECT 'tax_items' AS table_name, count(*) AS row_count FROM tax_items;
 SELECT 'receipts' AS table_name, count(*) AS row_count FROM receipts;
+SELECT 'retirement_profiles' AS table_name, count(*) AS row_count FROM retirement_profiles;
+SELECT 'retirement_accounts' AS table_name, count(*) AS row_count FROM retirement_accounts;
+SELECT 'retirement_balances' AS table_name, count(*) AS row_count FROM retirement_balances;
+SELECT 'retirement_estimates' AS table_name, count(*) AS row_count FROM retirement_estimates;
+SELECT 'retirement_assumptions' AS table_name, count(*) AS row_count FROM retirement_assumptions;

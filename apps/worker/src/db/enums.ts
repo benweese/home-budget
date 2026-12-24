@@ -17,6 +17,8 @@ import type {
 } from "@home-budget/core";
 import {
 	DEBT_KINDS,
+	RETIREMENT_ACCOUNT_KINDS,
+	RETIREMENT_BALANCE_SOURCES,
 	MOVEMENT_KINDS,
 	TAX_FORM_KINDS,
 	TAX_ITEM_STATUSES,
@@ -132,3 +134,6 @@ export const RECEIPT_FILE_TYPES = [
 	"image/png",
 	"application/pdf",
 ] as const satisfies readonly ReceiptFileType[];
+
+/** What a retirement account is, and where a balance of it came from (MR-546, MR-547): fixed in core, the CHECKs spell out the same words. */
+export { RETIREMENT_ACCOUNT_KINDS, RETIREMENT_BALANCE_SOURCES };

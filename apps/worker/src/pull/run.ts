@@ -31,6 +31,7 @@ import { loadAccess } from "../simplefin/access.ts";
 import { BANK_FAILURE_WORDS, fetchBank, type BankAccount, type Fetch } from "../simplefin/client.ts";
 import { matchAccounts, type AccountMatch } from "./accounts.ts";
 import { savePull, type HealthUpdate, type PullLogLine, type RunOutcome, type RunRecord } from "./persist.ts";
+import { pullRetirementBalances } from "./retirement.ts";
 
 /** A pull that did not work. `code` is a short fixed word (never bank text); the message is a plain sentence. */
 export class PullError extends Error {
@@ -58,6 +59,9 @@ export const NOT_CONNECTED_LINE = "SimpleFIN isn't connected yet: no pull.";
 
 const SAVE_FAILED = "The pull couldn't be saved, so nothing changed.";
 const RECONCILE_FAILED = "The pull couldn't be worked out from the bank's answer, so nothing changed.";
+
+/** Said after the pull's own line when the retirement step failed: the pull itself was saved. */
+export const RETIREMENT_NOT_UPDATED = " Retirement balances weren't updated.";
 
 const NO_COUNTS = { matched: 0, amountDiffers: 0, missing: 0, extra: 0, pending: 0 } as const;
 
@@ -287,9 +291,24 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			mode === "live"
 				? `Pulled the bank (live): ${String(c.matched)} matched, ${String(saved.added)} added, ${String(saved.changed)} changed, ${String(c.pending)} pending.`
 				: `Pulled the bank (dry-run, nothing written): ${String(c.matched)} matched, ${String(c.missing)} would be added, ${String(touched.size)} would change.`;
+		// The pull is saved. Retirement balances come after, on their own: a failure here is said in words and changes nothing else.
+		let retirement = "";
+		if (mode === "live") {
+			try {
+				await pullRetirementBalances(db, {
+					accounts: bank.accounts,
+					claimed: new Set(matches.flatMap((m) => (m.bank === undefined ? [] : [m.bank.id]))),
+					errored: new Set(bank.errors.flatMap((e) => (e.accountId === undefined ? [] : [e.accountId]))),
+					today,
+					at,
+				});
+			} catch {
+				retirement = RETIREMENT_NOT_UPDATED;
+			}
+		}
 		return result.skipped.length > 0
-			? `${done} ${String(result.skipped.length)} change(s) refused by the entry rules.`
-			: done;
+			? `${done} ${String(result.skipped.length)} change(s) refused by the entry rules.${retirement}`
+			: `${done}${retirement}`;
 	} catch (error) {
 		// Anything that goes wrong after the bank answered (the rules, or a database that refuses the batch, which rolls back
 		// whole) is still saved as a failed run, so the Reconcile page and the health row say so; then it is thrown.

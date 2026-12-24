@@ -78,6 +78,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/money-movements",
 		"/account",
 		"/settings",
+		"/retirement",
 		"/year-review",
 		"/recap",
 		"/breakdown",
@@ -95,6 +96,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/setup",
 		"/money-movements",
 		"/settings",
+		"/retirement",
 		"/year-review",
 		"/recap",
 		"/breakdown",
@@ -151,6 +153,7 @@ test("every row on the Account page has a name and one plain line, the editors a
 		["/setup", "Manage"],
 		["/money-movements", "Manage"],
 		["/settings", "Settings and help"],
+		["/retirement", "Settings and help"],
 		["/year-review", "Settings and help"],
 		["/recap", "Settings and help"],
 		["/breakdown", "Settings and help"],
@@ -226,7 +229,7 @@ test("Envelopes is in the menu for both roles, on a phone and on a wide screen",
 	expect(envelopes?.desktopOnly).toBeUndefined();
 });
 
-test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Household setup, Money movements and Settings, and every one of them fits a phone (Taxes, for everyone, is the one that doesn't)", () => {
+test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Household setup, Money movements, Settings and Retirement, and every one of them fits a phone (Taxes, for everyone, is the one that doesn't)", () => {
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
@@ -237,6 +240,7 @@ test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Hous
 		["/setup", "admin"],
 		["/money-movements", "admin"],
 		["/settings", "admin"],
+		["/retirement", "admin"],
 	]);
 	// Taxes is the one wide-screen page (a phone shows its "desktop only" card, and the Menu leaves it out).
 	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual(["/taxes"]);

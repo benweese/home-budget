@@ -58,6 +58,7 @@ import { LineNoteContext } from "./pages/ledger/LineNote.tsx";
 import { galleryLineNoteStates } from "./gallery-line-note.ts";
 import { billCalendarStates } from "./gallery-bill-calendar.tsx";
 import { debtsStates } from "./gallery-debts.tsx";
+import { retirementStates } from "./gallery-retirement.tsx";
 import { taxesStates } from "./gallery-taxes.tsx";
 import { christmasStates } from "./gallery-christmas.tsx";
 import { plannedStates } from "./gallery-planned.tsx";
@@ -2420,6 +2421,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						link, an unread Recurring items list, changing a debt and a save on its way.
 					</p>
 					{debtsStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-retirement") && (
+				<section class="gallery-section" aria-labelledby="g-retirement">
+					<h2 id="g-retirement">Retirement page states</h2>
+					<p>
+						Loading, an error with Try again, nothing entered (the admin and a Member), both people filled in,
+						a Member's read-only view, a slider moved, the January reminder, over a contribution limit with
+						stale balances, missing figures, Remove asking first, a write on its way, every notice, figures
+						that may be out of date, and the forms: a birth month, a new account, every field wrong, changing
+						an IRA, this month's balance, Social Security estimates and the assumptions.
+					</p>
+					{retirementStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

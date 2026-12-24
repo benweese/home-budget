@@ -337,6 +337,13 @@
       "when": 1798091647626,
       "tag": "0062_christmas_buyers",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1798131039527,
+      "tag": "0063_retirement",
+      "breakpoints": true
     }
   ]
 }

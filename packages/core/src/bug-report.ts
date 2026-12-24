@@ -149,6 +149,7 @@ export const REPORT_PAGES = [
 	"christmas",
 	"debts",
 	"taxes",
+	"retirement",
 	"planned-costs",
 	"reminders",
 	"receipts",
