@@ -15,6 +15,8 @@ import {
 	PAYCHECK_FLAGS,
 	RECURRING_KINDS,
 	RECURRING_SUBKINDS,
+	RETIREMENT_ACCOUNT_KINDS,
+	RETIREMENT_BALANCE_SOURCES,
 	ROLES,
 	RUN_MODES,
 	RUN_OUTCOMES,
@@ -85,6 +87,8 @@ describe("the migrations", () => {
 			["bob_asks", "channel", BOB_CHANNELS],
 			["bob_asks", "kind", BOB_ASK_KINDS],
 			["flag_dismissals", "kind", FLAG_DISMISSAL_KINDS],
+			["retirement_accounts", "kind", RETIREMENT_ACCOUNT_KINDS],
+			["retirement_balances", "source", RETIREMENT_BALANCE_SOURCES],
 		];
 		for (const [table, column, values] of checks) {
 			const list = values.map((v) => `'${v}'`).join(", ");
@@ -146,6 +150,11 @@ describe("the migrations", () => {
 			"christmas_people",
 			"christmas_cards",
 			"christmas_plans",
+			"retirement_profiles",
+			"retirement_accounts",
+			"retirement_balances",
+			"retirement_estimates",
+			"retirement_assumptions",
 		];
 		const expected = [
 			...history.map((n) => `${n}_no_delete`),
@@ -201,8 +210,12 @@ describe("the migrations", () => {
 			"christmas_people_closed_update",
 			"christmas_plans_closed_insert",
 			"christmas_plans_closed_update",
+			"retirement_accounts_created_fixed",
+			"retirement_accounts_archived_once",
+			"retirement_estimates_values_fixed",
+			"retirement_estimates_archived_once",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(41);
+		expect(history).toHaveLength(46);
 	});
 });

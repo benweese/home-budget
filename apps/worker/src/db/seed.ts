@@ -29,6 +29,7 @@ import {
 	pullLog as mockPullLog,
 	reconcileRuns as mockRuns,
 	recurring as mockRecurring,
+	retirementFixture,
 	rollStates,
 	SEEDED_AT,
 	settings as mockSettings,
@@ -76,6 +77,11 @@ export interface SeedRows {
 	readonly debts: Insert<typeof t.debts>[];
 	readonly taxYears: Insert<typeof t.taxYears>[];
 	readonly taxItems: Insert<typeof t.taxItems>[];
+	readonly retirementProfiles: Insert<typeof t.retirementProfiles>[];
+	readonly retirementAccounts: Insert<typeof t.retirementAccounts>[];
+	readonly retirementBalances: Insert<typeof t.retirementBalances>[];
+	readonly retirementEstimates: Insert<typeof t.retirementEstimates>[];
+	readonly retirementAssumptions: Insert<typeof t.retirementAssumptions>[];
 }
 
 /** The day the seeded settings take effect (Settings are effective-dated). */
@@ -290,6 +296,67 @@ export function addamsSeedRows(): SeedRows {
 			createdAt: `2026-12-01T15:${String(i % 60).padStart(2, "0")}:00.000Z`,
 			updatedAt: `2026-12-01T15:${String(i % 60).padStart(2, "0")}:00.000Z`,
 		})),
+		...retirementRows(),
+	};
+}
+
+/** The demo household's retirement savings (the Addams, made up), as rows. */
+function retirementRows(): Pick<
+	SeedRows,
+	| "retirementProfiles"
+	| "retirementAccounts"
+	| "retirementBalances"
+	| "retirementEstimates"
+	| "retirementAssumptions"
+> {
+	const fixture = retirementFixture();
+	const at = "2026-12-01T16:00:00.000Z";
+	return {
+		retirementProfiles: fixture.people.map((person) => ({
+			personId: person.id,
+			birthMonth: person.birthMonth ?? null,
+			targetAge: person.targetAge,
+			createdAt: at,
+			updatedAt: at,
+		})),
+		retirementAccounts: fixture.accounts.map((account) => ({
+			id: account.id,
+			personId: account.personId,
+			name: account.name,
+			kind: account.kind,
+			ownMonthlyCents: account.ownMonthlyCents,
+			employerMonthlyCents: account.employerMonthlyCents,
+			last4: account.last4 ?? null,
+			createdBy: "gomez",
+			createdAt: at,
+			updatedAt: at,
+		})),
+		retirementBalances: fixture.accounts.flatMap((account) =>
+			account.balance === undefined
+				? []
+				: [
+						{
+							id: `${account.id}-bal`,
+							accountId: account.id,
+							asOf: account.balance.asOf,
+							cents: account.balance.cents,
+							source: account.balance.source,
+							createdAt: at,
+							updatedAt: at,
+						},
+					],
+		),
+		retirementEstimates: fixture.estimates.map((estimate) => ({
+			id: `ret-est-${estimate.personId}`,
+			personId: estimate.personId,
+			enteredYear: estimate.enteredYear,
+			at62Cents: estimate.at62Cents,
+			at67Cents: estimate.at67Cents,
+			at70Cents: estimate.at70Cents,
+			createdBy: "gomez",
+			createdAt: at,
+		})),
+		retirementAssumptions: [{ id: "household", ...fixture.assumptions, createdAt: at, updatedAt: at }],
 	};
 }
 
@@ -346,6 +413,11 @@ export function seedTables(rows: SeedRows = addamsSeedRows()): SeedTable[] {
 		seedTable(t.debts, rows.debts),
 		seedTable(t.taxYears, rows.taxYears),
 		seedTable(t.taxItems, rows.taxItems),
+		seedTable(t.retirementProfiles, rows.retirementProfiles),
+		seedTable(t.retirementAccounts, rows.retirementAccounts),
+		seedTable(t.retirementBalances, rows.retirementBalances),
+		seedTable(t.retirementEstimates, rows.retirementEstimates),
+		seedTable(t.retirementAssumptions, rows.retirementAssumptions),
 	];
 }
 

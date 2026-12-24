@@ -48,6 +48,8 @@ import {
 	TAX_RESULT_KINDS,
 	RECEIPT_STATUSES,
 	RECEIPT_FILE_TYPES,
+	RETIREMENT_ACCOUNT_KINDS,
+	RETIREMENT_BALANCE_SOURCES,
 } from "./enums.ts";
 import type {
 	ActorKind,
@@ -1796,6 +1798,191 @@ export const receipts = sqliteTable(
 	],
 );
 
+// ---------------------------------------------------------------------------------------------------------------
+// Retirement (MR-540 to MR-550, ADR 0051). Balances, birth months and estimates are private household data: D1 only.
+
+/** A person's birth month (never the day) and the age they mean to retire at. No row = neither entered. */
+export const retirementProfiles = sqliteTable(
+	"retirement_profiles",
+	{
+		personId: text("person_id")
+			.primaryKey()
+			.references(() => people.id),
+		birthMonth: text("birth_month"),
+		targetAge: integer("target_age").notNull().default(65),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check(
+			"retirement_profiles_birth_month",
+			sql`${t.birthMonth} IS NULL OR (${t.birthMonth} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND substr(${t.birthMonth}, 6, 2) BETWEEN '01' AND '12')`,
+		),
+		check(
+			"retirement_profiles_target_age",
+			sql`typeof(${t.targetAge}) = 'integer' AND ${t.targetAge} BETWEEN 55 AND 70`,
+		),
+		check("retirement_profiles_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("retirement_profiles_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+	],
+);
+
+/** A 401(k), 403(b) or IRA. Removing one archives it; its balances stay. */
+export const retirementAccounts = sqliteTable(
+	"retirement_accounts",
+	{
+		id: text("id").primaryKey(),
+		personId: text("person_id")
+			.notNull()
+			.references(() => people.id),
+		name: text("name").notNull(),
+		kind: text("kind").$type<(typeof RETIREMENT_ACCOUNT_KINDS)[number]>().notNull(),
+		ownMonthlyCents: integer("own_monthly_cents").notNull().default(0),
+		employerMonthlyCents: integer("employer_monthly_cents").notNull().default(0),
+		/** The last 4 digits the bank's name for it holds, for the pull (MR-549). */
+		last4: text("last4"),
+		/** The bank account the pull last filled it from; "" for none. */
+		bankAccountId: text("bank_account_id").notNull().default(""),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check(
+			"retirement_accounts_name",
+			sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`,
+		),
+		check("retirement_accounts_kind", oneOf(t.kind, RETIREMENT_ACCOUNT_KINDS)),
+		check(
+			"retirement_accounts_own",
+			sql`${wholeCents(t.ownMonthlyCents)} AND ${t.ownMonthlyCents} BETWEEN 0 AND 1000000`,
+		),
+		check(
+			"retirement_accounts_employer",
+			sql`${wholeCents(t.employerMonthlyCents)} AND ${t.employerMonthlyCents} BETWEEN 0 AND 1000000 AND (${t.kind} <> 'ira' OR ${t.employerMonthlyCents} = 0)`,
+		),
+		check("retirement_accounts_last4", fourDigits(t.last4)),
+		check("retirement_accounts_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("retirement_accounts_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+		check("retirement_accounts_archived_at", isoTimestamp(t.archivedAt)),
+		index("retirement_accounts_person_idx").on(t.personId),
+	],
+);
+
+/** What an account held on a day, typed or from the bank. One a day; a second write that day replaces the figure. */
+export const retirementBalances = sqliteTable(
+	"retirement_balances",
+	{
+		id: text("id").primaryKey(),
+		accountId: text("account_id")
+			.notNull()
+			.references(() => retirementAccounts.id),
+		asOf: text("as_of").notNull(),
+		cents: integer("cents").notNull(),
+		source: text("source").$type<(typeof RETIREMENT_BALANCE_SOURCES)[number]>().notNull(),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check("retirement_balances_as_of", sql`${isoDate(t.asOf)} AND ${t.asOf} IS NOT NULL`),
+		check("retirement_balances_cents", sql`${wholeCents(t.cents)} AND ${t.cents} BETWEEN 0 AND 1000000000`),
+		check("retirement_balances_source", oneOf(t.source, RETIREMENT_BALANCE_SOURCES)),
+		check("retirement_balances_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("retirement_balances_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+		uniqueIndex("retirement_balances_day_idx").on(t.accountId, t.asOf),
+	],
+);
+
+/** A year's Social Security estimate for a person. Entering it again archives the old row, so what was typed stays. */
+export const retirementEstimates = sqliteTable(
+	"retirement_estimates",
+	{
+		id: text("id").primaryKey(),
+		personId: text("person_id")
+			.notNull()
+			.references(() => people.id),
+		enteredYear: integer("entered_year").notNull(),
+		at62Cents: integer("at62_cents").notNull(),
+		at67Cents: integer("at67_cents").notNull(),
+		at70Cents: integer("at70_cents").notNull(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check(
+			"retirement_estimates_year",
+			sql`typeof(${t.enteredYear}) = 'integer' AND ${t.enteredYear} BETWEEN 2000 AND 2200`,
+		),
+		check(
+			"retirement_estimates_at62",
+			sql`${wholeCents(t.at62Cents)} AND ${t.at62Cents} BETWEEN 0 AND 2000000`,
+		),
+		check(
+			"retirement_estimates_at67",
+			sql`${wholeCents(t.at67Cents)} AND ${t.at67Cents} BETWEEN ${t.at62Cents} AND 2000000`,
+		),
+		check(
+			"retirement_estimates_at70",
+			sql`${wholeCents(t.at70Cents)} AND ${t.at70Cents} BETWEEN ${t.at67Cents} AND 2000000`,
+		),
+		check(
+			"retirement_estimates_created_at",
+			sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`,
+		),
+		check("retirement_estimates_archived_at", isoTimestamp(t.archivedAt)),
+		uniqueIndex("retirement_estimates_year_idx")
+			.on(t.personId, t.enteredYear)
+			.where(sql`${t.archivedAt} IS NULL`),
+	],
+);
+
+/** The household's projection assumptions: one row. No row = the defaults in core. */
+export const retirementAssumptions = sqliteTable(
+	"retirement_assumptions",
+	{
+		id: text("id").primaryKey(),
+		growthBp: integer("growth_bp").notNull(),
+		spreadBp: integer("spread_bp").notNull(),
+		withdrawalBp: integer("withdrawal_bp").notNull(),
+		ssLowPercent: integer("ss_low_percent").notNull(),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check("retirement_assumptions_id", sql`${t.id} = 'household'`),
+		check(
+			"retirement_assumptions_growth",
+			sql`typeof(${t.growthBp}) = 'integer' AND ${t.growthBp} BETWEEN 0 AND 1200`,
+		),
+		check(
+			"retirement_assumptions_spread",
+			sql`typeof(${t.spreadBp}) = 'integer' AND ${t.spreadBp} BETWEEN 0 AND 500`,
+		),
+		check(
+			"retirement_assumptions_withdrawal",
+			sql`typeof(${t.withdrawalBp}) = 'integer' AND ${t.withdrawalBp} BETWEEN 100 AND 1000`,
+		),
+		check(
+			"retirement_assumptions_ss_low",
+			sql`typeof(${t.ssLowPercent}) = 'integer' AND ${t.ssLowPercent} BETWEEN 0 AND 100`,
+		),
+		check(
+			"retirement_assumptions_created_at",
+			sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`,
+		),
+		check(
+			"retirement_assumptions_updated_at",
+			sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`,
+		),
+	],
+);
+
 /** Every table, in an order where each table comes after the tables it points at (insert order for a seed). */
 export const TABLES = [
 	people,
@@ -1843,4 +2030,9 @@ export const TABLES = [
 	taxYears,
 	taxItems,
 	receipts,
+	retirementProfiles,
+	retirementAccounts,
+	retirementBalances,
+	retirementEstimates,
+	retirementAssumptions,
 ] as const;

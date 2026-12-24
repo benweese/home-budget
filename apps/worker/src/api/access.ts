@@ -24,6 +24,8 @@ export const ADMIN_ACTIONS = {
 	fundMoney:
 		"change a fund's money: money back from savings, giving money back, or correcting what it has left",
 	debts: "add or change a debt, mark one paid off, or set up, change or end a debt management plan",
+	retirement:
+		"add or change retirement accounts, balances, birth months, Social Security estimates and assumptions",
 	christmasClose: "close a Christmas year",
 	taxes:
 		"start a tax year, set it aside, bring it back or delete it, type its result, or add, change, move, fill in or remove a tax form",
@@ -60,6 +62,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		weeklyAmounts: admin,
 		fundMoney: admin,
 		debts: admin,
+		retirement: admin,
 		christmasClose: admin,
 		taxes: admin,
 	};
@@ -210,6 +213,15 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "PATCH", path: "/api/debts/plan/:id", access: "admin", action: "debts" },
 	{ method: "POST", path: "/api/debts/plan/:id/end", access: "admin", action: "debts" },
 	// The Taxes page (MR-446 to MR-456): everyone signed in reads the household's tax years, forms and numbers; every write is the admin's.
+	// The Retirement page (MR-540 to MR-550): everyone signed in reads it; every write is the admin's.
+	{ method: "GET", path: "/api/retirement", access: "any" },
+	{ method: "PUT", path: "/api/retirement/people/:id", access: "admin", action: "retirement" },
+	{ method: "POST", path: "/api/retirement/accounts", access: "admin", action: "retirement" },
+	{ method: "PATCH", path: "/api/retirement/accounts/:id", access: "admin", action: "retirement" },
+	{ method: "POST", path: "/api/retirement/accounts/:id/archive", access: "admin", action: "retirement" },
+	{ method: "POST", path: "/api/retirement/accounts/:id/balance", access: "admin", action: "retirement" },
+	{ method: "POST", path: "/api/retirement/estimates", access: "admin", action: "retirement" },
+	{ method: "PUT", path: "/api/retirement/assumptions", access: "admin", action: "retirement" },
 	{ method: "GET", path: "/api/taxes", access: "any" },
 	{ method: "POST", path: "/api/taxes/years", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/years", access: "admin", action: "taxes" },
