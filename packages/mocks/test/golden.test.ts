@@ -6324,7 +6324,15 @@ describe("Christmas (MR-491 to MR-498)", () => {
 
 	rule("MR-498", "a person can be listed with no gifts, and removed only while they have none", () => {
 		const data = christmasFixtures("list");
-		const rows = { year: 2026, closed: false, gifts: data.gifts, people: data.people };
+		const rows = {
+			year: 2026,
+			closed: false,
+			today: data.today,
+			gifts: data.gifts,
+			people: data.people,
+			cards: data.cards,
+			plans: data.plans,
+		};
 		const add = (name: string) =>
 			christmasEntrySaveCheck(rows, { year: 2026, entry: { list: "person", name } });
 		expect(add("Cousin Itt")).toMatchObject({ ok: true });
@@ -6337,6 +6345,17 @@ describe("Christmas (MR-491 to MR-498)", () => {
 		expect(christmasEntryRemoveCheck(rows, { list: "person", id: "xmas-person-1", basis })).toMatchObject({
 			ok: true,
 		});
+	});
+
+	rule("MR-520", "the card list counts total, sent and to send, for the Christmas that is next", () => {
+		expect(page().cards.summary).toBe("3 cards · 1 sent · 2 to send");
+		// Sent last year is not sent this year.
+		expect(page().cards.rows.find((c) => c.name === "The Frumps")?.sent).toBe(false);
+	});
+
+	rule("MR-521", "December plans are listed by day, the timed ones first in time order", () => {
+		expect(page().plans.days.map((d) => d.label)).toEqual(["Sat, Dec 12", "Sat, Dec 19", "Thu, Dec 24"]);
+		expect(page().plans.days[1]?.items[0]?.timeText).toBe("6:00 PM");
 	});
 
 	rule(

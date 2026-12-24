@@ -335,7 +335,7 @@ test("at 320px every section fits, with large text too", async () => {
 	document.documentElement.style.fontSize = "200%";
 	try {
 		await ready();
-		for (const name of ["dashboard", "wishlist", "shop"] as const) {
+		for (const name of ["dashboard", "wishlist", "shop", "cards", "plans"] as const) {
 			await section(name);
 			expect(document.documentElement.scrollWidth, name).toBeLessThanOrEqual(
 				document.documentElement.clientWidth,
@@ -344,4 +344,73 @@ test("at 320px every section fits, with large text too", async () => {
 	} finally {
 		document.documentElement.style.fontSize = "";
 	}
+});
+
+const summaryLine = (root: HTMLElement): string => root.querySelector(".christmas-figure")?.textContent ?? "";
+
+test("cards: counts total, sent and to send; add, tick, change and remove one", async () => {
+	const { root } = await open();
+	await ready();
+	await section("cards");
+	expect(summaryLine(root)).toBe("3 cards · 1 sent · 2 to send");
+	await button(W.entries.card.add).click();
+	await button(W.save).click();
+	await expect.element(page.getByText("Enter a name.").first()).toBeVisible();
+	await field(W.cardName).fill("The Addams cousins");
+	await field(W.address).fill("cousins@example.com");
+	await page.getByRole("combobox", { name: W.delivery }).selectOptions("email");
+	await button(W.save).click();
+	await expect.element(page.getByText(W.saved)).toBeVisible();
+	await expect.poll(() => summaryLine(root)).toBe("4 cards · 1 sent · 3 to send");
+	const box = page.getByRole("checkbox", { name: "Sent The Addams cousins" });
+	await box.click();
+	await expect.element(page.getByText(W.entryTickDone.card)).toBeVisible();
+	await expect.element(box).toBeChecked();
+	await expect.element(box).toHaveFocus();
+	await button("Change: The Addams cousins").click();
+	await field(W.cardName).fill("The cousins");
+	await button(W.saveChanges).click();
+	await button("Remove: The cousins").click();
+	await expect.element(button("Keep it: The cousins")).toHaveFocus();
+	await button("Yes, remove it: The cousins").click();
+	await expect.element(page.getByText(W.removed)).toBeVisible();
+	await expect.poll(() => summaryLine(root)).toBe("3 cards · 1 sent · 2 to send");
+});
+
+test("cards: an empty list says so", async () => {
+	await open({ christmas: "empty" });
+	await ready();
+	await section("cards");
+	await expect.element(page.getByText(W.cardsEmpty)).toBeVisible();
+});
+
+test("plans: add one on a day, tick it done, and cancel returns to the button", async () => {
+	await open();
+	await ready();
+	await section("plans");
+	await button(W.entries.plan.add).click();
+	await button(W.cancel).click();
+	await expect.element(button(W.entries.plan.add)).toHaveFocus();
+	await button(W.entries.plan.add).click();
+	await page.getByRole("combobox", { name: W.day }).selectOptions("20");
+	await page.getByLabelText(W.time).fill("09:30");
+	await field(W.what).fill("Deliver cookies");
+	await button(W.save).click();
+	await expect.element(page.getByText(W.saved)).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 3, name: "Sun, Dec 20" })).toBeVisible();
+	await expect.element(page.getByText("9:30 AM")).toBeVisible();
+	const box = page.getByRole("checkbox", { name: "Done Deliver cookies, Sun, Dec 20" });
+	await box.click();
+	await expect.element(page.getByText(W.entryTickDone.plan)).toBeVisible();
+	await expect.element(box).toBeChecked();
+});
+
+test("a closed year's plans are read-only; the cards are not", async () => {
+	await open({ christmas: "closed" });
+	await ready();
+	await section("plans");
+	expect(page.getByRole("button", { name: W.entries.plan.add }).elements()).toHaveLength(0);
+	expect(page.getByRole("button", { name: /^(Change|Remove):/ }).elements()).toHaveLength(0);
+	await section("cards");
+	await expect.element(button(W.entries.card.add)).toBeVisible();
 });

@@ -438,6 +438,8 @@ describe("the page (MR-492, MR-493)", () => {
 		year: 2026,
 		years: [2026, 2025],
 		people: [],
+		cards: [],
+		plans: [],
 		gifts: [
 			gift({
 				id: "1",
