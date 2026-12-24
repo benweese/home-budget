@@ -1018,6 +1018,10 @@ export const christmasGifts = sqliteTable(
 			.references(() => people.id),
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
+		/** The receipt it was marked bought from (MR-507); means nothing once it is not bought. Last: inserts list columns by place. */
+		receiptId: text("receipt_id").references(() => receipts.id),
+		/** Which item of that receipt (core's `receiptLineKey`): an item is one gift. */
+		receiptLine: text("receipt_line"),
 	},
 	(t) => [
 		check("christmas_gifts_year", sql`${t.year} BETWEEN 2020 AND 2100`),

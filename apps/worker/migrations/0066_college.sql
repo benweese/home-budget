@@ -65,8 +65,7 @@ CREATE TABLE `college_kids` (
 		AND ((length("college_kids"."archived_at") = 20 AND substr("college_kids"."archived_at", 20, 1) = 'Z')
 			OR (length("college_kids"."archived_at") BETWEEN 22 AND 30 AND substr("college_kids"."archived_at", 20, 1) = '.' AND substr("college_kids"."archived_at", -1) = 'Z'
 				AND substr("college_kids"."archived_at", 21, length("college_kids"."archived_at") - 21) NOT GLOB '*[^0-9]*')))))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 -- A kid is archived, never deleted or replaced, and keeps its id and who added it (MR-566). The assumptions row is changed in place.
 CREATE TRIGGER `college_kids_no_delete` BEFORE DELETE ON `college_kids` BEGIN SELECT RAISE(ABORT, 'Rows are archived, never deleted'); END;
 --> statement-breakpoint

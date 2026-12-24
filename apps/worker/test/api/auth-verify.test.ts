@@ -209,6 +209,12 @@ describe("deployed sign-in (no AUTH_MODE): the Access token is verified", () => 
 		}
 	});
 
+	test("a trailing slash on TEAM_DOMAIN is ignored: same keys URL, same issuer", async () => {
+		const res = await me(await accessToken(key, "dev-gomez"), { TEAM_DOMAIN: `${TEAM}/` });
+		expect(res.status).toBe(200);
+		expect(fetched).toEqual([KEYS_URL]);
+	});
+
 	test("the keys URL never comes from the token", async () => {
 		const token = await accessToken(key, "dev-gomez");
 		const [header, ...rest] = token.split(".");
@@ -237,7 +243,7 @@ describe("deployed sign-in fails closed when its settings are missing or odd", (
 		["no TEAM_DOMAIN", { TEAM_DOMAIN: undefined }],
 		["an empty TEAM_DOMAIN", { TEAM_DOMAIN: "" }],
 		["an http TEAM_DOMAIN", { TEAM_DOMAIN: "http://example-team.cloudflareaccess.com" }],
-		["a TEAM_DOMAIN with a trailing slash", { TEAM_DOMAIN: `${TEAM}/` }],
+		["a TEAM_DOMAIN with two trailing slashes", { TEAM_DOMAIN: `${TEAM}//` }],
 		["a TEAM_DOMAIN on the wrong host", { TEAM_DOMAIN: "https://example-team.example.com" }],
 		["a TEAM_DOMAIN with a path", { TEAM_DOMAIN: `${TEAM}/cdn-cgi` }],
 		["a TEAM_DOMAIN with a port", { TEAM_DOMAIN: `${TEAM}:8443` }],

@@ -90,7 +90,7 @@ describe("validateInputs", () => {
 
 	test.each([
 		"http://example-team.cloudflareaccess.com",
-		`${TEAM}/`,
+		`${TEAM}//`,
 		`${TEAM}/cdn-cgi/access/certs`,
 		`${TEAM}:443`,
 		`${TEAM}?x=1`,
@@ -128,12 +128,19 @@ describe("validateInputs", () => {
 		expect(parseTeamDomain(value)).toBe(value);
 	});
 
+	test("a trailing slash is taken off, so the deployed setting never has one", () => {
+		const result = validateInputs("production", { ...GOOD, TEAM_DOMAIN: `${TEAM}/` });
+		expect(result).toMatchObject({ ok: true, value: { teamDomain: TEAM } });
+		expect(parseTeamDomain(`${TEAM}/`)).toBe(TEAM);
+	});
+
 	test("the generator and the Worker agree on every team domain tried above", () => {
 		const samples = [
 			"https://-team.cloudflareaccess.com",
 			"https://team-.cloudflareaccess.com",
 			`https://${"a".repeat(64)}.cloudflareaccess.com`,
 			`${TEAM}/`,
+			`${TEAM}//`,
 			`${TEAM}:443`,
 			"https://Example-Team.cloudflareaccess.com",
 			"https://a.b.cloudflareaccess.com",
@@ -565,7 +572,7 @@ describe("the command line (real files, in a temporary folder)", () => {
 		const out = path.join(dir, "refused.generated.jsonc");
 		const result = run(["--mode", "demo", "--out", out], {
 			...GOOD,
-			TEAM_DOMAIN: "https://example-team.cloudflareaccess.com/",
+			TEAM_DOMAIN: "https://example-team.cloudflareaccess.com/cdn-cgi",
 		});
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain("TEAM_DOMAIN");

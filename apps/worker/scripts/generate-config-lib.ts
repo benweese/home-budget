@@ -49,14 +49,17 @@ export const OUT_SUFFIX = ".generated.jsonc";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The same shape the Worker accepts (src/api/access-jwt.ts `parseTeamDomain`): one DNS label, lowercase, no dash at
-// either end, no port, path or trailing slash.
-const TEAM_DOMAIN = /^https:\/\/([a-z0-9-]{1,63})\.cloudflareaccess\.com$/;
+// either end, no port or path. One trailing slash is accepted and dropped.
+const TEAM_DOMAIN = /^(https:\/\/([a-z0-9-]{1,63})\.cloudflareaccess\.com)\/?$/;
 const AUD_TAG = /^[0-9a-f]{64}$/;
 
-/** A team domain the Worker would accept: the pattern, and a label that neither starts nor ends with a dash. */
-function isTeamDomain(value: string): boolean {
-	const name = TEAM_DOMAIN.exec(value)?.[1];
-	return name !== undefined && !name.startsWith("-") && !name.endsWith("-");
+/**
+ * A team domain the Worker would accept, without its trailing slash: the pattern, and a label that neither starts nor
+ * ends with a dash. Else undefined.
+ */
+function canonicalTeamDomain(value: string): string | undefined {
+	const [, origin, name] = TEAM_DOMAIN.exec(value) ?? [];
+	return name !== undefined && !name.startsWith("-") && !name.endsWith("-") ? origin : undefined;
 }
 
 /**
@@ -113,12 +116,11 @@ export function validateInputs(
 			"D1_DATABASE_ID must be the database's id: a UUID in lowercase (wrangler d1 create prints it).",
 		);
 
-	const teamDomain = env["TEAM_DOMAIN"];
-	if (isBlank(teamDomain)) errors.push("TEAM_DOMAIN is missing or empty.");
-	else if (!isTeamDomain(teamDomain ?? ""))
-		errors.push(
-			"TEAM_DOMAIN must be exactly https://<team>.cloudflareaccess.com (lowercase, no path, no trailing slash, no port).",
-		);
+	const rawTeamDomain = env["TEAM_DOMAIN"];
+	const teamDomain = canonicalTeamDomain(rawTeamDomain ?? "");
+	if (isBlank(rawTeamDomain)) errors.push("TEAM_DOMAIN is missing or empty.");
+	else if (teamDomain === undefined)
+		errors.push("TEAM_DOMAIN must be https://<team>.cloudflareaccess.com (lowercase, no path, no port).");
 
 	const policyAud = env["POLICY_AUD"];
 	if (isBlank(policyAud)) errors.push("POLICY_AUD is missing or empty.");

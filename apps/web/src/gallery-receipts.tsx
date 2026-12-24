@@ -5,14 +5,19 @@
  */
 
 import {
+	RECEIPT_GIFT_WORDS,
 	RECEIPT_WORDS,
 	parseIsoDate,
 	receiptFormFor,
+	receiptGiftPicks,
+	receiptGiftsView,
 	receiptsPage,
+	type ChristmasGift,
 	type Receipt,
 	type ReceiptCharge,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
+import type { GiftsPanel } from "./pages/receipts/receipt-gifts-controller.ts";
 import type { ReceiptForm } from "./pages/receipts/receipts-controller.ts";
 import { ReceiptsView, type ReceiptsUi } from "./pages/receipts/ReceiptsPage.tsx";
 import { RECEIPTS_WORDS as W } from "./pages/receipts/receipts-words.ts";
@@ -29,6 +34,13 @@ const ui = (over: Partial<ReceiptsUi> = {}): ReceiptsUi => ({
 	confirmingRemove: undefined,
 	busyId: undefined,
 	stale: false,
+	gifts: undefined,
+	marking: false,
+	onGifts: none,
+	onGiftPick: none,
+	onGiftsMark: none,
+	onGiftsRetry: none,
+	onGiftsClose: none,
 	onFile: none,
 	onType: none,
 	onCheck: none,
@@ -172,6 +184,109 @@ function formFor(receipt: Receipt | undefined, over: Partial<ReceiptForm> = {}):
 	};
 }
 
+const gift = (id: string, item: string, over: Partial<ChristmasGift> = {}): ChristmasGift => ({
+	id,
+	year: 2026,
+	recipient: "Wednesday",
+	item,
+	links: [],
+	wrapped: false,
+	sent: false,
+	archived: false,
+	...over,
+});
+
+/** The panel for the saved toy receipt, on a made-up gift list; `marked` = one gift already came from it. */
+function giftsPanel(receipt: Receipt, gifts: readonly ChristmasGift[], marked = false): GiftsPanel {
+	const receiptOf = new Map(marked ? [["g-done", { receiptId: receipt.id, line: "" }]] : []);
+	const all = marked
+		? [...gifts, gift("g-done", "Music box", { purchasedOn: d("2026-12-01"), actualCents: 1_200 })]
+		: gifts;
+	const view = receiptGiftsView(
+		receipt,
+		{ year: 2026, closed: false, gifts: all, receiptOf },
+		d("2026-12-03"),
+	);
+	return view.kind === "ready"
+		? {
+				receiptId: receipt.id,
+				kind: "ready",
+				data: view.data,
+				picks: receiptGiftPicks(view.data),
+				errors: {},
+			}
+		: { receiptId: receipt.id, kind: "refused", message: view.message };
+}
+
+const GIFTS: readonly ChristmasGift[] = [
+	gift("g-doll", "Headless doll"),
+	gift("g-rails", "Model train track"),
+	gift(
+		"g-long",
+		"A very long gift name that has to wrap on a narrow phone without pushing anything sideways",
+		{
+			recipient: "Pugsley",
+			purchasedOn: d("2026-11-29"),
+		},
+	),
+];
+
+function giftStates(
+	list: readonly Receipt[],
+	saved: Receipt,
+): readonly { readonly title: string; readonly node: ComponentChildren }[] {
+	const open = giftsPanel(saved, GIFTS, true);
+	const picked: GiftsPanel =
+		open.kind === "ready"
+			? {
+					...open,
+					picks: open.picks.map((p, i) =>
+						i === 0 ? { ...p, giftId: "g-doll" } : { ...p, giftId: "g-doll", price: "" },
+					),
+					errors: {
+						"line-1-gift": RECEIPT_GIFT_WORDS.twice,
+						"line-1-price": RECEIPT_GIFT_WORDS.price,
+					},
+				}
+			: open;
+	const receiptId = saved.id;
+	return [
+		{
+			title: "Receipts: gifts, reading the list",
+			node: page(list, { gifts: { receiptId, kind: "loading" } }),
+		},
+		{ title: "Receipts: gifts, nothing picked yet", node: page(list, { gifts: open }) },
+		{ title: "Receipts: gifts, picked with mistakes", node: page(list, { gifts: picked }) },
+		{
+			title: "Receipts: gifts, on the way",
+			node: page(list, {
+				gifts: picked,
+				marking: true,
+				notice: { kind: "working", title: W.giftsSaving },
+			}),
+		},
+		{ title: "Receipts: gifts, none left", node: page(list, { gifts: giftsPanel(saved, []) }) },
+		{
+			title: "Receipts: gifts, the season is closed",
+			node: page(list, {
+				gifts: {
+					receiptId,
+					kind: "refused",
+					message: "Christmas 2026 is closed, so its gifts can't change.",
+				},
+			}),
+		},
+		{
+			title: "Receipts: gifts, the list couldn't be read",
+			node: page(list, { gifts: { receiptId, kind: "failed", message: W.unreadable } }),
+		},
+		{
+			title: "Receipts: gifts marked",
+			node: page(list, { notice: { kind: "saved", title: W.giftsMarked(2), christmas: true } }),
+		},
+	];
+}
+
 export function receiptsStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const list = fixtures();
 	const [toCheck, , saved] = list;
@@ -255,5 +370,6 @@ export function receiptsStates(): readonly { readonly title: string; readonly no
 			title: "Receipts: a save on its way",
 			node: page(list, { form: checking, saving: true, notice: { kind: "working", title: W.saving } }),
 		},
+		...(saved === undefined ? [] : giftStates(list, saved)),
 	];
 }
