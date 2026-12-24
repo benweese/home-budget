@@ -3,7 +3,7 @@ import type { HubLink } from "../../route-match.ts";
 import { useMatchMedia, WIDE_SCREEN } from "../../use-match-media.ts";
 
 /**
- * A hub page (ADR 0051): the page's name and one row per page it holds, drawn like the Account page's lists. A page that
+ * A hub page (ADR 0052): the page's name and one row per page it holds, drawn like the Account page's lists. A page that
  * needs a wide screen (`desktopOnly`: Taxes) is left out below 56rem, as the Menu does. No script: native links, in
  * reading order. The pure view, so `/gallery` and the tests show every state.
  */

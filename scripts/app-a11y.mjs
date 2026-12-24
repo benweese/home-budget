@@ -192,7 +192,7 @@ const openAccountPage = async (page) => {
 };
 /** A row of the Account page's lists (the admin's editors, Settings, Help and emergency). */
 const accountRow = (page, name) => page.locator(".acct-links").getByRole("link", { name, exact: true });
-/** Opens a hub (ADR 0051) from the Menu and waits for its page. Its link and its rows may carry a count ("Reminders, 2 due"). */
+/** Opens a hub (ADR 0052) from the Menu and waits for its page. Its link and its rows may carry a count ("Reminders, 2 due"). */
 const openHub = async (page, hub) => {
 	await openPageMenu(page);
 	await page
@@ -2238,6 +2238,112 @@ interactions.push(
 	},
 );
 
+// Retirement (/retirement): the Member's read-only view, the admin's with its buttons, a slider moved, the January reminder, over a
+// contribution limit, nothing yet, each kind of form, a mistake on its field and Remove asking first.
+const RETIREMENT = "retirement?as=admin";
+const onRetirement =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { name: "Assumptions", level: 2 }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "retirement: the Member's view, read only",
+		path: "retirement?as=member",
+		forced: true,
+		run: onRetirement((p) => p.getByText(/^Only an Admin can change these/).waitFor({ timeout: 5_000 })),
+	},
+	{
+		name: "retirement: the admin's view",
+		path: RETIREMENT,
+		forced: true,
+		run: onRetirement(),
+	},
+	{
+		name: "retirement: a slider moved",
+		path: RETIREMENT,
+		run: onRetirement(
+			(p) => p.getByRole("slider", { name: "Gomez's retirement age" }).fill("58"),
+			(p) => p.getByRole("button", { name: "Save 58 as Gomez's target" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "retirement: the January reminder",
+		path: "retirement?as=admin&retirement=due",
+		run: onRetirement((p) =>
+			p.getByText("Pull Social Security estimates from ssa.gov").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "retirement: over a contribution limit",
+		path: "retirement?as=admin&retirement=over",
+		run: onRetirement((p) =>
+			p
+				.getByText(/ limit of \$/)
+				.first()
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "retirement: balances gone stale",
+		path: "retirement?as=admin&retirement=stale",
+		run: onRetirement((p) =>
+			p
+				.getByText(/^Update this month's balance/)
+				.first()
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "retirement: nothing yet",
+		path: "retirement?as=admin&retirement=empty",
+		run: onRetirement((p) => p.getByRole("heading", { name: "Nothing entered yet" }).waitFor()),
+	},
+	{
+		name: "retirement: a new account's form, every mistake on its field",
+		path: RETIREMENT,
+		forced: true,
+		run: onRetirement(press("Add an account for Gomez"), press("Save"), (p) =>
+			p.getByText("Enter a name.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "retirement: this month's balance",
+		path: RETIREMENT,
+		run: onRetirement(press("Update balance: Sample 401(k)"), (p) =>
+			p.getByRole("heading", { name: "Update balance for Sample 401(k)" }).waitFor(),
+		),
+	},
+	{
+		name: "retirement: the birth month form",
+		path: RETIREMENT,
+		run: onRetirement(press("Birth month for Gomez"), (p) => p.getByLabel("Birth year").waitFor()),
+	},
+	{
+		name: "retirement: the Social Security estimate form",
+		path: RETIREMENT,
+		run: onRetirement(press("Social Security estimate for Morticia"), (p) =>
+			p.getByLabel("Monthly at 67").waitFor(),
+		),
+	},
+	{
+		name: "retirement: the assumptions form",
+		path: RETIREMENT,
+		run: onRetirement(press("Change assumptions"), (p) =>
+			p.getByLabel("Growth after inflation, % a year").waitFor(),
+		),
+	},
+	{
+		name: "retirement: Remove asks first",
+		path: RETIREMENT,
+		forced: true,
+		run: onRetirement(press("Remove Example IRA"), (p) =>
+			p.getByRole("button", { name: "Keep it" }).waitFor(),
+		),
+	},
+);
+
 // Taxes (/taxes, a wide screen only: a phone shows the "desktop only" card, which is all these check there): the Member's list, the admin's with its
 // buttons, reminders, no year yet, a year with no forms, every form entered, the numbers off a W-2 and a 1098, a mistake on its box, a form added,
 // its details changed, the appointment, starting the next year, Remove asking first, a form marked received, and a copied worksheet line.
@@ -2785,6 +2891,56 @@ interactions.push(
 		name: "christmas: a buyer over budget",
 		path: "christmas?as=admin&christmas=over",
 		run: onChristmas(),
+	},
+	{ name: "christmas: the buyer list", path: CHRISTMAS, forced: true, run: onSection("Buyers") },
+	{
+		name: "christmas: the Member's buyer list",
+		path: "christmas?as=member&christmas=list",
+		run: onSection("Buyers"),
+	},
+	{
+		name: "christmas: add a buyer with a mistake",
+		path: CHRISTMAS,
+		forced: true,
+		run: onSection(
+			"Buyers",
+			press("Add a buyer"),
+			(p) => p.getByLabel("Name", { exact: true }).fill("Santa"),
+			(p) => p.getByLabel("Ledger tag").fill("Not A Tag"),
+			press("Save"),
+			(p) => p.getByRole("heading", { name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: a buyer added",
+		path: CHRISTMAS,
+		run: onSection(
+			"Buyers",
+			press("Add a buyer"),
+			(p) => p.getByLabel("Name", { exact: true }).fill("Cousin Itt"),
+			press("Save"),
+			(p) => p.getByText("Buyer added.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: remove a buyer asks first",
+		path: CHRISTMAS,
+		forced: true,
+		run: onSection("Buyers", press("Remove: Santa"), (p) => p.getByText("Remove this buyer?").waitFor()),
+	},
+	{
+		name: "christmas: a removed buyer",
+		path: CHRISTMAS,
+		forced: true,
+		run: onSection("Buyers", press("Remove: Santa"), press("Yes, remove it: Santa"), (p) =>
+			p.getByRole("heading", { name: "Removed buyers" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: a renamed Fund buyer and Ledger tags",
+		path: "christmas?as=admin&christmas=tagged",
+		forced: true,
+		run: (p) => p.getByText("Tagged in Ledger").first().waitFor({ timeout: 5_000 }),
 	},
 	{
 		name: "christmas: a closed year, read-only",
@@ -4331,6 +4487,12 @@ const result = await runA11yChecks({
 				"debts?as=admin&debts=empty",
 				"debts?as=admin&mock=loading",
 				"debts?as=admin&mock=error",
+				"retirement?as=admin",
+				"retirement?as=member",
+				"retirement?as=admin&retirement=empty",
+				"retirement?as=admin&mock=loading",
+				"retirement?as=admin&mock=error",
+				"retirement",
 				"plans",
 				"planned-costs?as=admin&planned=list",
 				"planned-costs?as=member&planned=list",

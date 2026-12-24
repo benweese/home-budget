@@ -178,7 +178,7 @@
 .acct-links > h2 {
 	margin: 0;
 }
-/* A hub page (ADR 0051): the same rows, under the page's own heading. */
+/* A hub page (ADR 0052): the same rows, under the page's own heading. */
 .hub {
 	grid-column: 1 / -1;
 	display: grid;

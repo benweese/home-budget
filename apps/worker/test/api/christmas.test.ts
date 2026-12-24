@@ -4,6 +4,8 @@ import { z } from "zod";
 import {
 	christmasBasis,
 	christmasEntryBasis,
+	christmasPage,
+	christmasTickRequest,
 	parseIsoDate,
 	type ChristmasData,
 	type ChristmasEntry,
@@ -11,6 +13,7 @@ import {
 } from "@home-budget/core";
 import {
 	christmasBudgetResultSchema,
+	christmasBuyerResultSchema,
 	christmasCloseResultSchema,
 	christmasDataSchema,
 	christmasEntryRemoveResultSchema,
@@ -19,7 +22,7 @@ import {
 	christmasSaveResultSchema,
 } from "@home-budget/core/wire";
 import { createDb } from "../../src/db/index.ts";
-import { persistNewGift } from "../../src/api/christmas-writes.ts";
+import { persistNewBuyer, persistNewGift } from "../../src/api/christmas-writes.ts";
 import { call, refused, seedApi, sql, type Who } from "./helpers.ts";
 
 seedApi();
@@ -149,7 +152,9 @@ describe("saving a gift", () => {
 			errors: { recipient: "Enter who the gift is for." },
 		});
 		expect(await count("christmas_gifts")).toBe(rows);
-		expect((await post("gomez", { ...body(), buyer: "elf" })).status).toBe(400);
+		// A buyer that isn't on the list is refused in words.
+		expect(await saved("gomez", { buyer: "elf" })).toMatchObject({ kind: "refused", first: "buyer" });
+		expect((await post("gomez", { ...body(), buyer: "" })).status).toBe(400);
 		expect((await post("gomez", { ...body(), extra: 1 })).status).toBe(400);
 	});
 
@@ -407,7 +412,8 @@ describe("budgets", () => {
 		expect(await count("christmas_budgets")).toBe(2);
 		expect(await (await put("gomez", { cents: 100_000_001 })).json()).toMatchObject({ kind: "refused" });
 		expect((await put("gomez", { cents: 1_000_000_001 })).status).toBe(400);
-		expect((await put("gomez", { buyer: "elf" })).status).toBe(400);
+		expect(await (await put("gomez", { buyer: "elf" })).json()).toMatchObject({ kind: "refused" });
+		expect(await count("christmas_budgets")).toBe(2);
 		expect((await put("nobody")).status).toBe(401);
 	});
 });
@@ -729,5 +735,147 @@ describe("cards and plans (MR-520, MR-521)", () => {
 			kind: "closed",
 		});
 		expect(await removeEntry(id, stored, { year: 2031 })).toMatchObject({ kind: "closed" });
+	});
+});
+
+describe("the buyer list (MR-580, MR-581)", () => {
+	const save = (as: Who, over: object = {}) =>
+		call("/api/christmas/buyers", {
+			as,
+			method: "POST",
+			body: { requestId: requestId(), name: "Uncle Fester", tag: null, ...over },
+		});
+	const answerOf = async (res: Response) => christmasBuyerResultSchema.parse(await res.json());
+	const archive = (as: Who, id: string, body: object) =>
+		call(`/api/christmas/buyers/${id}/archive`, {
+			as,
+			method: "POST",
+			body: { requestId: requestId(), ...body },
+		});
+	const basisOf = async (id: string) =>
+		christmasPage(await data("gomez")).buyers.find((b) => b.id === id)?.basis ?? "";
+
+	test("only the admin may change it: a Member gets 403 before the body is read, and reads names only", async () => {
+		expect(await refused(await save("morticia"))).toMatchObject({ status: 403 });
+		expect(await refused(await save("morticia", { nonsense: true }))).toMatchObject({ status: 403 });
+		expect(await refused(await archive("morticia", "santa", { basis: "x", archived: true }))).toMatchObject({
+			status: 403,
+		});
+		expect((await data("morticia")).buyers.map((b) => b.name)).toEqual([
+			"Santa",
+			"Family",
+			"Fund",
+			"Secret Santa",
+		]);
+	});
+
+	test("one press adds once, with an audit line that keeps no name or tag", async () => {
+		const id = requestId();
+		const press = () => save("gomez", { requestId: id, name: "Cousin Itt", tag: "hairball" });
+		const first = await answerOf(await press());
+		expect(first).toMatchObject({ kind: "saved", change: "created" });
+		expect(await answerOf(await press())).toEqual(first);
+		expect((await data("gomez")).buyers.filter((b) => b.name === "Cousin Itt")).toHaveLength(1);
+		const lines = await env.DB.prepare(
+			"SELECT before, after FROM audit_log WHERE table_name = 'christmas_buyers'",
+		).all();
+		expect(lines.results).toHaveLength(1);
+		expect(JSON.stringify(lines.results)).not.toMatch(/hairball","|Cousin Itt/);
+		expect(await refused(await save("gomez", { requestId: id, name: "Lurch" }))).toMatchObject({
+			status: 409,
+		});
+	});
+
+	test("two presses at once can't give two buyers one name or one tag", async () => {
+		const write = (request: string, name: string, tag: string | null) =>
+			persistNewBuyer(createDb(env.DB), {
+				requestId: request,
+				request,
+				viewer: { id: "gomez", role: "admin" } as never,
+				clock: { now: new Date("2026-12-03T15:00:00.000Z"), today: parseIsoDate("2026-12-03") } as never,
+				name,
+				tag,
+				answer: {},
+			});
+		expect(await write(requestId(), "Thing", "thing")).toBe(true);
+		expect(await write(requestId(), "THING", null)).toBe(false);
+		expect(await write(requestId(), "Other", "thing")).toBe(false);
+	});
+
+	test("a removed buyer keeps its gifts and budget, leaves writes, and comes back", async () => {
+		const added = await answerOf(await save("gomez", { name: "Grandmama" }));
+		if (added.kind !== "saved") throw new Error(added.kind);
+		const gift = await made1("morticia", { buyer: added.id, recipient: "Lurch", item: "Spice rack" });
+		const budget = await call("/api/christmas/budgets", {
+			as: "morticia",
+			method: "PUT",
+			body: { requestId: requestId(), year: 2026, buyer: added.id, cents: 500 },
+		});
+		expect(await budget.json()).toMatchObject({ kind: "saved" });
+		const basis = await basisOf(added.id);
+		expect(await (await archive("gomez", added.id, { basis: "old", archived: true })).json()).toMatchObject({
+			kind: "stale",
+		});
+		expect(await (await archive("gomez", added.id, { basis, archived: true })).json()).toEqual({
+			kind: "saved",
+		});
+		const after = christmasPage(await data("morticia"));
+		expect(after.categories.find((c) => c.buyer === added.id)).toMatchObject({
+			removed: true,
+			giftCount: 1,
+			budgetCents: 500,
+		});
+		expect(await saved("morticia", { buyer: added.id, item: "Broom" })).toMatchObject({
+			kind: "refused",
+			first: "buyer",
+		});
+		// The gift that has it can still be ticked.
+		expect(
+			await saved("morticia", {
+				...christmasTickRequest(gift, "wrapped", true, parseIsoDate("2026-12-03")),
+			}),
+		).toMatchObject({ kind: "saved", change: "edited" });
+		expect(
+			await (await archive("gomez", added.id, { basis: await basisOf(added.id), archived: false })).json(),
+		).toEqual({ kind: "saved" });
+	});
+
+	test("a renamed or unknown buyer on a card is checked too", async () => {
+		const res = await call("/api/christmas/entries", {
+			as: "gomez",
+			method: "POST",
+			body: {
+				requestId: requestId(),
+				year: 2026,
+				entry: {
+					list: "card",
+					name: "Cousins",
+					delivery: "email",
+					address: null,
+					fromBuyer: "nobody",
+					note: null,
+					sent: false,
+				},
+			},
+		});
+		expect(await res.json()).toMatchObject({ kind: "refused", first: "from" });
+	});
+
+	test("tagged Ledger lines count for a buyer's tag, and a Private line only for its owner", async () => {
+		const added = await answerOf(await save("gomez", { name: "Pugsley", tag: "#kringle" }));
+		if (added.kind !== "saved") throw new Error(added.kind);
+		const entry = (id: string, date: string, cents: number, note: string, privateBy?: string) =>
+			sql(
+				`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, private_by, created_at, updated_at)
+				 VALUES ('${id}', '${date}', ${String(cents)}, 'charged', 'typed', 0, '${note}', 'household', ${
+						privateBy === undefined ? "NULL" : `'${privateBy}'`
+					}, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+			);
+		await entry("xm-1", "2026-03-04", -2_000, "Bows #kringle");
+		await entry("xm-2", "2026-11-30", -900, "Surprise #kringle", "gomez");
+		await entry("xm-3", "2025-12-20", -5_000, "Last year #kringle");
+		expect((await data("gomez")).tagged?.[added.id]).toBe(2_900);
+		expect((await data("morticia")).tagged?.[added.id]).toBe(2_000);
+		expect((await data("morticia", 2025)).tagged?.[added.id]).toBe(5_000);
 	});
 });

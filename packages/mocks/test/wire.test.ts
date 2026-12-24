@@ -165,6 +165,11 @@ import {
 	taxesResponseSchema,
 	taxesSnapshotSchema,
 	worksheetSchema,
+	retirementAccountCreateBodySchema,
+	retirementEstimateBodySchema,
+	retirementProfileBodySchema,
+	retirementResponseSchema,
+	retirementWriteResultSchema,
 } from "@home-budget/core/wire";
 import {
 	aliases,
@@ -201,6 +206,7 @@ import {
 	recapInput,
 	taxItems2025,
 	taxesSnapshot,
+	retirementFixture,
 } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
@@ -2006,7 +2012,7 @@ describe("the Christmas page on the wire (MR-491 to MR-495)", () => {
 		expect(bad({ today: "2026-02-31" })).toBe(false);
 		expect(bad({ year: 1999 })).toBe(false);
 		expect(bad({ viewerRole: "owner" })).toBe(false);
-		expect(bad({ gifts: [{ ...data.gifts[0], buyer: "elf" }] })).toBe(false);
+		expect(bad({ gifts: [{ ...data.gifts[0], buyer: "" }] })).toBe(false);
 		expect(bad({ gifts: [{ ...data.gifts[0], plannedCents: 1.5 }] })).toBe(false);
 		expect(bad({ budgets: [{ buyer: "santa", cents: -1 }] })).toBe(false);
 	});
@@ -2067,7 +2073,7 @@ describe("the Christmas page on the wire (MR-491 to MR-495)", () => {
 		expect(christmasRemoveResultSchema.safeParse({ kind: "removed", extra: 1 }).success).toBe(true);
 		const budget = { requestId: "r3", year: 2026, buyer: "santa", cents: 0 };
 		expect(christmasBudgetBodySchema.parse(budget)).toEqual(budget);
-		expect(christmasBudgetBodySchema.safeParse({ ...budget, buyer: "x" }).success).toBe(false);
+		expect(christmasBudgetBodySchema.safeParse({ ...budget, buyer: "" }).success).toBe(false);
 		expect(christmasBudgetResultSchema.parse({ kind: "saved", same: true })).toEqual({
 			kind: "saved",
 			same: true,
@@ -2182,6 +2188,55 @@ describe("receipts on the wire (MR-502)", () => {
 		] as const) {
 			for (const answer of answers) expect(schema.parse(answer)).toEqual(answer);
 			expect(schema.safeParse({ kind: "other" }).success).toBe(false);
+		}
+	});
+});
+
+describe("the retirement wire", () => {
+	it("carries the Addams household's snapshot both ways", () => {
+		const answer = {
+			snapshot: retirementFixture(),
+			meta: {
+				people: {},
+				accounts: { "ret-001": "2026-12-01T00:00:00.000Z" },
+				estimates: {},
+				assumptions: "",
+			},
+			canEdit: true,
+		};
+		expect(retirementResponseSchema.parse(JSON.parse(JSON.stringify(answer)))).toEqual(answer);
+	});
+
+	it("reads each write and each answer, and refuses a figure that isn't whole", () => {
+		const profile = { requestId: "r1", basis: "", birthMonth: null, targetAge: 65 };
+		expect(retirementProfileBodySchema.parse(profile)).toEqual(profile);
+		const create = {
+			requestId: "r2",
+			personId: "gomez",
+			account: { name: "IRA", kind: "ira", ownMonthlyCents: 1, employerMonthlyCents: 0, last4: "" },
+			balance: { cents: 100, asOf: "2026-12-03" },
+		};
+		expect(retirementAccountCreateBodySchema.parse(create)).toEqual(create);
+		expect(
+			retirementAccountCreateBodySchema.safeParse({ ...create, balance: { cents: 1.5, asOf: "2026-12-03" } })
+				.success,
+		).toBe(false);
+		const estimate = {
+			requestId: "r3",
+			personId: "gomez",
+			basis: "",
+			at62Cents: 1,
+			at67Cents: 2,
+			at70Cents: 3,
+		};
+		expect(retirementEstimateBodySchema.parse(estimate)).toEqual(estimate);
+		for (const answer of [
+			{ result: "saved", message: "Saved." },
+			{ result: "refused", message: "No.", errors: { at67: "No." }, first: "at67" },
+			{ result: "stale", message: "No." },
+			{ result: "gone", message: "No." },
+		]) {
+			expect(retirementWriteResultSchema.parse(answer)).toEqual(answer);
 		}
 	});
 });

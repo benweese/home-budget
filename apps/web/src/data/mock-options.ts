@@ -20,6 +20,7 @@ import type {
 	PlansScenario,
 	DebtsScenario,
 	TaxesScenario,
+	RetirementScenario,
 	PlannedScenario,
 	ChristmasScenario,
 	ReminderScenario,
@@ -89,9 +90,11 @@ export interface MockOptions {
 	readonly debts?: DebtsScenario;
 	/** Which tax years the Taxes page starts with (`?taxes=list|none|empty|done|owed|aside|old`); none = the usual household (2025 and 2024). */
 	readonly taxes?: TaxesScenario;
+	/** Which household the Retirement page starts with (`?retirement=list|empty|over|due|stale`); none = the usual household. */
+	readonly retirement?: RetirementScenario;
 	/** Which planned costs the Planned costs page starts with (`?planned=list|empty`); none = nothing planned, so every other page reads the ordinary household. */
 	readonly planned?: PlannedScenario;
-	/** Which season the Christmas page starts with (`?christmas=list|empty|over|closed`); none = an empty list, so every other page reads the ordinary household. */
+	/** Which season the Christmas page starts with (`?christmas=list|empty|over|closed|tagged`); none = an empty list, so every other page reads the ordinary household. */
 	readonly christmas?: ChristmasScenario;
 	/** Which reminders the Reminders page starts with (`?reminders=list|empty`); none = no reminders, so every other page reads the ordinary household. */
 	readonly reminders?: ReminderScenario;
@@ -180,6 +183,15 @@ export const MOCK_DEBTS_STARTS = [
 	"plan",
 ] as const satisfies readonly DebtsScenario[];
 
+/** The households the mock Retirement page can start with (`?retirement=...`). */
+export const MOCK_RETIREMENT_STARTS = [
+	"list",
+	"empty",
+	"over",
+	"due",
+	"stale",
+] as const satisfies readonly RetirementScenario[];
+
 /** The households the mock Taxes page can start with (`?taxes=...`). */
 export const MOCK_TAXES_STARTS = [
 	"list",
@@ -203,6 +215,7 @@ export const MOCK_CHRISTMAS_STARTS = [
 	"empty",
 	"over",
 	"closed",
+	"tagged",
 ] as const satisfies readonly ChristmasScenario[];
 
 /** The lists the mock Planned costs page can start with (`?planned=...`). */
@@ -274,6 +287,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
 	const debts = MOCK_DEBTS_STARTS.find((s) => s === params.get("debts"));
 	const taxes = MOCK_TAXES_STARTS.find((s) => s === params.get("taxes"));
+	const retirement = MOCK_RETIREMENT_STARTS.find((s) => s === params.get("retirement"));
 	const planned = MOCK_PLANNED_STARTS.find((s) => s === params.get("planned"));
 	const christmas = MOCK_CHRISTMAS_STARTS.find((s) => s === params.get("christmas"));
 	const receipts = (["empty", "list"] as const).find((start) => start === params.get("receipts"));
@@ -321,6 +335,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(plans === undefined ? {} : { plans }),
 		...(debts === undefined ? {} : { debts }),
 		...(taxes === undefined ? {} : { taxes }),
+		...(retirement === undefined ? {} : { retirement }),
 		...(planned === undefined ? {} : { planned }),
 		...(christmas === undefined ? {} : { christmas }),
 		...(reminders === undefined ? {} : { reminders }),

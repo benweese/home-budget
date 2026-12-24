@@ -17,7 +17,6 @@ import {
 	christmasFormCheck,
 	christmasPage,
 	christmasTickRequest,
-	isBuyer,
 	type ChristmasBuyer,
 	type ChristmasData,
 	type ChristmasEntry,
@@ -47,7 +46,7 @@ export interface ChristmasForm {
 	readonly errors: ChristmasFormErrors;
 }
 
-export const CHRISTMAS_TABS = ["dashboard", "wishlist", "shop", "cards", "plans"] as const;
+export const CHRISTMAS_TABS = ["dashboard", "wishlist", "shop", "cards", "plans", "buyers"] as const;
 export type ChristmasTab = (typeof CHRISTMAS_TABS)[number];
 
 /** The add-a-person form: what was typed and its mistake. */
@@ -56,9 +55,18 @@ export interface PersonForm {
 	readonly error?: string;
 }
 
+/** The open form of a buyer. `id` and `basis` are set when it changes one. */
+export interface BuyerForm {
+	readonly id?: string;
+	readonly basis?: string;
+	readonly name: string;
+	readonly tag: string;
+	readonly errors: Readonly<Partial<Record<"name" | "tag", string>>>;
+}
+
 /** The budget form: which buyer, what was typed, and its mistake. */
 export interface BudgetForm {
-	readonly buyer: ChristmasBuyer | "";
+	readonly buyer: ChristmasBuyer;
 	readonly amountText: string;
 	readonly buyerError?: string;
 	readonly amountError?: string;
@@ -108,7 +116,7 @@ function errorsLeft(
 	const changed = new Set(
 		Object.entries(after)
 			.filter(([name, value]) => old.get(name) !== value)
-			.map(([name]) => name),
+			.map(([name]) => (name === "fromBuyer" ? "from" : name)),
 	);
 	return Object.fromEntries(Object.entries(errors).filter(([name]) => !changed.has(name)));
 }
@@ -143,6 +151,9 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 	let closeRequest: string | undefined;
 	let personRequest: string | undefined;
 	let entryRequest: string | undefined;
+	const buyerForm = signal<BuyerForm | undefined>(undefined);
+	let buyerRequest: string | undefined;
+	let buyerArchiveRequest: { readonly key: string; readonly requestId: string } | undefined;
 
 	const moveFocus = (id: string): void => {
 		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
@@ -203,6 +214,7 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 			year.value = next;
 			form.value = undefined;
 			entryForm.value = undefined;
+			buyerForm.value = undefined;
 			budgetForm.value = blankBudget();
 			confirmingRemove.value = undefined;
 			confirmingClose.value = false;
@@ -635,7 +647,7 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 
 	const setBudgetBuyer = (value: string): void => {
 		budgetRequest = undefined;
-		budgetForm.value = { buyer: isBuyer(value) ? value : "", amountText: budgetForm.value.amountText };
+		budgetForm.value = { buyer: value, amountText: budgetForm.value.amountText };
 	};
 
 	const setBudgetAmount = (value: string): void => {
@@ -690,6 +702,123 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 			moveFocus("status");
 		} finally {
 			saving.value = false;
+		}
+	};
+
+	const openBuyerForm = (next: BuyerForm): void => {
+		batch(() => {
+			notice.value = undefined;
+			confirmingRemove.value = undefined;
+			buyerForm.value = next;
+		});
+		buyerRequest = undefined;
+		moveFocus("form-heading");
+	};
+
+	const openAddBuyer = (): void => {
+		openBuyerForm({ name: "", tag: "", errors: {} });
+	};
+
+	const openEditBuyer = (id: string): void => {
+		const row = page()?.buyers.find((b) => b.id === id);
+		if (row === undefined) return;
+		openBuyerForm({ id, basis: row.basis, name: row.name, tag: row.tag ?? "", errors: {} });
+	};
+
+	const cancelBuyer = (): void => {
+		const id = buyerForm.value?.id;
+		buyerForm.value = undefined;
+		moveFocus(id === undefined ? "add" : `edit:${id}`);
+	};
+
+	/** One field changed: its own mistake goes, and the next press is a new request. */
+	const setBuyerInput = (field: "name" | "tag", value: string): void => {
+		const current = buyerForm.value;
+		if (current === undefined) return;
+		buyerRequest = undefined;
+		buyerForm.value = {
+			...current,
+			[field]: value,
+			errors: Object.fromEntries(Object.entries(current.errors).filter(([name]) => name !== field)),
+		};
+	};
+
+	const saveBuyer = async (): Promise<void> => {
+		const current = buyerForm.value;
+		if (dataOf() === undefined || current === undefined || saving.value) return;
+		buyerRequest ??= makeRequestId();
+		saving.value = true;
+		notice.value = { kind: "working", title: W.saving };
+		try {
+			const result = await source.saveChristmasBuyer({
+				requestId: buyerRequest,
+				name: current.name,
+				tag: current.tag.trim() === "" ? null : current.tag,
+				...(current.id === undefined || current.basis === undefined
+					? {}
+					: { id: current.id, basis: current.basis }),
+			});
+			buyerRequest = undefined;
+			if (result.kind === "refused") {
+				batch(() => {
+					buyerForm.value = { ...current, errors: result.errors };
+					notice.value = undefined;
+				});
+				moveFocus(`field:${result.first}`);
+				return;
+			}
+			if (result.kind === "full") {
+				notice.value = { kind: "refused", title: result.message };
+				moveFocus("status");
+				return;
+			}
+			batch(() => {
+				buyerForm.value = undefined;
+				if (result.kind !== "saved") {
+					notice.value = { kind: "refused", title: result.message };
+					return;
+				}
+				const done =
+					result.change === "same" ? W.savedSame : result.change === "created" ? W.buyerAdded : W.buyerSaved;
+				notice.value = { kind: "saved", title: [done, ...result.warnings].join(" ") };
+			});
+			await refresh();
+			moveFocus("status");
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemSaveBuyer) };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+	};
+
+	/** Removes a buyer (after the in-page "are you sure") or restores one. */
+	const setBuyerRemoved = async (id: string, archived: boolean): Promise<void> => {
+		const basis = page()?.buyers.find((b) => b.id === id)?.basis;
+		if (basis === undefined || removing.value !== undefined) return;
+		const key = `${id}:${String(archived)}`;
+		const requestId = buyerArchiveRequest?.key === key ? buyerArchiveRequest.requestId : makeRequestId();
+		buyerArchiveRequest = { key, requestId };
+		removing.value = id;
+		notice.value = { kind: "working", title: W.saving };
+		try {
+			const result = await source.setChristmasBuyerRemoved(id, { requestId, basis, archived });
+			buyerArchiveRequest = undefined;
+			batch(() => {
+				confirmingRemove.value = undefined;
+				budgetForm.value = blankBudget();
+				notice.value =
+					result.kind === "saved"
+						? { kind: "saved", title: archived ? W.buyerRemoved : W.buyerRestored }
+						: { kind: "refused", title: result.message };
+			});
+			await refresh();
+			moveFocus("status");
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemSaveBuyer) };
+			moveFocus("status");
+		} finally {
+			removing.value = undefined;
 		}
 	};
 
@@ -767,6 +896,13 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 		setEntryInput,
 		saveEntry,
 		cancelEntry,
+		buyerForm,
+		openAddBuyer,
+		openEditBuyer,
+		setBuyerInput,
+		saveBuyer,
+		cancelBuyer,
+		setBuyerRemoved,
 		tickEntry,
 		setField,
 		goToField,

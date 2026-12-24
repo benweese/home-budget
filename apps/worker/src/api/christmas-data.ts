@@ -5,10 +5,13 @@
  */
 
 import {
+	activeBuyerIds,
+	christmasTaggedCents,
 	envelopeNameFor,
 	parseIsoDate,
 	upcomingChristmasYear,
 	type ChristmasBudget,
+	type ChristmasBuyerInfo,
 	type ChristmasCard,
 	type ChristmasData,
 	type ChristmasEntryRows,
@@ -17,6 +20,7 @@ import {
 	type ChristmasPlanItem,
 	type ChristmasSeasonRows,
 	type Envelope,
+	christmasBuyersFor,
 } from "@home-budget/core";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
@@ -88,6 +92,20 @@ export async function seasonRowsOf(db: Db, year: number): Promise<ChristmasSeaso
 	return { year, closed: closed !== undefined, gifts: rows.map((row) => giftFromRow(row, none, new Map())) };
 }
 
+/** The buyer list in its own order, removed buyers included, with their tags (MR-580). */
+export async function buyersOf(db: Db): Promise<ChristmasBuyerInfo[]> {
+	const rows = await db
+		.select()
+		.from(t.christmasBuyers)
+		.orderBy(asc(t.christmasBuyers.sortOrder), asc(t.christmasBuyers.id));
+	return rows.map((row) => ({
+		id: row.id,
+		name: row.name,
+		...(row.tag === null ? {} : { tag: row.tag }),
+		archived: row.archivedAt !== null,
+	}));
+}
+
 /** The people listed by name for `year` (removed ones left out). */
 async function peopleOf(db: Db, year: number): Promise<ChristmasPerson[]> {
 	const rows = await db
@@ -144,13 +162,14 @@ async function listYearsOf(db: Db): Promise<number[]> {
 
 /** What a check on the other lists reads: the season, today and the live rows. */
 export async function entryRowsOf(db: Db, clock: Clock, year: number): Promise<ChristmasEntryRows> {
-	const [season, people, cards, plans] = await Promise.all([
+	const [season, people, cards, plans, buyers] = await Promise.all([
 		seasonRowsOf(db, year),
 		peopleOf(db, year),
 		cardsOf(db),
 		plansOf(db, year),
+		buyersOf(db),
 	]);
-	return { ...season, today: clock.today, people, cards, plans };
+	return { ...season, today: clock.today, people, cards, plans, buyerIds: activeBuyerIds(buyers) };
 }
 
 /** A stored gift (`seasonRowsOf`) as this viewer was sent it: a fund they may not see has its opaque id. */
@@ -174,22 +193,41 @@ export async function loadChristmas(
 	requested: number | undefined,
 ): Promise<ChristmasData> {
 	const year = requested ?? upcomingChristmasYear(clock.today);
-	const [gifts, budgets, seasons, allYears, household, people, cards, plans, listYears] = await Promise.all([
-		db
-			.select()
-			.from(t.christmasGifts)
-			.where(eq(t.christmasGifts.year, year))
-			.orderBy(asc(t.christmasGifts.id)),
-		db.select().from(t.christmasBudgets).where(eq(t.christmasBudgets.year, year)),
-		db.select().from(t.christmasSeasons),
-		db.selectDistinct({ year: t.christmasGifts.year }).from(t.christmasGifts),
-		loadHousehold(db, { entriesFrom: clock.today }),
-		peopleOf(db, year),
-		cardsOf(db),
-		plansOf(db, year),
-		listYearsOf(db),
-	]);
+	const [gifts, budgets, seasons, allYears, household, people, cards, plans, listYears, buyers] =
+		await Promise.all([
+			db
+				.select()
+				.from(t.christmasGifts)
+				.where(eq(t.christmasGifts.year, year))
+				.orderBy(asc(t.christmasGifts.id)),
+			db.select().from(t.christmasBudgets).where(eq(t.christmasBudgets.year, year)),
+			db.select().from(t.christmasSeasons),
+			db.selectDistinct({ year: t.christmasGifts.year }).from(t.christmasGifts),
+			// Every line since the season's year began: the tagged ones are added up (MR-532).
+			loadHousehold(db, { entriesFrom: parseIsoDate(`${String(year)}-01-01`) }),
+			peopleOf(db, year),
+			cardsOf(db),
+			plansOf(db, year),
+			listYearsOf(db),
+			buyersOf(db),
+		]);
 	const privacy = privacyFor(household, viewer);
+	const tags = Object.fromEntries(buyers.flatMap((b) => (b.tag === undefined ? [] : [[b.id, b.tag]])));
+	// Read as this viewer reads the Ledger (MR-113): another person's Private line says nothing, and a private envelope's tag reads
+	// `#private`, so a total never tells them what their Ledger doesn't.
+	const tagged = christmasTaggedCents(
+		household.entries
+			.filter((e) => !privacy.entryHidden(e.id))
+			.map(({ date, amountCents, status, note, userNote }) => ({
+				date,
+				amountCents,
+				status,
+				note: privacy.note(note),
+				...(userNote === undefined ? {} : { userNote: privacy.note(userNote) }),
+			})),
+		tags,
+		year,
+	);
 	const fundNames = new Map(household.everyEnvelope.map((e) => [e.id, e.name]));
 	const closedOn = seasons.find((s) => s.year === year)?.closedOn;
 	const years = [
@@ -213,6 +251,8 @@ export async function loadChristmas(
 		plans,
 		budgets: budgetRows,
 		funds: fundsFor(household.envelopes, viewer),
+		buyers: christmasBuyersFor(viewer.role, buyers),
+		...(Object.keys(tags).length === 0 ? {} : { tagged }),
 		viewerRole: viewer.role,
 	};
 }

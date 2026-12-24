@@ -9,6 +9,7 @@
  */
 
 import { formatMoney } from "./format.ts";
+import { tagKey } from "./tags.ts";
 import { tagUsage, type PickerTag, type TagUsageEntry, type TagWord } from "./defined-tags.ts";
 import { compareDates, type IsoDate } from "./dates.ts";
 
@@ -72,6 +73,8 @@ export function tagTotalsView(
 	words: readonly TagWord[],
 	range: { readonly from: IsoDate; readonly to: IsoDate },
 	rangeText: string,
+	/** Words used on purpose that aren't on the list (the Christmas buyers' tags): not counted as unlisted. */
+	quiet: readonly string[] = [],
 ): TagTotalsView {
 	const inRange = entries.filter(
 		(e) => compareDates(e.date, range.from) >= 0 && compareDates(e.date, range.to) <= 0,
@@ -111,7 +114,7 @@ export function tagTotalsView(
 					},
 				}),
 		untaggedCount: usage.untaggedCount,
-		unlistedCount: usage.unlisted.length,
+		unlistedCount: usage.unlisted.filter((u) => !quiet.some((q) => tagKey(q) === tagKey(u.name))).length,
 		...(empty
 			? {
 					emptyText:

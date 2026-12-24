@@ -16,8 +16,9 @@ import type {
 	ReceiptFileType,
 } from "@home-budget/core";
 import {
-	CHRISTMAS_BUYERS,
 	DEBT_KINDS,
+	RETIREMENT_ACCOUNT_KINDS,
+	RETIREMENT_BALANCE_SOURCES,
 	MOVEMENT_KINDS,
 	TAX_FORM_KINDS,
 	TAX_ITEM_STATUSES,
@@ -125,9 +126,6 @@ export { TAX_ITEM_STATUSES };
 /** What a tax year's return came to (`tax_years.result_kind`, MR-454): fixed in core, the table's CHECK spells out the same words. */
 export { TAX_RESULT_KINDS };
 
-/** Who buys a Christmas gift (`christmas_gifts.buyer`, `christmas_budgets.buyer`, MR-491): fixed in core, the tables' CHECKs spell out the same words. */
-export { CHRISTMAS_BUYERS };
-
 /** A receipt (MR-502): waiting to be checked, or checked. */
 export const RECEIPT_STATUSES = ["review", "confirmed"] as const;
 /** The kinds of file a receipt may keep (core's `RECEIPT_FILE_TYPES`). */
@@ -136,3 +134,6 @@ export const RECEIPT_FILE_TYPES = [
 	"image/png",
 	"application/pdf",
 ] as const satisfies readonly ReceiptFileType[];
+
+/** What a retirement account is, and where a balance of it came from (MR-546, MR-547): fixed in core, the CHECKs spell out the same words. */
+export { RETIREMENT_ACCOUNT_KINDS, RETIREMENT_BALANCE_SOURCES };

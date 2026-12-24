@@ -7,7 +7,6 @@ import { Money } from "../../components/Money.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
-import { BUYER_OPTIONS } from "./GiftForm.tsx";
 import type { ChristmasUi } from "./christmas-ui.ts";
 import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
 
@@ -75,18 +74,33 @@ function SpendingChart({ view }: { view: ChristmasPageView }) {
 	);
 }
 
+/** Where "spent" comes from, when a Ledger tag is set: the larger of the two counts, so a gift and its charge count once. */
+function SpentFrom({ bought, tagged }: { bought: number; tagged: number }) {
+	return (
+		<p class="christmas-figures">
+			<span>
+				{W.giftsBought} <Money plain cents={bought} />
+			</span>
+			<span>
+				{W.taggedInLedger} <Money plain cents={tagged} />
+			</span>
+		</p>
+	);
+}
+
 /** One buyer's row: the budget in words and what was bought against it. */
 function CategoryCard({ row }: { row: CategoryRowView }) {
 	const headingId = useId();
 	return (
 		<li class="card christmas-category" aria-labelledby={headingId} data-state={row.state}>
 			<h3 id={headingId}>{row.label}</h3>
+			{row.removed && <p class="christmas-muted">{W.removedBuyer}</p>}
 			<p class="christmas-line">
 				<strong>{row.text}</strong>
 			</p>
 			<p class="christmas-figures">
 				<span>
-					{W.spent} <Money plain cents={row.spentCents} />
+					{row.taggedCents === undefined ? W.spent : W.spentEither} <Money plain cents={row.spentCents} />
 				</span>
 				{row.budgetCents !== undefined && (
 					<span>
@@ -94,12 +108,19 @@ function CategoryCard({ row }: { row: CategoryRowView }) {
 					</span>
 				)}
 			</p>
+			{row.taggedCents !== undefined && <SpentFrom bought={row.boughtCents} tagged={row.taggedCents} />}
 			<p class="christmas-muted">{row.detailText}</p>
 		</li>
 	);
 }
 
-function BudgetFormView({ ui }: { ui: ChristmasUi }) {
+function BudgetFormView({
+	ui,
+	buyerOptions,
+}: {
+	ui: ChristmasUi;
+	buyerOptions: ChristmasPageView["buyerOptions"];
+}) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const { budget } = ui;
@@ -118,7 +139,7 @@ function BudgetFormView({ ui }: { ui: ChristmasUi }) {
 					<SelectField
 						label={W.budgetBuyer}
 						value={budget.buyer}
-						options={[{ value: "", label: W.budgetBuyerPick }, ...BUYER_OPTIONS]}
+						options={[{ value: "", label: W.budgetBuyerPick }, ...buyerOptions]}
 						error={budget.buyerError}
 						onChange={ui.onBudgetBuyer}
 					/>
@@ -201,6 +222,7 @@ export function Dashboard({ view, ui }: { view: ChristmasPageView; ui: Christmas
 					<Tile label={W.boughtTile} value={d.purchasedCount} />
 					<Tile label={W.wrappedTile} value={d.wrappedCount} />
 				</dl>
+				{d.taggedCents !== undefined && <SpentFrom bought={d.boughtCents} tagged={d.taggedCents} />}
 				<div class="christmas-charts">
 					<ColumnChart view={view} />
 					<SpendingChart view={view} />
@@ -214,7 +236,7 @@ export function Dashboard({ view, ui }: { view: ChristmasPageView; ui: Christmas
 						<CategoryCard key={row.buyer} row={row} />
 					))}
 				</ul>
-				{view.canEdit && <BudgetFormView ui={ui} />}
+				{view.canEdit && <BudgetFormView ui={ui} buyerOptions={view.buyerOptions} />}
 			</section>
 			<CloseSection view={view} ui={ui} />
 		</>

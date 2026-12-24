@@ -11,7 +11,7 @@ export const PATHS = {
 	/** The Ledger's Search page (MR-196): reached by a link on the Ledger, never from the menu. */
 	ledgerSearch: "/ledger/search",
 	envelopes: "/envelopes",
-	/** The three hubs (ADR 0051): each is a page of links to the pages it holds. */
+	/** The three hubs (ADR 0052): each is a page of links to the pages it holds. */
 	bills: "/bills",
 	goals: "/goals",
 	reports: "/reports",
@@ -19,6 +19,7 @@ export const PATHS = {
 	/** Christmas: both people keep the gift list; the admin closes a year. */
 	christmas: "/christmas",
 	debts: "/debts",
+	retirement: "/retirement",
 	/** Taxes: both people read the checklist and the result, the admin alone sees the numbers and changes it; a wide screen only. */
 	taxes: "/taxes",
 	planned: "/planned-costs",

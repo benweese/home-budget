@@ -20,6 +20,7 @@ import {
 	type ChristmasEntryRows,
 	type ChristmasFormInput,
 	type ChristmasGift,
+	builtInChristmasBuyers,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -53,6 +54,7 @@ const data = (gifts: ChristmasGift[], over: Partial<ChristmasData> = {}): Christ
 	plans: [],
 	budgets: [],
 	funds: [],
+	buyers: builtInChristmasBuyers(),
 	viewerRole: "admin",
 	...over,
 });
@@ -121,6 +123,7 @@ describe("links (MR-496)", () => {
 		]) {
 			const checked = christmasSaveCheck(
 				{ year: 2026, closed: false, gifts: [] },
+				new Set(),
 				new Set(),
 				{ ...request.request, links },
 				today,
@@ -274,6 +277,7 @@ describe("budget against actual (MR-497)", () => {
 
 describe("people (MR-498)", () => {
 	const rows = (over: Partial<ChristmasEntryRows> = {}): ChristmasEntryRows => ({
+		buyerIds: new Set(builtInChristmasBuyers().map((b) => b.id)),
 		year: 2026,
 		closed: false,
 		today,

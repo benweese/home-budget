@@ -53,6 +53,8 @@ export interface MoveRecord {
 export interface Household {
 	readonly people: readonly Row<typeof t.people>[];
 	readonly settingRows: readonly SettingRow[];
+	/** The Christmas buyers' tags, removed buyers' too (MR-531): used on purpose, and no debt may take one. */
+	readonly christmasTags: readonly string[];
 	readonly recurring: readonly RecurringItem[];
 	readonly envelopes: readonly Envelope[];
 	/** Every envelope, archived ones too: only for deciding what a viewer may not see (see `privacy.ts`). */
@@ -127,6 +129,7 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 		plannedRows,
 		familyLoanRows,
 		debtTagRows,
+		buyerTagRows,
 	] = await db.batch([
 		db.select().from(t.people).where(isNull(t.people.archivedAt)).orderBy(asc(t.people.id)),
 		db.select(t.settingColumns).from(t.settings),
@@ -181,6 +184,11 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 			.from(t.debts)
 			.where(isNotNull(t.debts.tag))
 			.orderBy(asc(t.debts.id)),
+		db
+			.select({ tag: t.christmasBuyers.tag })
+			.from(t.christmasBuyers)
+			.where(isNotNull(t.christmasBuyers.tag))
+			.orderBy(asc(t.christmasBuyers.sortOrder)),
 	]);
 	const familyLoanRow = familyLoanRows.at(0);
 	const partsByEntry = groupBy(partRows, (p) => p.entryId);
@@ -205,6 +213,7 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 	return {
 		people,
 		settingRows,
+		christmasTags: buyerTagRows.flatMap((r) => (r.tag === null ? [] : [r.tag])),
 		recurring: recurringRows.map(recurringFromRow),
 		envelopes: every.filter((e) => !e.archived).map((e) => e.envelope),
 		everyEnvelope: every.map((e) => e.envelope),

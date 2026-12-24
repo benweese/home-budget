@@ -13,11 +13,13 @@ import {
 	recurringBasis,
 	dueRemindersForFlags,
 	remindInAWeek,
+	retirementReminder,
 	ruleAmountRequest,
 	type Flag,
 	type FlagsRemindersView,
 	type FlagsView,
 	type IsoDate,
+	type RetirementReminder,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
@@ -38,7 +40,9 @@ export type FlagsSource = Pick<
 	/** The admin's "Yes, update the recurring amount" on a price that went up (MR-256), and "Yes, it ended" on a bill that probably ended (MR-390), need these; a source without them offers no such button. */
 	Partial<Pick<DataSource, "session" | "recurringSnapshot" | "saveRecurring" | "endRecurring">> &
 	/** The dashboard card's "Reminders due" section (MR-475) reads the household's reminders; a source without it shows no section. */
-	Partial<Pick<DataSource, "reminders">>;
+	Partial<Pick<DataSource, "reminders">> &
+	/** The same section asks the admin for this year's Social Security estimates (MR-548); a source without it asks nothing. */
+	Partial<Pick<DataSource, "retirement">>;
 
 /** A source that can read the reminders. */
 const readsReminders = (source: FlagsSource): source is FlagsSource & Pick<DataSource, "reminders"> =>
@@ -131,6 +135,8 @@ export function createFlagsController(
 	 * out, when it failed, when this source has none to read, and when nothing is due: the card then draws no section.
 	 */
 	const dueReminders = signal<FlagsRemindersView | undefined>(undefined);
+	/** This year's Social Security estimates are still to be entered (MR-548): the admin's, read with the reminders. */
+	const retirementNudge = signal<RetirementReminder | undefined>(undefined);
 	/** Ids of flags with a press in flight (the buttons wait). */
 	const busy = signal<ReadonlySet<string>>(new Set());
 	/** The last thing said, for a status line (announced politely). */
@@ -229,12 +235,25 @@ export function createFlagsController(
 		}
 	};
 
+	/** A read that fails says nothing: the Retirement page shows the same reminder and its own words for a failure. */
+	const readRetirementNudge = async (): Promise<void> => {
+		retirementNudge.value = undefined;
+		if (source.retirement === undefined) return;
+		try {
+			const response = await source.retirement();
+			retirementNudge.value = response.canEdit ? retirementReminder(response.snapshot) : undefined;
+		} catch {
+			retirementNudge.value = undefined;
+		}
+	};
+
 	/**
 	 * Reads the reminders for the card's "Reminders due" section (the dashboard's only: a Ledger line has no use for them). It joins a
 	 * read that is already out (the shell's, for the sidebar's count) and tells that count what it read. A failure shows nothing and
 	 * says nothing: the Reminders page has its own words for it.
 	 */
 	const startReminders = async (): Promise<void> => {
+		void readRetirementNudge();
 		dueReminders.value = undefined;
 		if (!readsReminders(source)) return;
 		const since = remindersGeneration();
@@ -579,6 +598,7 @@ export function createFlagsController(
 		start,
 		startReminders,
 		dueReminders,
+		retirementNudge,
 		refresh,
 		dismiss,
 		remind,

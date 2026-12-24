@@ -1,5 +1,7 @@
 import {
 	FLAGS_EMPTY_WITH_REMINDERS_TEXT,
+	FLAGS_REMINDERS_HEADING,
+	type RetirementReminder,
 	FLAG_SEVERITY_WORDS,
 	formatDay,
 	formatMoney,
@@ -235,18 +237,35 @@ export function FlagsBody({ load, flags }: FlagsBodyProps) {
 
 /**
  * The open reminders that are due or overdue (MR-475): their words and how late in words, oldest first, the rest counted, and the way
- * to the Reminders page. Read-only: a tick-off is on that page.
+ * to the Reminders page. Read-only: a tick-off is on that page. The yearly ask for Social Security estimates (MR-548) is a row here
+ * too, the admin's; it has no link (the Retirement page is a row in Goals).
  */
-function DueReminders({ due }: { due: FlagsRemindersView }) {
+function DueReminders({
+	due,
+	nudge,
+}: {
+	due: FlagsRemindersView | undefined;
+	nudge: RetirementReminder | undefined;
+}) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	return (
 		<section class="flag-reminders" aria-labelledby={labelledBy}>
 			<h3 id={titleId} class="flag-reminders-title">
-				{due.heading}
+				{due?.heading ?? FLAGS_REMINDERS_HEADING}
 			</h3>
 			<ul class="flag-reminder-list">
-				{due.rows.map((row) => (
+				{nudge !== undefined && (
+					<li class="flag-reminder">
+						<Chip tone="caution" icon="alert">
+							Due
+						</Chip>{" "}
+						<span class="flag-reminder-text">
+							{nudge.title}. {nudge.text} The page is listed on your Account page.
+						</span>
+					</li>
+				)}
+				{due?.rows.map((row) => (
 					<li key={row.id} class="flag-reminder">
 						<Chip tone="caution" icon="alert">
 							{row.statusText}
@@ -255,10 +274,12 @@ function DueReminders({ due }: { due: FlagsRemindersView }) {
 					</li>
 				))}
 			</ul>
-			{due.moreText !== "" && <p class="flag-more">{due.moreText}</p>}
-			<LinkButton href={PATHS.reminders} internal>
-				Open Reminders
-			</LinkButton>
+			{due !== undefined && due.moreText !== "" && <p class="flag-more">{due.moreText}</p>}
+			{due !== undefined && (
+				<LinkButton href={PATHS.reminders} internal>
+					Open Reminders
+				</LinkButton>
+			)}
 		</section>
 	);
 }
@@ -268,6 +289,8 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 	const ruleLines = flags.ruleLines.value;
 	const failure = flags.failure.value;
 	const due = flags.dueReminders.value;
+	const nudge = flags.retirementNudge.value;
+	const anyDue = due !== undefined || nudge !== undefined;
 	return (
 		<>
 			{failure !== undefined && !view.flags.some((flag) => flag.id === failure.flagId) && (
@@ -280,7 +303,7 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 				<div class="flag-empty">
 					<p class="flag-empty-words">
 						<Icon name="check" />
-						<span>{due === undefined ? view.emptyText : FLAGS_EMPTY_WITH_REMINDERS_TEXT}</span>
+						<span>{anyDue ? FLAGS_EMPTY_WITH_REMINDERS_TEXT : view.emptyText}</span>
 					</p>
 					<p class="dash-widget-sub">{view.checkedText}</p>
 				</div>
@@ -297,7 +320,7 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 					<p class="dash-widget-sub">{view.checkedText}</p>
 				</>
 			)}
-			{due !== undefined && <DueReminders due={due} />}
+			{anyDue && <DueReminders due={due} nudge={nudge} />}
 			{ruleLines.length > 0 && (
 				<ul class="flag-undo-list" aria-label="Recurring amounts updated just now">
 					{ruleLines.map((line) => (

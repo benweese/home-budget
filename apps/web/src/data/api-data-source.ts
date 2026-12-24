@@ -47,6 +47,8 @@ import {
 	christmasBudgetResultSchema,
 	christmasCloseResultSchema,
 	christmasDataSchema,
+	christmasBuyerArchiveResultSchema,
+	christmasBuyerResultSchema,
 	christmasEntryRemoveResultSchema,
 	christmasEntryResultSchema,
 	christmasRemoveResultSchema,
@@ -72,6 +74,8 @@ import {
 	fundGoalResultSchema,
 	fundCorrectionUndoResultSchema,
 	debtsResponseSchema,
+	retirementResponseSchema,
+	retirementWriteResultSchema,
 	debtPlanWriteResultSchema,
 	debtWriteResultSchema,
 	taxesResponseSchema,
@@ -138,6 +142,15 @@ import type {
 	DebtEditBody,
 	DebtPaidOffBody,
 	DebtPlanCreateBody,
+	RetirementAccountCreateBody,
+	RetirementAccountEditBody,
+	RetirementAccountRemoveBody,
+	RetirementAssumptionsBody,
+	RetirementBalanceBody,
+	RetirementEstimateBody,
+	RetirementProfileBody,
+	RetirementResponse,
+	RetirementWriteResult,
 	DebtPlanEditBody,
 	DebtPlanEndBody,
 	DebtPlanWriteResult,
@@ -181,6 +194,10 @@ import type {
 	ChristmasCloseBody,
 	ChristmasCloseResult,
 	ChristmasEntryBody,
+	ChristmasBuyerArchiveBody,
+	ChristmasBuyerArchiveResult,
+	ChristmasBuyerBody,
+	ChristmasBuyerResult,
 	ChristmasEntryRemoveBody,
 	ChristmasEntryRemoveResult,
 	ChristmasEntryResult,
@@ -1167,6 +1184,22 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(await sendJson(`${base}/api/christmas/budgets`, body, "PUT"), christmasBudgetResultSchema),
 			),
 
+		saveChristmasBuyer: (body: ChristmasBuyerBody): Promise<ChristmasBuyerResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/buyers`, body), christmasBuyerResultSchema),
+			),
+
+		setChristmasBuyerRemoved: (
+			id: string,
+			body: ChristmasBuyerArchiveBody,
+		): Promise<ChristmasBuyerArchiveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/christmas/buyers/${encodeURIComponent(id)}/archive`, body),
+					christmasBuyerArchiveResultSchema,
+				),
+			),
+
 		saveChristmasEntry: (body: ChristmasEntryBody): Promise<ChristmasEntryResult> =>
 			call(async () =>
 				parsed(await sendJson(`${base}/api/christmas/entries`, body), christmasEntryResultSchema),
@@ -1565,6 +1598,63 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/debts/plan/${encodeURIComponent(id)}/end`, body),
 					debtPlanWriteResultSchema,
+				),
+			),
+
+		// The Retirement routes: one read and the admin's writes; the figures are worked out by the page from the snapshot.
+		retirement: (): Promise<RetirementResponse> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/retirement`), retirementResponseSchema)),
+
+		saveRetirementProfile: (personId: string, body: RetirementProfileBody): Promise<RetirementWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/retirement/people/${encodeURIComponent(personId)}`, body, "PUT"),
+					retirementWriteResultSchema,
+				),
+			),
+
+		addRetirementAccount: (body: RetirementAccountCreateBody): Promise<RetirementWriteResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/retirement/accounts`, body), retirementWriteResultSchema),
+			),
+
+		editRetirementAccount: (id: string, body: RetirementAccountEditBody): Promise<RetirementWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/retirement/accounts/${encodeURIComponent(id)}`, body, "PATCH"),
+					retirementWriteResultSchema,
+				),
+			),
+
+		removeRetirementAccount: (
+			id: string,
+			body: RetirementAccountRemoveBody,
+		): Promise<RetirementWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/retirement/accounts/${encodeURIComponent(id)}/archive`, body),
+					retirementWriteResultSchema,
+				),
+			),
+
+		saveRetirementBalance: (id: string, body: RetirementBalanceBody): Promise<RetirementWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/retirement/accounts/${encodeURIComponent(id)}/balance`, body),
+					retirementWriteResultSchema,
+				),
+			),
+
+		saveRetirementEstimate: (body: RetirementEstimateBody): Promise<RetirementWriteResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/retirement/estimates`, body), retirementWriteResultSchema),
+			),
+
+		saveRetirementAssumptions: (body: RetirementAssumptionsBody): Promise<RetirementWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/retirement/assumptions`, body, "PUT"),
+					retirementWriteResultSchema,
 				),
 			),
 

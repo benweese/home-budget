@@ -50,6 +50,7 @@ import type {
 import {
 	dashboardSnapshotSchema,
 	debtsResponseSchema,
+	retirementResponseSchema,
 	taxesResponseSchema,
 	FLAG_UNKNOWN_WORDS,
 	flagMarkAnswerSchema,
@@ -2746,6 +2747,137 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("the Retirement page: everyone reads the household's figures, only the admin writes (MR-550)", () => {
+			const account = {
+				name: "Contract IRA",
+				kind: "ira" as const,
+				ownMonthlyCents: 5_000,
+				employerMonthlyCents: 0,
+				last4: "4321",
+			};
+
+			it("both people read the same accounts, and only the admin can edit or see a last 4", async () => {
+				const admin = retirementResponseSchema.parse(await (await world.open("gomez")).retirement());
+				const member = retirementResponseSchema.parse(await (await world.open("morticia")).retirement());
+				expect(admin.canEdit).toBe(true);
+				expect(member.canEdit).toBe(false);
+				expect(member.snapshot.accounts.map((a) => a.id)).toEqual(admin.snapshot.accounts.map((a) => a.id));
+				expect(admin.snapshot.accounts.some((a) => a.last4 !== undefined)).toBe(true);
+				expect(member.snapshot.accounts.every((a) => a.last4 === undefined)).toBe(true);
+				expect(admin.snapshot.people.map((p) => p.id).sort()).toEqual(["gomez", "morticia"]);
+			});
+
+			it("adds an account once however often the press is sent, then changes, balances and removes it", async () => {
+				const source = await world.open("gomez");
+				const press = requestId();
+				const body = {
+					requestId: press,
+					personId: "morticia",
+					account,
+					balance: { cents: 250_000, asOf: parseIsoDate("2026-12-01") },
+				};
+				expect((await source.addRetirementAccount(body)).result).toBe("saved");
+				expect((await source.addRetirementAccount(body)).result).toBe("saved");
+				await expect(
+					// The fingerprint covers ids, kinds and days, never a name or a figure (the audit line is content-free).
+					source.addRetirementAccount({ ...body, account: { ...account, kind: "workplace" } }),
+				).rejects.toBeInstanceOf(DataSourceError);
+				const read = await source.retirement();
+				const mine = read.snapshot.accounts.filter((a) => a.name === "Contract IRA");
+				expect(mine).toHaveLength(1);
+				const id = mine[0]?.id ?? "";
+				const basis = read.meta.accounts[id] ?? "";
+				expect(
+					(await source.editRetirementAccount(id, { requestId: requestId(), basis: "old", account })).result,
+				).toBe("stale");
+				expect(
+					(
+						await source.saveRetirementBalance(id, {
+							requestId: requestId(),
+							cents: 300_000,
+							asOf: parseIsoDate("2026-12-03"),
+						})
+					).result,
+				).toBe("saved");
+				const after = await source.retirement();
+				expect(after.snapshot.accounts.find((a) => a.id === id)?.balance).toEqual({
+					asOf: "2026-12-03",
+					cents: 300_000,
+					source: "manual",
+				});
+				expect((await source.removeRetirementAccount(id, { requestId: requestId(), basis })).result).toBe(
+					"saved",
+				);
+				expect((await source.retirement()).snapshot.accounts.some((a) => a.id === id)).toBe(false);
+			});
+
+			it("refuses bad figures with a field, and a member's write altogether", async () => {
+				const admin = await world.open("gomez");
+				const estimate = {
+					requestId: requestId(),
+					personId: "morticia",
+					basis: (await admin.retirement()).meta.estimates["morticia"] ?? "",
+					at62Cents: 200_000,
+					at67Cents: 100_000,
+					at70Cents: 300_000,
+				};
+				expect(await admin.saveRetirementEstimate(estimate)).toMatchObject({
+					result: "refused",
+					first: "at67",
+				});
+				const member = await world.open("morticia");
+				await expect(
+					member.addRetirementAccount({ requestId: requestId(), personId: "morticia", account }),
+				).rejects.toMatchObject({ status: 403 });
+			});
+
+			it("saves a birth month, an estimate and the assumptions from a current page", async () => {
+				const source = await world.open("gomez");
+				const read = await source.retirement();
+				expect(
+					(
+						await source.saveRetirementProfile("morticia", {
+							requestId: requestId(),
+							basis: read.meta.people["morticia"] ?? "",
+							birthMonth: "1981-11",
+							targetAge: 66,
+						})
+					).result,
+				).toBe("saved");
+				expect(
+					(
+						await source.saveRetirementEstimate({
+							requestId: requestId(),
+							personId: "morticia",
+							basis: read.meta.estimates["morticia"] ?? "",
+							at62Cents: 1,
+							at67Cents: 2,
+							at70Cents: 3,
+						})
+					).result,
+				).toBe("saved");
+				expect(
+					(
+						await source.saveRetirementAssumptions({
+							requestId: requestId(),
+							basis: read.meta.assumptions,
+							growthBp: 450,
+							spreadBp: 150,
+							withdrawalBp: 400,
+							ssLowPercent: 78,
+						})
+					).result,
+				).toBe("saved");
+				const after = await source.retirement();
+				expect(after.snapshot.people.find((p) => p.id === "morticia")).toMatchObject({
+					birthMonth: "1981-11",
+					targetAge: 66,
+				});
+				expect(after.snapshot.estimates.find((e) => e.personId === "morticia")?.at70Cents).toBe(3);
+				expect(after.snapshot.assumptions.growthBp).toBe(450);
+			});
+		});
+
 		describe("the Debts page: everyone reads the household's list, only the admin writes", () => {
 			const input = (name: string, over: Partial<DebtInput> = {}): DebtInput => ({
 				name,
@@ -4281,6 +4413,120 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				note: g.note ?? null,
 				fundId: g.fundId ?? null,
 				...over,
+			});
+
+			it("the admin adds a tagged buyer, a tagged line counts, and a member can neither change the list nor see tags", async () => {
+				const admin = await world.open("gomez");
+				const added = await admin.saveChristmasBuyer({
+					requestId: requestId(),
+					name: "Uncle Fester",
+					tag: "#KringleRun",
+				});
+				if (added.kind !== "saved") throw new Error(added.kind);
+				expect(added).toMatchObject({ change: "created", warnings: [] });
+				expect(
+					await admin.saveChristmasBuyer({ requestId: requestId(), name: "Lurch", tag: "kringlerun" }),
+				).toMatchObject({ kind: "refused", first: "tag" });
+				const written = await admin.addEntry({
+					amountCents: 1_250,
+					note: "Bows #kringlerun",
+					date: "2026-12-03",
+					requestId: requestId(),
+				});
+				if (written.kind !== "write") throw new Error(`not written: ${written.kind}`);
+				// Sales tax is added to what was typed (MR-182).
+				const charged = -written.plan.entry.amountCents;
+				const seen = await admin.christmas(2026);
+				expect(seen.tagged?.[added.id]).toBe(charged);
+				expect(seen.buyers.at(-1)).toEqual({
+					id: added.id,
+					name: "Uncle Fester",
+					tag: "kringlerun",
+					archived: false,
+				});
+				const member = await world.open("morticia");
+				const hers = await member.christmas(2026);
+				expect(hers.buyers.length).toBeGreaterThanOrEqual(4);
+				expect(hers.buyers.filter((b) => b.tag !== undefined)).toEqual([]);
+				await expect(
+					member.saveChristmasBuyer({ requestId: requestId(), name: "Cousin Itt", tag: null }),
+				).rejects.toBeInstanceOf(DataSourceError);
+				await expect(
+					member.setChristmasBuyerRemoved(added.id, { requestId: requestId(), basis: "x", archived: true }),
+				).rejects.toBeInstanceOf(DataSourceError);
+			});
+
+			it("a buyer is renamed, removed and restored; its gift stays under it and no new one can take it", async () => {
+				const admin = await world.open("gomez");
+				const added = await admin.saveChristmasBuyer({
+					requestId: requestId(),
+					name: "Grandmama",
+					tag: null,
+				});
+				if (added.kind !== "saved") throw new Error(added.kind);
+				const row = async () =>
+					christmasPage(await admin.christmas(2026)).buyers.find((b) => b.id === added.id);
+				const gift = {
+					year: 2026,
+					recipient: "Pugsley",
+					item: "Cauldron",
+					links: [],
+					plannedCents: 900,
+					actualCents: null,
+					buyer: added.id,
+					store: null,
+					purchasedOn: null,
+					wrapped: false,
+					sent: false,
+					note: null,
+					fundId: null,
+				};
+				expect(await admin.saveChristmasGift({ ...gift, requestId: requestId() })).toMatchObject({
+					kind: "saved",
+				});
+				expect(
+					await admin.saveChristmasBuyer({
+						requestId: requestId(),
+						id: added.id,
+						basis: (await row())?.basis ?? "",
+						name: "Grandmama Frump",
+						tag: null,
+					}),
+				).toMatchObject({ kind: "saved", change: "edited" });
+				expect(
+					await admin.saveChristmasBuyer({
+						requestId: requestId(),
+						id: added.id,
+						basis: "old",
+						name: "Frump",
+						tag: null,
+					}),
+				).toMatchObject({ kind: "stale" });
+				const basis = (await row())?.basis ?? "";
+				expect(
+					await admin.setChristmasBuyerRemoved(added.id, { requestId: requestId(), basis, archived: true }),
+				).toEqual({ kind: "saved" });
+				const removed = christmasPage(await admin.christmas(2026));
+				expect(removed.buyerOptions.map((o) => o.value)).not.toContain(added.id);
+				expect(removed.categories.find((c) => c.buyer === added.id)).toMatchObject({
+					label: "Grandmama Frump",
+					removed: true,
+					giftCount: 1,
+				});
+				expect(
+					await admin.saveChristmasGift({ ...gift, item: "Broom", requestId: requestId() }),
+				).toMatchObject({ kind: "refused", first: "buyer" });
+				expect(
+					await admin.setChristmasBudget({ requestId: requestId(), year: 2026, buyer: added.id, cents: 100 }),
+				).toMatchObject({ kind: "refused" });
+				expect(
+					await admin.setChristmasBuyerRemoved(added.id, {
+						requestId: requestId(),
+						basis: (await row())?.basis ?? "",
+						archived: false,
+					}),
+				).toEqual({ kind: "saved" });
+				expect((await row())?.archived).toBe(false);
 			});
 
 			it("reads the next Christmas by default, for both people, with the role", async () => {

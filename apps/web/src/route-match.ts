@@ -4,7 +4,7 @@ import type { ComponentChild } from "preact";
 import { withoutScenarioPairs } from "@home-budget/core";
 import type { Role } from "./data/data-source.ts";
 
-/** The pages of the sidebar that hold other pages (ADR 0051): each lists its own rows, as the Account page does. */
+/** The pages of the sidebar that hold other pages (ADR 0052): each lists its own rows, as the Account page does. */
 export type HubId = "bills" | "goals" | "reports";
 
 /**
