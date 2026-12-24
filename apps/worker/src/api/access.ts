@@ -28,6 +28,7 @@ export const ADMIN_ACTIONS = {
 		"add or change retirement accounts, balances, birth months, Social Security estimates and assumptions",
 	christmasClose: "close a Christmas year",
 	christmasBuyers: "change who buys Christmas gifts",
+	college: "add, change or remove a kid on the College page, or change its assumptions",
 	taxes:
 		"start a tax year, set it aside, bring it back or delete it, type its result, or add, change, move, fill in or remove a tax form",
 } as const;
@@ -66,6 +67,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		retirement: admin,
 		christmasClose: admin,
 		christmasBuyers: admin,
+		college: admin,
 		taxes: admin,
 	};
 }
@@ -216,6 +218,12 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/debts/plan", access: "admin", action: "debts" },
 	{ method: "PATCH", path: "/api/debts/plan/:id", access: "admin", action: "debts" },
 	{ method: "POST", path: "/api/debts/plan/:id/end", access: "admin", action: "debts" },
+	// The College page (MR-560 to MR-566): everyone signed in reads it; every write is the admin's.
+	{ method: "GET", path: "/api/college", access: "any" },
+	{ method: "POST", path: "/api/college/kids", access: "admin", action: "college" },
+	{ method: "PATCH", path: "/api/college/kids/:id", access: "admin", action: "college" },
+	{ method: "POST", path: "/api/college/kids/:id/remove", access: "admin", action: "college" },
+	{ method: "PUT", path: "/api/college/assumptions", access: "admin", action: "college" },
 	// The Taxes page (MR-446 to MR-456): everyone signed in reads the household's tax years, forms and numbers; every write is the admin's.
 	// The Retirement page (MR-540 to MR-550): everyone signed in reads it; every write is the admin's.
 	{ method: "GET", path: "/api/retirement", access: "any" },

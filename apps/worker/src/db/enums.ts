@@ -16,6 +16,7 @@ import type {
 	ReceiptFileType,
 } from "@home-budget/core";
 import {
+	COLLEGE_GOALS,
 	DEBT_KINDS,
 	RETIREMENT_ACCOUNT_KINDS,
 	RETIREMENT_BALANCE_SOURCES,
@@ -125,6 +126,9 @@ export { TAX_ITEM_STATUSES };
 
 /** What a tax year's return came to (`tax_years.result_kind`, MR-454): fixed in core, the table's CHECK spells out the same words. */
 export { TAX_RESULT_KINDS };
+
+/** A kid's college goal (`college_kids.goal`, MR-560): fixed in core, the table's CHECK spells out the same words. */
+export { COLLEGE_GOALS };
 
 /** A receipt (MR-502): waiting to be checked, or checked. */
 export const RECEIPT_STATUSES = ["review", "confirmed"] as const;

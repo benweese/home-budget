@@ -15,6 +15,7 @@ export const PATHS = {
 	/** Christmas: both people keep the gift list; the admin closes a year. */
 	christmas: "/christmas",
 	debts: "/debts",
+	college: "/college",
 	retirement: "/retirement",
 	/** Taxes: both people read the checklist and the result, the admin alone sees the numbers and changes it; a wide screen only. */
 	taxes: "/taxes",

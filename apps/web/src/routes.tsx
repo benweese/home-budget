@@ -26,6 +26,7 @@ import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
 import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
 import { DebtsPage } from "./pages/debts/DebtsPage.tsx";
+import { CollegePage } from "./pages/college/CollegePage.tsx";
 import { RetirementPage } from "./pages/retirement/RetirementPage.tsx";
 import { TaxesPage } from "./pages/taxes/TaxesPage.tsx";
 import { DesktopOnly } from "./components/DesktopOnly.tsx";
@@ -372,6 +373,23 @@ export function PlansRoute({ load = getDataSource }: { load?: () => Promise<Data
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Savings plans</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/** College: both people read the page (the Worker answers the role in `canEdit`), so it needs no role here. */
+export function CollegeRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <CollegePage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">College</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -802,6 +820,12 @@ export const routes: readonly Route[] = [
 		title: "Debts",
 		nav: "Debts",
 		render: () => <DebtsRoute />,
+	},
+	{
+		path: PATHS.college,
+		title: "College",
+		nav: "College",
+		render: () => <CollegeRoute />,
 	},
 	{
 		path: PATHS.taxes,

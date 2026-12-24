@@ -169,6 +169,8 @@ describe("the migrations", () => {
 			"retirement_balances",
 			"retirement_estimates",
 			"retirement_assumptions",
+			"college_kids",
+			"college_assumptions",
 		];
 		const expected = [
 			...history.map((n) => `${n}_no_delete`),
@@ -229,8 +231,10 @@ describe("the migrations", () => {
 			"retirement_accounts_archived_once",
 			"retirement_estimates_values_fixed",
 			"retirement_estimates_archived_once",
+			"college_kids_created_fixed",
+			"college_kids_archived_once",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(47);
+		expect(history).toHaveLength(49);
 	});
 });

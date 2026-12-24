@@ -2201,6 +2201,8 @@ export * from "./christmas-entry.ts";
 export * from "./christmas-links.ts";
 export * from "./christmas-lists.ts";
 export * from "./christmas-tags.ts";
+export * from "./college.ts";
+export * from "./college-page.ts";
 export * from "./receipt-gifts.ts";
 export {
 	RETIREMENT_ACCOUNT_KINDS,

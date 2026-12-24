@@ -51,3 +51,5 @@ SELECT 'retirement_accounts' AS table_name, count(*) AS row_count FROM retiremen
 SELECT 'retirement_balances' AS table_name, count(*) AS row_count FROM retirement_balances;
 SELECT 'retirement_estimates' AS table_name, count(*) AS row_count FROM retirement_estimates;
 SELECT 'retirement_assumptions' AS table_name, count(*) AS row_count FROM retirement_assumptions;
+SELECT 'college_kids' AS table_name, count(*) AS row_count FROM college_kids;
+SELECT 'college_assumptions' AS table_name, count(*) AS row_count FROM college_assumptions;

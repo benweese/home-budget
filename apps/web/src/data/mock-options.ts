@@ -23,6 +23,7 @@ import type {
 	RetirementScenario,
 	PlannedScenario,
 	ChristmasScenario,
+	CollegeScenario,
 	ReminderScenario,
 	ReceiptScenario,
 	SettingsScenario,
@@ -96,6 +97,8 @@ export interface MockOptions {
 	readonly planned?: PlannedScenario;
 	/** Which season the Christmas page starts with (`?christmas=list|empty|over|closed|tagged`); none = an empty list, so every other page reads the ordinary household. */
 	readonly christmas?: ChristmasScenario;
+	/** Which kids the College page starts with (`?college=list|empty|edges`); none = the three demo kids. */
+	readonly college?: CollegeScenario;
 	/** Which reminders the Reminders page starts with (`?reminders=list|empty`); none = no reminders, so every other page reads the ordinary household. */
 	readonly reminders?: ReminderScenario;
 	/** Which receipts the Receipts page starts with (`?receipts=list|empty`); none = none. */
@@ -209,6 +212,9 @@ export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies re
 /** The lists the mock Reminders page can start with (`?reminders=...`). */
 export const MOCK_REMINDERS_STARTS = ["list", "empty"] as const satisfies readonly ReminderScenario[];
 
+/** The households the mock College page can start with (`?college=...`). */
+export const MOCK_COLLEGE_STARTS = ["list", "empty", "edges"] as const satisfies readonly CollegeScenario[];
+
 /** The seasons the mock Christmas page can start with (`?christmas=...`). */
 export const MOCK_CHRISTMAS_STARTS = [
 	"list",
@@ -290,6 +296,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const retirement = MOCK_RETIREMENT_STARTS.find((s) => s === params.get("retirement"));
 	const planned = MOCK_PLANNED_STARTS.find((s) => s === params.get("planned"));
 	const christmas = MOCK_CHRISTMAS_STARTS.find((s) => s === params.get("christmas"));
+	const college = MOCK_COLLEGE_STARTS.find((s) => s === params.get("college"));
 	const receipts = (["empty", "list"] as const).find((start) => start === params.get("receipts"));
 	const reminders = MOCK_REMINDERS_STARTS.find((s) => s === params.get("reminders"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
@@ -338,6 +345,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(retirement === undefined ? {} : { retirement }),
 		...(planned === undefined ? {} : { planned }),
 		...(christmas === undefined ? {} : { christmas }),
+		...(college === undefined ? {} : { college }),
 		...(reminders === undefined ? {} : { reminders }),
 		...(receipts === undefined ? {} : { receipts }),
 		...(movements === undefined ? {} : { movements }),

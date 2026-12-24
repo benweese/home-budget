@@ -38,6 +38,7 @@ import { ledgerRoutes } from "./routes/ledger.ts";
 import { pageRoutes } from "./routes/pages.ts";
 import { planRoutes } from "./routes/plans.ts";
 import { christmasRoutes } from "./routes/christmas.ts";
+import { collegeRoutes } from "./routes/college.ts";
 import { plannedCostRoutes } from "./routes/planned-costs.ts";
 import { readRoutes } from "./routes/read.ts";
 import { receiptRoutes } from "./routes/receipts.ts";
@@ -92,6 +93,7 @@ export const api = new Hono<AppEnv>()
 	.route("/", retirementRoutes)
 	.route("/", plannedCostRoutes)
 	.route("/", christmasRoutes)
+	.route("/", collegeRoutes)
 	.route("/", insightsRoutes)
 	.route("/", yearReviewRoutes)
 	.route("/", recapRoutes)

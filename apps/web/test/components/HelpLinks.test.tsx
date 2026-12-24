@@ -88,6 +88,7 @@ test("Help and Emergency stay out of the Switch page menu", async () => {
 		"Savings plans",
 		"Christmas",
 		"Debts",
+		"College",
 		"Planned costs",
 		"Reminders",
 		"Receipts",

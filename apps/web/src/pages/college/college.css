@@ -1,0 +1,172 @@
+/* The College page (both people read it, the admin changes it): the household's monthly figure, a card for each kid, a card for each
+   school year (stacked on a phone, never a wide table) and the assumptions. One column in reading order on a phone; from 40rem the
+   cards sit side by side. Every status has words. Colours, sizes and spacing come from the tokens; no animation; no inline styles
+   (the CSP). */
+
+.college {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.college > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.college-intro {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.college-body,
+.college-main,
+.college-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.college-body {
+	width: 100%;
+	max-width: 80rem;
+}
+.college-section {
+	gap: var(--hb-space-3);
+}
+.college-main[hidden] {
+	display: none;
+}
+.college-body > *,
+.college-main > *,
+.college-section > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.college-muted {
+	color: var(--hb-color-text-muted);
+}
+.college-line,
+.college-name {
+	overflow-wrap: anywhere;
+}
+
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.college-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.college-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.college-working {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.college-stale {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+
+.college-summary,
+.college-assumptions,
+.college-empty {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	max-width: 56rem;
+}
+.college-summary > *,
+.college-assumptions > *,
+.college-empty > * {
+	margin: 0;
+	min-width: 0;
+}
+.college-headline {
+	font-size: var(--hb-text-lg);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.college-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.college-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+	}
+}
+.college-card,
+.college-year {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.college-card > *,
+.college-year > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+/* A year with two or more in college at once is said in words (the chip and the line); the bar only helps the eye find it. */
+.college-year[data-overlap="yes"] {
+	border-top: 4px solid var(--hb-color-tight);
+}
+.college-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+.college-add {
+	justify-self: start;
+	max-width: 100%;
+}
+.college-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.college-actions > span {
+	max-width: 100%;
+}
+.college-confirm {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.college-confirm > * {
+	margin: 0;
+}
+
+.college-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	max-width: 40rem;
+}
+.college-form > *,
+.college-fields > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.college-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
