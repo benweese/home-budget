@@ -1,6 +1,6 @@
 # Planned costs
 
-Things the household knows it will pay for, or would like to, written down ahead of time. The page is **Planned costs** in the menu
+Things the household knows it will pay for, or would like to, written down ahead of time. The page is **Planned costs** in **Bills and dates**
 (`/planned-costs`), for both the admin and a member. It is **not** on the "Can I spend this?" page, so Partner's simple answer stays simple.
 
 ## In plain words

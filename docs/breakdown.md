@@ -1,10 +1,10 @@
 # Spending breakdown
 
-One fund's spending, or every line with one tag, as a PDF you can attach to an email. It is a row on the Account page, for both people.
+One fund's spending, or every line with one tag, as a PDF you can attach to an email. It is a row in Reports, for both people.
 
 ## Use it
 
-1. Open **Account**, then **Spending breakdown**.
+1. Open **Reports**, then **Spending breakdown**.
 2. Choose a fund or a tag. Set a first or last day if you want only part of it.
 3. Read the preview: those are the lines and totals the PDF will hold. On screen money out has a minus, as everywhere in the app; the PDF writes spending without one.
 4. Change the heading if the name should read differently. Tick **Include notes typed on lines** to add what was written on them.

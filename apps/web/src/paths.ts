@@ -11,6 +11,10 @@ export const PATHS = {
 	/** The Ledger's Search page (MR-196): reached by a link on the Ledger, never from the menu. */
 	ledgerSearch: "/ledger/search",
 	envelopes: "/envelopes",
+	/** The three hubs (ADR 0052): each is a page of links to the pages it holds. */
+	bills: "/bills",
+	goals: "/goals",
+	reports: "/reports",
 	plans: "/plans",
 	/** Christmas: both people keep the gift list; the admin closes a year. */
 	christmas: "/christmas",
@@ -23,10 +27,10 @@ export const PATHS = {
 	reminders: "/reminders",
 	receipts: "/receipts",
 	whatIf: "/what-if",
-	/** Year in review: both people read it; reached from the Account page, never from the menu. */
+	/** Year in review: both people read it; reached from the Reports hub, never from the menu. */
 	yearReview: "/year-review",
 	recap: "/recap",
-	/** Spending breakdown: one fund or tag as a PDF to send; reached from the Account page, never from the menu. */
+	/** Spending breakdown: one fund or tag as a PDF to send; reached from the Reports hub, never from the menu. */
 	breakdown: "/breakdown",
 	billCalendar: "/bill-calendar",
 	bob: "/bob",

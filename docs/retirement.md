@@ -21,7 +21,7 @@ month, and Social Security estimates from ssa.gov. Every figure is in **today's 
 
 ## Using the Retirement page
 
-**Retirement** is a row on the admin's **Account** page. The page itself is at `/retirement`; a Member who opens that address reads it
+**Retirement** is a row in **Goals**, for both people. The page itself is at `/retirement`; a Member who opens that address reads it
 and has nothing to press but their own sliders.
 
 - **Together** shows the household's monthly income estimate and its savings at retirement. It assumes each person has retired at the

@@ -1,6 +1,6 @@
 # Receipts
 
-Keep a photo or PDF of what was bought, with its store, receipt number, day, total and items. The page is **Receipts** in the menu (`/receipts`), for both
+Keep a photo or PDF of what was bought, with its store, receipt number, day, total and items. The page is **Receipts** in **Bills and dates** (`/receipts`), for both
 the admin and a member.
 
 ## In plain words

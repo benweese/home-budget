@@ -48,12 +48,14 @@ import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { LogOutFallback } from "./pages/account/LogOutFallback.tsx";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { sessionChanged } from "./session-refresh.ts";
+import { navCounts } from "./nav-counts.ts";
+import { HubPage } from "./pages/hub/HubPage.tsx";
 import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
 import { SetupPage } from "./pages/setup/SetupPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
 import { cameFrom, navigate } from "./router.ts";
-import { accountLinks, type Route } from "./route-match.ts";
+import { accountLinks, hubLinks, type HubId, type Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
 
 /** Where `/` sends each role: both to Partner's page; the admin reaches the dashboard from the Menu. */
@@ -400,7 +402,7 @@ export function CollegeRoute({ load = getDataSource }: { load?: () => Promise<Da
 	);
 }
 
-/** Retirement: both people can read it (the page answers the role in `canEdit`); only the admin's Account page links it. */
+/** Retirement: both people can read it (the page answers the role in `canEdit`); it is a row in Goals. */
 export function RetirementRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
 	if (state.kind === "ready") return <RetirementPage source={state.value} />;
@@ -739,6 +741,11 @@ export function AccountRoute({ load = getDataSource }: { load?: () => Promise<Da
 	);
 }
 
+/** A hub: a page of links to the pages it holds. It reads nothing: the rows come from the table, the counts from the shell. */
+export function HubRoute({ hub, title }: { hub: HubId; title: string }) {
+	return <HubPage title={title} rows={hubLinks(routes, hub, navCounts.value)} />;
+}
+
 /** Help: fixed words, and the admin's name from the data (the words still show when it can't be read). */
 export function HelpRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadFacts = useCallback(() => loadHelp(load), [load]);
@@ -791,12 +798,6 @@ export const routes: readonly Route[] = [
 		render: () => <LedgerSearchRoute />,
 	},
 	{
-		path: PATHS.billCalendar,
-		title: "Bill calendar",
-		nav: "Bill calendar",
-		render: () => <BillCalendarRoute />,
-	},
-	{
 		path: PATHS.envelopes,
 		title: "Envelopes",
 		askBobDock: true,
@@ -804,67 +805,151 @@ export const routes: readonly Route[] = [
 		render: () => <EnvelopesRoute />,
 	},
 	{
-		path: PATHS.plans,
-		title: "Savings plans",
-		nav: "Savings plans",
-		render: () => <PlansRoute />,
-	},
-	{
-		path: PATHS.christmas,
-		title: "Christmas",
-		nav: "Christmas",
-		render: () => <ChristmasRoute />,
-	},
-	{
-		path: PATHS.debts,
-		title: "Debts",
-		nav: "Debts",
-		render: () => <DebtsRoute />,
-	},
-	{
-		path: PATHS.college,
-		title: "College",
-		nav: "College",
-		render: () => <CollegeRoute />,
-	},
-	{
-		path: PATHS.taxes,
-		title: "Taxes",
-		nav: "Taxes",
-		desktopOnly: true,
-		render: () => <TaxesRoute />,
-	},
-	{
-		path: PATHS.planned,
-		title: "Planned costs",
-		nav: "Planned costs",
-		render: () => <PlannedCostsRoute />,
-	},
-	{
-		path: PATHS.reminders,
-		title: "Reminders",
-		nav: "Reminders",
-		// The count of open reminders that are due or overdue (`reminders-count.ts`): "2" drawn, ", 2 due" in words.
+		path: PATHS.bills,
+		title: "Bills and dates",
+		nav: "Bills and dates",
+		hub: "bills",
+		// What its rows count: the reminders that are due.
 		badgeNoun: "due",
-		render: () => <RemindersRoute />,
+		render: () => <HubRoute hub="bills" title="Bills and dates" />,
 	},
 	{
-		path: PATHS.receipts,
-		title: "Receipts",
-		nav: "Receipts",
-		render: () => <ReceiptsRoute />,
+		path: PATHS.goals,
+		title: "Goals",
+		nav: "Goals",
+		hub: "goals",
+		render: () => <HubRoute hub="goals" title="Goals" />,
 	},
 	{
-		path: PATHS.whatIf,
-		title: "What if",
-		nav: "What if",
-		render: () => <WhatIfRoute />,
+		path: PATHS.reports,
+		title: "Reports",
+		nav: "Reports",
+		hub: "reports",
+		render: () => <HubRoute hub="reports" title="Reports" />,
 	},
 	{
 		path: PATHS.bob,
 		title: "Ask Bob",
 		nav: "Ask Bob",
 		render: () => <BobRoute />,
+	},
+	{
+		path: PATHS.billCalendar,
+		title: "Bill calendar",
+		nav: "Bill calendar",
+		home: "bills",
+		about: "What is due, day by day.",
+		render: () => <BillCalendarRoute />,
+	},
+	{
+		path: PATHS.reminders,
+		title: "Reminders",
+		nav: "Reminders",
+		home: "bills",
+		about: "The things to do by a date, shared by both of you.",
+		// The count of open reminders that are due or overdue (`reminders-count.ts`): "2" drawn, ", 2 due" in words.
+		badgeNoun: "due",
+		render: () => <RemindersRoute />,
+	},
+	{
+		path: PATHS.planned,
+		title: "Planned costs",
+		nav: "Planned costs",
+		home: "bills",
+		about: "One-off costs coming up, so they are not a surprise.",
+		render: () => <PlannedCostsRoute />,
+	},
+	{
+		path: PATHS.receipts,
+		title: "Receipts",
+		nav: "Receipts",
+		home: "bills",
+		about: "Photos and PDFs of receipts, and what was read from them.",
+		render: () => <ReceiptsRoute />,
+	},
+	{
+		path: PATHS.plans,
+		title: "Savings plans",
+		nav: "Savings plans",
+		home: "goals",
+		about: "Save up for something, a bit at a time.",
+		render: () => <PlansRoute />,
+	},
+	{
+		path: PATHS.christmas,
+		title: "Christmas",
+		nav: "Christmas",
+		home: "goals",
+		about: "Gift lists, budgets and the Christmas fund.",
+		render: () => <ChristmasRoute />,
+	},
+	{
+		path: PATHS.debts,
+		title: "Debts",
+		nav: "Debts",
+		home: "goals",
+		about: "What is owed and the plan to pay it off.",
+		render: () => <DebtsRoute />,
+	},
+	{
+		// In Goals for both people: a Member reads it, only the admin changes it (the Worker decides).
+		path: PATHS.retirement,
+		title: "Retirement",
+		nav: "Retirement",
+		home: "goals",
+		about: "What savings and Social Security may make a month in retirement, as ranges.",
+		render: () => <RetirementRoute />,
+	},
+	{
+		path: PATHS.college,
+		title: "College",
+		nav: "College",
+		home: "goals",
+		about: "What college may cost each kid, and what their 529 savings may cover.",
+		render: () => <CollegeRoute />,
+	},
+	{
+		path: PATHS.recap,
+		title: "Monthly recap",
+		nav: "Monthly recap",
+		home: "reports",
+		about:
+			"How last month went against the average of the six before it, by envelope and store, and who spent it.",
+		render: () => <RecapRoute />,
+	},
+	{
+		path: PATHS.yearReview,
+		title: "Year in review",
+		nav: "Year in review",
+		home: "reports",
+		about:
+			"Where the year's money went: what each envelope took, the stores you spent most at, what the funds saved and seven short insights.",
+		render: () => <YearReviewRoute />,
+	},
+	{
+		path: PATHS.breakdown,
+		title: "Spending breakdown",
+		nav: "Spending breakdown",
+		home: "reports",
+		about: "One fund's or one tag's spending as a PDF, to email or hand to someone.",
+		render: () => <BreakdownRoute />,
+	},
+	{
+		path: PATHS.whatIf,
+		title: "What if",
+		nav: "What if",
+		home: "reports",
+		about: "Try a raise, a lost job or a cut, without saving anything.",
+		render: () => <WhatIfRoute />,
+	},
+	{
+		path: PATHS.taxes,
+		title: "Taxes",
+		nav: "Taxes",
+		home: "reports",
+		about: "A tax checklist and an estimate of what the year will cost.",
+		desktopOnly: true,
+		render: () => <TaxesRoute />,
 	},
 	{
 		path: ENVELOPE_CHARGES_ROUTE,
@@ -967,42 +1052,6 @@ export const routes: readonly Route[] = [
 		home: "account",
 		about: "The bank connection, and the household's numbers and rules.",
 		render: () => <SettingsRoute />,
-	},
-	{
-		// The admin's row only (the page is read-only for a Member who opens its address): the sidebar's list is the same for both people.
-		path: PATHS.retirement,
-		title: "Retirement",
-		nav: "Retirement",
-		audience: "admin",
-		home: "account",
-		about: "What savings and Social Security may make a month in retirement, as ranges.",
-		render: () => <RetirementRoute />,
-	},
-	{
-		path: PATHS.yearReview,
-		title: "Year in review",
-		nav: "Year in review",
-		home: "account",
-		about:
-			"Where the year's money went: what each envelope took, the stores you spent most at, what the funds saved and seven short insights.",
-		render: () => <YearReviewRoute />,
-	},
-	{
-		path: PATHS.recap,
-		title: "Monthly recap",
-		nav: "Monthly recap",
-		home: "account",
-		about:
-			"How last month went against the average of the six before it, by envelope and store, and who spent it.",
-		render: () => <RecapRoute />,
-	},
-	{
-		path: PATHS.breakdown,
-		title: "Spending breakdown",
-		nav: "Spending breakdown",
-		home: "account",
-		about: "One fund's or one tag's spending as a PDF, to email or hand to someone.",
-		render: () => <BreakdownRoute />,
 	},
 	{
 		path: PATHS.report,

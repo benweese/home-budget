@@ -192,6 +192,18 @@ const openAccountPage = async (page) => {
 };
 /** A row of the Account page's lists (the admin's editors, Settings, Help and emergency). */
 const accountRow = (page, name) => page.locator(".acct-links").getByRole("link", { name, exact: true });
+/** Opens a hub (ADR 0052) from the Menu and waits for its page. Its link and its rows may carry a count ("Reminders, 2 due"). */
+const openHub = async (page, hub) => {
+	await openPageMenu(page);
+	await page
+		.getByRole("navigation", { name: "Switch page" })
+		// eslint-disable-next-line security/detect-non-literal-regexp -- a page name written in this file
+		.getByRole("link", { name: new RegExp(`^${hub}`) })
+		.click();
+	await page.getByRole("heading", { level: 1, name: hub, exact: true }).waitFor({ timeout: 10_000 });
+};
+// eslint-disable-next-line security/detect-non-literal-regexp -- a page name written in this file
+const hubRow = (page, name) => page.locator(".hub").getByRole("link", { name: new RegExp(`^${name}`) });
 // A valid 1x1 PNG, for the upload states.
 const TINY_PNG = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -669,7 +681,7 @@ interactions.push(
 		}),
 	},
 	{
-		name: "dashboard: the sidebar is one flat list of the six everyday pages, with no group and no Manage link",
+		name: "dashboard: the sidebar is one flat list of the eight entries, with no group and no Manage link",
 		path: DASH,
 		run: onDash(async (p) => {
 			await openPageMenu(p);
@@ -678,10 +690,21 @@ interactions.push(
 				"Dashboard",
 				"The Lynx Ledger",
 				"Envelopes",
-				"Savings plans",
+				"Bills and dates",
+				"Goals",
+				"Reports",
 				"Ask Bob",
 			])
-				await (name === "Dashboard" ? dashboardMenuLink(p) : menuLink(p, name)).waitFor();
+				await (
+					name === "Dashboard"
+						? dashboardMenuLink(p)
+						: name === "Bills and dates"
+							? p
+									.getByRole("navigation", { name: "Switch page" })
+									// eslint-disable-next-line security/detect-non-literal-regexp -- a page name written in this file
+									.getByRole("link", { name: new RegExp(`^${name}`) })
+							: menuLink(p, name)
+				).waitFor();
 			const extra = await p
 				.getByRole("navigation", { name: "Switch page" })
 				.locator("summary, details")
@@ -1893,12 +1916,12 @@ interactions.push(
 		},
 	},
 	{
-		name: "envelopes: the Menu lists Envelopes for both (on a phone it is not a tab: Savings plans is)",
+		name: "envelopes: the Menu lists Envelopes for both (on a phone it is not a tab: Goals is)",
 		path: ENVELOPES,
 		run: onEnvelopes(async (p) => {
 			if ((await p.locator("#tab-bar-menu").count()) > 0) {
 				const bar = p.getByRole("navigation", { name: "Pages", exact: true });
-				await bar.getByRole("link", { name: "Savings plans", exact: true }).waitFor();
+				await bar.getByRole("link", { name: "Goals", exact: true }).waitFor();
 				if ((await bar.getByRole("link", { name: "Envelopes", exact: true }).count()) > 0)
 					throw new Error("Envelopes is still a tab in the bottom bar");
 			}
@@ -2750,11 +2773,11 @@ interactions.push(
 		),
 	},
 	{
-		name: "plans: the Menu lists Savings plans for both",
+		name: "plans: the Menu's Goals page lists Savings plans for both",
 		path: PLANS,
 		run: onPlans(async (p) => {
-			await openPageMenu(p);
-			await p.getByRole("link", { name: "Savings plans" }).first().waitFor();
+			await openHub(p, "Goals");
+			await hubRow(p, "Savings plans").waitFor();
 		}),
 	},
 );
@@ -2846,11 +2869,11 @@ interactions.push(
 		),
 	},
 	{
-		name: "planned costs: the Menu lists Planned costs for both",
+		name: "planned costs: the Menu's Bills and dates page lists Planned costs for both",
 		path: PLANNED,
 		run: onPlanned(async (p) => {
-			await openPageMenu(p);
-			await p.getByRole("link", { name: "Planned costs" }).first().waitFor();
+			await openHub(p, "Bills and dates");
+			await hubRow(p, "Planned costs").waitFor();
 		}),
 	},
 );
@@ -3092,11 +3115,11 @@ interactions.push(
 		),
 	},
 	{
-		name: "christmas: the Menu lists Christmas for both",
+		name: "christmas: the Menu's Goals page lists Christmas for both",
 		path: CHRISTMAS,
 		run: onChristmas(async (p) => {
-			await openPageMenu(p);
-			await p.getByRole("link", { name: "Christmas" }).first().waitFor();
+			await openHub(p, "Goals");
+			await hubRow(p, "Christmas").waitFor();
 		}),
 	},
 );
@@ -3194,14 +3217,11 @@ interactions.push(
 		),
 	},
 	{
-		name: "reminders: the Menu lists Reminders with its count",
+		name: "reminders: the Menu's Bills and dates page lists Reminders with its count",
 		path: REMINDERS,
 		run: onReminders(async (p) => {
-			await openPageMenu(p);
-			await p
-				.getByRole("link", { name: /^Reminders/ })
-				.first()
-				.waitFor();
+			await openHub(p, "Bills and dates");
+			await hubRow(p, "Reminders").waitFor();
 		}),
 	},
 );
@@ -4595,6 +4615,11 @@ const result = await runA11yChecks({
 				"money-movements?as=admin&mock=loading",
 				"money-movements?as=admin&mock=error",
 				"money-movements",
+				"bills?as=admin",
+				"bills?as=member",
+				"goals?as=member",
+				"reports?as=admin",
+				"reports?as=member",
 				"account?as=admin",
 				"account?as=member",
 				"account?mock=error",

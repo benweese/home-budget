@@ -6,7 +6,7 @@ import { DesktopOnly } from "../../src/components/DesktopOnly.tsx";
 import { getDataSource } from "../../src/data/index.ts";
 import { PATHS } from "../../src/paths.ts";
 import { ACCOUNT_EXTRA_LINKS } from "../../src/pages/account/account-links.ts";
-import { accountLinks, matchRoute, navLinks } from "../../src/route-match.ts";
+import { accountLinks, hubLinks, matchRoute, navLinks } from "../../src/route-match.ts";
 import { navigate } from "../../src/router.ts";
 import { routes } from "../../src/routes.tsx";
 import { mount } from "./render.tsx";
@@ -23,7 +23,7 @@ const shown = (el: Element): boolean =>
 const visibleNavLinks = (root: HTMLElement) =>
 	[...root.querySelectorAll('nav[aria-label="Switch page"] a')].filter(shown);
 /** A page's name without the count of open flags the Dashboard link may carry (", 7 flags" for a screen reader, then the digits). */
-const pageName = (text: string | null | undefined) => text?.replace(/, \d+ flags?\d+$/, "");
+const pageName = (text: string | null | undefined) => text?.replace(/, \d+ (flags?|due)\d+$/, "");
 const texts = (els: readonly Element[]) => els.map((el) => pageName(el.textContent));
 
 /** Opens the shell at a path on the mock (the query carries the role and any scenario). */
@@ -57,18 +57,25 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/spend",
 		"/dashboard",
 		"/ledger",
-		"/bill-calendar",
 		"/envelopes",
+		"/bills",
+		"/goals",
+		"/reports",
+		"/bob",
+		"/bill-calendar",
+		"/reminders",
+		"/planned-costs",
+		"/receipts",
 		"/plans",
 		"/christmas",
 		"/debts",
+		"/retirement",
 		"/college",
-		"/taxes",
-		"/planned-costs",
-		"/reminders",
-		"/receipts",
+		"/recap",
+		"/year-review",
+		"/breakdown",
 		"/what-if",
-		"/bob",
+		"/taxes",
 		"/reconcile",
 		"/aliases",
 		"/cleanup",
@@ -79,10 +86,6 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/money-movements",
 		"/account",
 		"/settings",
-		"/retirement",
-		"/year-review",
-		"/recap",
-		"/breakdown",
 		"/report",
 	]);
 	// The Account page is the foot's link, the admin's editors, Settings and Report a problem are rows on the Account page, the rest the sidebar's list.
@@ -97,10 +100,6 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/setup",
 		"/money-movements",
 		"/settings",
-		"/retirement",
-		"/year-review",
-		"/recap",
-		"/breakdown",
 		"/report",
 	]);
 	for (const route of listed) {
@@ -111,35 +110,44 @@ test("every menu entry is a real route, once, with its own words", () => {
 	expect(new Set(routes.map((r) => r.path)).size).toBe(routes.length);
 });
 
-test("the sidebar's list is the everyday pages, in the order the owner chose, for both roles (no group, no Manage link)", () => {
+test("the sidebar's list is the everyday pages and the three hubs, in the order the owner chose, for both roles", () => {
 	const inList = routes.filter((r) => r.nav !== undefined && r.home === undefined);
 	expect(inList.map((r) => [r.path, r.nav])).toEqual([
 		["/spend", "Can I spend this?"],
 		["/dashboard", "Dashboard"],
 		["/ledger", "The Lynx Ledger"],
-		["/bill-calendar", "Bill calendar"],
 		["/envelopes", "Envelopes"],
-		["/plans", "Savings plans"],
-		["/christmas", "Christmas"],
-		["/debts", "Debts"],
-		["/college", "College"],
-		["/taxes", "Taxes"],
-		["/planned-costs", "Planned costs"],
-		["/reminders", "Reminders"],
-		["/receipts", "Receipts"],
-		["/what-if", "What if"],
+		["/bills", "Bills and dates"],
+		["/goals", "Goals"],
+		["/reports", "Reports"],
 		["/bob", "Ask Bob"],
 	]);
 	for (const route of inList) expect(route.audience, route.path).toBeUndefined();
 	expect(routes.some((r) => r.nav === "Manage")).toBe(false);
 });
 
+test("each hub holds its pages in order, each with a name and one plain line, and none is one person's only", () => {
+	expect(routes.filter((r) => r.hub !== undefined).map((r) => [r.path, r.hub])).toEqual([
+		["/bills", "bills"],
+		["/goals", "goals"],
+		["/reports", "reports"],
+	]);
+	const rows = (hub: "bills" | "goals" | "reports") => hubLinks(routes, hub).map((l) => l.path);
+	expect(rows("bills")).toEqual(["/bill-calendar", "/reminders", "/planned-costs", "/receipts"]);
+	expect(rows("goals")).toEqual(["/plans", "/christmas", "/debts", "/retirement", "/college"]);
+	expect(rows("reports")).toEqual(["/recap", "/year-review", "/breakdown", "/what-if", "/taxes"]);
+	for (const route of routes.filter((r) => ["bills", "goals", "reports"].includes(r.home ?? ""))) {
+		expect(route.audience, route.path).toBeUndefined();
+		expect(route.nav?.trim().length ?? 0, route.path).toBeGreaterThan(2);
+		expect(route.about?.trim().length ?? 0, route.path).toBeGreaterThan(10);
+		expect(route.about?.split(/\s+/).length ?? 0, route.path).toBeLessThanOrEqual(25);
+	}
+});
+
 test("every row on the Account page has a name and one plain line, the editors and Settings are the admin's, Report a problem is everyone's, and the editors are listed under Manage", () => {
 	const rows = routes.filter((r) => r.home === "account");
 	for (const route of rows) {
-		expect(route.audience, route.path).toBe(
-			["/report", "/year-review", "/recap", "/breakdown"].includes(route.path) ? undefined : "admin",
-		);
+		expect(route.audience, route.path).toBe(route.path === "/report" ? undefined : "admin");
 		expect(route.nav?.trim().length ?? 0, route.path).toBeGreaterThan(2);
 		expect(route.about?.trim().length ?? 0, route.path).toBeGreaterThan(10);
 		// One plain line: a sentence, not a paragraph.
@@ -155,29 +163,17 @@ test("every row on the Account page has a name and one plain line, the editors a
 		["/setup", "Manage"],
 		["/money-movements", "Manage"],
 		["/settings", "Settings and help"],
-		["/retirement", "Settings and help"],
-		["/year-review", "Settings and help"],
-		["/recap", "Settings and help"],
-		["/breakdown", "Settings and help"],
 		["/report", "Settings and help"],
 	]);
-	// A Member is offered Year in review, Monthly recap, Spending breakdown and Report a problem, and nothing of the admin's.
+	// A Member is offered Report a problem, and nothing of the admin's.
 	expect(accountLinks(routes, "member").map((l) => [l.path, l.section])).toEqual([
-		["/year-review", "Settings and help"],
-		["/recap", "Settings and help"],
-		["/breakdown", "Settings and help"],
 		["/report", "Settings and help"],
 	]);
 	// While the role is not known: the same, so the page is always reachable.
-	expect(accountLinks(routes).map((l) => l.path)).toEqual([
-		"/year-review",
-		"/recap",
-		"/breakdown",
-		"/report",
-	]);
-	// It is a row on the Account page and never a sidebar link.
+	expect(accountLinks(routes).map((l) => l.path)).toEqual(["/report"]);
+	// Year in review is a row of the Reports hub, never a sidebar link.
 	expect(routes.find((r) => r.path === "/year-review")).toMatchObject({
-		home: "account",
+		home: "reports",
 		nav: "Year in review",
 	});
 	expect(navLinks(routes, "/", "member").some((l) => l.path === "/year-review")).toBe(false);
@@ -185,11 +181,16 @@ test("every row on the Account page has a name and one plain line, the editors a
 
 // The guard against an orphaned page: nothing in the routes table may be left without a way in.
 for (const role of ["admin", "member"] as const) {
-	test(`every page ${role === "admin" ? "the admin" : "a Member"} can open is reachable from the sidebar, the Account page or the foot (or says where else it is linked)`, () => {
+	test(`every page ${role === "admin" ? "the admin" : "a Member"} can open is reachable from the sidebar, a hub, the Account page or the foot (or says where else it is linked)`, () => {
 		const fromSidebar = navLinks(routes, "/", role).map((l) => l.path);
 		const fromAccount = [...accountLinks(routes, role), ...ACCOUNT_EXTRA_LINKS].map((l) => l.path);
 		const fromFoot = routes.filter((r) => r.home === "foot").map((r) => r.path);
-		const reachable = new Set([...fromSidebar, ...fromAccount, ...fromFoot]);
+		const fromHubs = routes
+			.flatMap((r) => (r.hub === undefined ? [] : hubLinks(routes, r.hub)))
+			.map((l) => l.path);
+		const reachable = new Set([...fromSidebar, ...fromHubs, ...fromAccount, ...fromFoot]);
+		// A hub's row is in neither of the other two lists.
+		expect(fromHubs.filter((path) => fromSidebar.includes(path) || fromAccount.includes(path))).toEqual([]);
 		// A page is in at most one of the sidebar and the Account page's own rows.
 		expect(fromSidebar.filter((path) => fromAccount.includes(path))).toEqual([]);
 		for (const route of routes) {
@@ -231,7 +232,7 @@ test("Envelopes is in the menu for both roles, on a phone and on a wide screen",
 	expect(envelopes?.desktopOnly).toBeUndefined();
 });
 
-test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Household setup, Money movements, Settings and Retirement, and every one of them fits a phone (Taxes, for everyone, is the one that doesn't)", () => {
+test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Household setup, Money movements and Settings, and every one of them fits a phone (Taxes, for everyone, is the one that doesn't)", () => {
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
@@ -242,7 +243,6 @@ test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Hous
 		["/setup", "admin"],
 		["/money-movements", "admin"],
 		["/settings", "admin"],
-		["/retirement", "admin"],
 	]);
 	// Taxes is the one wide-screen page (a phone shows its "desktop only" card, and the Menu leaves it out).
 	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual(["/taxes"]);
@@ -264,28 +264,14 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
-		"Bill calendar",
 		"Envelopes",
-		"Savings plans",
-		"Christmas",
-		"Debts",
-		"College",
-		"Taxes",
-		"Planned costs",
-		"Reminders",
-		"Receipts",
-		"What if",
+		"Bills and dates",
+		"Goals",
+		"Reports",
 		"Ask Bob",
 	]);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		"page",
-		null,
-		null,
-		null,
-		null,
-		null,
-		null,
-		null,
 		null,
 		null,
 		null,
@@ -298,17 +284,10 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"/spend?as=admin",
 		"/dashboard?as=admin",
 		"/ledger?as=admin",
-		"/bill-calendar?as=admin",
 		"/envelopes?as=admin",
-		"/plans?as=admin",
-		"/christmas?as=admin",
-		"/debts?as=admin",
-		"/college?as=admin",
-		"/taxes?as=admin",
-		"/planned-costs?as=admin",
-		"/reminders?as=admin",
-		"/receipts?as=admin",
-		"/what-if?as=admin",
+		"/bills?as=admin",
+		"/goals?as=admin",
+		"/reports?as=admin",
 		"/bob?as=admin",
 	]);
 	// No title is a heading, and no Menu button is on a wide screen.
@@ -345,13 +324,6 @@ test("desktop, admin: on a Manage page no page link is marked, and the foot link
 	await page.viewport(1280, 900);
 	const root = await readyShell("/cards", "?as=admin");
 	expect(visibleNavLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
-		null,
-		null,
-		null,
-		null,
-		null,
-		null,
-		null,
 		null,
 		null,
 		null,
@@ -406,17 +378,10 @@ test("desktop, member: the same pages, no Reconcile, editors, Settings or Manage
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
-		"Bill calendar",
 		"Envelopes",
-		"Savings plans",
-		"Christmas",
-		"Debts",
-		"College",
-		"Taxes",
-		"Planned costs",
-		"Reminders",
-		"Receipts",
-		"What if",
+		"Bills and dates",
+		"Goals",
+		"Reports",
 		"Ask Bob",
 	]);
 	expect(texts([...root.querySelectorAll(".sidebar-foot a")])).toEqual(["Morticia Account and settings"]);
@@ -450,16 +415,10 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
-		"Bill calendar",
 		"Envelopes",
-		"Savings plans",
-		"Christmas",
-		"Debts",
-		"College",
-		"Planned costs",
-		"Reminders",
-		"Receipts",
-		"What if",
+		"Bills and dates",
+		"Goals",
+		"Reports",
 		"Ask Bob",
 	]);
 	await expect
@@ -468,9 +427,9 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 	// One navigation, not a second copy of it.
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	await page.viewport(1280, 900);
-	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages and Taxes, which needs the width.
+	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(15);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(8);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".tab-bar")).toBeNull();
 });
@@ -500,7 +459,7 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
-	for (let i = 0; i < 15; i++) {
+	for (let i = 0; i < 8; i++) {
 		await userEvent.tab();
 		walked.push(pageName(document.activeElement?.textContent));
 	}
@@ -508,17 +467,10 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
-		"Bill calendar",
 		"Envelopes",
-		"Savings plans",
-		"Christmas",
-		"Debts",
-		"College",
-		"Taxes",
-		"Planned costs",
-		"Reminders",
-		"Receipts",
-		"What if",
+		"Bills and dates",
+		"Goals",
+		"Reports",
 		"Ask Bob",
 		// The foot link: the name, a hidden comma and the second line.
 		"Gomez Account and settings",

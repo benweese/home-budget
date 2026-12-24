@@ -6,7 +6,7 @@
 import type { IconName } from "./components/Icon.tsx";
 import { ACCOUNT_EXTRA_LINKS } from "./pages/account/account-links.ts";
 import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
-import { matchRoute, normalizePath, offeredTo, type Route } from "./route-match.ts";
+import { hubRoute, matchRoute, normalizePath, offeredTo, type Route } from "./route-match.ts";
 import type { Role } from "./data/data-source.ts";
 
 /**
@@ -18,13 +18,13 @@ import type { Role } from "./data/data-source.ts";
 export const TAB_BAR_SHOWS_WORDS = false;
 
 /** The four pages that get a tab, in the bar's order (the fifth tab is the Menu). */
-export const TAB_ORDER: readonly string[] = [PATHS.spend, PATHS.ledger, PATHS.plans, PATHS.bob];
+export const TAB_ORDER: readonly string[] = [PATHS.spend, PATHS.ledger, PATHS.goals, PATHS.bob];
 
 /** Each tab's icon and short word (the word is only drawn when `TAB_BAR_SHOWS_WORDS` is on). */
 const TAB_LOOKS: Readonly<Record<string, { icon: IconName; word: string }>> = {
 	[PATHS.spend]: { icon: "spend", word: "Spend" },
 	[PATHS.ledger]: { icon: "ledger", word: "Ledger" },
-	[PATHS.plans]: { icon: "savings", word: "Savings" },
+	[PATHS.goals]: { icon: "goals", word: "Goals" },
 	[PATHS.bob]: { icon: "bob", word: "Ask Bob" },
 };
 
@@ -72,15 +72,17 @@ export interface TabBarModel {
 /**
  * The tab bar for a path and a role: the four page tabs this person is offered (a page that is not theirs, or has no words in
  * the table, is left out), then the Menu. The current page's tab is "page"; a page inside a tab's section (the Ledger's Search)
- * marks that tab "section". The Menu is "section" when the page lives in its panel: the rest of the sidebar's list (Dashboard,
- * Envelopes and one envelope's charges), the Account page and the pages it leads to (the admin's editors, Settings, Help
- * and emergency). The landing redirect, the gallery and a page that isn't there mark nothing.
+ * marks that tab "section", and so does a page in a hub that has a tab (Debts marks Goals). The Menu is "section" when the
+ * page lives in its panel: the rest of the sidebar's list (Dashboard, Envelopes and one envelope's charges, the other hubs
+ * and their pages), the Account page and the pages it leads to (the admin's editors, Settings, Help and emergency). The
+ * landing redirect, the gallery and a page that isn't there mark nothing.
  */
 export function tabBar(routes: readonly Route[], path: string, role: Role | undefined): TabBarModel {
 	const here = normalizePath(path);
 	const matched = matchRoute(routes, here);
-	// The tab whose section the page is in, when it is not the tab's own page.
-	const sectionTab = matched === undefined ? undefined : SECTION_OF[matched.path];
+	// The tab whose section the page is in, when it is not the tab's own page: named in SECTION_OF, or the page's hub.
+	const sectionTab =
+		matched === undefined ? undefined : (SECTION_OF[matched.path] ?? hubRoute(routes, matched)?.path);
 	const tabs = TAB_ORDER.flatMap((tabPath): Tab[] => {
 		const route = routes.find((r) => r.path === tabPath);
 		const look = TAB_LOOKS[tabPath];
@@ -91,7 +93,7 @@ export function tabBar(routes: readonly Route[], path: string, role: Role | unde
 	const inPanel =
 		matched !== undefined &&
 		!TAB_ORDER.includes(matched.path) &&
-		sectionTab === undefined &&
+		!(sectionTab !== undefined && TAB_ORDER.includes(sectionTab)) &&
 		(matched.nav !== undefined || PANEL_EXTRA_PATHS.includes(matched.path));
 	return {
 		tabs,

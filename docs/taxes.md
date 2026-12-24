@@ -27,7 +27,7 @@ rules and the page's words are in `packages/core/src/tax/`; the saved list and i
 
 ## The page
 
-**Menu > Taxes** on a wide screen (a tablet turned sideways, or a computer). A phone shows a card that says the page needs a wider screen and never reads the numbers.
+**Menu > Reports > Taxes** on a wide screen (a tablet turned sideways, or a computer). A phone shows a card that says the page needs a wider screen and never reads the numbers.
 
 - **Reminders** are on top, each with its state in words (coming up, due now, overdue) and the forms it is about.
 - **The year at a glance** counts the forms by status, names the appointment and says the year's **result**: "Refund: $1,425.00" or "Owed: −$380.00" (money out is red with a minus, MR-160), or that it isn't typed yet. The admin types or clears it with **Type the result of the return** (refund or owed, and the dollars). The admin can set or change the appointment, start the next year (the words say last year's forms come along as expected) and switch to an earlier year to look it up.

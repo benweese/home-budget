@@ -51,6 +51,7 @@ export function SidebarLink({ link, onNavigated }: { link: NavLink; onNavigated?
 		<AppLink
 			href={link.path}
 			current={link.current}
+			currentSection={link.currentSection === true}
 			class="sidebar-link"
 			{...(onNavigated === undefined ? {} : { onNavigated })}
 		>

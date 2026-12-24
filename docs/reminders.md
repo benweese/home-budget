@@ -1,7 +1,7 @@
 # Reminders
 
 Free-form reminders: a line of text and a day, tied to no bill or charge ("cancel the trial on the 28th", "call the insurance guy
-Friday"). The page is **Reminders** in the menu (`/reminders`), for both the admin and a member. The household shares **one list**:
+Friday"). The page is **Reminders** in **Bills and dates** (`/reminders`), for both the admin and a member. The household shares **one list**:
 anyone signed in can add, change, tick off, put back or remove any reminder.
 
 ## In plain words
@@ -10,7 +10,7 @@ anyone signed in can add, change, tick off, put back or remove any reminder.
   in the time zone in Settings.
 - On its day a reminder is **due**; after that, if nobody has ticked it off, it is **overdue**. It stays on the page, saying how many
   days it is late, until someone presses **Mark done** or **Remove**. A done reminder moves to a **Done** list and can be **put back**.
-- The menu shows a count beside **Reminders** (and says it in words for a screen reader: "Reminders, 2 due") while any open reminder is
+- The menu shows a count beside **Bills and dates**, and that page shows it beside **Reminders** (and says it in words for a screen reader: "Reminders, 2 due") while any open reminder is
   due or overdue.
 - The dashboard's **Flags card** lists the due and overdue reminders under "Reminders due" (oldest first, at most five, the rest counted,
   an **Open Reminders** link). It only shows them: tick them off on the Reminders page. If the reminders can't be read, the card shows

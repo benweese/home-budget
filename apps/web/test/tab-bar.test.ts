@@ -19,8 +19,14 @@ const routes: readonly Route[] = [
 	entry(PATHS.ledger, "The Lynx Ledger"),
 	entry(PATHS.ledgerSearch, undefined),
 	entry(PATHS.envelopes, "Envelopes"),
-	entry(PATHS.plans, "Savings plans"),
+	entry(PATHS.bills, "Bills and dates", { hub: "bills" }),
+	entry(PATHS.goals, "Goals", { hub: "goals" }),
+	entry(PATHS.reports, "Reports", { hub: "reports" }),
 	entry(PATHS.bob, "Ask Bob"),
+	entry(PATHS.reminders, "Reminders", { home: "bills" }),
+	entry(PATHS.plans, "Savings plans", { home: "goals" }),
+	entry(PATHS.debts, "Debts", { home: "goals" }),
+	entry(PATHS.recap, "Monthly recap", { home: "reports" }),
 	entry(ENVELOPE_CHARGES_ROUTE, undefined),
 	entry(PATHS.reconcile, "Reconcile", { audience: "admin", home: "account" }),
 	entry(PATHS.aliases, "Aliases", { audience: "admin", home: "account" }),
@@ -43,7 +49,7 @@ const quiet = (current: string) => ({
 	tabs: [
 		["/spend", current === "/spend" ? "page" : undefined],
 		["/ledger", current === "/ledger" ? "page" : undefined],
-		["/plans", current === "/plans" ? "page" : undefined],
+		["/goals", current === "/goals" ? "page" : undefined],
 		["/bob", current === "/bob" ? "page" : undefined],
 	],
 	menu: undefined,
@@ -56,11 +62,11 @@ describe("the tab bar's model", () => {
 
 	it("has the four pages in the owner's order, named exactly as the sidebar names them, then the Menu", () => {
 		const model = tabBar(routes, "/spend", "admin");
-		expect(TAB_ORDER).toEqual([PATHS.spend, PATHS.ledger, PATHS.plans, PATHS.bob]);
+		expect(TAB_ORDER).toEqual([PATHS.spend, PATHS.ledger, PATHS.goals, PATHS.bob]);
 		expect(model.tabs.map((t) => [t.path, t.label])).toEqual([
 			["/spend", "Can I spend this?"],
 			["/ledger", "The Lynx Ledger"],
-			["/plans", "Savings plans"],
+			["/goals", "Goals"],
 			["/bob", "Ask Bob"],
 		]);
 		expect(model.menu.label).toBe("Menu");
@@ -75,13 +81,13 @@ describe("the tab bar's model", () => {
 		const model = tabBar(routes, "/spend", "member");
 		const all = [...model.tabs, model.menu];
 		expect(new Set(all.map((t) => t.icon)).size).toBe(5);
-		expect(all.map((t) => t.icon)).toEqual(["spend", "ledger", "savings", "bob", "menu"]);
-		expect(model.tabs.map((t) => t.word)).toEqual(["Spend", "Ledger", "Savings", "Ask Bob"]);
+		expect(all.map((t) => t.icon)).toEqual(["spend", "ledger", "goals", "bob", "menu"]);
+		expect(model.tabs.map((t) => t.word)).toEqual(["Spend", "Ledger", "Goals", "Ask Bob"]);
 		// WCAG 2.5.3: the word drawn under an icon is in the name a voice user hears.
 		for (const tab of all) expect(tab.label.toLowerCase(), tab.word).toContain(tab.word.toLowerCase());
 	});
 
-	for (const path of ["/spend", "/ledger", "/plans", "/bob"]) {
+	for (const path of ["/spend", "/ledger", "/goals", "/bob"]) {
 		it(`marks only ${path} as the current page when you are on it`, () => {
 			expect(states(path, "admin")).toEqual(quiet(path));
 			expect(states(path, "member")).toEqual(quiet(path));
@@ -96,7 +102,7 @@ describe("the tab bar's model", () => {
 		expect(states(PATHS.ledgerSearch, "admin").tabs).toEqual([
 			["/spend", undefined],
 			["/ledger", "section"],
-			["/plans", undefined],
+			["/goals", undefined],
 			["/bob", undefined],
 		]);
 		expect(states(PATHS.ledgerSearch, "admin").menu).toBeUndefined();
@@ -105,11 +111,34 @@ describe("the tab bar's model", () => {
 		}
 	});
 
-	it("marks the Menu (and no tab) on Envelopes, Envelopes' charges and the Dashboard; Savings plans is its own tab, not the Menu", () => {
-		for (const path of [PATHS.envelopes, envelopeChargesPath("groceries"), PATHS.dashboard]) {
+	it("marks the Goals tab as the current SECTION on a page the Goals hub holds, and not the Menu", () => {
+		for (const path of [PATHS.plans, PATHS.debts]) {
+			for (const role of ["admin", "member"] as const) {
+				const found = states(path, role);
+				expect(found.tabs, path).toEqual([
+					["/spend", undefined],
+					["/ledger", undefined],
+					["/goals", "section"],
+					["/bob", undefined],
+				]);
+				expect(found.menu, path).toBeUndefined();
+			}
+		}
+	});
+
+	it("marks the Menu (and no tab) on Envelopes, the Dashboard, a hub with no tab and the pages in it", () => {
+		for (const path of [
+			PATHS.envelopes,
+			envelopeChargesPath("groceries"),
+			PATHS.dashboard,
+			PATHS.bills,
+			PATHS.reports,
+			PATHS.reminders,
+			PATHS.recap,
+		]) {
 			expect(states(path, "member"), path).toEqual({ ...quiet(""), menu: "section" });
 		}
-		expect(states(PATHS.plans, "member")).toEqual(quiet("/plans"));
+		expect(states(PATHS.goals, "member")).toEqual(quiet("/goals"));
 	});
 
 	for (const path of [
@@ -141,7 +170,7 @@ describe("the tab bar's model", () => {
 				ACCOUNT_EXTRA_LINKS.some((l) => l.path === route.path) ||
 				route.path === PATHS.emergency ||
 				route.path === ENVELOPE_CHARGES_ROUTE;
-			const isTab = TAB_ORDER.includes(route.path);
+			const isTab = TAB_ORDER.includes(route.path) || route.home === "goals";
 			const model = tabBar(routes, route.path, "admin");
 			expect(model.menu.state === "section", route.path).toBe(inPanel && !isTab);
 		}
@@ -163,12 +192,12 @@ describe("the tab bar's model", () => {
 		const closed: Route[] = routes.map((r) =>
 			r.path === "/ledger" ? { ...r, audience: "admin" as const } : r,
 		);
-		expect(tabBar(closed, "/spend", "member").tabs.map((t) => t.path)).toEqual(["/spend", "/plans", "/bob"]);
-		expect(tabBar(closed, "/spend", undefined).tabs.map((t) => t.path)).toEqual(["/spend", "/plans", "/bob"]);
+		expect(tabBar(closed, "/spend", "member").tabs.map((t) => t.path)).toEqual(["/spend", "/goals", "/bob"]);
+		expect(tabBar(closed, "/spend", undefined).tabs.map((t) => t.path)).toEqual(["/spend", "/goals", "/bob"]);
 		expect(tabBar(closed, "/spend", "admin").tabs.map((t) => t.path)).toEqual([
 			"/spend",
 			"/ledger",
-			"/plans",
+			"/goals",
 			"/bob",
 		]);
 	});
@@ -182,6 +211,6 @@ describe("the tab bar's model", () => {
 
 	it("a tab for a page the table has no `nav` words for is left out rather than drawn without a name", () => {
 		const bare: Route[] = routes.map((r) => (r.path === "/bob" ? entry("/bob", undefined) : r));
-		expect(tabBar(bare, "/spend", "admin").tabs.map((t) => t.path)).toEqual(["/spend", "/ledger", "/plans"]);
+		expect(tabBar(bare, "/spend", "admin").tabs.map((t) => t.path)).toEqual(["/spend", "/ledger", "/goals"]);
 	});
 });

@@ -383,7 +383,7 @@ ul.gallery-row {
 	text-decoration: underline;
 	text-underline-offset: 0.25em;
 }
-.sidebar-link[aria-current="page"] {
+.sidebar-link[aria-current] {
 	background: var(--hb-color-surface-inner);
 	border-inline-start-color: var(--hb-color-brand);
 	color: var(--hb-color-text);
@@ -465,7 +465,7 @@ ul.gallery-row {
 	.sidebar-link {
 		border-inline-start-color: Canvas;
 	}
-	.sidebar-link[aria-current="page"] {
+	.sidebar-link[aria-current] {
 		color: LinkText;
 		border-inline-start-color: LinkText;
 		outline: 2px solid LinkText;

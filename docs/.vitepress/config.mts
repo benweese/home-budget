@@ -155,6 +155,7 @@ export default defineConfig({
 						text: "0051 Retirement: ranges in today's dollars",
 						link: "/adr/0051-retirement-ranges-in-todays-dollars",
 					},
+					{ text: "0052 Hub menu", link: "/adr/0052-hub-menu" },
 				],
 			},
 		],

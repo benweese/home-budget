@@ -1,7 +1,7 @@
 # College
 
 What college may cost for each kid, and what their 529 savings may cover. One page for the household: both people read it, only the admin
-changes it. In the menu the page is **College** (`/college`), after Debts. Every figure is an estimate.
+changes it. In **Goals** the page is **College** (`/college`), after Retirement. Every figure is an estimate.
 
 ## In plain words
 

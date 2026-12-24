@@ -1,7 +1,7 @@
 # Christmas
 
 A gift list for each Christmas season (a year), with a budget for each buyer, the days left and how many gifts are bought. Beside it are a
-Christmas card list and December plans. Both people read and edit an open year; the admin closes it. In the menu the page is **Christmas** (`/christmas`), after Savings plans.
+Christmas card list and December plans. Both people read and edit an open year; the admin closes it. In **Goals** the page is **Christmas** (`/christmas`), after Savings plans.
 
 ## In plain words
 
@@ -28,7 +28,7 @@ bought (MR-492), the days and gifts bought (MR-493), closing a year (MR-494), wh
 
 ## The page
 
-Christmas is in the sidebar after Savings plans, for the admin and the member alike. It opens on the dashboard; buttons at the top switch
+Christmas is in **Goals** after Savings plans, for the admin and the member alike. It opens on the dashboard; buttons at the top switch
 between the sections (no other page is linked), and a year picker shows older years.
 
 - **Dashboard**: days till Christmas, total budget (the gift budgets added up), total spent, left or over, gifts bought and wrapped; a
