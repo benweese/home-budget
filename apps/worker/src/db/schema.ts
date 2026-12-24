@@ -23,6 +23,7 @@ import {
 	BOB_CHANNELS,
 	CADENCE_KINDS,
 	CHRISTMAS_BUYERS,
+	COLLEGE_GOALS,
 	DEBT_KINDS,
 	DEBT_PLAN_ROLLOVER_ORDERS,
 	DEBT_PLAN_STATUSES,
@@ -1796,6 +1797,90 @@ export const receipts = sqliteTable(
 	],
 );
 
+/**
+ * A kid on the College page (MR-560 to MR-566): a typed name and a birth month and year, never a day. Edited in place
+ * (`updated_at` is its basis); removing sets `archived_at`, and rows are never deleted (migration 0066's triggers).
+ */
+export const collegeKids = sqliteTable(
+	"college_kids",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		birthYear: integer("birth_year").notNull(),
+		birthMonth: integer("birth_month").notNull(),
+		goal: text("goal").$type<(typeof COLLEGE_GOALS)[number]>().notNull(),
+		/** The fall college starts, typed over the one the birth month gives; null = not typed. */
+		startYear: integer("start_year"),
+		balanceCents: integer("balance_cents").notNull(),
+		balanceAsOf: text("balance_as_of").notNull(),
+		monthlyCents: integer("monthly_cents").notNull(),
+		/** A year's cost in today's dollars, typed over the household's; null = not typed. */
+		yearCostCents: integer("year_cost_cents"),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("college_kids_name", sql`length(${t.name}) BETWEEN 1 AND 40 AND ${t.name} = trim(${t.name})`),
+		check(
+			"college_kids_birth",
+			sql`typeof(${t.birthYear}) = 'integer' AND ${t.birthYear} BETWEEN 1900 AND 2200 AND typeof(${t.birthMonth}) = 'integer' AND ${t.birthMonth} BETWEEN 1 AND 12`,
+		),
+		check("college_kids_goal", oneOf(t.goal, COLLEGE_GOALS)),
+		check(
+			"college_kids_start_year",
+			sql`${t.startYear} IS NULL OR (typeof(${t.startYear}) = 'integer' AND ${t.startYear} BETWEEN 1900 AND 2300)`,
+		),
+		check(
+			"college_kids_balance",
+			sql`${wholeCents(t.balanceCents)} AND ${t.balanceCents} BETWEEN 0 AND 1000000000`,
+		),
+		check("college_kids_balance_as_of", sql`${isoDate(t.balanceAsOf)} AND ${t.balanceAsOf} IS NOT NULL`),
+		check(
+			"college_kids_monthly",
+			sql`${wholeCents(t.monthlyCents)} AND ${t.monthlyCents} BETWEEN 0 AND 10000000`,
+		),
+		check(
+			"college_kids_year_cost",
+			sql`${wholeCents(t.yearCostCents)} AND (${t.yearCostCents} IS NULL OR ${t.yearCostCents} BETWEEN 100 AND 50000000)`,
+		),
+		check("college_kids_created_at", isoTimestamp(t.createdAt)),
+		check("college_kids_updated_at", isoTimestamp(t.updatedAt)),
+		check("college_kids_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/** The household's college assumptions (MR-566): at most one row, set in place; without it the starting numbers apply. */
+export const collegeAssumptions = sqliteTable(
+	"college_assumptions",
+	{
+		id: text("id").primaryKey(),
+		growthBp: integer("growth_bp").notNull(),
+		costIncreaseBp: integer("cost_increase_bp").notNull(),
+		fourYearCents: integer("four_year_cents").notNull(),
+		twoYearCents: integer("two_year_cents").notNull(),
+		setBy: text("set_by")
+			.notNull()
+			.references(() => people.id),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check("college_assumptions_id", sql`${t.id} = 'household'`),
+		check(
+			"college_assumptions_rates",
+			sql`typeof(${t.growthBp}) = 'integer' AND ${t.growthBp} BETWEEN 0 AND 1500 AND typeof(${t.costIncreaseBp}) = 'integer' AND ${t.costIncreaseBp} BETWEEN 0 AND 1500`,
+		),
+		check(
+			"college_assumptions_costs",
+			sql`${wholeCents(t.fourYearCents)} AND ${t.fourYearCents} BETWEEN 100 AND 50000000 AND ${wholeCents(t.twoYearCents)} AND ${t.twoYearCents} BETWEEN 100 AND 50000000`,
+		),
+		check("college_assumptions_updated_at", isoTimestamp(t.updatedAt)),
+	],
+);
+
 /** Every table, in an order where each table comes after the tables it points at (insert order for a seed). */
 export const TABLES = [
 	people,
@@ -1843,4 +1928,6 @@ export const TABLES = [
 	taxYears,
 	taxItems,
 	receipts,
+	collegeKids,
+	collegeAssumptions,
 ] as const;

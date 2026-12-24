@@ -146,6 +146,8 @@ describe("the migrations", () => {
 			"christmas_people",
 			"christmas_cards",
 			"christmas_plans",
+			"college_kids",
+			"college_assumptions",
 		];
 		const expected = [
 			...history.map((n) => `${n}_no_delete`),
@@ -201,8 +203,10 @@ describe("the migrations", () => {
 			"christmas_people_closed_update",
 			"christmas_plans_closed_insert",
 			"christmas_plans_closed_update",
+			"college_kids_created_fixed",
+			"college_kids_archived_once",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(41);
+		expect(history).toHaveLength(43);
 	});
 });

@@ -62,6 +62,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/plans",
 		"/christmas",
 		"/debts",
+		"/college",
 		"/taxes",
 		"/planned-costs",
 		"/reminders",
@@ -119,6 +120,7 @@ test("the sidebar's list is the everyday pages, in the order the owner chose, fo
 		["/plans", "Savings plans"],
 		["/christmas", "Christmas"],
 		["/debts", "Debts"],
+		["/college", "College"],
 		["/taxes", "Taxes"],
 		["/planned-costs", "Planned costs"],
 		["/reminders", "Reminders"],
@@ -263,6 +265,7 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"Savings plans",
 		"Christmas",
 		"Debts",
+		"College",
 		"Taxes",
 		"Planned costs",
 		"Reminders",
@@ -272,6 +275,7 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 	]);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -295,6 +299,7 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"/plans?as=admin",
 		"/christmas?as=admin",
 		"/debts?as=admin",
+		"/college?as=admin",
 		"/taxes?as=admin",
 		"/planned-costs?as=admin",
 		"/reminders?as=admin",
@@ -336,6 +341,7 @@ test("desktop, admin: on a Manage page no page link is marked, and the foot link
 	await page.viewport(1280, 900);
 	const root = await readyShell("/cards", "?as=admin");
 	expect(visibleNavLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
 		null,
 		null,
 		null,
@@ -401,6 +407,7 @@ test("desktop, member: the same pages, no Reconcile, editors, Settings or Manage
 		"Savings plans",
 		"Christmas",
 		"Debts",
+		"College",
 		"Taxes",
 		"Planned costs",
 		"Reminders",
@@ -444,6 +451,7 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 		"Savings plans",
 		"Christmas",
 		"Debts",
+		"College",
 		"Planned costs",
 		"Reminders",
 		"Receipts",
@@ -458,7 +466,7 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 	await page.viewport(1280, 900);
 	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages and Taxes, which needs the width.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(14);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(15);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".tab-bar")).toBeNull();
 });
@@ -488,7 +496,7 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
-	for (let i = 0; i < 14; i++) {
+	for (let i = 0; i < 15; i++) {
 		await userEvent.tab();
 		walked.push(pageName(document.activeElement?.textContent));
 	}
@@ -501,6 +509,7 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 		"Savings plans",
 		"Christmas",
 		"Debts",
+		"College",
 		"Taxes",
 		"Planned costs",
 		"Reminders",

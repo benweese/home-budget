@@ -1,0 +1,69 @@
+/**
+ * What the College page reads (MR-560 to MR-566): the kids not removed, the household's assumptions (the starting numbers while
+ * none were saved) and today. The sums are core's (`collegePage`), run by the page; this file only reads rows. Nothing here goes
+ * into another page's snapshot, Bob, Discord or a log.
+ */
+
+import { COLLEGE_DEFAULTS, parseIsoDate, type CollegeAssumptions, type CollegeKid } from "@home-budget/core";
+import type { CollegeResponse } from "@home-budget/core/wire";
+import { asc, eq, isNull } from "drizzle-orm";
+import type { Db } from "../db/index.ts";
+import * as t from "../db/schema.ts";
+import type { Clock, Viewer } from "./env.ts";
+
+export type CollegeKidRecord = typeof t.collegeKids.$inferSelect;
+export type CollegeAssumptionsRecord = typeof t.collegeAssumptions.$inferSelect;
+
+/** The id of the one assumptions row. */
+export const ASSUMPTIONS_ID = "household";
+/** The assumptions' basis while no row was saved. */
+export const NO_ASSUMPTIONS_BASIS = "none";
+
+/** The kids not removed, oldest first. */
+export const loadKidRows = (db: Db): Promise<CollegeKidRecord[]> =>
+	db
+		.select()
+		.from(t.collegeKids)
+		.where(isNull(t.collegeKids.archivedAt))
+		.orderBy(asc(t.collegeKids.createdAt), asc(t.collegeKids.id));
+
+export const loadAssumptionsRow = (db: Db): Promise<CollegeAssumptionsRecord | undefined> =>
+	db.select().from(t.collegeAssumptions).where(eq(t.collegeAssumptions.id, ASSUMPTIONS_ID)).get();
+
+export const kidOfRow = (row: CollegeKidRecord): CollegeKid => ({
+	id: row.id,
+	name: row.name,
+	birthYear: row.birthYear,
+	birthMonth: row.birthMonth,
+	goal: row.goal,
+	...(row.startYear === null ? {} : { startYear: row.startYear }),
+	balanceCents: row.balanceCents,
+	balanceAsOf: parseIsoDate(row.balanceAsOf),
+	monthlyCents: row.monthlyCents,
+	...(row.yearCostCents === null ? {} : { yearCostCents: row.yearCostCents }),
+});
+
+export const assumptionsOfRow = (row: CollegeAssumptionsRecord | undefined): CollegeAssumptions =>
+	row === undefined
+		? COLLEGE_DEFAULTS
+		: {
+				growthBp: row.growthBp,
+				costIncreaseBp: row.costIncreaseBp,
+				fourYearCents: row.fourYearCents,
+				twoYearCents: row.twoYearCents,
+			};
+
+/** Everything the page needs, fresh, for one viewer. */
+export async function loadCollegeResponse(db: Db, clock: Clock, viewer: Viewer): Promise<CollegeResponse> {
+	const [rows, assumptions] = await Promise.all([loadKidRows(db), loadAssumptionsRow(db)]);
+	return {
+		snapshot: {
+			today: clock.today,
+			kids: rows.map(kidOfRow),
+			assumptions: assumptionsOfRow(assumptions),
+		},
+		canEdit: viewer.role === "admin",
+		meta: Object.fromEntries(rows.map((row) => [row.id, { basis: row.updatedAt }])),
+		assumptionsBasis: assumptions?.updatedAt ?? NO_ASSUMPTIONS_BASIS,
+	};
+}

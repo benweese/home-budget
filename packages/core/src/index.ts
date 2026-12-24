@@ -2199,3 +2199,5 @@ export * from "./christmas.ts";
 export * from "./christmas-entry.ts";
 export * from "./christmas-links.ts";
 export * from "./christmas-lists.ts";
+export * from "./college.ts";
+export * from "./college-page.ts";

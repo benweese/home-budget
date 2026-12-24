@@ -45,3 +45,5 @@ SELECT 'debts' AS table_name, count(*) AS row_count FROM debts;
 SELECT 'tax_years' AS table_name, count(*) AS row_count FROM tax_years;
 SELECT 'tax_items' AS table_name, count(*) AS row_count FROM tax_items;
 SELECT 'receipts' AS table_name, count(*) AS row_count FROM receipts;
+SELECT 'college_kids' AS table_name, count(*) AS row_count FROM college_kids;
+SELECT 'college_assumptions' AS table_name, count(*) AS row_count FROM college_assumptions;

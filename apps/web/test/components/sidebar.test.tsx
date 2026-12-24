@@ -162,6 +162,7 @@ const EVERYDAY = [
 	"Savings plans",
 	"Christmas",
 	"Debts",
+	"College",
 	"Taxes",
 	"Planned costs",
 	"Reminders",

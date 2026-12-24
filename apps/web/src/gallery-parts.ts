@@ -48,6 +48,7 @@ export const GALLERY_PARTS = {
 	flags: { title: "Flags", sections: ["g-flags"] },
 	plans: { title: "Savings plans", sections: ["g-plans"] },
 	debts: { title: "Debts", sections: ["g-debts"] },
+	college: { title: "College", sections: ["g-college"] },
 	taxes: { title: "Taxes", sections: ["g-taxes"] },
 	christmas: { title: "Christmas", sections: ["g-christmas"] },
 	planned: { title: "Planned costs", sections: ["g-planned"] },

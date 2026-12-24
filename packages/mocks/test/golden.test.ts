@@ -358,6 +358,13 @@ import {
 	saleEventSpend,
 	saleEventStatus,
 	saleEventsView,
+	COLLEGE_DEFAULTS,
+	collegeKidCheck,
+	collegeMonthlyNeededCents,
+	collegePage,
+	collegeStartYear,
+	collegeYearCostCents,
+	simulateCollege,
 	christmasPage,
 	christmasBasis,
 	christmasSaveCheck,
@@ -417,6 +424,7 @@ import {
 	plannedCostFixtures,
 	christmasFixtures,
 	christmasGiftFixtures,
+	collegeScenario,
 	receiptChargeFixtures,
 	receiptFixtures,
 	reminderFixtures,
@@ -6427,6 +6435,83 @@ describe("Christmas (MR-491 to MR-498)", () => {
 			});
 		},
 	);
+});
+
+describe("college (MR-560 to MR-566)", () => {
+	const list = collegeScenario("list");
+	const [kidA, kidB] = list.kids;
+	if (kidA === undefined || kidB === undefined) throw new Error("no kids");
+	const view = collegePage(list, "admin");
+
+	rule("MR-560", "the start year comes from the birth month, or the typed one", () => {
+		expect(list.kids.map((kid) => collegeStartYear(kid.birthYear, kid.birthMonth))).toEqual([
+			2030, 2032, 2036,
+		]);
+		expect(collegeStartYear(2012, 8)).toBe(2030);
+		expect(collegeStartYear(2012, 9)).toBe(2031);
+		expect(collegeStartYear(2012, 9, 2030)).toBe(2030);
+		expect(view.kids.at(0)?.whenText).toBe("Starts fall 2030: 4 school years, 2030–31 to 2033–34.");
+		expect(view.kids.at(2)?.goalNote).toBe("Planned as a four-year college.");
+	});
+
+	rule("MR-561", "a school year costs today's cost raised once a year, rounded to the cent", () => {
+		expect(collegeYearCostCents(2_672_000, 300, 1)).toBe(2_752_160);
+		expect(collegeYearCostCents(2_672_000, 300, 4)).toBe(3_007_360);
+	});
+
+	rule("MR-562", "deposits on the 1st until September, each year drawn in September", () => {
+		const run = simulateCollege(
+			{
+				...kidA,
+				goal: "two_year",
+				startYear: 2027,
+				balanceCents: 100_000,
+				balanceAsOf: list.today,
+				monthlyCents: 10_000,
+			},
+			{ growthBp: 1200, costIncreaseBp: 0, fourYearCents: 100_000, twoYearCents: 100_000 },
+			list.today,
+			1200,
+		);
+		expect(run.savedAtStartCents).toBe(193_053);
+		expect(run.coveredCents).toBe(200_000);
+		expect(run.leftOverCents).toBe(4_856);
+	});
+
+	rule("MR-563", "the range is the growth two points either side", () => {
+		const row = view.kids.at(1);
+		expect(view.rangeText).toContain("3.00%, 5.00% and 7.00%");
+		expect(row?.short).toEqual({ low: 257_760, mid: 0, high: 0 });
+		expect(row?.leftOver).toEqual({ low: 0, mid: 161_146, high: 641_333 });
+		expect(row?.outlook).toBe("depends");
+	});
+
+	rule("MR-564", "the monthly saving that covers it all at the middle rate", () => {
+		expect(collegeMonthlyNeededCents(kidA, COLLEGE_DEFAULTS, list.today)).toBe(136_555);
+		expect(simulateCollege(kidA, COLLEGE_DEFAULTS, list.today, 500, 136_555).shortCents).toBe(0);
+		expect(simulateCollege(kidA, COLLEGE_DEFAULTS, list.today, 500, 136_554).shortCents).toBeGreaterThan(0);
+		expect(view.neededCents).toBe(136_555 + 10_554 + 91_112);
+		expect(view.savingCents).toBe(70_000);
+	});
+
+	rule("MR-565", "one row per school year, with the years two kids share called out", () => {
+		expect(view.years).toHaveLength(10);
+		expect(view.years.at(2)?.whoText).toBe("2 kids in college at once: Kid A and Kid B");
+		expect(view.years.at(2)?.costCents).toBe(5_037_706);
+		expect(view.years.at(2)?.toPay.mid).toBe(1_500_895);
+		expect(view.overlapText).toBe("Two kids are in college at once in 2032–33 and 2033–34.");
+	});
+
+	rule("MR-566", "only a birth month and year are kept, never in the future; a member reads only", () => {
+		const typed = { ...kidA, balanceAsOf: list.today };
+		expect(collegeKidCheck(typed, list.today).ok).toBe(true);
+		expect(collegeKidCheck({ ...typed, birthYear: 2027 }, list.today)).toMatchObject({
+			ok: false,
+			errors: { birthYear: "The birth month can't be in the future." },
+		});
+		expect(Object.keys(kidA)).not.toContain("birthDay");
+		expect(collegePage(list, "member").canEdit).toBe(false);
+	});
 });
 
 describe("money rules guard", () => {

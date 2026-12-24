@@ -33,6 +33,7 @@ import "./pages/bob/bob.css";
 import "./pages/flags/flags.css";
 import "./pages/plans/plans.css";
 import "./pages/debts/debts.css";
+import "./pages/college/college.css";
 import "./pages/taxes/taxes.css";
 import "./pages/christmas/christmas.css";
 import "./pages/planned/planned.css";

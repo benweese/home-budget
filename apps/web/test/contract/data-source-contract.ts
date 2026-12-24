@@ -4235,6 +4235,146 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("the College page: both people read it, only the admin changes it (MR-560 to MR-566)", () => {
+			const requestId = (): string => unique("contract-college-");
+			const kid = {
+				name: "Kid D",
+				birthYear: 2015,
+				birthMonth: 4,
+				goal: "four_year" as const,
+				balanceCents: 100_000,
+				balanceAsOf: "2026-12-01",
+				monthlyCents: 5_000,
+			};
+			const added = async (source: DataSource) => {
+				const answer = await source.addCollegeKid({ requestId: requestId(), kid });
+				if (answer.result !== "saved") throw new Error(`not saved: ${JSON.stringify(answer)}`);
+				const basis = (await source.college()).meta[answer.kidId]?.basis;
+				if (basis === undefined) throw new Error("not listed");
+				return { id: answer.kidId, basis };
+			};
+			const kidIn = async (source: DataSource, id: string) =>
+				(await source.college()).snapshot.kids.find((k) => k.id === id);
+			const status = (run: Promise<unknown>) =>
+				run.then(
+					() => 200,
+					(e: unknown) => (e instanceof DataSourceError ? e.status : -1),
+				);
+
+			it("both people read the same kids and assumptions; only the admin may change them", async () => {
+				const admin = await (await world.open("gomez")).college();
+				const member = await (await world.open("morticia")).college();
+				expect(admin.canEdit).toBe(true);
+				expect(member.canEdit).toBe(false);
+				expect(admin.snapshot.today).toBe("2026-12-03");
+				expect(Object.keys(member.meta).toSorted()).toEqual(member.snapshot.kids.map((k) => k.id).toSorted());
+			});
+
+			it("a kid is added, changed and removed; an old read is stale and a removed kid is gone", async () => {
+				const source = await world.open("gomez");
+				const made = await added(source);
+				expect(await kidIn(source, made.id)).toEqual({ id: made.id, ...kid });
+				expect(
+					await source.editCollegeKid(made.id, {
+						requestId: requestId(),
+						basis: "an old read",
+						kid: { ...kid, name: "Kid E" },
+					}),
+				).toMatchObject({ result: "stale" });
+				expect(
+					await source.editCollegeKid(made.id, {
+						requestId: requestId(),
+						basis: made.basis,
+						kid: { ...kid, name: "  Kid   E ", startYear: 2034, yearCostCents: 2_000_000 },
+					}),
+				).toMatchObject({ result: "saved", kidId: made.id });
+				expect(await kidIn(source, made.id)).toEqual({
+					id: made.id,
+					...kid,
+					name: "Kid E",
+					startYear: 2034,
+					yearCostCents: 2_000_000,
+				});
+				const basis = (await source.college()).meta[made.id]?.basis ?? "";
+				expect(
+					await source.removeCollegeKid(made.id, { requestId: requestId(), basis: "an old read" }),
+				).toMatchObject({ result: "stale" });
+				expect(await source.removeCollegeKid(made.id, { requestId: requestId(), basis })).toMatchObject({
+					result: "saved",
+				});
+				expect(await kidIn(source, made.id)).toBeUndefined();
+				expect(await source.removeCollegeKid(made.id, { requestId: requestId(), basis })).toMatchObject({
+					result: "gone",
+				});
+				expect(await source.editCollegeKid(made.id, { requestId: requestId(), basis, kid })).toMatchObject({
+					result: "gone",
+				});
+			});
+
+			it("a mistake is refused in core's words and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.college()).snapshot.kids.length;
+				expect(
+					await source.addCollegeKid({ requestId: requestId(), kid: { ...kid, name: " " } }),
+				).toMatchObject({ result: "refused", first: "name", errors: { name: "Type a name." } });
+				expect((await source.college()).snapshot.kids).toHaveLength(before);
+			});
+
+			it("a repeat of one press writes once; the same id for another request is a 409", async () => {
+				const source = await world.open("gomez");
+				const body = { requestId: requestId(), kid };
+				const first = await source.addCollegeKid(body);
+				const rows = (await source.college()).snapshot.kids.length;
+				expect(await source.addCollegeKid(body)).toEqual(first);
+				expect((await source.college()).snapshot.kids).toHaveLength(rows);
+				expect(await status(source.addCollegeKid({ ...body, kid: { ...kid, name: "Kid F" } }))).toBe(409);
+			});
+
+			it("the assumptions are saved from a current read only", async () => {
+				const source = await world.open("gomez");
+				const { assumptionsBasis, snapshot } = await source.college();
+				const assumptions = { ...snapshot.assumptions, growthBp: 450 };
+				expect(
+					await source.saveCollegeAssumptions({
+						requestId: requestId(),
+						basis: "an old read",
+						assumptions,
+					}),
+				).toMatchObject({ result: "stale" });
+				expect(
+					await source.saveCollegeAssumptions({
+						requestId: requestId(),
+						basis: assumptionsBasis,
+						assumptions: { ...assumptions, growthBp: 1_501 },
+					}),
+				).toMatchObject({ result: "refused", first: "growth" });
+				expect(
+					await source.saveCollegeAssumptions({
+						requestId: requestId(),
+						basis: assumptionsBasis,
+						assumptions,
+					}),
+				).toMatchObject({ result: "saved" });
+				expect((await source.college()).snapshot.assumptions).toEqual(assumptions);
+			});
+
+			it("a Member's writes are refused with a 403", async () => {
+				const source = await world.open("morticia");
+				const { snapshot } = await source.college();
+				const writes = [
+					source.addCollegeKid({ requestId: requestId(), kid }),
+					source.editCollegeKid("college-x", { requestId: requestId(), basis: "v1", kid }),
+					source.removeCollegeKid("college-x", { requestId: requestId(), basis: "v1" }),
+					source.saveCollegeAssumptions({
+						requestId: requestId(),
+						basis: "none",
+						assumptions: snapshot.assumptions,
+					}),
+				];
+				for (const write of writes) expect(await status(write)).toBe(403);
+			});
+		});
+
 		describe("the Christmas page: both people keep a gift list, the admin closes a year (MR-491 to MR-495)", () => {
 			let n = 0;
 			const requestId = (): string => `contract-xmas-${unique("x")}-${String(++n)}`;
@@ -4630,6 +4770,20 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						source.reconcileAction({ itemId: "didnt-post:entry-x", action: "skip", requestId: requestId() }),
 					moveBetweenEnvelopes: () =>
 						source.moveBetweenEnvelopes({ fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 1 }),
+					college: () => source.college(),
+					addCollegeKid: () =>
+						source.addCollegeKid({
+							requestId: requestId(),
+							kid: {
+								name: "x",
+								birthYear: 2015,
+								birthMonth: 1,
+								goal: "undecided",
+								balanceCents: 0,
+								balanceAsOf: "2026-12-01",
+								monthlyCents: 0,
+							},
+						}),
 					saleEvents: () => source.saleEvents(),
 					saveSaleEvent: () =>
 						source.saveSaleEvent({

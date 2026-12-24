@@ -176,6 +176,7 @@ import { createMockDebts, type MockDebts } from "./mock-debts.ts";
 import { createMockTaxes, type MockTaxes } from "./mock-taxes.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
 import { createMockChristmas } from "./mock-christmas.ts";
+import { createMockCollege } from "./mock-college.ts";
 import { createMockPlanned } from "./mock-planned.ts";
 import { createMockReceipts } from "./mock-receipts.ts";
 import { createMockReminders } from "./mock-reminders.ts";
@@ -514,6 +515,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		role,
 		start: options.christmas,
 		clock,
+		fail: () => (broken ? unreachable() : undefined),
+	});
+
+	/** The College page (MR-560): kids and assumptions in memory, checked by core like the Worker does. */
+	const collegeMock = createMockCollege({
+		role,
+		start: options.college,
+		clock,
+		days,
 		fail: () => (broken ? unreachable() : undefined),
 	});
 
@@ -1398,6 +1408,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		closeChristmasYear: (body) => christmasMock.closeChristmasYear(body),
 		saveChristmasEntry: (body) => christmasMock.saveChristmasEntry(body),
 		removeChristmasEntry: (id, body) => christmasMock.removeChristmasEntry(id, body),
+		...collegeMock,
 		receipts: () => receipts.receipts(),
 		uploadReceipt: (body) => receipts.uploadReceipt(body),
 		readReceipt: (id, body) => receipts.readReceipt(id, body),

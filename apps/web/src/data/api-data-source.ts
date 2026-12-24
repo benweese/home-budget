@@ -51,6 +51,9 @@ import {
 	christmasEntryResultSchema,
 	christmasRemoveResultSchema,
 	christmasSaveResultSchema,
+	collegeAssumptionsResultSchema,
+	collegeKidResultSchema,
+	collegeResponseSchema,
 	plannedRemoveResultSchema,
 	plannedSaveResultSchema,
 	receiptFileSchema,
@@ -141,6 +144,13 @@ import type {
 	DebtPlanWriteResult,
 	DebtsResponse,
 	DebtWriteResult,
+	CollegeAssumptionsBody,
+	CollegeAssumptionsResult,
+	CollegeKidCreateBody,
+	CollegeKidEditBody,
+	CollegeKidRemoveBody,
+	CollegeKidResult,
+	CollegeResponse,
 	TaxesResponse,
 	TaxItemArchiveBody,
 	TaxYearAsideBody,
@@ -1496,6 +1506,37 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		writePlan: (requestId: string, proposal: PlanProposal): Promise<PlanWriteResult> =>
 			call(async () =>
 				parsed(await sendJson(`${base}/api/plans`, { requestId, proposal }), planWriteResultSchema),
+			),
+
+		// The College routes: one read for both roles and four admin writes. A refusal, a stale page and a gone kid are 200 answers.
+		college: (): Promise<CollegeResponse> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/college`), collegeResponseSchema)),
+
+		addCollegeKid: (body: CollegeKidCreateBody): Promise<CollegeKidResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/college/kids`, body), collegeKidResultSchema)),
+
+		editCollegeKid: (id: string, body: CollegeKidEditBody): Promise<CollegeKidResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/college/kids/${encodeURIComponent(id)}`, body, "PATCH"),
+					collegeKidResultSchema,
+				),
+			),
+
+		removeCollegeKid: (id: string, body: CollegeKidRemoveBody): Promise<CollegeKidResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/college/kids/${encodeURIComponent(id)}/remove`, body),
+					collegeKidResultSchema,
+				),
+			),
+
+		saveCollegeAssumptions: (body: CollegeAssumptionsBody): Promise<CollegeAssumptionsResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/college/assumptions`, body, "PUT"),
+					collegeAssumptionsResultSchema,
+				),
 			),
 
 		// The Debts routes: one read (the extra money a month in the query) and three admin writes. A refusal, a stale debt and a gone

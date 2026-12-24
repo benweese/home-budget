@@ -58,6 +58,7 @@ import { LineNoteContext } from "./pages/ledger/LineNote.tsx";
 import { galleryLineNoteStates } from "./gallery-line-note.ts";
 import { billCalendarStates } from "./gallery-bill-calendar.tsx";
 import { debtsStates } from "./gallery-debts.tsx";
+import { collegeStates } from "./gallery-college.tsx";
 import { taxesStates } from "./gallery-taxes.tsx";
 import { christmasStates } from "./gallery-christmas.tsx";
 import { plannedStates } from "./gallery-planned.tsx";
@@ -2420,6 +2421,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						link, an unread Recurring items list, changing a debt and a save on its way.
 					</p>
 					{debtsStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-college") && (
+				<section class="gallery-section" aria-labelledby="g-college">
+					<h2 id="g-college">College page states</h2>
+					<p>
+						Loading, an error with Try again, no kids yet (the admin and a Member), the admin's page with two
+						kids in college at once and a Member's read-only page, a kid in college now, finished and with a
+						start year set by hand, Remove asking first, every notice, a page that may be out of date, and the
+						forms: add a kid, every field wrong, change a kid, the assumptions and a save on its way.
+					</p>
+					{collegeStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

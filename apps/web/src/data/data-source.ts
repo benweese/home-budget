@@ -145,6 +145,13 @@ import type {
 	DebtPlanWriteResult,
 	DebtsResponse,
 	DebtWriteResult,
+	CollegeAssumptionsBody,
+	CollegeAssumptionsResult,
+	CollegeKidCreateBody,
+	CollegeKidEditBody,
+	CollegeKidRemoveBody,
+	CollegeKidResult,
+	CollegeResponse,
 	TaxesResponse,
 	TaxItemArchiveBody,
 	TaxYearAsideBody,
@@ -972,6 +979,21 @@ export interface DataSource {
 	 * the same words either way), all answers and not errors. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	writePlan(requestId: string, proposal: PlanProposal): Promise<PlanWriteResult>;
+	/**
+	 * Everything the College page reads (both roles, MR-560 to MR-566): the snapshot core's `collegePage` runs on, whether this person
+	 * may change it, and the basis to send back with a change. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	college(): Promise<CollegeResponse>;
+	/**
+	 * The College writes (all admin only: a Member's call rejects with status 403): add a kid, change one (`basis` is `meta[id].basis`
+	 * as read), remove (archive) one, or save the household's assumptions (`basis` is `assumptionsBasis`). Each answers `saved`,
+	 * `refused` (core's words per field), `stale` or `gone`, all answers and not errors. Hand in the `requestId` of the press so a
+	 * retry writes once.
+	 */
+	addCollegeKid(body: CollegeKidCreateBody): Promise<CollegeKidResult>;
+	editCollegeKid(id: string, body: CollegeKidEditBody): Promise<CollegeKidResult>;
+	removeCollegeKid(id: string, body: CollegeKidRemoveBody): Promise<CollegeKidResult>;
+	saveCollegeAssumptions(body: CollegeAssumptionsBody): Promise<CollegeAssumptionsResult>;
 	/**
 	 * Everything the Debts page reads (both roles, the household's one list): the snapshot core's `debtsPage` ran on, the page for
 	 * the viewer's role (`page.canEdit` says whether the add / change / paid-off buttons show), and by debt id what to send back with
