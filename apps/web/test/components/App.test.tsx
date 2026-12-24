@@ -78,7 +78,8 @@ test("navigate switches the page without a reload, and Back goes to the last pat
 	navigate("/gallery");
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	expect(location.pathname).toBe("/gallery");
-});
+	// The page it goes to is the whole gallery (tens of thousands of nodes): about 13s on a CI runner, so more with coverage.
+}, 60_000);
 
 /** A loader that fails `times` times (the chunk didn't download), then works. */
 const flaky = (times: number) => {
