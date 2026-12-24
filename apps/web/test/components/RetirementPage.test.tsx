@@ -85,13 +85,20 @@ describe("states", () => {
 		expect(headline(root, "gomez")).toMatch(/^\$[\d,]+\.\d\d to \$[\d,]+\.\d\d a month$/);
 		expect(headline(root, "morticia")).toMatch(/^\$[\d,]+\.\d\d to \$[\d,]+\.\d\d a month$/);
 		const together = page.getByRole("region", { name: W.householdHeading });
-		expect(spokenText(together.element())).toContain("$7,108.14 to $10,723.12 a month");
+		expect(spokenText(together.element())).toContain("$6,658.68 to $9,888.54 a month");
 		expect(spokenText(together.element())).toContain("Assumes both have retired");
 		await expect.element(page.getByText(W.intro)).toBeVisible();
 		await expect.element(page.getByText(W.notAdvice)).toBeVisible();
 		await expect
 			.element(page.getByRole("link", { name: W.trusteesLink }))
 			.toHaveAttribute("href", "https://www.ssa.gov/oact/tr/2026/II_A_highlights.html");
+		await expect.element(page.getByText(W.startingFigures)).toBeVisible();
+		await expect
+			.element(page.getByRole("link", { name: W.returnsLink }))
+			.toHaveAttribute("href", expect.stringContaining("am.jpmorgan.com"));
+		await expect
+			.element(page.getByRole("link", { name: W.withdrawalLink }))
+			.toHaveAttribute("href", expect.stringContaining("morningstar.com"));
 		expect(root.textContent).toContain("claiming at 65");
 		expect(root.textContent).toContain("Sample 403(b)");
 	});

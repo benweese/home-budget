@@ -206,7 +206,7 @@ describe("the assumptions form", () => {
 
 	it("shows the saved figures as percents", () => {
 		expect(assumptionsFormOf(RETIREMENT_DEFAULT_ASSUMPTIONS)).toEqual({
-			growth: "5",
+			growth: "4",
 			spread: "2",
 			withdrawal: "4",
 			ssLow: "78",

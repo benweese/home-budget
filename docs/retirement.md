@@ -10,8 +10,12 @@ month, and Social Security estimates from ssa.gov. Every figure is in **today's 
 - **Each account** is a 401(k) or 403(b), or an IRA, with what you put in each month, what the employer puts in (not on an IRA) and
   its balance. The balance is typed each month, or filled by the bank pull when the bank shows the account.
 - **Social Security** is typed once a year from your statement at ssa.gov: the monthly amount claiming at 62, 67 and 70.
-- **The assumptions** (the admin's to change): growth after inflation 5% a year, low and high 2% either side, 4% of the savings
+- **The assumptions** (the admin's to change): growth after inflation 4% a year, low and high 2% either side, 4% of the savings
   taken each year, and a low case for Social Security of 78% of the estimate.
+- **Where those come from** (checked December 2026). Growth: [J.P. Morgan's 2027 long-term forecast](https://am.jpmorgan.com/us/en/asset-management/adv/about-us/media/press-releases/jp-morgan-releases-2027-long-term-capital-market-assumptions/)
+  is 7% a year for a 60/40 mix with 2.6% global inflation; 4% after inflation is that, rounded down. Withdrawal: the 4% rule of thumb;
+  [Morningstar's 2027 research](https://www.morningstar.com/retirement/why-starting-safe-withdrawal-rates-are-looking-better-2027-retirees)
+  puts a new retiree's starting rate at 4.1%. Social Security: the [2026 Trustees Report](https://www.ssa.gov/oact/tr/2026/II_A_highlights.html).
 - **Nothing missing is shown as zero.** With no birth month, balance or estimate the page says what to add.
 - **Both people** read it; only the admin changes it.
 

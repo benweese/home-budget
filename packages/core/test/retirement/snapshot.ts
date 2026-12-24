@@ -31,6 +31,7 @@ export const snapshot = (over: Partial<RetirementSnapshot> = {}): RetirementSnap
 	estimates: [
 		{ personId: "gomez", enteredYear: 2026, at62Cents: 190_000, at67Cents: 270_000, at70Cents: 335_000 },
 	],
-	assumptions: RETIREMENT_DEFAULT_ASSUMPTIONS,
+	// Pinned here, so the worked figures don't move when a default does.
+	assumptions: { ...RETIREMENT_DEFAULT_ASSUMPTIONS, growthBp: 500 },
 	...over,
 });

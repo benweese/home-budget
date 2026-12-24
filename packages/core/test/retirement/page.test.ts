@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseIsoDate } from "../../src/dates.ts";
 import { growthCents, projectBalanceCents } from "../../src/retirement/math.ts";
 import { retirementPage, type RetirementPersonView } from "../../src/retirement/page.ts";
-import type { RetirementSnapshot } from "../../src/retirement/types.ts";
+import { RETIREMENT_DEFAULT_ASSUMPTIONS, type RetirementSnapshot } from "../../src/retirement/types.ts";
 import { snapshot, today, workplace } from "./snapshot.ts";
 
 const personOf = (
@@ -17,6 +17,17 @@ const personOf = (
 
 /** Months from December 2026 to the month Gomez (born February 1980) turns 65, February 2045. */
 const GOMEZ_MONTHS = 218;
+
+describe("the starting assumptions", () => {
+	it("are 4% growth after inflation, 2% either side, 4% taken a year and 78% of Social Security", () => {
+		expect(RETIREMENT_DEFAULT_ASSUMPTIONS).toEqual({
+			growthBp: 400,
+			spreadBp: 200,
+			withdrawalBp: 400,
+			ssLowPercent: 78,
+		});
+	});
+});
 
 describe("one person's projection", () => {
 	it("runs low, middle and high from the newest balances to the retirement month", () => {

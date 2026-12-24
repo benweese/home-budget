@@ -45,6 +45,10 @@ import { RETIREMENT_WORDS as W } from "./retirement-words.ts";
 
 const TRUSTEES_URL = "https://www.ssa.gov/oact/tr/2026/II_A_highlights.html";
 const SSA_URL = "https://www.ssa.gov/myaccount/";
+const RETURNS_URL =
+	"https://am.jpmorgan.com/us/en/asset-management/adv/about-us/media/press-releases/jp-morgan-releases-2027-long-term-capital-market-assumptions/";
+const WITHDRAWAL_URL =
+	"https://www.morningstar.com/retirement/why-starting-safe-withdrawal-rates-are-looking-better-2027-retirees";
 
 /** What the view shows besides the figures, and what a press does. */
 export interface RetirementUi {
@@ -443,6 +447,17 @@ function Assumptions({ view, ui }: { view: RetirementPageView; ui: RetirementUi 
 					<li key={line}>{line}</li>
 				))}
 			</ul>
+			<p class="retirement-muted">{W.startingFigures}</p>
+			<p>
+				<a href={RETURNS_URL} target="_blank" rel="noopener noreferrer">
+					{W.returnsLink}
+				</a>
+			</p>
+			<p>
+				<a href={WITHDRAWAL_URL} target="_blank" rel="noopener noreferrer">
+					{W.withdrawalLink}
+				</a>
+			</p>
 			<p>{view.limitsNote}</p>
 			<p class="retirement-muted">{W.rothNote}</p>
 			<p class="retirement-muted">{W.trustees}</p>

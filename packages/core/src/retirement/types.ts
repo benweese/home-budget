@@ -45,7 +45,7 @@ export interface RetirementAssumptions {
 }
 
 export const RETIREMENT_DEFAULT_ASSUMPTIONS: RetirementAssumptions = {
-	growthBp: 500,
+	growthBp: 400,
 	spreadBp: 200,
 	withdrawalBp: 400,
 	ssLowPercent: 78,

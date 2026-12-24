@@ -6481,7 +6481,7 @@ describe("Retirement (MR-540 to MR-550)", () => {
 	rule("MR-545", "a 4% year divided by 12, plus Social Security, added up for the household", () => {
 		expect(growthCents(90_000_000, 400)).toBe(300_000);
 		const page = retirementPage(fixture(), "admin");
-		expect(page.household.income).toEqual({ lowCents: 710_814, highCents: 1_072_312 });
+		expect(page.household.income).toEqual({ lowCents: 665_868, highCents: 988_854 });
 		expect(
 			retirementPage({ ...fixture(), accounts: [], estimates: [] }, "admin").household.income,
 		).toBeUndefined();

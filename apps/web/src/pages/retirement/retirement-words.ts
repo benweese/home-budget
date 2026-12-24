@@ -59,6 +59,10 @@ export const RETIREMENT_WORDS = {
 	trustees:
 		"The 2026 Trustees Report projects that after late 2032 the retirement trust fund can pay about 78% of scheduled benefits, which is why the low case uses a share of the estimate.",
 	trusteesLink: "Read the Trustees Report summary (opens in a new tab)",
+	startingFigures:
+		"The starting figures are mainstream ones, and an Admin can change them. Growth: J.P. Morgan's 2027 long-term forecast is 7% a year for a mix of 60% stocks and 40% bonds, with 2.6% inflation; 4% after inflation is that, rounded down. Savings taken each year: the common 4% rule; Morningstar's 2027 research says 4.1%.",
+	returnsLink: "Read J.P. Morgan's 2027 forecast (opens in a new tab)",
+	withdrawalLink: "Read Morningstar's withdrawal research (opens in a new tab)",
 	ssaLink: "Get your estimate at ssa.gov (opens in a new tab)",
 	rothNote: "Higher earners may have to make catch-up contributions as Roth. This page doesn't check that.",
 
