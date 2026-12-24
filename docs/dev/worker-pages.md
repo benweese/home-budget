@@ -1,6 +1,6 @@
 # Worker notes: page by page
 
-Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session stays short. One section per page's routes, loaders and writes: Aliases, Tags, Cards, Recurring, Settings, Account, Envelopes, Owed to family, Money movements, the Lynx Ledger, Savings plans, Debts, Taxes and Warning flags. The rules are unchanged; the folder's `CLAUDE.md` keeps the short list of rules that prevent real mistakes and links here.
+Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session stays short. One section per page's routes, loaders and writes: Aliases, Tags, Cards, Recurring, Settings, Account, Envelopes, Owed to family, Money movements, the Lynx Ledger, Savings plans, Debts, Taxes, Retirement and Warning flags. The rules are unchanged; the folder's `CLAUDE.md` keeps the short list of rules that prevent real mistakes and links here.
 
 ## Aliases page (`api/aliases-data.ts`, `api/alias-writes.ts`, `api/routes/admin.ts`; `docs/aliases-page.md`, MR-118)
 
@@ -174,6 +174,12 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 - **Rate limit:** the shared one (`limitWrites` counts the person's audit lines), nothing of its own.
 - **Bob's suggested amount** (MR-489): `POST /api/taxes/prefill` (admin, `{ taxYear }`) is `bob/tax-prefill.ts`, the tidy-up's pattern (`bob/cleanup.ts`): the year's posted money out as nobody sees it (no private envelope, no Private charge), grouped by name in core (`taxPrefillInput`), one model call after `takePlace`, read by `parseTaxPrefill`, summed in core. It stores nothing and the page saves nothing: the admin's own `PATCH .../values` does. Answers `proposal`, `resting`, `unavailable` or `junk` (200). Test: `test/bob/tax-prefill.test.ts`.
 - Tests: `test/api/tax-years.test.ts` (set aside, bring back, delete), `test/api/taxes.test.ts` (including the audit and no-echo checks, a member's answer holding no box value anywhere, and the result), `test/db/tax-constraints.test.ts`, the shared contract's "Taxes page" group (`test/api/data-source-contract.test.ts`), and a case in `test/api/masking.test.ts`.
+
+## Retirement (`api/retirement-data.ts`, `api/retirement-writes.ts`, `api/routes/retirement.ts`, `pull/retirement.ts`, migration 0063; `docs/retirement.md`, MR-540 to MR-550, ADR 0051)
+
+- `GET /api/retirement` is for everyone signed in: the snapshot (each person's newest estimate, each account's newest balance), the row versions (`meta`) and `canEdit`. A member is never sent a last 4. The figures are worked out by the page with core, not here.
+- **A write** is one `db.batch` like Taxes: a guarded audit line, then the change only while that line exists. Idempotent on `requestId`; a moved basis is `stale`, a removed account is `gone`. The audit line and the fingerprint hold ids, kinds and days, never an amount, a name, a birth month or a last 4.
+- **The bank's balance** (`pull/retirement.ts`) runs after a **live** pull has been saved, in its own `try` and its own batch, and writes only retirement rows. A failure adds "Retirement balances weren't updated." to the pull's line and changes nothing else.
 
 ## Warning flags (`api/flags-data.ts`, `api/routes/flags.ts`; `docs/flags.md`, MR-240 to MR-250)
 
