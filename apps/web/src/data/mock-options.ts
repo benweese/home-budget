@@ -91,7 +91,7 @@ export interface MockOptions {
 	readonly taxes?: TaxesScenario;
 	/** Which planned costs the Planned costs page starts with (`?planned=list|empty`); none = nothing planned, so every other page reads the ordinary household. */
 	readonly planned?: PlannedScenario;
-	/** Which season the Christmas page starts with (`?christmas=list|empty|over|closed`); none = an empty list, so every other page reads the ordinary household. */
+	/** Which season the Christmas page starts with (`?christmas=list|empty|over|closed|tagged`); none = an empty list, so every other page reads the ordinary household. */
 	readonly christmas?: ChristmasScenario;
 	/** Which reminders the Reminders page starts with (`?reminders=list|empty`); none = no reminders, so every other page reads the ordinary household. */
 	readonly reminders?: ReminderScenario;
@@ -203,6 +203,7 @@ export const MOCK_CHRISTMAS_STARTS = [
 	"empty",
 	"over",
 	"closed",
+	"tagged",
 ] as const satisfies readonly ChristmasScenario[];
 
 /** The lists the mock Planned costs page can start with (`?planned=...`). */

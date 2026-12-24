@@ -27,7 +27,10 @@ import {
 	type ChristmasFormInput,
 	type ChristmasGift,
 	type ChristmasSeasonRows,
+	builtInChristmasBuyers,
 } from "../src/index.ts";
+
+const ids = new Set(builtInChristmasBuyers().map((b) => b.id));
 
 const d = parseIsoDate;
 const today = d("2026-12-03");
@@ -240,43 +243,47 @@ describe("saving a gift (MR-495)", () => {
 	});
 	it("creates a new gift", () => {
 		const fresh = newGift();
-		const checked = christmasSaveCheck(season([]), funds, fresh, today);
+		const checked = christmasSaveCheck(season([]), funds, ids, fresh, today);
 		expect(checked).toMatchObject({ ok: true, plan: { kind: "create", fields: { item: "Crossbow kit" } } });
 	});
 	it("edits, says same when nothing changed, and refuses a stale page", () => {
-		expect(christmasSaveCheck(season([stored]), funds, edit({ plannedCents: 6_000 }), today)).toMatchObject({
+		expect(
+			christmasSaveCheck(season([stored]), funds, ids, edit({ plannedCents: 6_000 }), today),
+		).toMatchObject({
 			ok: true,
 			plan: { kind: "edit", id: "g1", before: { plannedCents: 5_000 }, fields: { plannedCents: 6_000 } },
 		});
-		expect(christmasSaveCheck(season([stored]), funds, edit(), today)).toMatchObject({
+		expect(christmasSaveCheck(season([stored]), funds, ids, edit(), today)).toMatchObject({
 			ok: true,
 			plan: { kind: "same", id: "g1" },
 		});
-		expect(christmasSaveCheck(season([stored]), funds, edit({ basis: "old" }), today)).toMatchObject({
+		expect(christmasSaveCheck(season([stored]), funds, ids, edit({ basis: "old" }), today)).toMatchObject({
 			ok: false,
 			kind: "stale",
 		});
 	});
 	it("says gone for a gift that is missing, removed or in another year", () => {
-		expect(christmasSaveCheck(season([]), funds, edit(), today)).toMatchObject({ kind: "gone" });
-		expect(christmasSaveCheck(season([{ ...stored, archived: true }]), funds, edit(), today)).toMatchObject({
+		expect(christmasSaveCheck(season([]), funds, ids, edit(), today)).toMatchObject({ kind: "gone" });
+		expect(
+			christmasSaveCheck(season([{ ...stored, archived: true }]), funds, ids, edit(), today),
+		).toMatchObject({
 			kind: "gone",
 		});
-		expect(christmasSaveCheck(season([stored]), funds, edit({ year: 2025 }), today)).toMatchObject({
+		expect(christmasSaveCheck(season([stored]), funds, ids, edit({ year: 2025 }), today)).toMatchObject({
 			kind: "gone",
 		});
 	});
 	it("is read-only in a closed year", () => {
-		expect(christmasSaveCheck(season([stored], true), funds, edit({ plannedCents: 1 }), today)).toMatchObject(
-			{
-				ok: false,
-				kind: "closed",
-				message: "This year is closed, so its list can't be changed.",
-			},
-		);
+		expect(
+			christmasSaveCheck(season([stored], true), funds, ids, edit({ plannedCents: 1 }), today),
+		).toMatchObject({
+			ok: false,
+			kind: "closed",
+			message: "This year is closed, so its list can't be changed.",
+		});
 	});
 	it("refuses a bad field with core's words", () => {
-		expect(christmasSaveCheck(season([stored]), funds, edit({ recipient: " " }), today)).toMatchObject({
+		expect(christmasSaveCheck(season([stored]), funds, ids, edit({ recipient: " " }), today)).toMatchObject({
 			ok: false,
 			kind: "refused",
 			first: "recipient",
@@ -284,8 +291,10 @@ describe("saving a gift (MR-495)", () => {
 	});
 	it("knows the funds a gift may use", () => {
 		const fresh = newGift({ buyer: "fund", fundId: "env-fund" });
-		expect(christmasSaveCheck(season([]), funds, fresh, today).ok).toBe(true);
-		expect(christmasSaveCheck(season([]), funds, { ...fresh, fundId: "env-other" }, today)).toMatchObject({
+		expect(christmasSaveCheck(season([]), funds, ids, fresh, today).ok).toBe(true);
+		expect(
+			christmasSaveCheck(season([]), funds, ids, { ...fresh, fundId: "env-other" }, today),
+		).toMatchObject({
 			ok: false,
 			kind: "refused",
 			first: "fund",
@@ -296,6 +305,7 @@ describe("saving a gift (MR-495)", () => {
 			christmasSaveCheck(
 				season([kept]),
 				funds,
+				ids,
 				edit({
 					id: "g2",
 					basis: christmasBasis(kept),
@@ -310,20 +320,24 @@ describe("saving a gift (MR-495)", () => {
 	it("holds at most 300 gifts, and an edit is not a new one", () => {
 		const many = Array.from({ length: CHRISTMAS_MAX_GIFTS }, (_, i) => gift({ id: `m${String(i)}` }));
 		const fresh = newGift();
-		expect(christmasSaveCheck(season(many), funds, fresh, today)).toMatchObject({ ok: false, kind: "full" });
-		expect(christmasSaveCheck(season([...many.slice(1)]), funds, fresh, today).ok).toBe(true);
+		expect(christmasSaveCheck(season(many), funds, ids, fresh, today)).toMatchObject({
+			ok: false,
+			kind: "full",
+		});
+		expect(christmasSaveCheck(season([...many.slice(1)]), funds, ids, fresh, today).ok).toBe(true);
 		const one = many.at(0) ?? stored;
 		expect(
 			christmasSaveCheck(
 				season(many),
 				funds,
+				ids,
 				edit({ id: one.id, basis: christmasBasis(one), plannedCents: 1 }),
 				today,
 			).ok,
 		).toBe(true);
 		// Archived gifts do not count toward the limit.
 		const archived = many.map((g) => ({ ...g, archived: true }));
-		expect(christmasSaveCheck(season(archived), funds, fresh, today).ok).toBe(true);
+		expect(christmasSaveCheck(season(archived), funds, ids, fresh, today).ok).toBe(true);
 	});
 	it("builds the Mark purchased press", () => {
 		const bought = christmasTickRequest(stored, "bought", true, today);
@@ -337,7 +351,7 @@ describe("saving a gift (MR-495)", () => {
 			purchasedOn: null,
 			actualCents: null,
 		});
-		expect(christmasSaveCheck(season([stored]), funds, bought, today).ok).toBe(true);
+		expect(christmasSaveCheck(season([stored]), funds, ids, bought, today).ok).toBe(true);
 	});
 	it("fills the form from a gift", () => {
 		const f = christmasFormFor(
@@ -393,15 +407,15 @@ describe("budgets (MR-492)", () => {
 	it("checks a write", () => {
 		const open = { year: 2026, closed: false };
 		const have = [{ buyer: "santa" as const, cents: 100 }];
-		expect(christmasBudgetCheck(open, have, "santa", 100)).toEqual({ ok: true, same: true });
-		expect(christmasBudgetCheck(open, have, "santa", 200)).toEqual({ ok: true, same: false });
-		expect(christmasBudgetCheck(open, have, "family", 100)).toEqual({ ok: true, same: false });
-		expect(christmasBudgetCheck(open, have, "family", 0)).toEqual({ ok: true, same: false });
-		expect(christmasBudgetCheck(open, have, "family", 100_000_000).ok).toBe(true);
-		expect(christmasBudgetCheck(open, have, "family", 100_000_001)).toMatchObject({ kind: "refused" });
-		expect(christmasBudgetCheck(open, have, "family", -1)).toMatchObject({ kind: "refused" });
-		expect(christmasBudgetCheck(open, have, "family", 1.5)).toMatchObject({ kind: "refused" });
-		expect(christmasBudgetCheck({ year: 2026, closed: true }, have, "family", 5)).toMatchObject({
+		expect(christmasBudgetCheck(open, have, ids, "santa", 100)).toEqual({ ok: true, same: true });
+		expect(christmasBudgetCheck(open, have, ids, "santa", 200)).toEqual({ ok: true, same: false });
+		expect(christmasBudgetCheck(open, have, ids, "family", 100)).toEqual({ ok: true, same: false });
+		expect(christmasBudgetCheck(open, have, ids, "family", 0)).toEqual({ ok: true, same: false });
+		expect(christmasBudgetCheck(open, have, ids, "family", 100_000_000).ok).toBe(true);
+		expect(christmasBudgetCheck(open, have, ids, "family", 100_000_001)).toMatchObject({ kind: "refused" });
+		expect(christmasBudgetCheck(open, have, ids, "family", -1)).toMatchObject({ kind: "refused" });
+		expect(christmasBudgetCheck(open, have, ids, "family", 1.5)).toMatchObject({ kind: "refused" });
+		expect(christmasBudgetCheck({ year: 2026, closed: true }, have, ids, "family", 5)).toMatchObject({
 			kind: "closed",
 		});
 	});
@@ -434,6 +448,7 @@ describe("closing a season (MR-494)", () => {
 
 describe("the page (MR-492, MR-493)", () => {
 	const data = (over: Partial<ChristmasData> = {}): ChristmasData => ({
+		buyers: builtInChristmasBuyers(),
 		today,
 		year: 2026,
 		years: [2026, 2025],

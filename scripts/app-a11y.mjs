@@ -2763,6 +2763,56 @@ interactions.push(
 		path: "christmas?as=admin&christmas=over",
 		run: onChristmas(),
 	},
+	{ name: "christmas: the buyer list", path: CHRISTMAS, forced: true, run: onSection("Buyers") },
+	{
+		name: "christmas: the Member's buyer list",
+		path: "christmas?as=member&christmas=list",
+		run: onSection("Buyers"),
+	},
+	{
+		name: "christmas: add a buyer with a mistake",
+		path: CHRISTMAS,
+		forced: true,
+		run: onSection(
+			"Buyers",
+			press("Add a buyer"),
+			(p) => p.getByLabel("Name", { exact: true }).fill("Santa"),
+			(p) => p.getByLabel("Ledger tag").fill("Not A Tag"),
+			press("Save"),
+			(p) => p.getByRole("heading", { name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: a buyer added",
+		path: CHRISTMAS,
+		run: onSection(
+			"Buyers",
+			press("Add a buyer"),
+			(p) => p.getByLabel("Name", { exact: true }).fill("Cousin Itt"),
+			press("Save"),
+			(p) => p.getByText("Buyer added.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: remove a buyer asks first",
+		path: CHRISTMAS,
+		forced: true,
+		run: onSection("Buyers", press("Remove: Santa"), (p) => p.getByText("Remove this buyer?").waitFor()),
+	},
+	{
+		name: "christmas: a removed buyer",
+		path: CHRISTMAS,
+		forced: true,
+		run: onSection("Buyers", press("Remove: Santa"), press("Yes, remove it: Santa"), (p) =>
+			p.getByRole("heading", { name: "Removed buyers" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "christmas: a renamed Fund buyer and Ledger tags",
+		path: "christmas?as=admin&christmas=tagged",
+		forced: true,
+		run: (p) => p.getByText("Tagged in Ledger").first().waitFor({ timeout: 5_000 }),
+	},
 	{
 		name: "christmas: a closed year, read-only",
 		path: "christmas?as=admin&christmas=closed",

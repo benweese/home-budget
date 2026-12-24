@@ -72,6 +72,15 @@ function identifier(name: string): string {
  */
 const SEEDED_TABLES: ReadonlySet<string> = new Set(["settings"]);
 
+/**
+ * The rows migration 0062 puts in `christmas_buyers`. Its guards refuse a replace, so a restore changes what a person may have
+ * changed (the name, the tag, the order, removed or not) on the row that is there.
+ */
+const SEEDED_IDS: Readonly<Record<string, readonly string[]>> = {
+	christmas_buyers: ["santa", "family", "fund", "secret_santa"],
+};
+const SEEDED_FIXED: ReadonlySet<string> = new Set(["id", "created_by", "created_at"]);
+
 /** The whole file: header, then every table's rows in the order given. */
 export function renderDump(
 	meta: Pick<Manifest, "day" | "createdAt" | "migrations">,
@@ -90,6 +99,14 @@ export function renderDump(
 		const head = `${verb} ${identifier(table.name)} (${table.columns.map(identifier).join(", ")}) VALUES (`;
 		for (const row of table.rows) {
 			if (row.length !== table.columns.length) throw new BackupError("unsupported_value");
+			const id = row.at(table.columns.indexOf("id"));
+			if (typeof id === "string" && SEEDED_IDS[table.name]?.includes(id) === true) {
+				const set = table.columns.flatMap((column, i) =>
+					SEEDED_FIXED.has(column) ? [] : [`${identifier(column)} = ${sqlLiteral(row.at(i))}`],
+				);
+				lines.push(`UPDATE ${identifier(table.name)} SET ${set.join(", ")} WHERE "id" = ${sqlLiteral(id)};`);
+				continue;
+			}
 			lines.push(`${head}${row.map(sqlLiteral).join(", ")});`);
 		}
 	}

@@ -342,5 +342,6 @@ function tagTotalsOf(input: InsightsInput, today: IsoDate, current: MonthKey): T
 		tags.words,
 		{ from: monthStart(current), to: today },
 		`${insightMonthLabel(current)}, so far`,
+		tags.quiet,
 	);
 }

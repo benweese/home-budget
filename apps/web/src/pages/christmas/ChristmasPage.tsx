@@ -15,6 +15,7 @@ import {
 import type { ChristmasUi } from "./christmas-ui.ts";
 import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
 import { Dashboard } from "./Dashboard.tsx";
+import { BuyerFormView, Buyers } from "./Buyers.tsx";
 import { EntryFormView } from "./EntryForm.tsx";
 import { Cards, Plans } from "./Extras.tsx";
 import { GiftFormView } from "./GiftForm.tsx";
@@ -82,6 +83,7 @@ export function ChristmasView({ state, message, view, ui, focus, onRetry }: Chri
 					)}
 					{ui.form !== undefined && <GiftFormView ui={ui} view={view} />}
 					{ui.entryForm !== undefined && <EntryFormView ui={ui} view={view} />}
+					{ui.buyerForm !== undefined && <BuyerFormView ui={ui} />}
 					<div class="christmas-main" hidden={covering}>
 						{view.yearOptions.length > 1 && (
 							<div data-christmas-focus="year" class="christmas-year">
@@ -117,6 +119,7 @@ export function ChristmasView({ state, message, view, ui, focus, onRetry }: Chri
 						{ui.tab === "shop" && <ShopAndWrap view={view} ui={ui} />}
 						{ui.tab === "cards" && <Cards view={view} ui={ui} />}
 						{ui.tab === "plans" && <Plans view={view} ui={ui} />}
+						{ui.tab === "buyers" && <Buyers view={view} ui={ui} />}
 					</div>
 				</>
 			)}
@@ -140,6 +143,7 @@ export function ChristmasBody({ ctrl }: { ctrl: ChristmasController }) {
 				form: ctrl.form.value,
 				entryForm: ctrl.entryForm.value,
 				budget: ctrl.budgetForm.value,
+				buyerForm: ctrl.buyerForm.value,
 				saving: ctrl.saving.value,
 				notice: ctrl.notice.value,
 				confirmingRemove: ctrl.confirmingRemove.value,
@@ -169,6 +173,16 @@ export function ChristmasBody({ ctrl }: { ctrl: ChristmasController }) {
 				},
 				onRemoveEntry: (list, id) => {
 					void ctrl.removeEntry(list, id);
+				},
+				onAddBuyer: ctrl.openAddBuyer,
+				onEditBuyer: ctrl.openEditBuyer,
+				onBuyerInput: ctrl.setBuyerInput,
+				onSaveBuyer: () => {
+					void ctrl.saveBuyer();
+				},
+				onCancelBuyer: ctrl.cancelBuyer,
+				onBuyerRemoved: (id, removed) => {
+					void ctrl.setBuyerRemoved(id, removed);
 				},
 				onAdd: ctrl.openAdd,
 				onEdit: ctrl.openEdit,

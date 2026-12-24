@@ -9,7 +9,9 @@ import {
 	christmasEntryBlank,
 	christmasPage,
 	parseIsoDate,
+	builtInChristmasBuyers,
 	type ChristmasBuyer,
+	type ChristmasBuyerInfo,
 	type ChristmasData,
 	type ChristmasGift,
 	type ChristmasPageView,
@@ -32,6 +34,7 @@ const ui = (over: Partial<ChristmasUi> = {}): ChristmasUi => ({
 	onPersonName: none,
 	onAddPerson: none,
 	entryForm: undefined,
+	buyerForm: undefined,
 	onAddEntry: none,
 	onEditEntry: none,
 	onEntryInput: none,
@@ -49,6 +52,12 @@ const ui = (over: Partial<ChristmasUi> = {}): ChristmasUi => ({
 	confirmingClose: false,
 	closing: false,
 	stale: false,
+	onAddBuyer: none,
+	onEditBuyer: none,
+	onBuyerInput: none,
+	onSaveBuyer: none,
+	onCancelBuyer: none,
+	onBuyerRemoved: none,
 	onYear: none,
 	onAdd: none,
 	onEdit: none,
@@ -70,7 +79,7 @@ const ui = (over: Partial<ChristmasUi> = {}): ChristmasUi => ({
 	...over,
 });
 
-type ChristmasScenario = "list" | "empty" | "over" | "closed";
+type ChristmasScenario = "list" | "empty" | "over" | "closed" | "tagged" | "removed";
 
 const gift = (
 	id: string,
@@ -92,6 +101,16 @@ const gift = (
 	archived: false,
 	...extra,
 });
+
+/** The buyers a season shows: the built-in four; renamed and tagged, or with two removed. */
+function buyersOf(scenario: ChristmasScenario, role: "admin" | "member"): ChristmasBuyerInfo[] {
+	return builtInChristmasBuyers().map((b) => ({
+		...b,
+		...(scenario === "tagged" && b.id === "fund" ? { name: "Uncle Fester" } : {}),
+		...(scenario === "tagged" && role === "admin" ? { tag: b.id.replace("_", "-") } : {}),
+		archived: scenario === "removed" && (b.id === "santa" || b.id === "secret_santa"),
+	}));
+}
 
 /** The made-up household's season (kept here, not read from the mocks package, so the real build never carries the demo's data). */
 const seasonOf = (scenario: ChristmasScenario, role: "admin" | "member"): ChristmasData => {
@@ -124,6 +143,13 @@ const seasonOf = (scenario: ChristmasScenario, role: "admin" | "member"): Christ
 					gift("g7", "Lurch", "Organ sheet music", "family", 2_800, { note: "Ask Morticia about the key" }),
 				].map((g) => (scenario === "closed" && g.purchasedOn === undefined ? { ...g, archived: true } : g));
 	return {
+		// A renamed Fund buyer and the Ledger's tagged totals (MR-530, MR-532), made up.
+		buyers: buyersOf(scenario, role),
+		...(scenario === "tagged"
+			? {
+					tagged: { santa: 9_000, family: 2_000, fund: 3_000, secret_santa: 0 },
+				}
+			: {}),
 		today: parseIsoDate(scenario === "closed" ? "2026-12-27" : "2026-12-03"),
 		year: 2026,
 		years: [2026, 2025],
@@ -285,6 +311,26 @@ export function christmasStates(): readonly { readonly title: string; readonly n
 		shown("Christmas: Gomez's list, 22 days to go", list, ui()),
 		shown("Christmas: Morticia's list (no close button)", viewOf("list", "member"), ui()),
 		shown("Christmas: over budget", viewOf("over"), ui()),
+		shown("Christmas: a named Fund buyer and Ledger tags", viewOf("tagged"), ui()),
+		shown("Christmas: the buyer list", list, ui({ tab: "buyers" })),
+		shown("Christmas: the buyer list (Member)", viewOf("list", "member"), ui({ tab: "buyers" })),
+		shown("Christmas: removed buyers, one with gifts", viewOf("removed"), ui({ tab: "buyers" })),
+		shown("Christmas: a removed buyer still on the dashboard", viewOf("removed"), ui()),
+		shown("Christmas: remove a buyer asking first", list, ui({ tab: "buyers", confirmingRemove: "santa" })),
+		shown(
+			"Christmas: add a buyer with mistakes",
+			list,
+			ui({
+				buyerForm: {
+					name: "Santa",
+					tag: "gomez",
+					errors: {
+						name: "Another buyer already has that name.",
+						tag: "#gomez is already a person's tag, and that meaning stays. Pick another word.",
+					},
+				},
+			}),
+		),
 		shown("Christmas: a closed year (read-only)", viewOf("closed"), ui()),
 		shown("Christmas: Remove asking first", list, ui({ tab: "wishlist", confirmingRemove: crossbow?.id })),
 		shown("Christmas: close asking first", list, ui({ confirmingClose: true })),

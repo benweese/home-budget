@@ -6,6 +6,7 @@ import type {
 } from "@home-budget/core";
 import type {
 	BudgetForm,
+	BuyerForm,
 	ChristmasController,
 	ChristmasForm,
 	ChristmasTab,
@@ -30,6 +31,7 @@ export interface ChristmasUi {
 	readonly form: ChristmasForm | undefined;
 	readonly entryForm: EntryFormState | undefined;
 	readonly budget: BudgetForm;
+	readonly buyerForm: BuyerForm | undefined;
 	readonly saving: boolean;
 	readonly notice: Notice | undefined;
 	readonly confirmingRemove: string | undefined;
@@ -49,6 +51,12 @@ export interface ChristmasUi {
 	readonly onCancelEntry: () => void;
 	readonly onTickEntry: (list: "card" | "plan", id: string, on: boolean) => void;
 	readonly onRemoveEntry: (list: ChristmasList, id: string) => void;
+	readonly onAddBuyer: () => void;
+	readonly onEditBuyer: (id: string) => void;
+	readonly onBuyerInput: (field: "name" | "tag", value: string) => void;
+	readonly onSaveBuyer: () => void;
+	readonly onCancelBuyer: () => void;
+	readonly onBuyerRemoved: (id: string, removed: boolean) => void;
 	readonly onYear: (year: number) => void;
 	readonly onAdd: () => void;
 	readonly onEdit: (id: string) => void;
