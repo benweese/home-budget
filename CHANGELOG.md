@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.9.0](https://github.com/benweese/home-budget/compare/v1.8.0...v1.9.0) (2026-12-24)
+
+
+### Features
+
+* a shorter menu with Bills and dates, Goals and Reports hubs ([#396](https://github.com/benweese/home-budget/issues/396)) ([5bc484f](https://github.com/benweese/home-budget/commit/5bc484fd287f6764cb1a7016fbd76975a02d01d8))
+* add a Christmas card list and December plans ([#381](https://github.com/benweese/home-budget/issues/381)) ([6c3f284](https://github.com/benweese/home-budget/commit/6c3f284e45105a28b662893e0bbed625ff86bf1d))
+* add a College page for 529 savings and school-year costs ([#395](https://github.com/benweese/home-budget/issues/395)) ([05ff03d](https://github.com/benweese/home-budget/commit/05ff03d6e2fb3ff1625a6a3713f219cd5ea4db56))
+* add a Retirement page with savings and Social Security ranges ([#394](https://github.com/benweese/home-budget/issues/394)) ([3a97ac5](https://github.com/benweese/home-budget/commit/3a97ac5a7479c2d2f71e0b721a1364b4cc346741))
+* let the admin add and remove Christmas buyers ([#397](https://github.com/benweese/home-budget/issues/397)) ([4211c03](https://github.com/benweese/home-budget/commit/4211c0385c3530c92c41ed4f8b31c7623737e94d))
+* mark Christmas gifts bought from a saved receipt ([#389](https://github.com/benweese/home-budget/issues/389)) ([9ded810](https://github.com/benweese/home-budget/commit/9ded8101e10277b2c88b0100c8c477062682937b))
+
+
+### Bug fixes
+
+* stop a deploy from breaking login ([#392](https://github.com/benweese/home-budget/issues/392)) ([3c50277](https://github.com/benweese/home-budget/commit/3c50277d6472d4a0febe7d69fe409140e12cd075))
+
 ## [1.8.0](https://github.com/benweese/home-budget/compare/v1.7.0...v1.8.0) (2026-12-24)
 
 
