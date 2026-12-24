@@ -24,6 +24,7 @@ import {
 	CADENCE_KINDS,
 	CHRISTMAS_BUYERS,
 	DEBT_KINDS,
+	DEBT_PLAN_ROLLOVER_ORDERS,
 	DEBT_PLAN_STATUSES,
 	DEBT_STATUSES,
 	ENTRY_SOURCES,
@@ -45,6 +46,8 @@ import {
 	TAX_FORM_KINDS,
 	TAX_ITEM_STATUSES,
 	TAX_RESULT_KINDS,
+	RECEIPT_STATUSES,
+	RECEIPT_FILE_TYPES,
 } from "./enums.ts";
 import type {
 	ActorKind,
@@ -473,10 +476,16 @@ export const debtPlans = sqliteTable(
 			.references(() => people.id),
 		createdAt: text("created_at").notNull(),
 		updatedAt: text("updated_at").notNull(),
+		/** Who gets the money a debt in the plan frees when it is paid off (MR-488). Last, as the migration adds it (ALTER TABLE ADD). */
+		rolloverOrder: text("rollover_order")
+			.$type<(typeof DEBT_PLAN_ROLLOVER_ORDERS)[number]>()
+			.notNull()
+			.default("smallest_balance"),
 	},
 	(t) => [
 		check("debt_plans_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
 		check("debt_plans_status", oneOf(t.status, DEBT_PLAN_STATUSES)),
+		check("debt_plans_rollover_order", oneOf(t.rolloverOrder, DEBT_PLAN_ROLLOVER_ORDERS)),
 		check(
 			"debt_plans_ended_at",
 			sql`${isoDate(t.endedAt)} AND ((${t.status} = 'ended') = (${t.endedAt} IS NOT NULL))`,
@@ -518,7 +527,7 @@ export const debts = sqliteTable(
 		tracksFamilyLoan: bool("tracks_family_loan").notNull().default(false),
 		/** The debt management plan this debt is enrolled in (MR-480); its rate and payment are then the plan's. Null = not in a plan. */
 		planId: text("plan_id").references(() => debtPlans.id),
-		/** The word a Ledger note types after `#` to move this debt's balance (MR-484); null = none. Lower case letters and hyphens; the family loan has none. */
+		/** The word a Ledger note types after `#` to move this debt's balance (MR-484); null = none. Lower case letters and hyphens. */
 		tag: text("tag"),
 		createdBy: text("created_by")
 			.notNull()
@@ -540,10 +549,10 @@ export const debts = sqliteTable(
 			sql`${t.planId} IS NULL OR (${t.kind} IN ('revolving', 'installment') AND ${t.recurringId} IS NULL)`,
 		),
 		index("debts_plan_idx").on(t.planId),
-		// A tag is read in notes like the tag list's names (core's `tagNameProblem`), and the family loan moves by its own words. Nobody else holds it: the index.
+		// A tag is read in notes like the tag list's names (core's `tagNameProblem`). Nobody else holds it: the index.
 		check(
 			"debts_tag",
-			sql`${t.tag} IS NULL OR (length(${t.tag}) BETWEEN 1 AND 30 AND ${t.tag} GLOB '[a-z]*' AND ${t.tag} NOT GLOB '*[^a-z-]*' AND ${t.tag} NOT GLOB '*--*' AND ${t.tag} NOT GLOB '*-' AND ${t.tracksFamilyLoan} = 0)`,
+			sql`${t.tag} IS NULL OR (length(${t.tag}) BETWEEN 1 AND 30 AND ${t.tag} GLOB '[a-z]*' AND ${t.tag} NOT GLOB '*[^a-z-]*' AND ${t.tag} NOT GLOB '*--*' AND ${t.tag} NOT GLOB '*-')`,
 		),
 		uniqueIndex("debts_tag_idx").on(t.tag),
 		check("debts_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
@@ -983,7 +992,7 @@ export const plannedCosts = sqliteTable(
 /**
  * Christmas gifts (MR-491 to MR-495): one row per gift on a season's list (`year`). `purchased_on` is set exactly when the gift is
  * bought; `actual_cents` (the real price) only then. `fund_id` is the fund envelope a Fund gift is paid from. A removed gift, and one
- * not bought when its season closed, is archived (`archived_at`), never deleted. Its triggers are migration 0054's.
+ * not bought when its season closed, is archived (`archived_at`), never deleted. Its triggers are migration 0060's.
  */
 export const christmasGifts = sqliteTable(
 	"christmas_gifts",
@@ -1043,7 +1052,7 @@ export const christmasGifts = sqliteTable(
 
 /**
  * A season's budget for one buyer (MR-492): set in place (the audit line keeps who changed it and when), one row per year and buyer.
- * Rows are never deleted. Its triggers are migration 0054's.
+ * Rows are never deleted. Its triggers are migration 0060's.
  */
 export const christmasBudgets = sqliteTable(
 	"christmas_budgets",
@@ -1067,7 +1076,7 @@ export const christmasBudgets = sqliteTable(
 
 /**
  * A Christmas season that was closed (MR-494). A season with no row is open. A closed season stays closed: its row is never changed or
- * deleted (migration 0054's triggers).
+ * deleted (migration 0060's triggers).
  */
 export const christmasSeasons = sqliteTable(
 	"christmas_seasons",
@@ -1087,7 +1096,7 @@ export const christmasSeasons = sqliteTable(
 );
 
 /**
- * People listed by name on a season's list, with or without gifts (MR-498). Removed ones are archived. Triggers: migration 0054's.
+ * People listed by name on a season's list, with or without gifts (MR-498). Removed ones are archived. Triggers: migration 0060's.
  */
 export const christmasPeople = sqliteTable(
 	"christmas_people",
@@ -1112,7 +1121,7 @@ export const christmasPeople = sqliteTable(
 
 /**
  * The Christmas card list (MR-520), a standing list that is not tied to a season. `address` is personal data: it is never put in an
- * audit line or a log. `sent_year` is the last Christmas the card was sent for. Triggers: migration 0054's.
+ * audit line or a log. `sent_year` is the last Christmas the card was sent for. Triggers: migration 0060's.
  */
 export const christmasCards = sqliteTable(
 	"christmas_cards",
@@ -1148,7 +1157,7 @@ export const christmasCards = sqliteTable(
 	],
 );
 
-/** A season's December plans (MR-521): a day of December, an optional time and what. Triggers: migration 0054's. */
+/** A season's December plans (MR-521): a day of December, an optional time and what. Triggers: migration 0060's. */
 export const christmasPlans = sqliteTable(
 	"christmas_plans",
 	{
@@ -1539,6 +1548,28 @@ export const flagDismissals = sqliteTable(
 );
 
 /**
+ * The bank lines seen pending, by the bank's own id (an opaque id: no amount, date or name), and the entry each one is
+ * (MR-499): a pull puts a known line back on its own entry whatever a person has changed there, and never adds again a
+ * pending line whose entry a person removed (`removed_at`). `run_id` is the live pull that last paired it, so "Undo the
+ * last reconcile" can forget that pairing. Working data like `roll_state`: rows are updated and deleted. No foreign key to
+ * entries: a Ledger Remove deletes an entry for real.
+ */
+export const bankLinks = sqliteTable(
+	"bank_links",
+	{
+		bankLineId: text("bank_line_id").primaryKey().notNull(),
+		entryId: text("entry_id").notNull(),
+		runId: text("run_id"),
+		removedAt: text("removed_at"),
+	},
+	(t) => [
+		check("bank_links_line", sql`length(trim(${t.bankLineId})) > 0`),
+		check("bank_links_removed_at", isoTimestamp(t.removedAt)),
+		index("bank_links_entry_idx").on(t.entryId),
+	],
+);
+
+/**
  * What one live reconcile run wrote to one entry, kept so the admin can take the run back (docs/reconcile-page.md "Undo the last
  * run", MR-370). One row per entry a live pull added (`added`) or changed (`changed`, with the entry as it was in `before_json`,
  * and its roll state), written in the pull's own batch and only for a change that landed. `bank_line_id` is the bank's own id for
@@ -1705,6 +1736,66 @@ export const occurrenceChanges = sqliteTable(
 	],
 );
 
+/**
+ * Receipts (MR-502 to MR-506): a photo or PDF kept in the private bucket (`file_key`), or one typed in by hand, with its store, day,
+ * total, tax and lines. `review` = read or waiting to be read, not yet checked; only `confirmed` ones count. `lines` is a JSON list of
+ * `{ description, cents }` (signed whole cents). `entry_id` is the Ledger charge that paid it. It is deliberately NOT a foreign key: the
+ * Ledger may remove an unposted charge, and a receipt must never stop that (a charge that is gone reads as "not attached").
+ * Edited in place with a content-free audit line; `updated_at` is a save's `basis`. Removed = `archived_at`; never deleted.
+ */
+export const receipts = sqliteTable(
+	"receipts",
+	{
+		id: text("id").primaryKey(),
+		status: text("status").$type<(typeof RECEIPT_STATUSES)[number]>().notNull().default("review"),
+		store: text("store"),
+		receiptNumber: text("receipt_number"),
+		boughtOn: text("bought_on"),
+		totalCents: integer("total_cents"),
+		taxCents: integer("tax_cents"),
+		lines: text("lines").notNull().default("[]"),
+		entryId: text("entry_id"),
+		fileKey: text("file_key"),
+		fileType: text("file_type").$type<(typeof RECEIPT_FILE_TYPES)[number]>(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("receipts_status", oneOf(t.status, RECEIPT_STATUSES)),
+		check(
+			"receipts_confirmed_whole",
+			sql`${t.status} <> 'confirmed' OR (${t.store} IS NOT NULL AND ${t.boughtOn} IS NOT NULL AND ${t.totalCents} IS NOT NULL)`,
+		),
+		check("receipts_store", sql`${t.store} IS NULL OR length(${t.store}) BETWEEN 1 AND 60`),
+		check("receipts_number", sql`${t.receiptNumber} IS NULL OR length(${t.receiptNumber}) BETWEEN 1 AND 60`),
+		check("receipts_bought_on", isoDate(t.boughtOn)),
+		check(
+			"receipts_total",
+			sql`${t.totalCents} IS NULL OR (typeof(${t.totalCents}) = 'integer' AND ${t.totalCents} BETWEEN -100000000 AND 100000000 AND ${t.totalCents} <> 0)`,
+		),
+		check(
+			"receipts_tax",
+			sql`${t.taxCents} IS NULL OR (typeof(${t.taxCents}) = 'integer' AND ${t.taxCents} BETWEEN -100000000 AND 100000000)`,
+		),
+		check(
+			"receipts_lines",
+			sql`json_valid(${t.lines}) AND json_type(${t.lines}) IS 'array' AND length(${t.lines}) <= 40000`,
+		),
+		check(
+			"receipts_file",
+			sql`(${t.fileKey} IS NULL) = (${t.fileType} IS NULL) AND (${t.fileType} IS NULL OR ${oneOf(t.fileType, RECEIPT_FILE_TYPES)})`,
+		),
+		check("receipts_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("receipts_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+		check("receipts_archived_at", isoTimestamp(t.archivedAt)),
+		index("receipts_entry_idx").on(t.entryId),
+	],
+);
+
 /** Every table, in an order where each table comes after the tables it points at (insert order for a seed). */
 export const TABLES = [
 	people,
@@ -1719,6 +1810,7 @@ export const TABLES = [
 	entries,
 	entryParts,
 	rollState,
+	bankLinks,
 	ledgerWork,
 	aliases,
 	moneyMovements,
@@ -1750,4 +1842,5 @@ export const TABLES = [
 	debts,
 	taxYears,
 	taxItems,
+	receipts,
 ] as const;

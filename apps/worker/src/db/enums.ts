@@ -13,6 +13,7 @@ import type {
 	MovementKind,
 	Shift,
 	Cadence,
+	ReceiptFileType,
 } from "@home-budget/core";
 import {
 	CHRISTMAS_BUYERS,
@@ -113,6 +114,8 @@ export const DEBT_STATUSES = ["active", "paid_off"] as const;
 
 /** Whether a debt management plan is running (`debt_plans.status`). A plan is never deleted: ending it sets `ended` and the day. */
 export const DEBT_PLAN_STATUSES = ["active", "ended"] as const;
+/** Who gets the money a debt in the plan frees (core's `PlanRolloverOrder`, MR-488). */
+export const DEBT_PLAN_ROLLOVER_ORDERS = ["smallest_balance", "highest_rate"] as const;
 /** The tax forms a year's checklist holds (`tax_items.form_kind`, MR-444): fixed in core, the table's CHECK spells out the same words. */
 export { TAX_FORM_KINDS };
 
@@ -124,3 +127,12 @@ export { TAX_RESULT_KINDS };
 
 /** Who buys a Christmas gift (`christmas_gifts.buyer`, `christmas_budgets.buyer`, MR-491): fixed in core, the tables' CHECKs spell out the same words. */
 export { CHRISTMAS_BUYERS };
+
+/** A receipt (MR-502): waiting to be checked, or checked. */
+export const RECEIPT_STATUSES = ["review", "confirmed"] as const;
+/** The kinds of file a receipt may keep (core's `RECEIPT_FILE_TYPES`). */
+export const RECEIPT_FILE_TYPES = [
+	"image/jpeg",
+	"image/png",
+	"application/pdf",
+] as const satisfies readonly ReceiptFileType[];

@@ -46,7 +46,7 @@ between the sections (no other page is linked), and a year picker shows older ye
 
 - `packages/core`: `christmas.ts` (the form and write checks, `daysUntilChristmas`, `christmasPage`), `christmas-links.ts`, `christmas-lists.ts` and `christmas-wire.ts` (the shapes that
   cross the wire).
-- `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons`, `christmas_people`, `christmas_cards` and `christmas_plans` (migration `0054_christmas.sql`, with triggers that
+- `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons`, `christmas_people`, `christmas_cards` and `christmas_plans` (migration `0060_christmas.sql`, with triggers that
   refuse a delete or a replace and keep a closed year read-only), routes `GET /api/christmas`, `POST /api/christmas/gifts`,
   `POST /api/christmas/gifts/:id/remove`, `PUT /api/christmas/budgets`, `POST /api/christmas/entries`,
   `POST /api/christmas/entries/:id/remove` and `POST /api/christmas/close` (admin).
@@ -55,8 +55,9 @@ between the sections (no other page is linked), and a year picker shows older ye
 
 ## Known limits
 
-- Not part of this page yet: receipts (typed or scanned), the fund summary PDF,
-  the document backup, importing the older trackers, and flags for a fund charge with no receipt. The card list is typed in; nothing is imported.
+- Version 1 is the gift list, the budgets, the close, the card list and the December plans. The app's [Receipts page](./receipts) keeps and reads receipts and its spending
+  breakdown makes a PDF of a fund or a tag to send, but neither is tied to a gift yet. Not built for Christmas: attaching a receipt to a
+  gift, taking receipts by email, importing the older trackers, and flags for a fund charge with no receipt. The card list is typed in; nothing is imported.
 - Links are checked for shape only; the page never fetches them.
 - A card's address is free text: an email address is not checked, and nothing is emailed or printed.
 - The change history lists these edits under "Other", not under a Christmas heading.

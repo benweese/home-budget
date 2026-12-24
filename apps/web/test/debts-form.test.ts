@@ -298,7 +298,7 @@ describe("the tag field (MR-484)", () => {
 		expect(!read.ok && read.errors.tag).toContain("lowercase letters and hyphens");
 	});
 
-	it("shows core's words for the family loan with a tag", () => {
+	it("takes a tag on the family loan", () => {
 		const read = debtFormRead({
 			...filled("informal"),
 			aprText: "",
@@ -309,8 +309,7 @@ describe("the tag field (MR-484)", () => {
 			tracksFamilyLoan: true,
 			tag: "family",
 		});
-		expect(read).toMatchObject({ ok: false, first: "tag" });
-		expect(!read.ok && read.errors.tag).toContain("takes no tag");
+		expect(read).toMatchObject({ ok: true, input: { tag: "family", tracksFamilyLoan: true } });
 	});
 
 	it("takes a tag on every kind", () => {

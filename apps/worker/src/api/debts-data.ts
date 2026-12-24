@@ -43,6 +43,7 @@ export const planOfRow = (row: PlanRow): DebtPlan => ({
 	name: row.name,
 	status: row.status,
 	billLinked: row.recurringId !== null,
+	rolloverOrder: row.rolloverOrder,
 	...(row.endedAt === null ? {} : { endedAt: parseIsoDate(row.endedAt) }),
 });
 
@@ -84,12 +85,18 @@ export function debtsSnapshotFrom(
 	const tagMoves = debtTagMovesOf(household);
 	const debts = rows.map((row) => {
 		const debt = debtOfRow(row);
-		// A tagged debt is live too (MR-485): what was typed, plus the Ledger lines with its tag after that day. `balanceAsOf` stays the typed day.
-		const live = debtLiveCents(debt, tagMoves, clock.today);
-		if (live !== undefined) return { ...debt, balanceCents: live };
+		// The family loan is live: what was typed, plus its moves since (MR-137), by its tag or the Money movements words. A debt is never below
+		// $0.00 (the dashboard card says when more was paid back than was owed). Tagged, `balanceAsOf` stays the typed day, as for any tagged debt.
 		const owed = familyLoanDebtOwed(debt, moves, clock.today);
-		// The family loan is live: what was typed, plus the tagged money in and out since. A debt is never below $0.00 (the dashboard card says when more was paid back than was owed).
-		return owed === undefined ? debt : { ...debt, balanceCents: Math.max(0, owed), balanceAsOf: clock.today };
+		if (owed !== undefined) {
+			const balanceCents = Math.max(0, owed);
+			return debt.tag === undefined
+				? { ...debt, balanceCents, balanceAsOf: clock.today }
+				: { ...debt, balanceCents };
+		}
+		// A tagged debt is live too (MR-485): what was typed, plus the Ledger lines with its tag since that day.
+		const live = debtLiveCents(debt, tagMoves, clock.today);
+		return live === undefined ? debt : { ...debt, balanceCents: live };
 	});
 	return {
 		today: clock.today,

@@ -345,6 +345,7 @@ const planFormOf = (over: Partial<PlanForm> = {}): PlanForm => ({
 	mode: "new",
 	name: "",
 	recurringId: "",
+	rolloverOrder: "smallest_balance",
 	errors: {},
 	...over,
 });
@@ -565,7 +566,7 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 			}),
 		},
 		{
-			title: "Form: the family loan can't have a tag",
+			title: "Form: the family loan with a tag",
 			node: page(admin, {
 				form: newForm(
 					typed({
@@ -573,11 +574,8 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 						kind: "informal",
 						balanceText: "500",
 						tracksFamilyLoan: true,
-						tag: "fester",
+						tag: "fester-loan",
 					}),
-					{
-						tag: "The family loan moves by the Money movements words, so it takes no tag. Leave this blank, or untick the family loan.",
-					},
 				),
 				links: LINKS,
 			}),

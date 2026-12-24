@@ -14,8 +14,14 @@ import {
 	type DebtKind,
 	type PromoReminder,
 } from "./debts.ts";
-import { planSummary, type DebtPlan } from "./debt-plans.ts";
-import { monthsText, PAYOFF_MAX_MONTHS, simulatePayoff, type PayoffPlan } from "./debts-payoff.ts";
+import { PLAN_ROLLOVER_WORDS, planSummary, type DebtPlan } from "./debt-plans.ts";
+import {
+	monthsText,
+	PAYOFF_MAX_MONTHS,
+	simulatePayoff,
+	type PayoffPlan,
+	type PlanRolloverOrder,
+} from "./debts-payoff.ts";
 import { daysBetween, type IsoDate } from "./dates.ts";
 import { formatMoney } from "./format.ts";
 
@@ -124,6 +130,9 @@ export interface DebtPlanSection {
 	readonly state: "paid_off" | "never" | "none";
 	readonly billLinked: boolean;
 	readonly billText: string;
+	/** Who gets the money a debt in the plan frees (MR-488), and it in words. */
+	readonly rolloverOrder: PlanRolloverOrder;
+	readonly rolloverText: string;
 	/** The one monthly payment: the sum of the enrolled debts' amounts. */
 	readonly paymentCents: number;
 	readonly paymentText: string;
@@ -206,6 +215,8 @@ export const TAGGED_BALANCE_WORDS = " plus tagged Ledger lines";
 /** What a tag does, in one line (MR-485). */
 export const DEBT_TAG_HELP =
 	"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in. Lines dated the day shown or later count.";
+/** The same for the family loan, which the Money movements words move too (MR-137). */
+export const DEBT_TAG_HELP_FAMILY_LOAN = `${DEBT_TAG_HELP} A line Money movements already reads as the family loan counts from the day after, and never twice.`;
 /** The same for a debt in the debt management plan: the accounts are closed, so only a payment moves it. */
 export const DEBT_TAG_HELP_IN_PLAN =
 	"A Ledger note with this tag lowers the balance when money goes out. Money coming in is ignored, because the accounts in the plan are closed. Lines dated the day shown or later count.";
@@ -285,7 +296,13 @@ function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow 
 		tracksFamilyLoan: !paidOff && debt.tracksFamilyLoan === true,
 		planText: inPlan ? `In the ${plan.name} plan` : "",
 		tagText: tagged ? `#${debt.tag ?? ""}` : "",
-		tagHelp: tagged ? (inPlan ? DEBT_TAG_HELP_IN_PLAN : DEBT_TAG_HELP) : "",
+		tagHelp: tagged
+			? inPlan
+				? DEBT_TAG_HELP_IN_PLAN
+				: debt.tracksFamilyLoan === true
+					? DEBT_TAG_HELP_FAMILY_LOAN
+					: DEBT_TAG_HELP
+			: "",
 	};
 }
 
@@ -305,9 +322,18 @@ function compareDebts(a: Debt, b: Debt): number {
 	);
 }
 
+/** The plan's rollover order; smallest balance first when the plan has none set. */
+const rolloverOf = (plan: DebtPlan | undefined): PlanRolloverOrder =>
+	plan?.rolloverOrder ?? "smallest_balance";
+
 function summaryOf(snapshot: DebtsSnapshot, active: readonly Debt[]): PayoffSummary | null {
 	if (active.length === 0) return null;
-	const result = simulatePayoff({ today: snapshot.today, debts: active, extraCents: snapshot.extraCents });
+	const result = simulatePayoff({
+		today: snapshot.today,
+		debts: active,
+		extraCents: snapshot.extraCents,
+		planRollover: rolloverOf(snapshot.plan),
+	});
 	const { plan, snowball } = result;
 	const warnings = plan.warnings.map((w) => w.text);
 	if (plan.status === "none") {
@@ -391,6 +417,8 @@ function planSectionOf(snapshot: DebtsSnapshot, payoff: PayoffSummary | null): D
 		name: plan.name,
 		state,
 		billLinked: plan.billLinked,
+		rolloverOrder: rolloverOf(plan),
+		rolloverText: PLAN_ROLLOVER_WORDS[rolloverOf(plan)].text,
 		billText: plan.billLinked
 			? "One bill on the Recurring items list pays this plan."
 			: "No bill is linked to this plan yet.",

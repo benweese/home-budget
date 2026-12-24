@@ -43,6 +43,8 @@ import {
 	partnerMove,
 	partnerSaveNote,
 	redactLedgerFor,
+	breakdownPage,
+	type BreakdownQuery,
 	parseReconcileItemId,
 	planReconcileAction,
 	UNDO_MESSAGES,
@@ -175,6 +177,7 @@ import { createMockTaxes, type MockTaxes } from "./mock-taxes.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
 import { createMockChristmas } from "./mock-christmas.ts";
 import { createMockPlanned } from "./mock-planned.ts";
+import { createMockReceipts } from "./mock-receipts.ts";
 import { createMockReminders } from "./mock-reminders.ts";
 import { createMockBorrow } from "./mock-borrow.ts";
 import { createMockMovements, type MockMovements } from "./mock-movements.ts";
@@ -476,6 +479,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			},
 		};
 	};
+
+	/** Receipts (MR-502 to MR-506): none until `?receipts=list`. */
+	const receipts = createMockReceipts({
+		personId,
+		start: options.receipts,
+		clock,
+		days,
+		fail: () => (broken ? unreachable() : undefined),
+	});
 
 	/** The free-form reminders (MR-471 to MR-474): a shared list, none until `?reminders=list`. */
 	const reminders = createMockReminders({
@@ -850,7 +862,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		fail: () => (broken ? unreachable() : undefined),
 	});
 	debtTags = () => debtsMock.debtTagWords();
-	const mockTags = createMockTags(role, options.tags, () => (broken ? unreachable() : undefined));
+	const mockTags = createMockTags(
+		role,
+		options.tags,
+		() => (broken ? unreachable() : undefined),
+		() => debtTags(),
+	);
 	const mockSales = createMockSaleEvents(
 		role,
 		options.sales,
@@ -1080,6 +1097,11 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		searchLedger: (query: LedgerSearchQuery) => (broken ? unreachable() : bulk.search(query)),
 		findLedgerLines: (query: LedgerFindQuery) =>
 			broken ? unreachable() : Promise.resolve(searchLedger(readLedger(), query, clock)),
+		breakdown: async (query: BreakdownQuery = {}) => {
+			if (broken) return unreachable();
+			const { receipts: kept } = await receipts.receipts();
+			return breakdownPage(readLedger(), clock, query, [], kept);
+		},
 		bulkFixEnvelopes: (request: BulkFixRequest) => (broken ? unreachable() : bulk.fix(request)),
 		undoBulkFix: (request: BulkUndoRequest) => (broken ? unreachable() : bulk.undo(request)),
 		reorderLedgerDay: (request: ReorderDayRequest): Promise<ReorderDayResult> => {
@@ -1376,6 +1398,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		closeChristmasYear: (body) => christmasMock.closeChristmasYear(body),
 		saveChristmasEntry: (body) => christmasMock.saveChristmasEntry(body),
 		removeChristmasEntry: (id, body) => christmasMock.removeChristmasEntry(id, body),
+		receipts: () => receipts.receipts(),
+		uploadReceipt: (body) => receipts.uploadReceipt(body),
+		readReceipt: (id, body) => receipts.readReceipt(id, body),
+		saveReceipt: (body) => receipts.saveReceipt(body),
+		removeReceipt: (id, body) => receipts.removeReceipt(id, body),
+		receiptFile: (id) => receipts.receiptFile(id),
 		reminders: () => reminders.reminders(),
 		saveReminder: (body) => reminders.saveReminder(body),
 		setReminderDone: (id, body) => reminders.setReminderDone(id, body),

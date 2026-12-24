@@ -1,0 +1,163 @@
+/**
+ * The Receipts page on the wire (MR-502): the list, sending a file, reading it, saving what a person checked and removing. A refused
+ * save carries the same words as `receiptFormCheck`, because the Worker checks on its own rows; refused, stale and gone are answers.
+ */
+
+import { z } from "zod";
+import { isIsoDate, type IsoDate } from "./dates.ts";
+import {
+	RECEIPT_FILE_TYPES,
+	RECEIPT_LINE_TEXT_MAX,
+	RECEIPT_MAX_CENTS,
+	RECEIPT_MAX_FILE_BYTES,
+	RECEIPT_MAX_LINES,
+	RECEIPT_NUMBER_MAX,
+	RECEIPT_STORE_MAX,
+	type Receipt,
+	type ReceiptCharge,
+	type ReceiptFileType,
+	type ReceiptSaveRequest,
+} from "./receipts.ts";
+
+// See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
+z.config({ jitless: true });
+
+const isoDay = z.custom<IsoDate>((value) => typeof value === "string" && isIsoDate(value), {
+	error: "Not a real day.",
+});
+const cents = z.number().int().min(-RECEIPT_MAX_CENTS).max(RECEIPT_MAX_CENTS);
+const line = z.strictObject({
+	description: z.string().min(1).max(RECEIPT_LINE_TEXT_MAX),
+	cents,
+});
+const requestId = z.string().min(1).max(50);
+const receiptId = z.string().min(1).max(64);
+const fileType = z.enum(RECEIPT_FILE_TYPES);
+
+export const receiptSchema: z.ZodType<Receipt> = z.object({
+	id: receiptId,
+	status: z.enum(["review", "confirmed"]),
+	store: z.string().nullable(),
+	receiptNumber: z.string().nullable(),
+	boughtOn: isoDay.nullable(),
+	totalCents: cents.nullable(),
+	taxCents: cents.nullable(),
+	lines: z.array(line),
+	entryId: z.string().nullable(),
+	file: fileType.nullable(),
+	createdBy: z.string(),
+	updatedAt: z.string(),
+});
+
+const chargeSchema: z.ZodType<ReceiptCharge> = z.object({
+	id: z.string(),
+	date: isoDay,
+	amountCents: z.number().int(),
+	label: z.string(),
+});
+
+export interface ReceiptsData {
+	readonly today: IsoDate;
+	readonly receipts: readonly Receipt[];
+	/** The charges a receipt may be attached to, and those the listed receipts are attached to. */
+	readonly charges: readonly ReceiptCharge[];
+	/** Whether photos and PDFs can be kept here (false: only typing one in). */
+	readonly storage: boolean;
+}
+
+export const receiptsDataSchema: z.ZodType<ReceiptsData> = z.object({
+	today: isoDay,
+	receipts: z.array(receiptSchema),
+	charges: z.array(chargeSchema),
+	storage: z.boolean(),
+});
+
+/** A photo or PDF being sent: its kind and its bytes in base64. */
+export interface ReceiptUploadBody {
+	readonly requestId: string;
+	readonly type: ReceiptFileType;
+	readonly data: string;
+}
+
+/** Base64 of the biggest file (4 characters for each 3 bytes). */
+export const RECEIPT_MAX_BASE64 = Math.ceil(RECEIPT_MAX_FILE_BYTES / 3) * 4;
+
+export const receiptUploadBodySchema: z.ZodType<ReceiptUploadBody> = z.strictObject({
+	requestId,
+	type: fileType,
+	data: z.string().min(1).max(RECEIPT_MAX_BASE64),
+});
+
+export type ReceiptUploadResult =
+	{ readonly kind: "added"; readonly id: string } | { readonly kind: "refused"; readonly message: string };
+
+export const receiptUploadResultSchema: z.ZodType<ReceiptUploadResult> = z.union([
+	z.object({ kind: z.literal("added"), id: z.string() }),
+	z.object({ kind: z.literal("refused"), message: z.string() }),
+]);
+
+/** What asking the model to read a receipt came to. `unread` and `resting` leave the receipt to be typed in. */
+export type ReceiptReadResult =
+	{ readonly kind: "read" } | { readonly kind: "unread" | "resting" | "gone"; readonly message: string };
+
+export const receiptReadResultSchema: z.ZodType<ReceiptReadResult> = z.union([
+	z.object({ kind: z.literal("read") }),
+	z.object({ kind: z.enum(["unread", "resting", "gone"]), message: z.string() }),
+]);
+
+export interface ReceiptSaveBody extends ReceiptSaveRequest {
+	readonly requestId: string;
+}
+
+export const receiptSaveBodySchema: z.ZodType<ReceiptSaveBody> = z.strictObject({
+	requestId,
+	id: z.exactOptional(receiptId),
+	basis: z.exactOptional(z.string().min(1).max(64)),
+	store: z.string().min(1).max(RECEIPT_STORE_MAX),
+	receiptNumber: z.string().min(1).max(RECEIPT_NUMBER_MAX).nullable(),
+	boughtOn: isoDay,
+	totalCents: cents,
+	taxCents: cents.nullable(),
+	lines: z.array(line).max(RECEIPT_MAX_LINES),
+	entryId: z.string().min(1).max(100).nullable(),
+	acceptGap: z.boolean(),
+});
+
+export type ReceiptSaveResult =
+	| { readonly kind: "saved"; readonly id: string }
+	| { readonly kind: "refused"; readonly errors: Readonly<Record<string, string>>; readonly first: string }
+	| { readonly kind: "stale" | "gone"; readonly message: string };
+
+export const receiptSaveResultSchema: z.ZodType<ReceiptSaveResult> = z.union([
+	z.object({ kind: z.literal("saved"), id: z.string() }),
+	z.object({ kind: z.literal("refused"), errors: z.record(z.string(), z.string()), first: z.string() }),
+	z.object({ kind: z.enum(["stale", "gone"]), message: z.string() }),
+]);
+
+export interface ReceiptRemoveBody {
+	readonly requestId: string;
+}
+
+export const receiptRemoveBodySchema: z.ZodType<ReceiptRemoveBody> = z.strictObject({ requestId });
+
+export type ReceiptRemoveResult =
+	{ readonly kind: "removed" } | { readonly kind: "gone"; readonly message: string };
+
+export const receiptRemoveResultSchema: z.ZodType<ReceiptRemoveResult> = z.union([
+	z.object({ kind: z.literal("removed") }),
+	z.object({ kind: z.literal("gone"), message: z.string() }),
+]);
+
+/** A kept file, as base64 (the page draws it from a data address). */
+export interface ReceiptFile {
+	readonly type: ReceiptFileType;
+	readonly data: string;
+}
+
+export const receiptFileSchema: z.ZodType<ReceiptFile> = z.object({ type: fileType, data: z.string() });
+
+export interface ReceiptReadBody {
+	readonly requestId: string;
+}
+
+export const receiptReadBodySchema: z.ZodType<ReceiptReadBody> = z.strictObject({ requestId });

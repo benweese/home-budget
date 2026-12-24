@@ -22,6 +22,7 @@ describe("Bob's source", () => {
 			"bob/cleanup.ts",
 			"bob/neurons.ts",
 			"bob/proposals.ts",
+			"bob/tax-prefill.ts",
 			"bob/usage.ts",
 		]);
 	});

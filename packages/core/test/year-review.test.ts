@@ -10,6 +10,7 @@ import {
 	type Envelope,
 	type ForecastEntry,
 	type ForecastRecurring,
+	type LedgerEntryFacts,
 	type YearInsight,
 	type YearReviewInput,
 	type YearReviewView,
@@ -1705,5 +1706,83 @@ describe("the leak finder's list", () => {
 		]);
 		const t = insight(view(tie, "2026-02-04", { historyStart: d("2026-01-01") }), "leak-finder");
 		expect(t.figures?.stores.map((s) => s.name)).toEqual(["Abe", "Zed"]);
+	});
+});
+
+describe("why money came out of savings", () => {
+	const savingsIn = (
+		date: string,
+		cents: number,
+		reason?: string,
+		extra: Partial<ForecastEntry> = {},
+	): { entry: ForecastEntry; fact: LedgerEntryFacts } => {
+		const entry: ForecastEntry = {
+			id: `y${String((counter += 1))}`,
+			date: d(date),
+			amountCents: cents,
+			status: "posted",
+			note: "Transfer from savings",
+			parts: [],
+			...extra,
+		};
+		return {
+			entry,
+			fact: {
+				entryId: entry.id,
+				source: "bank",
+				confirmed: true,
+				movement: true,
+				savingsIn: true,
+				...(reason === undefined ? {} : { userNote: reason }),
+			},
+		};
+	};
+	const read = (lines: ReturnType<typeof savingsIn>[], extra: Partial<YearReviewInput> = {}) =>
+		view(
+			lines.map((l) => l.entry),
+			"2026-12-10",
+			{ entryFacts: lines.map((l) => l.fact), historyStart: d("2026-01-01"), ...extra },
+		).savingsReasons;
+
+	it("groups the reasons, ignoring case and spacing, biggest first, and counts the lines with none", () => {
+		const r = read([
+			savingsIn("2026-02-01", 30_000, "Car repair"),
+			savingsIn("2026-03-01", 20_000, " car  repair "),
+			savingsIn("2026-04-01", 60_000, "Roof"),
+			savingsIn("2026-05-01", 5_000),
+			savingsIn("2025-05-01", 99_000, "Last year"),
+		]);
+		expect(r.rows.map((x) => [x.reason, x.cents, x.count])).toEqual([
+			["Roof", 60_000, 1],
+			["Car repair", 50_000, 2],
+		]);
+		expect(r).toMatchObject({ totalCents: 115_000, count: 4, noReasonCents: 5_000, noReasonCount: 1 });
+		expect(r.sentence).toContain("$1,150.00");
+		expect(yearReviewViewSchema.safeParse(view([], "2026-12-10")).success).toBe(true);
+	});
+
+	it("ignores a savings-in line that is not money in a planned line and a line that is not a savings-in, and says so plainly when there are none", () => {
+		const out = savingsIn("2026-02-01", -4_000, "Oops");
+		const other = savingsIn("2026-03-01", 9_000, "Not a savings line");
+		const planned = savingsIn("2026-04-01", 8_000, "Not yet", { status: "planned" });
+		const r = read([out, planned, { ...other, fact: { ...other.fact, savingsIn: false } }]);
+		expect(r).toMatchObject({ totalCents: 0, count: 0, rows: [] });
+		expect(r.sentence).toBe("No money came out of savings so far in 2026.");
+	});
+
+	it("counts another person's Private line as money but never names its reason", () => {
+		const hidden = savingsIn("2026-02-01", 7_000, undefined, {});
+		const r = read([{ ...hidden, fact: { ...hidden.fact, privateBy: "morticia" } }]);
+		expect(r).toMatchObject({ totalCents: 7_000, privateCents: 7_000, privateCount: 1, noReasonCount: 0 });
+		expect(r.rows).toEqual([]);
+	});
+
+	it("rolls reasons past the top few into one 'other' figure", () => {
+		const lines = Array.from({ length: 10 }, (_, i) =>
+			savingsIn("2026-02-01", 1_000 * (i + 1), `reason ${String(i)}`),
+		);
+		const r = read(lines);
+		expect(r.rows).toHaveLength(8);
+		expect(r).toMatchObject({ otherCents: 3_000, otherCount: 2, totalCents: 55_000 });
 	});
 });

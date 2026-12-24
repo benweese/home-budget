@@ -451,6 +451,42 @@ function Funds({ view }: { readonly view: YearReviewView }) {
 	);
 }
 
+/** Money pulled from savings, by the reason written on each line; left out when none came out. */
+function SavingsReasons({ view }: { readonly view: YearReviewView }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const { savingsReasons: s } = view;
+	if (s.count === 0) return null;
+	return (
+		<section class="card yr-section" aria-labelledby={labelledBy}>
+			<h2 id={titleId}>{W.savingsHeading}</h2>
+			<p class="yr-sentence">{s.sentence}</p>
+			<ul class="yr-rows">
+				{s.rows.map((row) => (
+					<Row key={row.reason} name={row.reason} note={W.savingsTimes(row.count)}>
+						<Money cents={row.cents} />
+					</Row>
+				))}
+				{s.otherCount > 0 && (
+					<Row name={W.savingsOther} note={W.savingsTimes(s.otherCount)}>
+						<Money cents={s.otherCents} />
+					</Row>
+				)}
+				{s.noReasonCount > 0 && (
+					<Row name={W.savingsNoReason} note={W.savingsTimes(s.noReasonCount)}>
+						<Money cents={s.noReasonCents} />
+					</Row>
+				)}
+				{s.privateCount > 0 && (
+					<Row name={W.savingsPrivate} note={W.savingsTimes(s.privateCount)}>
+						<Money cents={s.privateCents} />
+					</Row>
+				)}
+			</ul>
+		</section>
+	);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------------------------------------------------
@@ -522,6 +558,7 @@ function Review({ view }: { readonly view: YearReviewView }) {
 			{!empty && <Envelopes view={view} />}
 			{!empty && <Stores view={view} />}
 			{!empty && <Funds view={view} />}
+			{!empty && <SavingsReasons view={view} />}
 		</>
 	);
 }

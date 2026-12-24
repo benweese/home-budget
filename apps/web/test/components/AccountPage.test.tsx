@@ -176,7 +176,7 @@ const rowsOf = (list: Element | null | undefined) =>
 		row.querySelector(".acct-link-about")?.textContent,
 	]);
 
-test("the admin's page lists Manage (the seven editors) then Settings and help (Settings, Year in review, Monthly recap, Report a problem, Help and emergency), each row a name and one plain line", async () => {
+test("the admin's page lists Manage (the seven editors) then Settings and help (Settings, Year in review, Monthly recap, Spending breakdown, Report a problem, Help and emergency), each row a name and one plain line", async () => {
 	const root = mount(<AccountPage facts={real} links={accountLinks(routes, "admin")} />);
 	const sections = [...root.querySelectorAll(".acct-links")];
 	expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Manage", "Settings and help"]);
@@ -185,6 +185,7 @@ test("the admin's page lists Manage (the seven editors) then Settings and help (
 		"Settings",
 		"Year in review",
 		"Monthly recap",
+		"Spending breakdown",
 		"Report a problem",
 		"Help and emergency",
 	]);
@@ -204,7 +205,7 @@ test("the admin's page lists Manage (the seven editors) then Settings and help (
 	expect(root.querySelectorAll("h1")).toHaveLength(1);
 });
 
-test("a Member's page has no Manage and no Settings: Year in review, Monthly recap, Report a problem and Help and emergency only", () => {
+test("a Member's page has no Manage and no Settings: Year in review, Monthly recap, Spending breakdown, Report a problem and Help and emergency only", () => {
 	const root = mount(
 		<AccountPage
 			facts={{ ...real, person: morticia, role: "member" }}
@@ -216,6 +217,7 @@ test("a Member's page has no Manage and no Settings: Year in review, Monthly rec
 	expect(rowsOf(sections[0]).map((row) => row[0])).toEqual([
 		"Year in review",
 		"Monthly recap",
+		"Spending breakdown",
 		"Report a problem",
 		"Help and emergency",
 	]);

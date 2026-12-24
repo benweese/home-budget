@@ -52,9 +52,11 @@ export const GALLERY_PARTS = {
 	christmas: { title: "Christmas", sections: ["g-christmas"] },
 	planned: { title: "Planned costs", sections: ["g-planned"] },
 	reminders: { title: "Reminders", sections: ["g-reminders"] },
+	receipts: { title: "Receipts", sections: ["g-receipts"] },
 	whatif: { title: "What if", sections: ["g-what-if"] },
 	yearReview: { title: "Year in review", sections: ["g-year-review"] },
 	recap: { title: "Monthly recap", sections: ["g-recap"] },
+	breakdown: { title: "Spending breakdown", sections: ["g-breakdown"] },
 	billCalendar: { title: "Bill calendar", sections: ["g-bill-calendar"] },
 } as const satisfies Record<string, { title: string; sections: readonly string[] }>;
 

@@ -1063,3 +1063,139 @@ describe("setting a year aside, bringing it back, deleting it (MR-455, MR-456)",
 		expect(ctrl.confirmingDelete.value).toBe(true);
 	});
 });
+
+describe("Bob's suggested amount", () => {
+	const open = async (label: string, source: DataSource = as("admin")) => {
+		const ctrl = await started(source);
+		ctrl.openValues(rowOf(ctrl, label).id);
+		return ctrl;
+	};
+	const boxOf = (ctrl: TaxesController, key: string): string | undefined => {
+		const screen = ctrl.screen.value;
+		return screen.kind === "values" ? screen.draft.texts[key] : undefined;
+	};
+
+	it("starts idle, asks for the year on screen, and keeps core's sum of the places Bob named", async () => {
+		const asked: number[] = [];
+		const source = as("admin");
+		const ctrl = await open("Sample Daycare", {
+			...source,
+			proposeTaxPrefill: (body) => {
+				asked.push(body.taxYear);
+				return source.proposeTaxPrefill(body);
+			},
+		});
+		expect(ctrl.prefill.value).toEqual({ kind: "idle" });
+		await ctrl.suggest();
+		expect(asked).toEqual([2025]);
+		const state = ctrl.prefill.value;
+		if (state.kind !== "done" || state.result.kind !== "proposal") throw new Error("no proposal");
+		const found = state.result.proposals.find((p) => p.formKind === "childcare");
+		expect(found?.totalCents).toBe(6 * 52_000);
+		expect(state.ticked.size).toBe(found?.names.length);
+		expect(state.used).toBe(false);
+		// Asking changed nothing in the form.
+		expect(boxOf(ctrl, "amountPaidCents")).toBeUndefined();
+	});
+
+	it("'Use this amount' puts the ticked places' total in the box, moves focus there, and still needs a Save", async () => {
+		const ctrl = await open("Sample Daycare");
+		await ctrl.suggest();
+		ctrl.useSuggestion();
+		expect(boxOf(ctrl, "amountPaidCents")).toBe("3120.00");
+		expect(focusOf(ctrl)).toBe("field:amountPaid");
+		const state = ctrl.prefill.value;
+		expect(state.kind === "done" && state.used).toBe(true);
+		// Nothing was saved by the press.
+		expect(rowOf(ctrl, "Sample Daycare").hasValues).toBe(false);
+		ctrl.setValue("providerName", "name", "Little Lynx Day Care");
+		ctrl.setValue("childLabel", "childLabel", "Pugsley");
+		await ctrl.saveValues();
+		expect(noticeOf(ctrl)?.kind).toBe("saved");
+		expect(rowOf(ctrl, "Sample Daycare").hasValues).toBe(true);
+	});
+
+	it("unticking every place leaves the box as it was, and ticking again lets it fill", async () => {
+		const ctrl = await open("Sample Daycare");
+		await ctrl.suggest();
+		const state = ctrl.prefill.value;
+		if (state.kind !== "done" || state.result.kind !== "proposal") throw new Error("no proposal");
+		const ref = state.result.proposals.at(0)?.names.at(0)?.ref ?? "";
+		ctrl.setValue("amountPaidCents", "amountPaid", "12.00");
+		ctrl.tick(ref, false);
+		ctrl.useSuggestion();
+		expect(boxOf(ctrl, "amountPaidCents")).toBe("12.00");
+		const again = ctrl.prefill.value;
+		expect(again.kind === "done" && again.used).toBe(false);
+		ctrl.tick(ref, true);
+		ctrl.useSuggestion();
+		expect(boxOf(ctrl, "amountPaidCents")).toBe("3120.00");
+	});
+
+	it("a form Bob can't help with, a Member and a busy press do nothing", async () => {
+		const bakery = await open("Sample Bakery");
+		await bakery.suggest();
+		expect(bakery.prefill.value).toEqual({ kind: "idle" });
+		const member = await started(as("member"));
+		await member.suggest();
+		member.useSuggestion();
+		expect(member.prefill.value).toEqual({ kind: "idle" });
+		let calls = 0;
+		const source = as("admin");
+		const ctrl = await open("Sample Daycare", {
+			...source,
+			proposeTaxPrefill: (body) => {
+				calls += 1;
+				return source.proposeTaxPrefill(body);
+			},
+		});
+		await Promise.all([ctrl.suggest(), ctrl.suggest()]);
+		expect(calls).toBe(1);
+	});
+
+	it("resting, no model and a failed call say so in words and fill nothing", async () => {
+		const source = as("admin");
+		const words = [
+			{ kind: "resting", text: "Resting.", back: "2026-12-04T05:00:00.000Z" },
+			{ kind: "unavailable", text: "No model." },
+			{ kind: "junk", text: "Unreadable." },
+		] as const;
+		for (const answer of words) {
+			const ctrl = await open("Sample Daycare", {
+				...source,
+				proposeTaxPrefill: () => Promise.resolve(answer),
+			});
+			await ctrl.suggest();
+			expect(ctrl.prefill.value).toMatchObject({ kind: "done", result: answer });
+			ctrl.useSuggestion();
+			expect(boxOf(ctrl, "amountPaidCents")).toBeUndefined();
+		}
+		const broken = await open("Sample Daycare", {
+			...source,
+			proposeTaxPrefill: () => Promise.reject(new DataSourceError("Down.")),
+		});
+		await broken.suggest();
+		expect(broken.prefill.value).toEqual({ kind: "problem" });
+	});
+
+	it("an answer that arrives after the person left the form is dropped, and leaving clears the box", async () => {
+		const source = as("admin");
+		let release: () => void = () => undefined;
+		const ctrl = await open("Sample Daycare", {
+			...source,
+			proposeTaxPrefill: async (body) => {
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+				return source.proposeTaxPrefill(body);
+			},
+		});
+		const pending = ctrl.suggest();
+		expect(ctrl.prefill.value).toEqual({ kind: "working" });
+		ctrl.cancel();
+		expect(ctrl.prefill.value).toEqual({ kind: "idle" });
+		release();
+		await pending;
+		expect(ctrl.prefill.value).toEqual({ kind: "idle" });
+	});
+});

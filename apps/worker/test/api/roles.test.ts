@@ -9,8 +9,9 @@ const fill = (path: string): string =>
 	path.replace(":id", "groceries").replace(":key", "cushion").replace(":date", "2026-12-03");
 
 const adminRoutes = API_ROUTES.flatMap((route) => (route.access === "admin" ? [route] : []));
+// A read that names one row has no row here: its test seeds one and calls it as both roles (receipts.test.ts).
 const anyRoutes = API_ROUTES.flatMap((route) =>
-	route.access === "any" && route.method === "GET" ? [route] : [],
+	route.access === "any" && route.method === "GET" && !route.path.includes(":") ? [route] : [],
 );
 // The writes the two pages need: any signed-in person, with a body (see pages-write.test.ts).
 const pageWrites = API_ROUTES.flatMap((route) =>
@@ -245,6 +246,10 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/planned-costs",
 			"POST /api/planned-costs/:id/remove",
 			"POST /api/plans",
+			"POST /api/receipts",
+			"POST /api/receipts/:id/read",
+			"POST /api/receipts/:id/remove",
+			"POST /api/receipts/upload",
 			"POST /api/reminders",
 			"POST /api/reminders/:id/done",
 			"POST /api/reminders/:id/remove",

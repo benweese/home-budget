@@ -219,6 +219,16 @@ export const MOVABLE_WIDGETS = [
 		phoneHidden: false,
 		startsFor: "nobody",
 	},
+	{
+		id: "week-ahead",
+		title: "This week",
+		audience: "both",
+		cols: { min: 1, def: 3, max: 3 },
+		cols5: { min: 1, def: 5, max: 5 },
+		rows: { min: 4, def: 9, max: 30 },
+		phoneHidden: false,
+		startsFor: "nobody",
+	},
 ] as const satisfies readonly WidgetSpec[];
 
 export type MovableWidgetId = (typeof MOVABLE_WIDGETS)[number]["id"];

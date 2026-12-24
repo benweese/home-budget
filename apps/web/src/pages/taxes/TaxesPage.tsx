@@ -603,6 +603,14 @@ export function TaxesBody({ ctrl }: { ctrl: TaxesController }) {
 				},
 				onCancel: ctrl.cancel,
 				onGoToField: ctrl.goToField,
+				prefill: {
+					state: ctrl.prefill.value,
+					onSuggest: () => {
+						void ctrl.suggest();
+					},
+					onTick: ctrl.tick,
+					onUse: ctrl.useSuggestion,
+				},
 			}}
 			onRetry={() => {
 				void ctrl.start();

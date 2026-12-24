@@ -53,7 +53,7 @@ const idSchema = z.string().min(1).max(64);
 const linksSchema = z.array(z.string().max(CHRISTMAS_LINK_MAX)).max(CHRISTMAS_LINKS_MAX);
 // A basis holds the fields it was made from, the links included.
 const basisSchema = z.string().min(1).max(40_000);
-const fieldSchema = z.enum(CHRISTMAS_FIELD_ORDER as [ChristmasField, ...ChristmasField[]]);
+const fieldSchema = z.enum(CHRISTMAS_FIELD_ORDER);
 
 export const christmasGiftSchema: z.ZodType<ChristmasGift> = z.object({
 	id: z.string().min(1).max(64),

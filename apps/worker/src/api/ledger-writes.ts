@@ -4,8 +4,8 @@
  * what its plan says, in one `db.batch`. Every statement after the first is conditional on the entry still being as it
  * was read (its `updated_at`), so a change that lost a race leaves nothing behind, not even its audit line.
  *
- * Remove is a real delete (ADR 0020): the rows go (the database lets a Planned or Charged entry the bank has not confirmed
- * go, and nothing else). The audit line says only that a change happened, in fixed words (`LEDGER_AUDIT_NOTES`): never an
+ * Remove is a real delete (ADR 0020): the rows go (the database lets a Planned, Charged or Pending entry the bank has not
+ * confirmed go, and nothing else). The audit line says only that a change happened, in fixed words (`LEDGER_AUDIT_NOTES`): never an
  * amount, a description or a name.
  *
  * The two kinds of short-lived rows live in `ledger_work` (never history, purged here on every write):
@@ -334,6 +334,9 @@ interface UndoPayload {
 	readonly row: EntryRow;
 	readonly parts: readonly { readonly envelopeId: string; readonly cents: number }[];
 	readonly undone: string;
+	/** A remove only: the bank lines that were this entry, and its roll state (MR-499, MR-155). */
+	readonly bankLines?: readonly string[];
+	readonly roll?: { readonly origin: string | null; readonly vanishedOn: string | null } | undefined;
 }
 
 const nullable = <S extends z.ZodType>(schema: S) => z.union([schema, z.null()]);
@@ -374,6 +377,8 @@ const undoPayload = z.object({
 	row: entryRowSchema,
 	parts: z.array(z.object({ envelopeId: z.string(), cents: z.number().int() })),
 	undone: z.string(),
+	bankLines: z.array(z.string()).default([]),
+	roll: z.object({ origin: nullable(z.string()), vanishedOn: nullable(z.string()) }).optional(),
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -630,11 +635,18 @@ export async function persistRemove(db: Db, w: RemoveWrite): Promise<boolean> {
 	const id = before.row.id;
 	const at = stamp(clock);
 	const still = stillSql(id, before.row.updatedAt);
+	const [links, rolls] = await db.batch([
+		db.select().from(t.bankLinks).where(eq(t.bankLinks.entryId, id)),
+		db.select().from(t.rollState).where(eq(t.rollState.entryId, id)),
+	]);
+	const roll = rolls.at(0);
 	const payload: UndoPayload = {
 		removed: true,
 		row: before.row,
 		parts: before.parts.map((p) => ({ envelopeId: p.envelopeId, cents: p.cents })),
 		undone: w.undone,
+		bankLines: links.map((l) => l.bankLineId),
+		roll: roll === undefined ? undefined : { origin: roll.origin, vanishedOn: roll.vanishedOn },
 	};
 	const deleted = await batchLast(db, [
 		purge(db, clock),
@@ -657,6 +669,11 @@ export async function persistRemove(db: Db, w: RemoveWrite): Promise<boolean> {
 			still,
 		),
 		requestRow(db, { requestId, kind: "remove", viewer, entryId: id, answer: w.answer, at }, still),
+		// The bank's pending line for it is not added again (MR-499). Only the bank's own id is kept.
+		db
+			.update(t.bankLinks)
+			.set({ removedAt: at })
+			.where(and(eq(t.bankLinks.entryId, id), still)),
 		db.delete(t.rollState).where(and(eq(t.rollState.entryId, id), still)),
 		db.delete(t.entryParts).where(and(eq(t.entryParts.entryId, id), still)),
 		db
@@ -665,7 +682,7 @@ export async function persistRemove(db: Db, w: RemoveWrite): Promise<boolean> {
 				and(
 					eq(t.entries.id, id),
 					still,
-					sql`${t.entries.status} IN ('planned', 'charged') AND ${t.entries.confirmed} = 0`,
+					sql`${t.entries.status} IN ('planned', 'charged', 'pending') AND ${t.entries.confirmed} = 0`,
 				),
 			)
 			.returning({ id: t.entries.id }),
@@ -762,11 +779,18 @@ export async function undoLedgerChange(
 	const dropUndo = db.delete(t.ledgerWork).where(eq(t.ledgerWork.key, undoKey(undoId)));
 	if (copy.removed) {
 		if (now !== undefined) return refuse(LEDGER_UNDO_STALE, entryId);
+		// A pull has since given one of its bank lines to another transaction (it posted): bringing this back would count it twice.
+		const mine = await db.select().from(t.bankLinks).where(eq(t.bankLinks.entryId, entryId));
+		const waiting = new Set(mine.filter((l) => l.removedAt !== null).map((l) => l.bankLineId));
+		if (!copy.bankLines.every((id) => waiting.has(id))) return refuse(LEDGER_UNDO_STALE, entryId);
 		try {
 			await runBatch(db, [
 				purge(db, clock),
 				db.insert(t.entries).values({ ...old, updatedAt: at }),
 				...partRows(db, entryId, copy.parts, sql`1`),
+				...(copy.roll === undefined ? [] : [db.insert(t.rollState).values({ entryId, ...copy.roll })]),
+				// Its bank line is its own again.
+				db.update(t.bankLinks).set({ removedAt: null }).where(eq(t.bankLinks.entryId, entryId)),
 				auditLine(
 					db,
 					{ at, actorId: viewer.id, action: "restore", entryId, words: LEDGER_AUDIT_NOTES.restore },

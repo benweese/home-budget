@@ -428,7 +428,9 @@ const dashboardFields = {
 	familyLoanOwed: z.array(datedAmount),
 	backupFundTargetCents: opt(centsSchema),
 	familyLenderName: opt(z.string().max(MAX_SETTING_TEXT)),
-	familyLoanMoves: opt(z.array(z.object({ date: isoDateSchema, cents: z.number().int() }))),
+	familyLoanMoves: opt(
+		z.array(z.object({ date: isoDateSchema, cents: z.number().int(), onTypedDay: opt(z.boolean()) })),
+	),
 	settingsProblems: opt(z.array(text)),
 	dashboardOrder: opt(z.array(z.string().max(40)).max(40)),
 	dashboardLayout: opt(
@@ -1144,6 +1146,7 @@ export * from "./tags-wire.ts";
 export * from "./planned-wire.ts";
 export * from "./christmas-wire.ts";
 export * from "./reminders-wire.ts";
+export * from "./receipts-wire.ts";
 export * from "./recurring-wire.ts";
 export * from "./settings-wire.ts";
 export * from "./envelopes-wire.ts";
@@ -1155,6 +1158,7 @@ export * from "./account-wire.ts";
 export * from "./bug-report-wire.ts";
 export * from "./ledger-search-wire.ts";
 export * from "./ledger-find-wire.ts";
+export * from "./breakdown-wire.ts";
 export * from "./bob/wire.ts";
 export * from "./flags/wire.ts";
 export * from "./plans/wire.ts";

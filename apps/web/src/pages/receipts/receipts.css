@@ -1,0 +1,152 @@
+/* The Receipts page: add one, then the ones to check, then the saved ones. One column in reading order on a phone; from 40rem the cards
+   sit two across. Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
+
+.receipts {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.receipts > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.receipts-body,
+.receipts-main,
+.receipts-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 80rem;
+}
+.receipts-body > *,
+.receipts-main > *,
+.receipts-section > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.receipts-main[hidden] {
+	display: none;
+}
+.receipts-muted {
+	color: var(--hb-color-text-muted);
+	margin: 0;
+}
+.receipts-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.receipts-list {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.receipts-card {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.receipts-card > * {
+	margin: 0;
+	min-width: 0;
+}
+.receipts-text {
+	overflow-wrap: anywhere;
+}
+.receipts-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}
+.receipts-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	max-width: 36rem;
+}
+.receipts-form > * {
+	margin: 0;
+}
+.receipts-notice-box:empty {
+	display: none;
+}
+.receipts-working {
+	margin: 0;
+}
+.receipts-stale {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.receipts-empty > * {
+	margin: 0 0 var(--hb-space-2);
+}
+.receipts-add > *,
+.receipts-card p {
+	margin: 0;
+}
+.receipts-add {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	max-width: 36rem;
+}
+.receipts-add .hb-field {
+	width: 100%;
+}
+/* The file picker is a native control: keep it a full-size target and let it use the card's width. */
+.receipts-file {
+	min-height: 44px;
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.receipts-picture {
+	display: block;
+	max-width: min(100%, 36rem);
+	height: auto;
+	border: 1px solid var(--hb-color-border);
+}
+.receipts-download {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+}
+.receipts-line {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	min-width: 0;
+	margin: 0;
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+}
+.receipts-line > div {
+	width: 100%;
+}
+.receipts-line legend {
+	font-weight: 600;
+}
+.receipts-flag {
+	display: flex;
+	gap: var(--hb-space-2);
+	align-items: flex-start;
+	margin: 0;
+	font-weight: 600;
+}
+.receipts-flag svg {
+	flex: none;
+}

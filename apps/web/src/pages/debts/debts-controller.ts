@@ -14,8 +14,10 @@ import {
 	debtsPage,
 	isPlanKind,
 	parseAmountText,
+	PLAN_ROLLOVER_ORDERS,
 	type Debt,
 	type DebtsPage,
+	type PlanRolloverOrder,
 } from "@home-budget/core";
 import {
 	DEBTS_EXTRA_MAX_CENTS,
@@ -56,6 +58,8 @@ export interface PlanForm {
 	readonly name: string;
 	/** The bill that pays the plan, or "" for none. */
 	readonly recurringId: string;
+	/** Who gets the money a debt in the plan frees (MR-488). */
+	readonly rolloverOrder: PlanRolloverOrder;
 	readonly errors: Readonly<Partial<Record<DebtPlanWriteField, string>>>;
 }
 
@@ -540,7 +544,13 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 			confirmingEndPlan.value = false;
 			form.value = undefined;
 			linkOptions.value = undefined;
-			planForm.value = { mode: "new", name: "", recurringId: "", errors: {} };
+			planForm.value = {
+				mode: "new",
+				name: "",
+				recurringId: "",
+				rolloverOrder: "smallest_balance",
+				errors: {},
+			};
 		});
 		planRequest = undefined;
 		moveFocus("plan-form-heading");
@@ -561,6 +571,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 				mode: "edit",
 				name: plan.name,
 				recurringId: response?.planMeta?.recurringId ?? "",
+				rolloverOrder: plan.rolloverOrder ?? "smallest_balance",
 				errors: {},
 			};
 		});
@@ -576,14 +587,17 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 	};
 
 	/** One of the plan form's fields changed: its own mistake goes, and the next Save is a new write. */
-	const setPlanField = (field: "name" | "recurringId", value: string): void => {
+	const setPlanField = (field: "name" | "recurringId" | "rolloverOrder", value: string): void => {
 		const current = planForm.value;
 		if (current === undefined) return;
 		planRequest = undefined;
 		const key: DebtPlanWriteField = field === "name" ? "name" : "recurring";
+		// The order is picked from a list of two: anything else is ignored rather than saved.
+		const order = PLAN_ROLLOVER_ORDERS.find((o) => o === value);
+		if (field === "rolloverOrder" && order === undefined) return;
 		planForm.value = {
 			...current,
-			[field]: value,
+			[field]: field === "rolloverOrder" ? order : value,
 			errors: Object.fromEntries(Object.entries(current.errors).filter(([name]) => name !== key)),
 		};
 	};
@@ -628,10 +642,16 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 							requestId: planRequest,
 							basis,
 							name: current.name,
+							rolloverOrder: current.rolloverOrder,
 							// A list of bills that couldn't be read can't show the link, so it is left as it is.
 							...(links === undefined || links === "unread" ? {} : { recurringId }),
 						})
-					: await source.addDebtPlan({ requestId: planRequest, name: current.name, recurringId });
+					: await source.addDebtPlan({
+							requestId: planRequest,
+							name: current.name,
+							recurringId,
+							rolloverOrder: current.rolloverOrder,
+						});
 			if (result.result === "saved") {
 				planRequest = undefined;
 				batch(() => {

@@ -1007,3 +1007,120 @@ test("a set-aside year too young to delete says when it can be, and does not del
 	await button(W.asideShow(2024)).click();
 	expect(root.textContent).toContain("A tax year is kept until it is more than 4 tax years old.");
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Bob's suggested amount
+
+const openDaycare = async (wrap: (source: DataSource) => DataSource = (s) => s) => {
+	const opened = await open({}, "admin", 1280, wrap);
+	await button("Enter the numbers: Sample Daycare").click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.suggestHeading })).toBeVisible();
+	return opened;
+};
+const answering =
+	(answer: Awaited<ReturnType<DataSource["proposeTaxPrefill"]>>) =>
+	(source: DataSource): DataSource => ({ ...source, proposeTaxPrefill: () => Promise.resolve(answer) });
+
+test("a numbers form for childcare offers the suggestion box, with its hint and one button, and says nothing is asked yet", async () => {
+	const { root } = await openDaycare();
+	expect(root.textContent).toContain(W.suggestHint);
+	await expect.element(button(W.suggestButton)).toBeVisible();
+	expect(root.querySelector(".taxes-suggest-places")).toBeNull();
+});
+
+test("a W-2's numbers form has no suggestion box", async () => {
+	await open({}, "admin");
+	await button("Enter the numbers: Sample Bakery").click();
+	await expect.element(page.getByRole("heading", { level: 2, name: /Numbers from/ })).toBeVisible();
+	await expect
+		.element(page.getByRole("heading", { level: 3, name: W.suggestHeading }))
+		.not.toBeInTheDocument();
+});
+
+test("Bob's suggestion lists the places as ticked boxes with their totals, adds them up, and 'Use this amount' fills the box and says to save", async () => {
+	const { root } = await openDaycare();
+	await button(W.suggestButton).click();
+	const place = page.getByRole("checkbox", { name: /Little Lynx Day Care/ });
+	await expect.element(place).toBeChecked();
+	await expect.element(page.getByText(W.suggestTotal("$3,120.00"))).toBeVisible();
+	expect(root.textContent).toContain(W.suggestNote);
+	await button(W.suggestUse).click();
+	await expect.element(field(/Amount paid/)).toHaveValue("3120.00");
+	await expect.element(page.getByText(W.suggestUsed)).toBeVisible();
+	// Used is not saved: the list still has no numbers for this form.
+	expect(root.textContent).not.toContain("Numbers saved: Sample Daycare");
+});
+
+test("unticking the place takes it out of the total, and with nothing ticked 'Use this amount' says why", async () => {
+	await openDaycare();
+	await button(W.suggestButton).click();
+	await expect.element(page.getByText(W.suggestFound(1, "$3,120.00"))).toBeVisible();
+	await page.getByRole("checkbox", { name: /Little Lynx Day Care/ }).click();
+	await expect.element(page.getByText(W.suggestTotal("$0.00"))).toBeVisible();
+	await expect.element(button(W.suggestUse)).toHaveAttribute("aria-disabled", "true");
+	await expect.element(page.getByText(W.suggestNothingTicked)).toBeVisible();
+	await expect.element(field(/Amount paid/)).toHaveValue("");
+});
+
+test("the suggestion says it covers every payment of the year, not just this form, and the total is a live status", async () => {
+	const { root } = await openDaycare();
+	await button(W.suggestButton).click();
+	await expect.element(page.getByText(W.suggestCoversAll)).toBeVisible();
+	expect(root.querySelector('p[role="status"]')?.textContent).toContain("Total of the ticked places");
+});
+
+test("while Bob reads it says so, in words, and the button is busy", async () => {
+	let release: () => void = () => undefined;
+	await openDaycare((source) => ({
+		...source,
+		proposeTaxPrefill: async (body) => {
+			await new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			return source.proposeTaxPrefill(body);
+		},
+	}));
+	await button(W.suggestButton).click();
+	await expect.element(page.getByText(W.suggestWorking)).toBeVisible();
+	await expect.element(button(W.suggestAgain)).toHaveAttribute("aria-disabled", "true");
+	release();
+	await expect.element(page.getByRole("checkbox", { name: /Little Lynx Day Care/ })).toBeVisible();
+});
+
+test("resting, no model, an unreadable answer, no match and a failed call each say so and offer no amount", async () => {
+	const answers: [Awaited<ReturnType<DataSource["proposeTaxPrefill"]>>, string][] = [
+		[
+			{ kind: "resting", text: "Bob is resting today.", back: "2026-12-04T05:00:00.000Z" },
+			"Bob is resting today.",
+		],
+		[{ kind: "unavailable", text: "No model right now." }, "No model right now."],
+		[{ kind: "junk", text: "Bob's answer was unreadable." }, "Bob's answer was unreadable."],
+		[{ kind: "proposal", taxYear: 2025, proposals: [], dropped: 0, looked: 3, omitted: 0 }, W.suggestNone],
+	];
+	for (const [answer, words] of answers) {
+		const { root } = await openDaycare(answering(answer));
+		await button(W.suggestButton).click();
+		await expect.element(page.getByText(words)).toBeVisible();
+		expect(root.querySelector(".taxes-suggest-places")).toBeNull();
+		await expect.element(button(W.suggestUse)).not.toBeInTheDocument();
+		root.remove();
+	}
+	const { root } = await openDaycare((source) => ({
+		...source,
+		proposeTaxPrefill: () => Promise.reject(new DataSourceError("Down.")),
+	}));
+	await button(W.suggestButton).click();
+	await expect.element(page.getByText(W.suggestProblem)).toBeVisible();
+	root.remove();
+});
+
+test("the box holds up at phone width and at 300% text: the places wrap, nothing runs off the side", async () => {
+	await page.viewport(320, 800);
+	const { root } = await openDaycare();
+	document.documentElement.style.fontSize = "300%";
+	await button(W.suggestButton).click();
+	await expect.element(page.getByRole("checkbox", { name: /Little Lynx Day Care/ })).toBeVisible();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth + 1);
+	document.documentElement.style.fontSize = "";
+	root.remove();
+});

@@ -47,7 +47,7 @@ import {
 	type DebtWriteResult,
 } from "@home-budget/core/wire";
 import { dateInZone } from "@home-budget/core";
-import { debtsScenario, definedTagRecords, shiftDay, tagWords, type DebtsScenario } from "@home-budget/mocks";
+import { debtsScenario, shiftDay, tagWords, type DebtsScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
 export interface MockDebts {
@@ -162,11 +162,10 @@ export function createMockDebts(options: {
 		});
 	};
 
-	/** Why the tag can't be used (the same words as the Worker's), or undefined. The words and the tag list are the mock's own. */
+	/** Why the tag can't be used (the same words as the Worker's), or undefined. The words are the mock's own. */
 	const tagProblem = (debtId: string | undefined, tag: string): string | undefined =>
 		debtTagProblem(tag, {
 			words: tagWords(),
-			definedNames: definedTagRecords().map((r) => r.name),
 			otherDebtTags: rows.flatMap((r) =>
 				r.debt.id === debtId || r.debt.tag === undefined ? [] : [r.debt.tag],
 			),
@@ -447,7 +446,12 @@ export function createMockDebts(options: {
 		addDebtPlan: (body) =>
 			guard() ??
 			writePlan(() => {
-				const request = JSON.stringify(["plan-add", body.name, body.recurringId ?? null]);
+				const request = JSON.stringify([
+					"plan-add",
+					body.name,
+					body.recurringId ?? null,
+					body.rolloverOrder ?? "smallest_balance",
+				]);
 				const again = replayPlan(body.requestId, request);
 				if (again !== undefined) return again;
 				const checked = debtPlanCheck({ name: body.name });
@@ -470,7 +474,13 @@ export function createMockDebts(options: {
 				plans = [
 					...plans,
 					{
-						plan: { id, name: checked.name, status: "active", billLinked: recurringId !== null },
+						plan: {
+							id,
+							name: checked.name,
+							status: "active",
+							billLinked: recurringId !== null,
+							rolloverOrder: body.rolloverOrder ?? "smallest_balance",
+						},
 						recurringId,
 						version: 1,
 					},
@@ -482,7 +492,14 @@ export function createMockDebts(options: {
 		editDebtPlan: (id, body) =>
 			guard() ??
 			writePlan(() => {
-				const request = JSON.stringify(["plan-edit", id, body.basis, body.name, body.recurringId ?? "keep"]);
+				const request = JSON.stringify([
+					"plan-edit",
+					id,
+					body.basis,
+					body.name,
+					body.recurringId ?? "keep",
+					body.rolloverOrder ?? "keep",
+				]);
 				const again = replayPlan(body.requestId, request);
 				if (again !== undefined) return again;
 				const held = plans.find((p) => p.plan.id === id);
@@ -507,7 +524,12 @@ export function createMockDebts(options: {
 				plans = plans.map((p) =>
 					p.plan.id === id
 						? {
-								plan: { ...p.plan, name: checked.name, billLinked: link !== null },
+								plan: {
+									...p.plan,
+									name: checked.name,
+									billLinked: link !== null,
+									rolloverOrder: body.rolloverOrder ?? p.plan.rolloverOrder ?? "smallest_balance",
+								},
 								recurringId: link,
 								version: p.version + 1,
 							}
