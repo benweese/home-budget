@@ -247,6 +247,7 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/planned-costs/:id/remove",
 			"POST /api/plans",
 			"POST /api/receipts",
+			"POST /api/receipts/:id/gifts",
 			"POST /api/receipts/:id/read",
 			"POST /api/receipts/:id/remove",
 			"POST /api/receipts/upload",

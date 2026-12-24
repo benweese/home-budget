@@ -51,6 +51,7 @@ export const CHRISTMAS_WORDS = {
 	wishlistHeading: "Wishlist",
 	shopHeading: "Shop and wrap",
 	shopIntro: "The same gifts as the wishlist, as a checklist.",
+	fromReceipt: "Mark gifts bought from a receipt",
 	shopEmpty: "No gifts to shop for yet. Add them on the Wishlist.",
 	show: "Show",
 	showAll: "Everyone",

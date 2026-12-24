@@ -56,8 +56,8 @@ between the sections (no other page is linked), and a year picker shows older ye
 ## Known limits
 
 - Version 1 is the gift list, the budgets, the close, the card list and the December plans. The app's [Receipts page](./receipts) keeps and reads receipts and its spending
-  breakdown makes a PDF of a fund or a tag to send, but neither is tied to a gift yet. Not built for Christmas: attaching a receipt to a
-  gift, taking receipts by email, importing the older trackers, and flags for a fund charge with no receipt. The card list is typed in; nothing is imported.
+  breakdown makes a PDF of a fund or a tag to send. A saved receipt can mark its gifts bought ([MR-507](./money-rules#receipts)); the
+  Christmas page doesn't show which receipt a gift came from yet. Not built for Christmas: taking receipts by email, importing the older trackers, and flags for a fund charge with no receipt. The card list is typed in; nothing is imported.
 - Links are checked for shape only; the page never fetches them.
 - A card's address is free text: an email address is not checked, and nothing is emailed or printed.
 - The change history lists these edits under "Other", not under a Christmas heading.
