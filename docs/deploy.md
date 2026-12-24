@@ -28,7 +28,7 @@ of its own below.)
 | Setting          | What it is                                                       | The generator refuses when                                                                                   |
 | ---------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `D1_DATABASE_ID` | The database's id, from `wrangler d1 create`                     | missing or empty; not a lowercase UUID                                                                       |
-| `TEAM_DOMAIN`    | `https://<team>.cloudflareaccess.com`                            | missing or empty; any other shape (path, trailing slash, port, capitals, `http`)                             |
+| `TEAM_DOMAIN`    | `https://<team>.cloudflareaccess.com`                            | missing or empty; any other shape (path, port, capitals, `http`); one trailing slash is dropped              |
 | `POLICY_AUD`     | The Access application's audience tag (64 lowercase hex digits)  | missing or empty; not 64 hex digits; `pending` anywhere but demo mode                                        |
 | `CUSTOM_DOMAIN`  | Optional. A bare hostname for the Worker, like `app.example.com` | set but empty; not a lowercase hostname of at least three parts (see Custom domain); a `workers.dev` address |
 | `--mode`         | `demo` or `production`                                           | missing or anything else                                                                                     |
@@ -273,6 +273,27 @@ them. Then do this on a computer or in a phone browser (the GitHub mobile app ca
    `workers.dev` address (which holds your account's subdomain) is not a secret. Read the first run's log; if anything private is
    in it, delete the run (the run's page, the three dots, Delete all logs) and turn off `workers_dev` for the demo.
 
+### The login settings check
+
+A deploy overwrites the live Worker's `TEAM_DOMAIN` and `POLICY_AUD` with the GitHub secrets. If one is out of date (the
+Zero Trust team was renamed, the Access application was remade), everyone is locked out. So every real run, a redeploy
+included, first reads the live Worker's two values and **stops** if GitHub's differ. It stops before the release PR is
+merged and before any migration, so nothing has changed. The log names the setting, never a value.
+
+- **GitHub is out of date** (the app logs in fine now): update the secret under Settings, Environments, `production`,
+  then run again. A secret can't be read back; the live value is in the Cloudflare dashboard under Workers & Pages,
+  `home-budget`, Settings, Variables and Secrets.
+- **You are changing it on purpose:** run again with **Login settings are changing** ticked.
+- The run log is public, so the workflow has GitHub mask both values, the live ones too (Wrangler prints them). If the
+  live values couldn't be read, it can't mask the old ones: check the log and delete the run's logs if they show.
+- A trailing slash on `TEAM_DOMAIN` is ignored, both here and by the Worker.
+- It also stops when it can't read the live values. The same box gets past that, so use it only when you are sure of the
+  values in GitHub. With no live Worker yet there is nothing to compare, and the run carries on.
+- It can't tell that a value is right, only that the deploy won't change it. A dry run skips it.
+
+The token from step 1 (Workers Scripts, Edit) covers the read; no extra permission is needed (**unconfirmed** until the
+first run).
+
 ### Release and deploy
 
 A release is made only as part of a deploy; nothing merges or publishes by itself. The chain:
@@ -281,7 +302,7 @@ A release is made only as part of a deploy; nothing merges or publishes by itsel
    does: it never merges the PR and never publishes a release.
 2. You tap **Run workflow** on `deploy`. The run waits at the `production` environment for your approval, before anything is
    merged or changed.
-3. After you approve, the run merges the open release PR (squash; the ruleset on `main` refuses unless its required checks are
+3. After you approve, and once [the login settings check](#the-login-settings-check) passes, the run merges the open release PR (squash; the ruleset on `main` refuses unless its required checks are
    green, which stops the run with nothing released and nothing deployed), then release-please tags the version and publishes the
    GitHub Release, and the rest of the run builds and deploys **that tag**. The run's summary names the PR it merged. If
    the PR is behind `main` by a commit the changelog lists (release-please hasn't refreshed it yet; hidden ones like `chore` or `ci` don't count) or the release isn't found right after the merge, the run

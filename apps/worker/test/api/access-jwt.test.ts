@@ -215,7 +215,8 @@ describe("parseTeamDomain", () => {
 		["not a string", 7],
 		["empty", ""],
 		["http", "http://example-team.cloudflareaccess.com"],
-		["a trailing slash", `${TEAM}/`],
+		["two trailing slashes", `${TEAM}//`],
+		["a slash and a space", `${TEAM}/ `],
 		["a path", `${TEAM}/cdn-cgi/access/certs`],
 		["a port", "https://example-team.cloudflareaccess.com:8443"],
 		["a query", `${TEAM}?x=1`],
@@ -237,6 +238,10 @@ describe("parseTeamDomain", () => {
 		["a name over 63 characters", `https://${"a".repeat(64)}.cloudflareaccess.com`],
 	])("refuses %s", (_what, value) => {
 		expect(parseTeamDomain(value)).toBeUndefined();
+	});
+
+	test("ignores one trailing slash, and gives the address without it", () => {
+		expect(parseTeamDomain(`${TEAM}/`)).toBe(TEAM);
 	});
 
 	test("accepts a name of 63 characters", () => {
