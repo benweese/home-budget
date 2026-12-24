@@ -213,6 +213,7 @@ test("a closed year opened from the start reads as read-only", async () => {
 	expect(page.getByRole("button", { name: W.addPerson }).elements()).toHaveLength(0);
 	await section("shop");
 	expect(page.getByRole("checkbox").elements()).toHaveLength(0);
+	expect(page.getByRole("link", { name: W.fromReceipt }).elements()).toHaveLength(0);
 });
 
 test("a close that failed does not lend its request id to another year's close", async () => {
@@ -293,6 +294,9 @@ test("shop and wrap: the difference is in words, and a tick saves and keeps focu
 	const { root } = await open();
 	await ready();
 	await section("shop");
+	await expect
+		.element(page.getByRole("link", { name: W.fromReceipt }))
+		.toHaveAttribute("href", expect.stringContaining("/receipts"));
 	expect(giftNamed(root, "Crossbow kit")?.textContent).toContain("Under by $5.00");
 	const box = page.getByRole("checkbox", { name: "Wrapped Chess set for Pugsley" });
 	await expect.element(box).not.toBeChecked();

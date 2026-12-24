@@ -2200,3 +2200,4 @@ export * from "./christmas-entry.ts";
 export * from "./christmas-links.ts";
 export * from "./christmas-lists.ts";
 export * from "./christmas-tags.ts";
+export * from "./receipt-gifts.ts";

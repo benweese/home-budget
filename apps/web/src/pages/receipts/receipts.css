@@ -150,3 +150,10 @@
 .receipts-flag svg {
 	flex: none;
 }
+.receipts-marked {
+	margin: 0;
+	padding-inline-start: var(--hb-space-4);
+}
+.receipts-gifts-status p {
+	margin: 0;
+}

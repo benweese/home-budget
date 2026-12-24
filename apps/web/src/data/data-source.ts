@@ -111,6 +111,9 @@ import type {
 	PlannedSaveBody,
 	PlannedSaveResult,
 	ReceiptFile,
+	ReceiptGiftsBody,
+	ReceiptGiftsResult,
+	ReceiptGiftsSaveResult,
 	ReceiptReadBody,
 	ReceiptReadResult,
 	ReceiptRemoveBody,
@@ -724,6 +727,10 @@ export interface DataSource {
 	saveReceipt(body: ReceiptSaveBody): Promise<ReceiptSaveResult>;
 	/** Removes (archives) one receipt, `gone` when it isn't there. Same request-id rule. */
 	removeReceipt(id: string, body: ReceiptRemoveBody): Promise<ReceiptRemoveResult>;
+	/** The gifts one receipt's lines can be marked as, or why none can (MR-507). */
+	receiptGifts(id: string): Promise<ReceiptGiftsResult>;
+	/** Marks the picked gifts bought from the receipt, all or none: `stale` when something changed. Same request-id rule. */
+	markReceiptGifts(id: string, body: ReceiptGiftsBody): Promise<ReceiptGiftsSaveResult>;
 	/** The photo or PDF of one receipt. */
 	receiptFile(id: string): Promise<ReceiptFile>;
 	/** The household's free-form reminders (both roles, MR-471 to MR-474) and the household's day: the page, the sidebar's count. */

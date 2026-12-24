@@ -2,6 +2,7 @@ import {
 	RECEIPT_LINE_TEXT_MAX,
 	RECEIPT_NUMBER_MAX,
 	RECEIPT_STORE_MAX,
+	receiptCanMarkGifts,
 	receiptChargeOptions,
 	parseIsoDate,
 	receiptFormGapText,
@@ -11,6 +12,7 @@ import {
 	type ReceiptsPage as ReceiptsPageView,
 } from "@home-budget/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -22,6 +24,9 @@ import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource } from "../../data/data-source.ts";
+import { PATHS } from "../../paths.ts";
+import type { GiftsPanel } from "./receipt-gifts-controller.ts";
+import { ReceiptGiftsView } from "./ReceiptGifts.tsx";
 import {
 	createReceiptsController,
 	type FocusTarget,
@@ -41,6 +46,14 @@ export interface ReceiptsUi {
 	/** The receipt whose remove is on its way. */
 	readonly busyId: string | undefined;
 	readonly stale: boolean;
+	/** The panel marking gifts from one receipt, when open. */
+	readonly gifts: GiftsPanel | undefined;
+	readonly marking: boolean;
+	readonly onGifts: (id: string) => void;
+	readonly onGiftPick: (line: number, part: "giftId" | "price", value: string) => void;
+	readonly onGiftsMark: () => void;
+	readonly onGiftsRetry: () => void;
+	readonly onGiftsClose: () => void;
 	readonly onFile: (file: File) => void;
 	readonly onType: () => void;
 	readonly onCheck: (id: string) => void;
@@ -68,7 +81,15 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 function NoticeBanner({ notice }: { notice: Notice }) {
 	const tone = NOTICE_TONE[notice.kind];
 	if (tone === undefined) return <p class="receipts-working">{notice.title}</p>;
-	return <Banner tone={tone} title={notice.title} />;
+	return (
+		<Banner tone={tone} title={notice.title}>
+			{notice.christmas && (
+				<AppLink href={PATHS.christmas} class="receipts-download">
+					{W.christmasLink}
+				</AppLink>
+			)}
+		</Banner>
+	);
 }
 
 function Picture({ picture }: { picture: ReceiptForm["picture"] }) {
@@ -390,6 +411,20 @@ function ReceiptCard({ row, ui }: { row: ReceiptRowView; ui: ReceiptsUi }) {
 							{W.readAgain}
 						</Button>
 					)}
+					{receiptCanMarkGifts(row.receipt) && (
+						<span data-receipts-focus={`gifts:${row.id}`}>
+							<Button
+								variant="secondary"
+								busy={ui.adding}
+								label={`${W.gifts}: ${name}`}
+								onPress={() => {
+									ui.onGifts(row.id);
+								}}
+							>
+								{W.gifts}
+							</Button>
+						</span>
+					)}
 					<span data-receipts-focus={`remove:${row.id}`}>
 						<Button
 							variant="secondary"
@@ -521,10 +556,14 @@ export function ReceiptsView({
 	useLayoutEffect(() => {
 		if (focus.seq === 0) return;
 		const id = focus.id;
-		const fallbacks = /^(check|remove|keep):|^type$/.test(id) ? ["type", "status"] : [];
+		const fallbacks = /^(check|remove|keep|gifts):|^type$/.test(id) ? ["type", "status"] : [];
 		[id, ...fallbacks].some(focusOn);
 	}, [focus.id, focus.seq]);
-	const covering = ui.form !== undefined;
+	const covering = ui.form !== undefined || ui.gifts !== undefined;
+	const giftsFor =
+		view === undefined || ui.gifts === undefined
+			? undefined
+			: view.saved.find((r) => r.id === ui.gifts?.receiptId);
 	const empty = view !== undefined && view.toCheck.length === 0 && view.saved.length === 0;
 	return (
 		<div class="receipts-body" ref={root}>
@@ -542,7 +581,8 @@ export function ReceiptsView({
 							</Button>
 						</div>
 					)}
-					{covering && <ReceiptFormView ui={ui} charges={charges} today={today} />}
+					<ReceiptFormView ui={ui} charges={charges} today={today} />
+					<ReceiptGiftsView ui={ui} row={giftsFor} />
 					<div class="receipts-main" hidden={covering}>
 						<AddReceipt storage={storage} ui={ui} />
 						{empty ? (
@@ -584,6 +624,19 @@ export function ReceiptsBody({ ctrl }: { ctrl: ReceiptsController }) {
 				confirmingRemove: ctrl.confirmingRemove.value,
 				busyId: ctrl.busyId.value,
 				stale: ctrl.staleList.value,
+				gifts: ctrl.gifts.panel.value,
+				marking: ctrl.gifts.marking.value,
+				onGifts: (id) => {
+					void ctrl.openGifts(id);
+				},
+				onGiftPick: ctrl.gifts.change,
+				onGiftsMark: () => {
+					void ctrl.gifts.mark();
+				},
+				onGiftsRetry: () => {
+					void ctrl.gifts.retry();
+				},
+				onGiftsClose: ctrl.gifts.close,
 				onFile: (file) => {
 					void ctrl.addFile(file);
 				},
