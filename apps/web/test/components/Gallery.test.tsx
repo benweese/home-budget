@@ -3,7 +3,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { Gallery } from "../../src/Gallery.tsx";
 import { GALLERY_PARTS, galleryPartFrom } from "../../src/gallery-parts.ts";
-import { mount, visibleText } from "./render.tsx";
+import { mount, unmountAll, visibleText } from "./render.tsx";
 
 /** The name of a landmark made by `aria-labelledby`: the texts of the elements it points at, joined. */
 function nameOf(el: Element, doc: Document): string {
@@ -844,6 +844,8 @@ test("every gallery section is in exactly one part, and a part draws only its ow
 	const full = sectionIds(mount(<Gallery />));
 	expect(full.length).toBeGreaterThan(20);
 	const listed = Object.values(GALLERY_PARTS).flatMap((p) => p.sections);
+	// Taken down as soon as it is read: every query below would otherwise search this whole page too.
+	unmountAll();
 	// Exactly once each: none missing from every part, none in two parts, none that the gallery doesn't draw.
 	expect([...listed].sort()).toEqual([...full].sort());
 	for (const [name, part] of Object.entries(GALLERY_PARTS)) {
@@ -852,9 +854,10 @@ test("every gallery section is in exactly one part, and a part draws only its ow
 			.element(page.getByRole("heading", { level: 1, name: `Component gallery: ${part.title}` }))
 			.toBeVisible();
 		expect(sectionIds(root), name).toEqual(full.filter((id) => part.sections.some((s) => s === id)));
+		unmountAll();
 	}
-	// It draws the whole gallery and every part: about 12s alone, so it timed out at the default 15s on a busy machine.
-}, 60_000);
+	// It draws the whole gallery and every part, which with coverage on a busy CI runner has passed 60s.
+}, 120_000);
 
 test("a part is read from ?part=, and anything else is the whole gallery", () => {
 	expect(galleryPartFrom("?part=ledger")).toBe("ledger");
