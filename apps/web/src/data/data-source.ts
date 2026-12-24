@@ -140,6 +140,15 @@ import type {
 	DebtEditBody,
 	DebtPaidOffBody,
 	DebtPlanCreateBody,
+	RetirementAccountCreateBody,
+	RetirementAccountEditBody,
+	RetirementAccountRemoveBody,
+	RetirementAssumptionsBody,
+	RetirementBalanceBody,
+	RetirementEstimateBody,
+	RetirementProfileBody,
+	RetirementResponse,
+	RetirementWriteResult,
 	DebtPlanEditBody,
 	DebtPlanEndBody,
 	DebtPlanWriteResult,
@@ -997,6 +1006,24 @@ export interface DataSource {
 	addDebtPlan(body: DebtPlanCreateBody): Promise<DebtPlanWriteResult>;
 	editDebtPlan(id: string, body: DebtPlanEditBody): Promise<DebtPlanWriteResult>;
 	endDebtPlan(id: string, body: DebtPlanEndBody): Promise<DebtPlanWriteResult>;
+
+	/**
+	 * The Retirement page's data (MR-540 to MR-550): everyone reads; a member's answer has no last 4. `canEdit` says whether to show the
+	 * buttons. The page works its figures out from the snapshot itself. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	retirement(): Promise<RetirementResponse>;
+	/**
+	 * The page's writes, all the admin's (a member's rejects 403). Each answers `saved`, `refused` (core's words per field), `stale` or
+	 * `gone` (none of them an error). Hand in the `requestId` of the press so a retry writes once; the same id for something else
+	 * rejects with a 409.
+	 */
+	saveRetirementProfile(personId: string, body: RetirementProfileBody): Promise<RetirementWriteResult>;
+	addRetirementAccount(body: RetirementAccountCreateBody): Promise<RetirementWriteResult>;
+	editRetirementAccount(id: string, body: RetirementAccountEditBody): Promise<RetirementWriteResult>;
+	removeRetirementAccount(id: string, body: RetirementAccountRemoveBody): Promise<RetirementWriteResult>;
+	saveRetirementBalance(id: string, body: RetirementBalanceBody): Promise<RetirementWriteResult>;
+	saveRetirementEstimate(body: RetirementEstimateBody): Promise<RetirementWriteResult>;
+	saveRetirementAssumptions(body: RetirementAssumptionsBody): Promise<RetirementWriteResult>;
 	/**
 	 * Everything the Taxes page reads (both roles, the household's one set of tax years): the snapshot core's `taxesPage` ran on, the
 	 * page for the viewer's role (`page.canEdit` says whether the buttons show), and by form id and for the year what to send back as

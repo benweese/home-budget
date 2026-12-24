@@ -1,0 +1,177 @@
+/* The Retirement page (both people read it, the admin changes it): the household's total, then each person with their slider, figures and
+   accounts, then the assumptions. One column in reading order on a phone; from 40rem the accounts sit two across. Every figure is a range
+   in words; colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
+
+.retirement {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.retirement > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.retirement-body,
+.retirement-main,
+.retirement-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.retirement-body {
+	width: 100%;
+	max-width: 56rem;
+}
+.retirement-section {
+	gap: var(--hb-space-3);
+}
+.retirement-main[hidden] {
+	display: none;
+}
+.retirement-body > *,
+.retirement-main > *,
+.retirement-section > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.retirement-muted {
+	color: var(--hb-color-text-muted);
+	margin: 0;
+}
+
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.retirement-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.retirement-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.retirement-stale {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+
+.retirement-household,
+.retirement-figures,
+.retirement-assumptions,
+.retirement-empty,
+.retirement-account {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.retirement-household > *,
+.retirement-figures > *,
+.retirement-assumptions > *,
+.retirement-empty > *,
+.retirement-account > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+	overflow-wrap: anywhere;
+}
+.retirement-assumptions ul {
+	padding-inline-start: 1.25rem;
+}
+.retirement-headline {
+	font-size: var(--hb-text-lg);
+	font-weight: 600;
+}
+.retirement-name {
+	overflow-wrap: anywhere;
+}
+.retirement-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+/* A warning is a sentence in the chip's outline, so it wraps instead of pushing the page wide. */
+.retirement-warning .hb-chip {
+	white-space: normal;
+}
+
+.retirement-slider {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+}
+.retirement-slider > * {
+	margin: 0;
+	min-width: 0;
+}
+.retirement-slider input[type="range"] {
+	width: 100%;
+	min-height: 2.75rem;
+	accent-color: var(--hb-color-focus);
+}
+.retirement-slider input[type="range"]:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.retirement-when {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.retirement-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.retirement-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+	}
+}
+.retirement-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.retirement-actions > span {
+	max-width: 100%;
+}
+.retirement-confirm {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.retirement-confirm > * {
+	margin: 0;
+}
+
+.retirement-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	max-width: 40rem;
+}
+.retirement-form > *,
+.retirement-fields > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.retirement-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}

@@ -26,6 +26,7 @@ import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
 import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
 import { DebtsPage } from "./pages/debts/DebtsPage.tsx";
+import { RetirementPage } from "./pages/retirement/RetirementPage.tsx";
 import { TaxesPage } from "./pages/taxes/TaxesPage.tsx";
 import { DesktopOnly } from "./components/DesktopOnly.tsx";
 import { ChristmasPage } from "./pages/christmas/ChristmasPage.tsx";
@@ -371,6 +372,23 @@ export function PlansRoute({ load = getDataSource }: { load?: () => Promise<Data
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Savings plans</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/** Retirement: both people can read it (the page answers the role in `canEdit`); only the admin's sidebar links it. */
+export function RetirementRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <RetirementPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Retirement</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -925,6 +943,16 @@ export const routes: readonly Route[] = [
 		home: "account",
 		about: "The bank connection, and the household's numbers and rules.",
 		render: () => <SettingsRoute />,
+	},
+	{
+		// The admin's row only (the page is read-only for a Member who opens its address): the sidebar's list is the same for both people.
+		path: PATHS.retirement,
+		title: "Retirement",
+		nav: "Retirement",
+		audience: "admin",
+		home: "account",
+		about: "What savings and Social Security may make a month in retirement, as ranges.",
+		render: () => <RetirementRoute />,
 	},
 	{
 		path: PATHS.yearReview,

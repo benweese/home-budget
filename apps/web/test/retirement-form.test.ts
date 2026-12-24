@@ -1,0 +1,215 @@
+import { parseIsoDate, RETIREMENT_DEFAULT_ASSUMPTIONS } from "@home-budget/core";
+import { describe, expect, it } from "vitest";
+import {
+	accountFormOf,
+	assumptionsFormOf,
+	estimateFormOf,
+	profileFormOf,
+	readAccount,
+	readAssumptions,
+	readBalance,
+	readEstimate,
+	readProfile,
+	type AccountForm,
+	type AssumptionsForm,
+} from "../src/pages/retirement/retirement-form.ts";
+
+const today = parseIsoDate("2026-12-03");
+
+const account = (over: Partial<AccountForm> = {}): AccountForm => ({
+	name: "Sample 401(k)",
+	kind: "workplace",
+	own: "900",
+	employer: "300.50",
+	last4: " 0042 ",
+	balance: "",
+	asOf: "2026-12-03",
+	...over,
+});
+
+const assumptions = (over: Partial<AssumptionsForm> = {}): AssumptionsForm => ({
+	growth: "5",
+	spread: "2.5",
+	withdrawal: "4%",
+	ssLow: " 78 % ",
+	...over,
+});
+
+describe("the birth month form", () => {
+	it("joins the month and the year, or clears both", () => {
+		expect(readProfile({ month: "04", year: "1978" }, 65, today)).toEqual({
+			ok: true,
+			value: { birthMonth: "1978-04", targetAge: 65 },
+		});
+		expect(readProfile({ month: "", year: "" }, 63, today)).toEqual({
+			ok: true,
+			value: { birthMonth: null, targetAge: 63 },
+		});
+	});
+
+	it("asks for both halves", () => {
+		for (const half of [
+			{ month: "04", year: "" },
+			{ month: "", year: "1978" },
+		]) {
+			expect(readProfile(half, 65, today)).toEqual({
+				ok: false,
+				first: "birthMonth",
+				errors: { birthMonth: "Choose both the month and the year, or neither." },
+			});
+		}
+	});
+
+	it("starts from what is saved", () => {
+		expect(profileFormOf("1978-04")).toEqual({ month: "04", year: "1978" });
+		expect(profileFormOf(undefined)).toEqual({ month: "", year: "" });
+	});
+});
+
+describe("the account form", () => {
+	it("reads the amounts into cents and trims the last four", () => {
+		expect(readAccount(account(), today)).toEqual({
+			ok: true,
+			value: {
+				account: {
+					name: "Sample 401(k)",
+					kind: "workplace",
+					ownMonthlyCents: 90_000,
+					employerMonthlyCents: 30_050,
+					last4: "0042",
+				},
+			},
+		});
+	});
+
+	it("reads blank contributions as none, and a first balance with its day", () => {
+		const read = readAccount(account({ own: "", employer: " ", balance: "1,000.25" }), today);
+		expect(read).toMatchObject({
+			ok: true,
+			value: {
+				account: { ownMonthlyCents: 0, employerMonthlyCents: 0 },
+				balance: { cents: 100_025, asOf: "2026-12-03" },
+			},
+		});
+	});
+
+	it("ignores employer money on an IRA, whatever is left in the box", () => {
+		const read = readAccount(account({ kind: "ira", employer: "lots" }), today);
+		expect(read).toMatchObject({ ok: true, value: { account: { employerMonthlyCents: 0 } } });
+	});
+
+	it("names every mistake, with the first field in the form's order", () => {
+		const read = readAccount(account({ name: " ", own: "lots", last4: "12", balance: "?", asOf: "" }), today);
+		expect(read.ok).toBe(false);
+		if (read.ok) return;
+		expect(read.first).toBe("name");
+		expect(Object.keys(read.errors).sort()).toEqual(["asOf", "balance", "last4", "name", "own"]);
+	});
+
+	it("a balance dated ahead of today is refused on its day", () => {
+		const read = readAccount(account({ balance: "5", asOf: "2026-12-04" }), today);
+		expect(read).toMatchObject({ ok: false, first: "asOf" });
+	});
+
+	it("shows a saved account as typed text, zero contributions blank", () => {
+		expect(
+			accountFormOf(
+				{
+					id: "a",
+					personId: "gomez",
+					name: "Example IRA",
+					kind: "ira",
+					ownMonthlyCents: 50_000,
+					employerMonthlyCents: 0,
+					linked: false,
+				},
+				today,
+			),
+		).toEqual({
+			name: "Example IRA",
+			kind: "ira",
+			own: "500.00",
+			employer: "",
+			last4: "",
+			balance: "",
+			asOf: "2026-12-03",
+		});
+		expect(accountFormOf(undefined, today)).toMatchObject({ name: "", kind: "workplace", own: "" });
+	});
+});
+
+describe("the balance form", () => {
+	it("reads an amount and its day", () => {
+		expect(readBalance({ balance: "$128,000", asOf: "2026-12-01" }, today)).toEqual({
+			ok: true,
+			value: { cents: 12_800_000, asOf: "2026-12-01" },
+		});
+	});
+
+	it("a blank amount is a mistake, not a zero", () => {
+		expect(readBalance({ balance: "", asOf: "2026-12-01" }, today)).toMatchObject({
+			ok: false,
+			first: "balance",
+		});
+	});
+});
+
+describe("the estimate form", () => {
+	it("reads the three figures", () => {
+		expect(readEstimate({ at62: "1900", at67: "2,700", at70: "3350.00" })).toEqual({
+			ok: true,
+			value: { at62Cents: 190_000, at67Cents: 270_000, at70Cents: 335_000 },
+		});
+	});
+
+	it("says what can't be read before comparing the figures", () => {
+		const read = readEstimate({ at62: "lots", at67: "1", at70: "" });
+		expect(read).toMatchObject({ ok: false, first: "at62" });
+		if (!read.ok) expect(Object.keys(read.errors).sort()).toEqual(["at62", "at70"]);
+	});
+
+	it("wants them rising", () => {
+		expect(readEstimate({ at62: "2000", at67: "1900", at70: "2500" })).toMatchObject({
+			ok: false,
+			first: "at67",
+		});
+	});
+
+	it("is blank unless the figures were entered this year", () => {
+		const figures = { at62Cents: 190_000, at67Cents: 270_000, at70Cents: 335_000 };
+		expect(estimateFormOf({ ...figures, enteredYear: 2026 }, 2026)).toEqual({
+			at62: "1900.00",
+			at67: "2700.00",
+			at70: "3350.00",
+		});
+		const blank = { at62: "", at67: "", at70: "" };
+		expect(estimateFormOf({ ...figures, enteredYear: 2025 }, 2026)).toEqual(blank);
+		expect(estimateFormOf(undefined, 2026)).toEqual(blank);
+	});
+});
+
+describe("the assumptions form", () => {
+	it("reads percents into basis points", () => {
+		expect(readAssumptions(assumptions())).toEqual({
+			ok: true,
+			value: { growthBp: 500, spreadBp: 250, withdrawalBp: 400, ssLowPercent: 78 },
+		});
+	});
+
+	it("refuses words and figures out of bounds, field by field", () => {
+		const read = readAssumptions(assumptions({ growth: "lots", withdrawal: "0", ssLow: "7.5" }));
+		expect(read).toMatchObject({ ok: false, first: "growth" });
+		if (!read.ok) expect(Object.keys(read.errors).sort()).toEqual(["growth", "ssLow", "withdrawal"]);
+		expect(readAssumptions(assumptions({ ssLow: "101" }))).toMatchObject({ ok: false, first: "ssLow" });
+		expect(readAssumptions(assumptions({ spread: "" }))).toMatchObject({ ok: false, first: "spread" });
+	});
+
+	it("shows the saved figures as percents", () => {
+		expect(assumptionsFormOf(RETIREMENT_DEFAULT_ASSUMPTIONS)).toEqual({
+			growth: "5",
+			spread: "2",
+			withdrawal: "4",
+			ssLow: "78",
+		});
+	});
+});

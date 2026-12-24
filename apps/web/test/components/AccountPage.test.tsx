@@ -176,13 +176,14 @@ const rowsOf = (list: Element | null | undefined) =>
 		row.querySelector(".acct-link-about")?.textContent,
 	]);
 
-test("the admin's page lists Manage (the seven editors) then Settings and help (Settings, Year in review, Monthly recap, Spending breakdown, Report a problem, Help and emergency), each row a name and one plain line", async () => {
+test("the admin's page lists Manage (the seven editors) then Settings and help (Settings, Retirement, Year in review, Monthly recap, Spending breakdown, Report a problem, Help and emergency), each row a name and one plain line", async () => {
 	const root = mount(<AccountPage facts={real} links={accountLinks(routes, "admin")} />);
 	const sections = [...root.querySelectorAll(".acct-links")];
 	expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Manage", "Settings and help"]);
 	expect(rowsOf(sections[0])).toEqual(ADMIN_ROWS);
 	expect(rowsOf(sections[1]).map((row) => row[0])).toEqual([
 		"Settings",
+		"Retirement",
 		"Year in review",
 		"Monthly recap",
 		"Spending breakdown",

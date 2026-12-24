@@ -173,6 +173,7 @@ import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockDebts, type MockDebts } from "./mock-debts.ts";
+import { createMockRetirement } from "./mock-retirement.ts";
 import { createMockTaxes, type MockTaxes } from "./mock-taxes.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
 import { createMockChristmas } from "./mock-christmas.ts";
@@ -846,6 +847,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		fail: () => (broken ? unreachable() : undefined),
 	});
 
+	const retirementMock = createMockRetirement({
+		role,
+		start: options.retirement,
+		clock,
+		timeZone: reconcileStart.timeZone,
+		days,
+		fail: () => (broken ? unreachable() : undefined),
+	});
+
 	// The tag pickers also offer the sale events that are on or coming (MR-443), unless the list already has the word.
 	const debtsMock = createMockDebts({
 		role,
@@ -1505,6 +1515,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		}),
 		...debtsMock,
 		...taxesMock,
+		...retirementMock,
 		...createMockMovements(role, options.movements, () => (broken ? unreachable() : undefined)),
 		...createMockBorrow(
 			role,

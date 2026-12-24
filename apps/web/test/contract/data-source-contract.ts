@@ -50,6 +50,7 @@ import type {
 import {
 	dashboardSnapshotSchema,
 	debtsResponseSchema,
+	retirementResponseSchema,
 	taxesResponseSchema,
 	FLAG_UNKNOWN_WORDS,
 	flagMarkAnswerSchema,
@@ -2743,6 +2744,137 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(Number.isInteger(planning.headroom.paycheckCents)).toBe(true);
 				expect(planning.headroom.paycheckCents).toBeGreaterThanOrEqual(0);
 				expect(planning.paydays.length).toBeGreaterThan(3);
+			});
+		});
+
+		describe("the Retirement page: everyone reads the household's figures, only the admin writes (MR-550)", () => {
+			const account = {
+				name: "Contract IRA",
+				kind: "ira" as const,
+				ownMonthlyCents: 5_000,
+				employerMonthlyCents: 0,
+				last4: "4321",
+			};
+
+			it("both people read the same accounts, and only the admin can edit or see a last 4", async () => {
+				const admin = retirementResponseSchema.parse(await (await world.open("gomez")).retirement());
+				const member = retirementResponseSchema.parse(await (await world.open("morticia")).retirement());
+				expect(admin.canEdit).toBe(true);
+				expect(member.canEdit).toBe(false);
+				expect(member.snapshot.accounts.map((a) => a.id)).toEqual(admin.snapshot.accounts.map((a) => a.id));
+				expect(admin.snapshot.accounts.some((a) => a.last4 !== undefined)).toBe(true);
+				expect(member.snapshot.accounts.every((a) => a.last4 === undefined)).toBe(true);
+				expect(admin.snapshot.people.map((p) => p.id).sort()).toEqual(["gomez", "morticia"]);
+			});
+
+			it("adds an account once however often the press is sent, then changes, balances and removes it", async () => {
+				const source = await world.open("gomez");
+				const press = requestId();
+				const body = {
+					requestId: press,
+					personId: "morticia",
+					account,
+					balance: { cents: 250_000, asOf: parseIsoDate("2026-12-01") },
+				};
+				expect((await source.addRetirementAccount(body)).result).toBe("saved");
+				expect((await source.addRetirementAccount(body)).result).toBe("saved");
+				await expect(
+					// The fingerprint covers ids, kinds and days, never a name or a figure (the audit line is content-free).
+					source.addRetirementAccount({ ...body, account: { ...account, kind: "workplace" } }),
+				).rejects.toBeInstanceOf(DataSourceError);
+				const read = await source.retirement();
+				const mine = read.snapshot.accounts.filter((a) => a.name === "Contract IRA");
+				expect(mine).toHaveLength(1);
+				const id = mine[0]?.id ?? "";
+				const basis = read.meta.accounts[id] ?? "";
+				expect(
+					(await source.editRetirementAccount(id, { requestId: requestId(), basis: "old", account })).result,
+				).toBe("stale");
+				expect(
+					(
+						await source.saveRetirementBalance(id, {
+							requestId: requestId(),
+							cents: 300_000,
+							asOf: parseIsoDate("2026-12-03"),
+						})
+					).result,
+				).toBe("saved");
+				const after = await source.retirement();
+				expect(after.snapshot.accounts.find((a) => a.id === id)?.balance).toEqual({
+					asOf: "2026-12-03",
+					cents: 300_000,
+					source: "manual",
+				});
+				expect((await source.removeRetirementAccount(id, { requestId: requestId(), basis })).result).toBe(
+					"saved",
+				);
+				expect((await source.retirement()).snapshot.accounts.some((a) => a.id === id)).toBe(false);
+			});
+
+			it("refuses bad figures with a field, and a member's write altogether", async () => {
+				const admin = await world.open("gomez");
+				const estimate = {
+					requestId: requestId(),
+					personId: "morticia",
+					basis: (await admin.retirement()).meta.estimates["morticia"] ?? "",
+					at62Cents: 200_000,
+					at67Cents: 100_000,
+					at70Cents: 300_000,
+				};
+				expect(await admin.saveRetirementEstimate(estimate)).toMatchObject({
+					result: "refused",
+					first: "at67",
+				});
+				const member = await world.open("morticia");
+				await expect(
+					member.addRetirementAccount({ requestId: requestId(), personId: "morticia", account }),
+				).rejects.toMatchObject({ status: 403 });
+			});
+
+			it("saves a birth month, an estimate and the assumptions from a current page", async () => {
+				const source = await world.open("gomez");
+				const read = await source.retirement();
+				expect(
+					(
+						await source.saveRetirementProfile("morticia", {
+							requestId: requestId(),
+							basis: read.meta.people["morticia"] ?? "",
+							birthMonth: "1981-11",
+							targetAge: 66,
+						})
+					).result,
+				).toBe("saved");
+				expect(
+					(
+						await source.saveRetirementEstimate({
+							requestId: requestId(),
+							personId: "morticia",
+							basis: read.meta.estimates["morticia"] ?? "",
+							at62Cents: 1,
+							at67Cents: 2,
+							at70Cents: 3,
+						})
+					).result,
+				).toBe("saved");
+				expect(
+					(
+						await source.saveRetirementAssumptions({
+							requestId: requestId(),
+							basis: read.meta.assumptions,
+							growthBp: 450,
+							spreadBp: 150,
+							withdrawalBp: 400,
+							ssLowPercent: 78,
+						})
+					).result,
+				).toBe("saved");
+				const after = await source.retirement();
+				expect(after.snapshot.people.find((p) => p.id === "morticia")).toMatchObject({
+					birthMonth: "1981-11",
+					targetAge: 66,
+				});
+				expect(after.snapshot.estimates.find((e) => e.personId === "morticia")?.at70Cents).toBe(3);
+				expect(after.snapshot.assumptions.growthBp).toBe(450);
 			});
 		});
 
