@@ -107,6 +107,8 @@ describe("adding and changing a buyer", () => {
 	});
 
 	test("a change keeps its own name and tag, and writes nothing when nothing changed", () => {
+		const santa = buyers.find((b) => b.id === "santa");
+		if (santa === undefined) throw new Error("no Santa");
 		const basis = christmasBuyerBasis(fester);
 		expect(save("Uncle Fester", "festerfund", { id: fester.id, basis })).toMatchObject({
 			ok: true,
@@ -125,7 +127,7 @@ describe("adding and changing a buyer", () => {
 		expect(
 			save("Santa Claus", null, {
 				id: "santa",
-				basis: christmasBuyerBasis(buyers[0] as (typeof buyers)[number]),
+				basis: christmasBuyerBasis(santa),
 			}),
 		).toMatchObject({
 			ok: true,
