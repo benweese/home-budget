@@ -16,7 +16,6 @@ import {
 	settingsSnapshotOf,
 	settingSpec,
 	type SettingsSnapshot,
-	type TagWord,
 } from "@home-budget/core";
 import type {
 	SettingEditBody,
@@ -41,7 +40,7 @@ export interface MockSettings {
 	turnOffSetting(key: string, body: SettingOffBody): Promise<SettingSaveResult>;
 	editSetting(key: string, day: string, body: SettingEditBody): Promise<SettingEditResult>;
 	removeSetting(key: string, day: string, body: SettingRemoveBody): Promise<SettingRemoveResult>;
-	/** The rows as stored (the admin's number whole), for tests to look at and for the Christmas mock. */
+	/** The rows as stored (the admin's number whole), for tests to look at. */
 	storedSettings(): readonly SettingRowRecord[];
 }
 
@@ -55,13 +54,8 @@ export function createMockSettings(
 	/** The household's today, on the mock's clock. */
 	today: () => ReturnType<typeof parseIsoDate>,
 	timeZone: string,
-	/** Rows the scenario starts with besides its own, and the words notes already give a meaning. */
-	extra: {
-		readonly rows?: readonly SettingRowRecord[];
-		readonly tagWords?: () => readonly TagWord[];
-	} = {},
 ): MockSettings {
-	let rows: readonly SettingRowRecord[] = [...settingRows(start ?? "list"), ...(extra.rows ?? [])];
+	let rows: readonly SettingRowRecord[] = settingRows(start ?? "list");
 	/** Answers by request id, kept only for a press that wrote (a refusal can be pressed again with the same id). */
 	const seen = new Map<string, SettingSaveResult>();
 	const seenEdits = new Map<string, SettingEditResult>();
@@ -69,13 +63,7 @@ export function createMockSettings(
 	const guard = (): Promise<never> | undefined =>
 		role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
 	const read = (): SettingsSnapshot =>
-		settingsSnapshotOf({
-			today: today(),
-			timeZone,
-			people: settingPersonChoices(),
-			rows,
-			...(extra.tagWords === undefined ? {} : { tagWords: extra.tagWords() }),
-		});
+		settingsSnapshotOf({ today: today(), timeZone, people: settingPersonChoices(), rows });
 
 	return {
 		settingsSnapshot: () => guard() ?? Promise.resolve(read()),

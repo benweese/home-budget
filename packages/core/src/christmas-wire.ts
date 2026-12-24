@@ -6,7 +6,6 @@
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "./dates.ts";
 import {
-	CHRISTMAS_BUYERS,
 	CHRISTMAS_FIELD_ORDER,
 	CHRISTMAS_ITEM_MAX,
 	CHRISTMAS_NOTE_MAX,
@@ -21,6 +20,11 @@ import {
 	CHRISTMAS_STORE_MAX,
 	type ChristmasSaveRequest,
 } from "./christmas.ts";
+import {
+	CHRISTMAS_BUYER_NAME_MAX,
+	type ChristmasBuyerField,
+	type ChristmasBuyerInfo,
+} from "./christmas-buyers.ts";
 import {
 	CHRISTMAS_DELIVERIES,
 	CHRISTMAS_LISTS,
@@ -45,7 +49,8 @@ z.config({ jitless: true });
 const isoDay = z.custom<IsoDate>((value) => typeof value === "string" && isIsoDate(value), {
 	error: "Not a real day.",
 });
-const buyerSchema = z.enum(CHRISTMAS_BUYERS);
+// Buyers are a list the admin keeps: an id, checked against the list by core.
+const buyerSchema = z.string().min(1).max(64);
 const yearSchema = z.number().int().min(CHRISTMAS_FIRST_YEAR).max(CHRISTMAS_LAST_YEAR);
 // The same bound as MAX_REQUEST_CENTS in wire.ts (which re-exports this file, so it can't be imported back).
 const cents = z.number().int().min(0).max(1_000_000_000);
@@ -134,6 +139,16 @@ const planSchema: z.ZodType<ChristmasPlanItem> = z.object({
 	done: z.boolean(),
 });
 
+const buyerInfoSchema: z.ZodType<ChristmasBuyerInfo> = z.object({
+	id: z.string().min(1).max(64),
+	name: z
+		.string()
+		.min(1)
+		.max(CHRISTMAS_BUYER_NAME_MAX * 2),
+	tag: z.exactOptional(z.string().min(1).max(60)),
+	archived: z.boolean(),
+});
+
 /** What the page reads for one season. */
 export const christmasDataSchema: z.ZodType<ChristmasData> = z.object({
 	today: isoDay,
@@ -144,10 +159,10 @@ export const christmasDataSchema: z.ZodType<ChristmasData> = z.object({
 	people: z.array(personSchema).max(1_000),
 	cards: z.array(cardSchema).max(1_000),
 	plans: z.array(planSchema).max(1_000),
-	budgets: z.array(budgetSchema).max(4),
+	budgets: z.array(budgetSchema).max(100),
 	funds: z.array(fundSchema).max(200),
-	fundBuyerName: z.exactOptional(z.string().min(1).max(60)),
-	tagged: z.exactOptional(z.partialRecord(buyerSchema, z.number().int().min(0))),
+	buyers: z.array(buyerInfoSchema).max(100),
+	tagged: z.exactOptional(z.record(z.string(), z.number().int().min(0))),
 	viewerRole: z.enum(["admin", "member"]),
 });
 
@@ -355,4 +370,75 @@ export type ChristmasEntryRemoveResult =
 export const christmasEntryRemoveResultSchema: z.ZodType<ChristmasEntryRemoveResult> = z.union([
 	z.object({ kind: z.literal("removed") }),
 	z.object({ kind: z.enum(["stale", "gone", "closed", "refused"]), message: z.string() }),
+]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// The buyer list (MR-560 to MR-562), the admin's to change
+
+const buyerFieldSchema = z.enum(["name", "tag"]);
+
+export interface ChristmasBuyerBody {
+	readonly requestId: string;
+	readonly id?: string;
+	readonly basis?: string;
+	readonly name: string;
+	readonly tag: string | null;
+}
+
+export const christmasBuyerBodySchema: z.ZodType<ChristmasBuyerBody> = z.strictObject({
+	requestId: z.string().min(1).max(50),
+	id: z.exactOptional(idSchema),
+	basis: z.exactOptional(basisSchema),
+	name: typed,
+	tag: orNone,
+});
+
+export type ChristmasBuyerResult =
+	| {
+			readonly kind: "saved";
+			readonly id: string;
+			readonly change: "created" | "edited" | "same";
+			readonly warnings: readonly string[];
+	  }
+	| {
+			readonly kind: "refused";
+			readonly errors: Readonly<Partial<Record<ChristmasBuyerField, string>>>;
+			readonly first: ChristmasBuyerField;
+	  }
+	| { readonly kind: "stale" | "gone" | "full"; readonly message: string };
+
+export const christmasBuyerResultSchema: z.ZodType<ChristmasBuyerResult> = z.union([
+	z.object({
+		kind: z.literal("saved"),
+		id: z.string(),
+		change: z.enum(["created", "edited", "same"]),
+		warnings: z.array(z.string()),
+	}),
+	z.object({
+		kind: z.literal("refused"),
+		errors: z.partialRecord(buyerFieldSchema, z.string()),
+		first: buyerFieldSchema,
+	}),
+	z.object({ kind: z.enum(["stale", "gone", "full"]), message: z.string() }),
+]);
+
+export interface ChristmasBuyerArchiveBody {
+	readonly requestId: string;
+	readonly basis: string;
+	/** True removes the buyer; false restores it. */
+	readonly archived: boolean;
+}
+
+export const christmasBuyerArchiveBodySchema: z.ZodType<ChristmasBuyerArchiveBody> = z.strictObject({
+	requestId: z.string().min(1).max(50),
+	basis: basisSchema,
+	archived: z.boolean(),
+});
+
+export type ChristmasBuyerArchiveResult =
+	{ readonly kind: "saved" } | { readonly kind: "stale" | "gone"; readonly message: string };
+
+export const christmasBuyerArchiveResultSchema: z.ZodType<ChristmasBuyerArchiveResult> = z.union([
+	z.object({ kind: z.literal("saved") }),
+	z.object({ kind: z.enum(["stale", "gone"]), message: z.string() }),
 ]);

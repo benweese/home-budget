@@ -12,12 +12,38 @@ export const CHRISTMAS_WORDS = {
 		shop: "Shop and wrap",
 		cards: "Cards",
 		plans: "Plans",
+		buyers: "Buyers",
 	},
 	entries: {
 		card: { add: "Add a card", edit: "Change this card", ask: "Remove this card?" },
 		plan: { add: "Add a plan", edit: "Change this plan", ask: "Remove this plan?" },
 	},
 	removeEntryWords: "It leaves the list. The change is kept in the history.",
+	buyersHeading: "Who buys",
+	buyersIntro:
+		"The people or groups who buy gifts. Give one a Ledger tag and spending tagged with it counts for them.",
+	buyersIntroMember: "The people or groups who buy gifts. An Admin changes this list.",
+	buyersEmpty: "No buyers yet.",
+	addBuyer: "Add a buyer",
+	editBuyer: "Change this buyer",
+	buyerName: "Name",
+	buyerNameHint: "A person or a group, like Uncle Fester.",
+	buyerTag: "Ledger tag",
+	buyerTagHint: "Optional. Lowercase letters and hyphens, without the #.",
+	noTag: "No Ledger tag",
+	tagIs: (tag: string) => `Ledger tag: #${tag}`,
+	removeBuyerAsk: "Remove this buyer?",
+	removeBuyerWords: "Their gifts, budgets and tagged spending stay, under their name. You can restore them.",
+	removedBuyersHeading: "Removed buyers",
+	removedBuyersNote: "Not offered for new gifts, cards or budgets.",
+	removedBuyer: "Removed from the buyer list.",
+	removedOption: (name: string) => `${name} (removed)`,
+	restore: "Restore",
+	buyerSaved: "Buyer saved.",
+	buyerAdded: "Buyer added.",
+	buyerRemoved: "Buyer removed.",
+	buyerRestored: "Buyer restored.",
+	problemSaveBuyer: "Couldn't save the buyer.",
 	cardsHeading: "Christmas cards",
 	cardsIntro: "The same list every year. Sent is for the Christmas that is next.",
 	cardName: "Who gets the card?",
@@ -170,3 +196,19 @@ export const CHRISTMAS_WORDS = {
 	problemClose: "Couldn't close the year.",
 	retryNote: "Press the button again to retry.",
 } as const;
+
+/** The buyers a picker offers: the ones on the list, and the removed one an item already has, which it may keep. */
+export function buyerChoices(
+	view: {
+		readonly buyerOptions: readonly { readonly value: string; readonly label: string }[];
+		readonly buyers: readonly { readonly id: string; readonly name: string }[];
+	},
+	current: string,
+): { value: string; label: string }[] {
+	const options = [...view.buyerOptions];
+	const kept = view.buyers.find((b) => b.id === current);
+	if (kept !== undefined && !options.some((o) => o.value === current)) {
+		options.push({ value: kept.id, label: CHRISTMAS_WORDS.removedOption(kept.name) });
+	}
+	return options;
+}

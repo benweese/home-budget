@@ -38,14 +38,14 @@ describe("reading", () => {
 		const source = admin();
 		const snapshot = await source.settingsSnapshot();
 		expect(settingsSnapshotSchema.safeParse(snapshot).success).toBe(true);
-		expect(snapshot).toMatchObject(settingsSnapshot("list"));
+		expect(snapshot).toEqual(settingsSnapshot("list"));
 		expect(await source.settingsSnapshot()).toEqual(snapshot);
 	});
 
 	it.each(["list", "bare", "scheduled", "off"] as const)("?settings=%s starts those rows", async (name) => {
 		const options = mockOptionsFromSearch(`?settings=${name}`, true);
 		expect(options.settings).toBe(name);
-		expect(await createMockDataSource({ as: "admin", ...options }).settingsSnapshot()).toMatchObject(
+		expect(await createMockDataSource({ as: "admin", ...options }).settingsSnapshot()).toEqual(
 			settingsSnapshot(name),
 		);
 	});

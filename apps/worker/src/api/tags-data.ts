@@ -9,7 +9,6 @@
  */
 
 import {
-	christmasTagsUsed,
 	textWithLineNote,
 	tagKey,
 	HOUSEHOLD,
@@ -80,7 +79,7 @@ export function tagsSnapshotOf(
 		privacy.entryNote(e.id, textWithLineNote(e.note, privacy.entryHidden(e.id) ? undefined : e.userNote)),
 	);
 	// A Christmas buyer's tag is used on purpose, so it is no typo to offer the list.
-	const buyers = new Set(christmasTagsUsed(household.settingRows).map(tagKey));
+	const buyers = new Set(household.christmasTags.map(tagKey));
 	const unlisted = unlistedNoteTags(notes, tags, words).filter((u) => !buyers.has(tagKey(u.name)));
 	return { tags, words, unlisted: unlisted.slice(0, UNLISTED_MAX) };
 }

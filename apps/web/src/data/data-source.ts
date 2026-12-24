@@ -99,6 +99,10 @@ import type {
 	ChristmasCloseBody,
 	ChristmasCloseResult,
 	ChristmasEntryBody,
+	ChristmasBuyerArchiveBody,
+	ChristmasBuyerArchiveResult,
+	ChristmasBuyerBody,
+	ChristmasBuyerResult,
 	ChristmasEntryRemoveBody,
 	ChristmasEntryRemoveResult,
 	ChristmasEntryResult,
@@ -714,6 +718,13 @@ export interface DataSource {
 	saveChristmasEntry(body: ChristmasEntryBody): Promise<ChristmasEntryResult>;
 	/** Removes (archives) an entry of one of those lists. */
 	removeChristmasEntry(id: string, body: ChristmasEntryRemoveBody): Promise<ChristmasEntryRemoveResult>;
+	/**
+	 * Adds a Christmas buyer or changes its name or tag (MR-560; admin only, a Member's call rejects with status 403). A refusal, a
+	 * stale page or a full list is an answer; one request id per press.
+	 */
+	saveChristmasBuyer(body: ChristmasBuyerBody): Promise<ChristmasBuyerResult>;
+	/** Removes or restores a buyer (MR-561; admin only). Nothing recorded under it changes. */
+	setChristmasBuyerRemoved(id: string, body: ChristmasBuyerArchiveBody): Promise<ChristmasBuyerArchiveResult>;
 	/** The receipts this person may see and the charges one can be attached to (both roles, MR-502 to MR-506). */
 	receipts(): Promise<ReceiptsData>;
 	/** Sends a photo or PDF: kept, then waiting to be read and checked. A repeat of one request id adds it once. */

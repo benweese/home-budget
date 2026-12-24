@@ -17,7 +17,6 @@ import {
 	ledgerAddCheck,
 	ledgerEditCheck,
 	ledgerEntryState,
-	christmasTagsUsed,
 	type TagWord,
 	ledgerPrivateCheck,
 	LEDGER_UNDO_GONE,
@@ -123,7 +122,6 @@ import {
 	unlockedNow,
 	unlockedSnapshot,
 	withDashboardFacts,
-	christmasSettingRows,
 } from "@home-budget/mocks";
 import { searchLedger, type LedgerFindQuery, type LedgerSearchQuery } from "@home-budget/core";
 import {
@@ -513,35 +511,23 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		fail: () => (broken ? unreachable() : undefined),
 	});
 
-	const settingsMock = createMockSettings(
-		role,
-		options.settings,
-		() => (broken ? unreachable() : undefined),
-		() => dateInZone(clock, reconcileStart.timeZone),
-		reconcileStart.timeZone,
-		{
-			rows: options.christmas === "tagged" ? christmasSettingRows() : [],
-			tagWords: () => {
-				const { tagVocabulary: words, ledger } = readLedger();
-				const funds = new Set(ledger.envelopes.filter((e) => e.kind === "fund").map((e) => e.id));
-				return [
-					...words.envelopes.map((e): TagWord => ({
-						tag: e.tag,
-						kind: funds.has(e.envelopeId) ? "fund" : "envelope",
-					})),
-					...words.owners.map((o): TagWord => ({ tag: o.tag, kind: "owner" })),
-					...(words.debts ?? []).map((d): TagWord => ({ tag: d.tag, kind: "debt" })),
-				];
-			},
-		},
-	);
-
 	/** The Christmas season (MR-491): gifts and budgets in memory, checked by core like the Worker does. */
 	const christmasMock = createMockChristmas({
 		role,
 		start: options.christmas,
 		clock,
-		settingRows: () => settingsMock.storedSettings(),
+		tagWords: () => {
+			const { tagVocabulary: words, ledger } = readLedger();
+			const funds = new Set(ledger.envelopes.filter((e) => e.kind === "fund").map((e) => e.id));
+			return [
+				...words.envelopes.map((e): TagWord => ({
+					tag: e.tag,
+					kind: funds.has(e.envelopeId) ? "fund" : "envelope",
+				})),
+				...words.owners.map((o): TagWord => ({ tag: o.tag, kind: "owner" })),
+				...(words.debts ?? []).map((d): TagWord => ({ tag: d.tag, kind: "debt" })),
+			];
+		},
 		// Already redacted for this person: another's Private line says nothing, its tags included.
 		ledgerLines: () => {
 			const { ledger, entryFacts } = readLedger();
@@ -899,7 +885,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			const snapshot = readLedger();
 			return { entries: snapshot.ledger.entries, vocabulary: snapshot.tagVocabulary };
 		},
-		christmasTags: () => christmasTagsUsed(settingsMock.storedSettings()),
+		christmasTags: () => christmasMock.christmasTags(),
 		fail: () => (broken ? unreachable() : undefined),
 	});
 	debtTags = () => debtsMock.debtTagWords();
@@ -1439,6 +1425,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		closeChristmasYear: (body) => christmasMock.closeChristmasYear(body),
 		saveChristmasEntry: (body) => christmasMock.saveChristmasEntry(body),
 		removeChristmasEntry: (id, body) => christmasMock.removeChristmasEntry(id, body),
+		saveChristmasBuyer: (body) => christmasMock.saveChristmasBuyer(body),
+		setChristmasBuyerRemoved: (id, body) => christmasMock.setChristmasBuyerRemoved(id, body),
 		receipts: () => receipts.receipts(),
 		uploadReceipt: (body) => receipts.uploadReceipt(body),
 		readReceipt: (id, body) => receipts.readReceipt(id, body),
@@ -1524,7 +1512,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			start: options.recap,
 			fail: () => (broken ? unreachable() : undefined),
 		}),
-		...settingsMock,
+		...createMockSettings(
+			role,
+			options.settings,
+			() => (broken ? unreachable() : undefined),
+			() => dateInZone(clock, reconcileStart.timeZone),
+			reconcileStart.timeZone,
+		),
 		...createMockEnvelopeEditor({
 			personId,
 			role,

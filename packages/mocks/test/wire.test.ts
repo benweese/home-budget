@@ -2006,7 +2006,7 @@ describe("the Christmas page on the wire (MR-491 to MR-495)", () => {
 		expect(bad({ today: "2026-02-31" })).toBe(false);
 		expect(bad({ year: 1999 })).toBe(false);
 		expect(bad({ viewerRole: "owner" })).toBe(false);
-		expect(bad({ gifts: [{ ...data.gifts[0], buyer: "elf" }] })).toBe(false);
+		expect(bad({ gifts: [{ ...data.gifts[0], buyer: "" }] })).toBe(false);
 		expect(bad({ gifts: [{ ...data.gifts[0], plannedCents: 1.5 }] })).toBe(false);
 		expect(bad({ budgets: [{ buyer: "santa", cents: -1 }] })).toBe(false);
 	});
@@ -2067,7 +2067,7 @@ describe("the Christmas page on the wire (MR-491 to MR-495)", () => {
 		expect(christmasRemoveResultSchema.safeParse({ kind: "removed", extra: 1 }).success).toBe(true);
 		const budget = { requestId: "r3", year: 2026, buyer: "santa", cents: 0 };
 		expect(christmasBudgetBodySchema.parse(budget)).toEqual(budget);
-		expect(christmasBudgetBodySchema.safeParse({ ...budget, buyer: "x" }).success).toBe(false);
+		expect(christmasBudgetBodySchema.safeParse({ ...budget, buyer: "" }).success).toBe(false);
 		expect(christmasBudgetResultSchema.parse({ kind: "saved", same: true })).toEqual({
 			kind: "saved",
 			same: true,

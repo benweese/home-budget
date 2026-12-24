@@ -1,60 +1,14 @@
 /**
- * What the household calls the Fund buyer, the Ledger tag each Christmas buyer has, and what the Ledger's tagged lines add up to
- * (MR-530 to MR-532). The name and the tags are Settings rows the admin types; no code holds either. Pure: the rows, the lines and
- * the year come in. Counting is read-only: a buyer's tag never moves envelope, fund or debt money.
+ * What the Ledger's tagged lines add up to for each Christmas buyer (MR-532). The tags are the buyer list's (`christmas-buyers.ts`).
+ * Pure: the lines, the tags and the year come in. Counting is read-only: a buyer's tag never moves envelope, fund or debt money.
  */
 
-import { CHRISTMAS_BUYERS, type ChristmasBuyer } from "./christmas.ts";
 import { compareDates, type IsoDate } from "./dates.ts";
 import type { EntryStatus } from "./entries.ts";
 import { noteTags, partCents, tagKey } from "./tags.ts";
 
-export const CHRISTMAS_NAME_KEY = "christmas_fund_name";
-export const CHRISTMAS_TAG_KEYS: Readonly<Record<ChristmasBuyer, string>> = {
-	santa: "christmas_tag_santa",
-	family: "christmas_tag_family",
-	fund: "christmas_tag_fund",
-	secret_santa: "christmas_tag_secret_santa",
-};
-/** The longest the Fund buyer's name may be. */
-export const CHRISTMAS_NAME_MAX = 30;
-
-export type ChristmasTags = Readonly<Partial<Record<ChristmasBuyer, string>>>;
-
-export interface ChristmasBuyerSettings {
-	readonly fundName?: string;
-	readonly tags: ChristmasTags;
-}
-
-/** The name and tags in force on `today` (a blank row is turned off: none). */
-export function christmasBuyerSettings(
-	rows: readonly { readonly key: string; readonly effectiveFrom: string; readonly value: string }[],
-	today: IsoDate,
-): ChristmasBuyerSettings {
-	const inForce = (key: string): string | undefined => {
-		let found: { readonly effectiveFrom: string; readonly value: string } | undefined;
-		for (const row of rows) {
-			if (row.key !== key || row.effectiveFrom > today) continue;
-			if (found === undefined || row.effectiveFrom > found.effectiveFrom) found = row;
-		}
-		return found === undefined || found.value === "" ? undefined : found.value;
-	};
-	const fundName = inForce(CHRISTMAS_NAME_KEY);
-	const tags: Partial<Record<ChristmasBuyer, string>> = {};
-	for (const buyer of CHRISTMAS_BUYERS) {
-		const tag = inForce(CHRISTMAS_TAG_KEYS[buyer]);
-		if (tag !== undefined) tags[buyer] = tag;
-	}
-	return { ...(fundName === undefined ? {} : { fundName }), tags };
-}
-
-/** Every buyer's tag any row has ever named: words used on purpose, so they are no typos and no debt may take them. */
-export function christmasTagsUsed(
-	rows: readonly { readonly key: string; readonly value: string }[],
-): string[] {
-	const keys = new Set(Object.values(CHRISTMAS_TAG_KEYS));
-	return [...new Set(rows.flatMap((r) => (keys.has(r.key) && r.value !== "" ? [r.value] : [])))];
-}
+/** Each buyer's Ledger tag, by the buyer's id. */
+export type ChristmasTags = Readonly<Record<string, string>>;
 
 /** What a Ledger line is read for. The caller leaves out the lines the viewer may not read. */
 export interface ChristmasTaggedLine {
@@ -71,11 +25,11 @@ export interface ChristmasTaggedLine {
  * is left after every amount written in the note (any tag's); of several bare buyers the first named takes it. Never more than the
  * line in all, so one charge is never counted twice.
  */
-function partsOf(note: string, size: number, buyerOf: ReadonlyMap<string, ChristmasBuyer>) {
+function partsOf(note: string, size: number, buyerOf: ReadonlyMap<string, string>) {
 	const found = noteTags(note);
 	const written = found.reduce((total, t) => total + (partCents(t.part) ?? 0), 0);
-	const named = new Map<ChristmasBuyer, number>();
-	let bare: ChristmasBuyer | undefined;
+	const named = new Map<string, number>();
+	let bare: string | undefined;
 	let left = size;
 	for (const tag of found) {
 		const buyer = buyerOf.get(tagKey(tag.name));
@@ -104,12 +58,10 @@ export function christmasTaggedCents(
 	lines: readonly ChristmasTaggedLine[],
 	tags: ChristmasTags,
 	year: number,
-): Partial<Record<ChristmasBuyer, number>> {
-	const buyerOf = new Map<string, ChristmasBuyer>();
-	const totals = new Map<ChristmasBuyer, number>();
-	for (const buyer of CHRISTMAS_BUYERS) {
-		const tag = tags[buyer];
-		if (tag === undefined) continue;
+): Record<string, number> {
+	const buyerOf = new Map<string, string>();
+	const totals = new Map<string, number>();
+	for (const [buyer, tag] of Object.entries(tags)) {
 		buyerOf.set(tagKey(tag), buyer);
 		totals.set(buyer, 0);
 	}

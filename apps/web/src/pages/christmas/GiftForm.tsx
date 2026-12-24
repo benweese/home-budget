@@ -1,4 +1,4 @@
-import { CHRISTMAS_BUYERS, type ChristmasPageView } from "@home-budget/core";
+import type { ChristmasPageView } from "@home-budget/core";
 import { useId } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -9,7 +9,7 @@ import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextAreaField } from "../../components/TextAreaField.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { ChristmasUi } from "./christmas-ui.ts";
-import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
+import { buyerChoices, CHRISTMAS_WORDS as W } from "./christmas-words.ts";
 
 export function GiftFormView({ ui, view }: { ui: ChristmasUi; view: ChristmasPageView }) {
 	const form = ui.form;
@@ -101,10 +101,10 @@ export function GiftFormView({ ui, view }: { ui: ChristmasUi; view: ChristmasPag
 						id={idOf("buyer")}
 						label={W.buyer}
 						value={input.buyer}
-						options={[{ value: "", label: W.buyerPick }, ...view.buyerOptions]}
+						options={[{ value: "", label: W.buyerPick }, ...buyerChoices(view, input.buyer)]}
 						error={errors.buyer}
 						onChange={(value) => {
-							ui.onField("buyer", CHRISTMAS_BUYERS.find((b) => b === value) ?? "");
+							ui.onField("buyer", value);
 						}}
 					/>
 				</div>

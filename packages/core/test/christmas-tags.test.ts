@@ -1,22 +1,13 @@
 import { describe, expect, test } from "vitest";
 import {
-	christmasBuyerSettings,
+	builtInChristmasBuyers,
 	christmasPage,
 	christmasTaggedCents,
-	christmasTagsUsed,
-	debtTagProblem,
 	parseIsoDate,
-	settingFormCheck,
-	settingOffCheck,
-	settingsPage,
-	settingsSnapshotOf,
-	settingValueText,
-	settingSpec,
 	tagTotalsView,
 	type ChristmasData,
 	type ChristmasGift,
 	type ChristmasTaggedLine,
-	type TagWord,
 } from "../src/index.ts";
 
 const day = parseIsoDate;
@@ -86,131 +77,7 @@ describe("christmasTaggedCents", () => {
 	});
 });
 
-const tagSpec = () => {
-	const spec = settingSpec("christmas_tag_santa");
-	if (spec === undefined) throw new Error("no spec");
-	return spec;
-};
-
-describe("the name and the tags in Settings", () => {
-	const row = (key: string, value: string, effectiveFrom = "2026-01-01") => ({
-		key,
-		value,
-		effectiveFrom: day(effectiveFrom),
-		label: key,
-	});
-
-	test("the values in force today; a blank row is off", () => {
-		const rows = [
-			row("christmas_fund_name", "Uncle Fester"),
-			row("christmas_tag_santa", "santa"),
-			row("christmas_tag_santa", "", "2026-06-01"),
-			row("christmas_tag_family", "xmas"),
-			row("christmas_tag_family", "later", "2027-01-01"),
-		];
-		expect(christmasBuyerSettings(rows, day("2026-12-03"))).toEqual({
-			fundName: "Uncle Fester",
-			tags: { family: "xmas" },
-		});
-		expect(christmasBuyerSettings([], day("2026-12-03"))).toEqual({ tags: {} });
-		expect(
-			christmasBuyerSettings([row("christmas_tag_santa", "santa", "2026-12-03")], day("2026-12-03")),
-		).toEqual({ tags: { santa: "santa" } });
-		expect(christmasTagsUsed(rows)).toEqual(["santa", "xmas", "later"]);
-	});
-
-	const words: TagWord[] = [
-		{ tag: "gomez", kind: "owner" },
-		{ tag: "examplecard", kind: "debt" },
-		{ tag: "festerfund", kind: "fund" },
-		{ tag: "gifts", kind: "envelope" },
-	];
-	const snapshot = (rows: ReturnType<typeof row>[] = []) =>
-		settingsSnapshotOf({
-			today: day("2026-12-03"),
-			timeZone: "America/New_York",
-			people: [],
-			tagWords: words,
-			rows,
-		});
-	const check = (key: string, value: string, rows: ReturnType<typeof row>[] = []) => {
-		const snap = snapshot(rows);
-		return settingFormCheck(snap, {
-			key,
-			value,
-			effectiveFrom: "2026-12-03",
-			expected: snap.settings.find((r) => r.key === key)?.version ?? "",
-		});
-	};
-	const problem = (key: string, value: string, rows: ReturnType<typeof row>[] = []) => {
-		const result = check(key, value, rows);
-		return result.ok || result.kind !== "refused" ? "" : (result.errors.value ?? "");
-	};
-
-	test("a tag is tidied and stored without its #", () => {
-		expect(check("christmas_tag_santa", " #Santa ")).toMatchObject({ ok: true, stored: "santa" });
-		expect(settingValueText(tagSpec(), "santa")).toBe("#santa");
-	});
-
-	test("a shape the note reader can't read, or a word that means someone or something, is refused", () => {
-		expect(problem("christmas_tag_santa", "santa2")).toContain("lowercase");
-		expect(problem("christmas_tag_santa", "gomez")).toContain("a person's tag");
-		expect(problem("christmas_tag_santa", "example-card")).toContain("a debt's tag");
-		expect(problem("christmas_tag_santa", "none")).toContain("already means something");
-		expect(problem("christmas_tag_santa", "private")).toContain("already means something");
-	});
-
-	test("two buyers never share a tag, whether it is in force or waiting; a turned-off one is free", () => {
-		const family = [row("christmas_tag_family", "xmas")];
-		expect(problem("christmas_tag_santa", "xmas", family)).toContain("Family buyer's tag");
-		const waiting = [row("christmas_tag_family", "xmas", "2027-01-01")];
-		expect(problem("christmas_tag_santa", "xmas", waiting)).toContain("Family buyer's tag");
-		const off = [...family, row("christmas_tag_family", "", "2026-02-01")];
-		expect(check("christmas_tag_santa", "xmas", off).ok).toBe(true);
-		// Its own waiting change is not "another buyer's".
-		expect(
-			check("christmas_tag_santa", "santa", [row("christmas_tag_santa", "santa", "2027-01-01")]).ok,
-		).toBe(true);
-	});
-
-	test("an envelope's or a fund's word is allowed and said", () => {
-		expect(check("christmas_tag_fund", "festerfund")).toMatchObject({
-			ok: true,
-			warnings: [expect.stringContaining("#festerfund is also a fund's tag")],
-		});
-		expect(check("christmas_tag_family", "gifts")).toMatchObject({
-			ok: true,
-			warnings: [expect.stringContaining("an envelope's tag")],
-		});
-		expect(check("christmas_tag_family", "xmas")).toMatchObject({ ok: true, warnings: [] });
-		expect(check("christmas_fund_name", "gifts")).toMatchObject({ ok: true, warnings: [] });
-	});
-
-	test("the name: short, and not another buyer's", () => {
-		expect(check("christmas_fund_name", "Uncle Fester")).toMatchObject({ ok: true, stored: "Uncle Fester" });
-		expect(problem("christmas_fund_name", "x".repeat(31))).toContain("too long");
-		expect(check("christmas_fund_name", "x".repeat(30)).ok).toBe(true);
-		expect(problem("christmas_fund_name", "santa")).toContain("another buyer's");
-		expect(check("christmas_fund_name", "Fund").ok).toBe(true);
-	});
-
-	test("they can be turned off, and none is missing when unset", () => {
-		const rows = [row("christmas_fund_name", "Uncle Fester")];
-		const snap = snapshot(rows);
-		const expected = snap.settings.find((r) => r.key === "christmas_fund_name")?.version ?? "";
-		expect(
-			settingOffCheck(snap, { key: "christmas_fund_name", effectiveFrom: "2026-12-03", expected }).ok,
-		).toBe(true);
-		expect(settingsPage(snapshot()).missing.join()).not.toContain("Christmas");
-	});
-
-	test("no debt may take a buyer's tag", () => {
-		expect(debtTagProblem("xmas", { words: [], otherDebtTags: [], christmasTags: ["xmas"] })).toContain(
-			"Christmas buyer's tag",
-		);
-		expect(debtTagProblem("card", { words: [], otherDebtTags: [], christmasTags: ["xmas"] })).toBeUndefined();
-	});
-
+describe("tag totals", () => {
 	test("a buyer's tag is not counted as a word that isn't on the tag list", () => {
 		const entries = [{ date: day("2026-12-01"), amountCents: -100, note: "#xmas #typo", hidden: false }];
 		const range = { from: day("2026-12-01"), to: day("2026-12-03") };
@@ -220,12 +87,7 @@ describe("the name and the tags in Settings", () => {
 });
 
 describe("the page", () => {
-	const gift = (
-		id: string,
-		buyer: ChristmasGift["buyer"],
-		cents: number,
-		bought: boolean,
-	): ChristmasGift => ({
+	const gift = (id: string, buyer: string | undefined, cents: number, bought: boolean): ChristmasGift => ({
 		id,
 		year: 2026,
 		recipient: "Wednesday",
@@ -254,7 +116,7 @@ describe("the page", () => {
 		cards: [{ id: "c", name: "Lurch", delivery: "shipping", fromBuyer: "fund" }],
 		plans: [],
 		viewerRole: "admin",
-		fundBuyerName: "Uncle Fester",
+		buyers: builtInChristmasBuyers().map((b) => (b.id === "fund" ? { ...b, name: "Uncle Fester" } : b)),
 		tagged: { santa: 9_000, family: 1_000, fund: 3_000 },
 	};
 
@@ -292,22 +154,11 @@ describe("the page", () => {
 		expect(page.cards.rows[0]?.fromLabel).toBe("Uncle Fester");
 	});
 
-	test("with no name and no tags nothing changes", () => {
-		const { today, year, years, gifts, people, budgets, funds, cards, plans, viewerRole } = data;
-		const page = christmasPage({
-			today,
-			year,
-			years,
-			gifts,
-			people,
-			budgets,
-			funds,
-			cards,
-			plans,
-			viewerRole,
-		});
-		expect(page.fundBuyerLabel).toBe("Fund");
-		expect(page.dashboard.taggedCents).toBeUndefined();
-		expect(page.dashboard.spentCents).toBe(page.dashboard.boughtCents);
+	test("with no tags nothing is added", () => {
+		const untagged = { ...data };
+		delete untagged.tagged;
+		const view = christmasPage(untagged);
+		expect(view.dashboard.taggedCents).toBeUndefined();
+		expect(view.dashboard.spentCents).toBe(view.dashboard.boughtCents);
 	});
 });

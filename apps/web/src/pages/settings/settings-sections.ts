@@ -8,7 +8,7 @@
 import { SETTING_GROUPS, SETTING_SPECS, type SettingRowView, type SettingsPageView } from "@home-budget/core";
 import { PAGE_WORDS as P, SECTION_WORDS as W } from "./values-words.ts";
 
-export type SectionId = "money" | "bank" | "jobs" | "people" | "words" | "household" | "christmas" | "risky";
+export type SectionId = "money" | "bank" | "jobs" | "people" | "words" | "household" | "risky";
 
 /** The order the page shows them in. The risky changes are always last. */
 export const SECTION_ORDER: readonly SectionId[] = [
@@ -18,7 +18,6 @@ export const SECTION_ORDER: readonly SectionId[] = [
 	"people",
 	"words",
 	"household",
-	"christmas",
 	"risky",
 ];
 
@@ -44,11 +43,6 @@ const SECTION_OF_KEY: Readonly<Record<string, SectionId>> = {
 	reconcile_mode: "risky",
 	time_zone: "household",
 	hours_per_week: "household",
-	christmas_fund_name: "christmas",
-	christmas_tag_santa: "christmas",
-	christmas_tag_family: "christmas",
-	christmas_tag_fund: "christmas",
-	christmas_tag_secret_santa: "christmas",
 };
 
 /** The key that turns on live bank writes: it has its own place in the risky section. */

@@ -125,7 +125,6 @@ const SECTION_TITLES = [
 	"People",
 	"Words the app looks for",
 	"Household",
-	"Christmas",
 	"Risky changes",
 ];
 const sectionButtons = (root: HTMLElement): HTMLButtonElement[] => [
@@ -178,7 +177,7 @@ test("Back returns to the list, with focus on the section that was open", async 
 	await ready();
 	await page.getByRole("button", { name: P.backToSections }).click();
 	expect(root.querySelector(".sv-pane")).toBeNull();
-	expect(sectionButtons(root).length).toBe(8);
+	expect(sectionButtons(root).length).toBe(7);
 	await expect.element(page.getByRole("button", { name: /^Money/ })).toHaveFocus();
 });
 
@@ -243,10 +242,9 @@ test("on a wide screen the list stays on the left with the first section open be
 	await expect.element(page.getByRole("heading", { level: 3, name: "Money", exact: true })).toBeVisible();
 	// No Back: the list is always there.
 	expect(root.querySelector(".sv-back")).toBeNull();
-	expect(sectionButtons(root).length).toBe(8);
+	expect(sectionButtons(root).length).toBe(7);
 	expect(sectionButtons(root).map((b) => b.getAttribute("aria-current"))).toEqual([
 		"true",
-		null,
 		null,
 		null,
 		null,
@@ -974,7 +972,7 @@ test("Find a setting narrows the list of sections, says how many settings show, 
 	const { root } = await open();
 	await readyClosed();
 	await findBox().fill("cushion");
-	await expect.element(page.getByText("Showing 1 of 30.", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Showing 1 of 25.", { exact: false })).toBeVisible();
 	// Sections with nothing to show are gone from the list, and the one left sums up only what matched.
 	expect(sectionButtons(root).map((b) => b.querySelector(".sv-section-name")?.textContent)).toEqual([
 		"Money",
@@ -987,7 +985,7 @@ test("Find a setting narrows the list of sections, says how many settings show, 
 	await expect.element(page.getByText("No setting matches that.", { exact: false })).toBeVisible();
 	expect(sectionButtons(root)).toEqual([]);
 	await page.getByRole("button", { name: "Clear the search" }).click();
-	expect(sectionButtons(root).length).toBe(8);
+	expect(sectionButtons(root).length).toBe(7);
 	await expect.element(findBox()).toHaveFocus();
 	await expect.element(findBox()).toHaveValue("");
 });

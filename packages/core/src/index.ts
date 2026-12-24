@@ -2196,6 +2196,7 @@ export {
 export * from "./receipts.ts";
 export * from "./receipt-read.ts";
 export * from "./christmas.ts";
+export * from "./christmas-buyers.ts";
 export * from "./christmas-entry.ts";
 export * from "./christmas-links.ts";
 export * from "./christmas-lists.ts";

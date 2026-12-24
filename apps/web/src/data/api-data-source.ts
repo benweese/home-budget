@@ -47,6 +47,8 @@ import {
 	christmasBudgetResultSchema,
 	christmasCloseResultSchema,
 	christmasDataSchema,
+	christmasBuyerArchiveResultSchema,
+	christmasBuyerResultSchema,
 	christmasEntryRemoveResultSchema,
 	christmasEntryResultSchema,
 	christmasRemoveResultSchema,
@@ -181,6 +183,10 @@ import type {
 	ChristmasCloseBody,
 	ChristmasCloseResult,
 	ChristmasEntryBody,
+	ChristmasBuyerArchiveBody,
+	ChristmasBuyerArchiveResult,
+	ChristmasBuyerBody,
+	ChristmasBuyerResult,
 	ChristmasEntryRemoveBody,
 	ChristmasEntryRemoveResult,
 	ChristmasEntryResult,
@@ -1165,6 +1171,22 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		setChristmasBudget: (body: ChristmasBudgetBody): Promise<ChristmasBudgetResult> =>
 			call(async () =>
 				parsed(await sendJson(`${base}/api/christmas/budgets`, body, "PUT"), christmasBudgetResultSchema),
+			),
+
+		saveChristmasBuyer: (body: ChristmasBuyerBody): Promise<ChristmasBuyerResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/buyers`, body), christmasBuyerResultSchema),
+			),
+
+		setChristmasBuyerRemoved: (
+			id: string,
+			body: ChristmasBuyerArchiveBody,
+		): Promise<ChristmasBuyerArchiveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/christmas/buyers/${encodeURIComponent(id)}/archive`, body),
+					christmasBuyerArchiveResultSchema,
+				),
 			),
 
 		saveChristmasEntry: (body: ChristmasEntryBody): Promise<ChristmasEntryResult> =>

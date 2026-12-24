@@ -94,6 +94,7 @@ function CategoryCard({ row }: { row: CategoryRowView }) {
 	return (
 		<li class="card christmas-category" aria-labelledby={headingId} data-state={row.state}>
 			<h3 id={headingId}>{row.label}</h3>
+			{row.removed && <p class="christmas-muted">{W.removedBuyer}</p>}
 			<p class="christmas-line">
 				<strong>{row.text}</strong>
 			</p>

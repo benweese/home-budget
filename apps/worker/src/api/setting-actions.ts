@@ -80,7 +80,7 @@ export async function turnOffSetting(
 	const request = JSON.stringify(["off", key, body.effectiveFrom, body.expected]);
 	const first = await replaySetting(db, body.requestId, viewer, request, settingSaveResultSchema);
 	if (first !== undefined) return first;
-	const { snapshot, rows } = await loadSettingsSnapshot(db, clock, viewer);
+	const { snapshot, rows } = await loadSettingsSnapshot(db, clock);
 	const checked = settingOffCheck(snapshot, {
 		key,
 		effectiveFrom: body.effectiveFrom,
@@ -135,7 +135,7 @@ export async function editSetting(
 		if (spec.sensitive && first.kind === "saved") await sameStoredValue(db, key, day, body.value, spec);
 		return first;
 	}
-	const { snapshot, rows } = await loadSettingsSnapshot(db, clock, viewer);
+	const { snapshot, rows } = await loadSettingsSnapshot(db, clock);
 	const checked = settingEditCheck(snapshot, {
 		key,
 		value: body.value,
@@ -187,7 +187,7 @@ export async function removeSetting(
 	const request = JSON.stringify(["remove", key, day, body.expected]);
 	const first = await replaySetting(db, body.requestId, viewer, request, settingRemoveResultSchema);
 	if (first !== undefined) return first;
-	const { snapshot, rows } = await loadSettingsSnapshot(db, clock, viewer);
+	const { snapshot, rows } = await loadSettingsSnapshot(db, clock);
 	const checked = settingRemoveCheck(snapshot, { key, effectiveFrom: day, expected: body.expected });
 	if (!checked.ok) return { kind: checked.kind, message: checked.message };
 	const own = rows.filter((r) => r.key === key);

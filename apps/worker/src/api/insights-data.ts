@@ -6,7 +6,6 @@
  */
 
 import {
-	christmasTagsUsed,
 	addMonths,
 	buildInsights,
 	insightsMonthCount,
@@ -119,7 +118,7 @@ export async function loadInsights(
 			// private envelope) is counted as Private, never sorted by tag.
 			defined: tagRows.map(pickerTagOf),
 			words: tagWordsOf(household, viewer, false),
-			quiet: christmasTagsUsed(household.settingRows),
+			quiet: household.christmasTags,
 			hiddenEntryIds: household.entries
 				.filter(
 					(entry) =>

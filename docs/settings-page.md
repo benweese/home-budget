@@ -71,7 +71,6 @@ history and is never touched.
   would refuse. The page does not enforce the order of the pulls, the backup and the health check; the help text says it.
 - **The roll cap** is a whole number of business days, 0 to 30.
 - **Hours worked in a week** (`hours_per_week`, optional, in Household) is a whole number of hours, 1 to 80. [Year in review](./year-review) uses it for the true hourly cost, and nothing else does. It is dated like every setting, so a change from a later day waits for that day. **Turn off** (or never setting it) makes the insight say plainly that an admin has to set it, and where. The Admin edits it; both people see the review.
-- **Christmas** (its own section, all optional): the name the [Christmas page](./christmas) uses for the Fund buyer, and one Ledger tag for each buyer. The tags are typed without the `#`; a tag that is also an envelope's or a fund's is allowed with a warning ([MR-530 to MR-532](./money-rules#christmas)). The Admin edits them.
 - **A blank is refused in a save.** A key is never left with no value by accident. To have none, an optional key uses **Turn
   off**.
 - **Turn off** adds a new row from today or a later day whose value is blank. Every reader of an optional key reads a blank as

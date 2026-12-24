@@ -1,5 +1,4 @@
 import {
-	CHRISTMAS_BUYERS,
 	CHRISTMAS_DELIVERIES,
 	CHRISTMAS_ENTRY_FIELD_ORDER,
 	type ChristmasEntryForm,
@@ -14,7 +13,7 @@ import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { ChristmasUi, EntryFormState } from "./christmas-ui.ts";
-import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
+import { buyerChoices, CHRISTMAS_WORDS as W } from "./christmas-words.ts";
 
 interface FieldsProps {
 	readonly form: EntryFormState;
@@ -70,15 +69,18 @@ function Fields({ form, view, idOf, onInput }: FieldsProps) {
 							}}
 						/>
 					</div>
-					<SelectField
-						id={idOf("from")}
-						label={W.from}
-						value={input.fromBuyer}
-						options={[{ value: "", label: W.buyerPick }, ...view.buyerOptions]}
-						onChange={(value) => {
-							onInput({ ...input, fromBuyer: CHRISTMAS_BUYERS.find((b) => b === value) ?? "" });
-						}}
-					/>
+					<div data-christmas-focus="field:from">
+						<SelectField
+							id={idOf("from")}
+							label={W.from}
+							value={input.fromBuyer}
+							options={[{ value: "", label: W.buyerPick }, ...buyerChoices(view, input.fromBuyer)]}
+							error={errors.from}
+							onChange={(fromBuyer) => {
+								onInput({ ...input, fromBuyer });
+							}}
+						/>
+					</div>
 					<div data-christmas-focus="field:note">
 						<TextField
 							id={idOf("note")}

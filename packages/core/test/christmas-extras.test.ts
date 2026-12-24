@@ -13,11 +13,13 @@ import {
 	type ChristmasData,
 	type ChristmasEntry,
 	type ChristmasEntryRows,
+	builtInChristmasBuyers,
 } from "../src/index.ts";
 
 const today = parseIsoDate("2026-12-03");
 
 const rows = (over: Partial<ChristmasEntryRows> = {}): ChristmasEntryRows => ({
+	buyerIds: new Set(builtInChristmasBuyers().map((b) => b.id)),
 	year: 2026,
 	closed: false,
 	today,
@@ -143,6 +145,7 @@ describe("the Christmas card list (MR-520)", () => {
 			people: [],
 			budgets: [],
 			funds: [],
+			buyers: builtInChristmasBuyers(),
 			viewerRole: "member",
 			cards: [
 				{ id: "a", name: "A", delivery: "email", sentYear: 2026 },
@@ -231,6 +234,7 @@ describe("the December plans (MR-521)", () => {
 			people: [],
 			budgets: [],
 			funds: [],
+			buyers: builtInChristmasBuyers(),
 			viewerRole: "admin",
 			cards: [],
 			plans: [
@@ -269,6 +273,7 @@ describe("edges (MR-496, MR-520, MR-521)", () => {
 		people: [],
 		budgets: [],
 		funds: [],
+		buyers: builtInChristmasBuyers(),
 		viewerRole: "admin" as const,
 		cards: [],
 		plans: [],
@@ -421,6 +426,7 @@ describe("the lists' exact edges (MR-520, MR-521)", () => {
 			people: [],
 			budgets: [],
 			funds: [],
+			buyers: builtInChristmasBuyers(),
 			viewerRole: "admin",
 			plans: [],
 			cards: [

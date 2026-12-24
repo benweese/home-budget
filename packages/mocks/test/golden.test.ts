@@ -7,7 +7,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-	settingsSnapshotOf,
 	type PullInput,
 	backupFundView,
 	breakdownAmountText,
@@ -366,6 +365,7 @@ import {
 	saleEventsView,
 	christmasPage,
 	christmasBasis,
+	christmasBuyerSaveCheck,
 	christmasSaveCheck,
 	christmasCloseCheck,
 	christmasBudgetCheck,
@@ -381,7 +381,7 @@ import {
 	runBobTool,
 } from "@home-budget/core";
 import {
-	christmasSettingRows,
+	christmasBuyerFixtures,
 	ALIAS_VARY_NOW,
 	aliasVaryEntries,
 	accounts,
@@ -6215,7 +6215,8 @@ describe("the backup fund (MR-400 to MR-402)", () => {
 	);
 });
 
-describe("Christmas (MR-491 to MR-498, MR-530 to MR-532)", () => {
+describe("Christmas (MR-491 to MR-498, MR-530 to MR-532, MR-560, MR-561)", () => {
+	const buyerIds = new Set(christmasBuyerFixtures().map((b) => b.id));
 	const page = (
 		scenario: "list" | "empty" | "over" | "closed" | "tagged" = "list",
 		role: "admin" | "member" = "admin",
@@ -6254,7 +6255,13 @@ describe("Christmas (MR-491 to MR-498, MR-530 to MR-532)", () => {
 				fundId: null,
 			};
 			expect(
-				christmasSaveCheck({ year: 2026, closed: false, gifts }, new Set(["fester"]), request, today),
+				christmasSaveCheck(
+					{ year: 2026, closed: false, gifts },
+					new Set(["fester"]),
+					buyerIds,
+					request,
+					today,
+				),
 			).toMatchObject({
 				ok: true,
 				plan: { kind: "create" },
@@ -6263,6 +6270,7 @@ describe("Christmas (MR-491 to MR-498, MR-530 to MR-532)", () => {
 				christmasSaveCheck(
 					{ year: 2026, closed: false, gifts },
 					new Set(["fester"]),
+					buyerIds,
 					{ ...request, plannedCents: 0 },
 					today,
 				),
@@ -6329,7 +6337,7 @@ describe("Christmas (MR-491 to MR-498, MR-530 to MR-532)", () => {
 		expect(christmasDifference({ ...crossbow, actualCents: 8_600 })).toBe("Over by $6.00");
 	});
 
-	rule("MR-530", "the Fund buyer goes by the household's name, everywhere the page says it", () => {
+	rule("MR-530", "a buyer goes by its name everywhere the page says it", () => {
 		const named = christmasPage(christmasFixtures("tagged"));
 		expect(named.categories.map((c) => c.label)).toEqual(["Santa", "Family", "Uncle Fester", "Secret Santa"]);
 		expect(named.buyerOptions.map((o) => o.label)).toContain("Uncle Fester");
@@ -6340,27 +6348,40 @@ describe("Christmas (MR-491 to MR-498, MR-530 to MR-532)", () => {
 	});
 
 	rule("MR-531", "a buyer's tag is never a person's, a debt's or another buyer's", () => {
-		const snap = settingsSnapshotOf({
-			today: parseIsoDate("2026-12-03"),
-			timeZone: "America/New_York",
-			people: [],
-			tagWords: [
-				{ tag: "gomez", kind: "owner" },
-				{ tag: "festerfund", kind: "fund" },
-			],
-			rows: christmasSettingRows(),
+		const buyers = christmasBuyerFixtures("tagged");
+		const words = [
+			{ tag: "gomez", kind: "owner" as const },
+			{ tag: "festerjar", kind: "fund" as const },
+		];
+		const add = (tag: string) => christmasBuyerSaveCheck(buyers, words, { name: "Lurch", tag });
+		expect(add("gomez")).toMatchObject({ ok: false });
+		expect(add("xmas")).toMatchObject({ ok: false });
+		expect(add("kringle")).toMatchObject({ ok: true, warnings: [] });
+		expect(add("festerjar")).toMatchObject({ ok: true, warnings: [expect.stringContaining("fund's tag")] });
+	});
+
+	rule("MR-560", "the admin adds a buyer to the four built in; a name is no other buyer's", () => {
+		const buyers = christmasBuyerFixtures("list");
+		expect(buyers.map((b) => b.name)).toEqual(["Santa", "Family", "Fund", "Secret Santa"]);
+		expect(christmasBuyerSaveCheck(buyers, [], { name: "Uncle Fester", tag: null })).toMatchObject({
+			ok: true,
+			plan: { kind: "create", name: "Uncle Fester", tag: null },
 		});
-		const santa = (value: string) =>
-			settingFormCheck(snap, {
-				key: "christmas_tag_santa",
-				value,
-				effectiveFrom: "2026-12-03",
-				expected: snap.settings.find((r) => r.key === "christmas_tag_santa")?.version ?? "",
-			});
-		expect(santa("gomez")).toMatchObject({ ok: false });
-		expect(santa("xmas")).toMatchObject({ ok: false });
-		expect(santa("festerfund")).toMatchObject({ ok: false });
-		expect(santa("kringle")).toMatchObject({ ok: true });
+		expect(christmasBuyerSaveCheck(buyers, [], { name: "santa", tag: null })).toMatchObject({ ok: false });
+	});
+
+	rule("MR-561", "a removed buyer leaves the pickers and keeps what was recorded under it", () => {
+		const data = christmasFixtures("list");
+		const removed = christmasPage({
+			...data,
+			buyers: data.buyers.map((b) => (b.id === "santa" ? { ...b, archived: true } : b)),
+		});
+		expect(removed.buyerOptions.map((o) => o.value)).not.toContain("santa");
+		expect(removed.categories.find((c) => c.buyer === "santa")).toMatchObject({
+			removed: true,
+			spentCents: 7_500,
+		});
+		expect(removed.dashboard.spentCents).toBe(page().dashboard.spentCents);
 	});
 
 	rule("MR-532", "spent is the larger of the bought gifts and the tagged Ledger lines", () => {
@@ -6380,6 +6401,7 @@ describe("Christmas (MR-491 to MR-498, MR-530 to MR-532)", () => {
 			year: 2026,
 			closed: false,
 			today: data.today,
+			buyerIds,
 			gifts: data.gifts,
 			people: data.people,
 			cards: data.cards,
@@ -6450,7 +6472,7 @@ describe("Christmas (MR-491 to MR-498, MR-530 to MR-532)", () => {
 			ok: false,
 			kind: "closed",
 		});
-		expect(christmasBudgetCheck({ year: 2026, closed: true }, [], "santa", 100)).toMatchObject({
+		expect(christmasBudgetCheck({ year: 2026, closed: true }, [], buyerIds, "santa", 100)).toMatchObject({
 			kind: "closed",
 		});
 	});
@@ -6467,14 +6489,14 @@ describe("Christmas (MR-491 to MR-498, MR-530 to MR-532)", () => {
 			const today = parseIsoDate("2026-12-03");
 			const edit = { ...christmasTickRequest(first, "bought", true, today), plannedCents: 9_000 };
 			const open = { year: 2026, closed: false, gifts };
-			expect(christmasSaveCheck(open, new Set(), edit, today)).toMatchObject({
+			expect(christmasSaveCheck(open, new Set(), buyerIds, edit, today)).toMatchObject({
 				ok: true,
 				plan: { kind: "edit" },
 			});
-			expect(christmasSaveCheck(open, new Set(), { ...edit, basis: "old" }, today)).toMatchObject({
+			expect(christmasSaveCheck(open, new Set(), buyerIds, { ...edit, basis: "old" }, today)).toMatchObject({
 				kind: "stale",
 			});
-			expect(christmasSaveCheck(open, new Set(), { ...edit, id: "nope" }, today)).toMatchObject({
+			expect(christmasSaveCheck(open, new Set(), buyerIds, { ...edit, id: "nope" }, today)).toMatchObject({
 				kind: "gone",
 			});
 		},

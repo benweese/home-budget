@@ -7,9 +7,8 @@
  */
 
 import {
-	CHRISTMAS_NAME_KEY,
-	CHRISTMAS_TAG_KEYS,
-	christmasBuyerSettings,
+	builtInChristmasBuyers,
+	type ChristmasBuyerInfo,
 	christmasTaggedCents,
 	type ChristmasTaggedLine,
 	compareDates,
@@ -23,22 +22,28 @@ import {
 	type ChristmasGift,
 	type ChristmasPerson,
 	type ChristmasPlanItem,
+	christmasBuyersFor,
 } from "@home-budget/core";
 
 /** The seasons the page shows. */
 export type ChristmasScenario = "list" | "empty" | "over" | "closed" | "tagged";
 
-/** The Settings rows of the `tagged` season: a made-up name for the Fund buyer and a tag for each buyer (MR-530, MR-531). */
-export const christmasSettingRows = () =>
-	(
-		[
-			[CHRISTMAS_NAME_KEY, "Uncle Fester", "Christmas: who the Fund buyer is"],
-			[CHRISTMAS_TAG_KEYS.santa, "santa", "Christmas: Santa buyer's tag"],
-			[CHRISTMAS_TAG_KEYS.family, "xmas", "Christmas: Family buyer's tag"],
-			[CHRISTMAS_TAG_KEYS.fund, "festerfund", "Christmas: Fund buyer's tag"],
-			[CHRISTMAS_TAG_KEYS.secret_santa, "secretsanta", "Christmas: Secret Santa buyer's tag"],
-		] as const
-	).map(([key, value, label]) => ({ key, effectiveFrom: parseIsoDate("2026-01-01"), value, label }));
+/** The buyer list: the four built in; in the `tagged` season a made-up name for the Fund buyer and a tag for each (MR-530, MR-531). */
+export function christmasBuyerFixtures(scenario: ChristmasScenario = "list"): ChristmasBuyerInfo[] {
+	const buyers = builtInChristmasBuyers();
+	if (scenario !== "tagged") return buyers;
+	const tags: Record<string, string> = {
+		santa: "santa",
+		family: "xmas",
+		fund: "festerfund",
+		secret_santa: "secretsanta",
+	};
+	return buyers.map((b) => ({
+		...b,
+		...(b.id === "fund" ? { name: "Uncle Fester" } : {}),
+		tag: tags[b.id] ?? b.id,
+	}));
+}
 
 /** Ledger lines that carry those tags, all before the demo's day: a refund takes away. */
 export const christmasTaggedLineFixtures = (year = 2026): ChristmasTaggedLine[] =>
@@ -189,16 +194,15 @@ export function christmasFixtures(
 	year = 2026,
 	today = parseIsoDate(`${String(year)}-${scenario === "closed" ? "12-27" : "12-03"}`),
 ): ChristmasData {
-	const named = scenario === "tagged" ? christmasBuyerSettings(christmasSettingRows(), today) : undefined;
+	const buyers = christmasBuyerFixtures(scenario);
+	const tags = Object.fromEntries(buyers.flatMap((b) => (b.tag === undefined ? [] : [[b.id, b.tag]])));
 	return {
 		today,
 		year,
-		...(named === undefined
-			? {}
-			: {
-					fundBuyerName: named.fundName ?? "Fund",
-					tagged: christmasTaggedCents(christmasTaggedLineFixtures(year), named.tags, year),
-				}),
+		buyers: christmasBuyersFor(viewerRole, buyers),
+		...(scenario === "tagged"
+			? { tagged: christmasTaggedCents(christmasTaggedLineFixtures(year), tags, year) }
+			: {}),
 		years: [year, year - 1],
 		...(scenario === "closed" ? { closedOn: parseIsoDate(`${String(year)}-12-26`) } : {}),
 		gifts: christmasGiftFixtures(year, scenario),

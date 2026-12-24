@@ -9,6 +9,7 @@
  */
 
 import {
+	CHRISTMAS_BUYERS_MAX,
 	christmasEntryLimit,
 	CHRISTMAS_MAX_GIFTS,
 	isByYear,
@@ -31,7 +32,7 @@ import { auditWhen } from "./item-writes.ts";
 export const giftIdFor = (requestId: string): string => `xmas-${requestId}`;
 
 const USED = "That request id was already used for something else. Make a new request.";
-const TABLES = sql`table_name IN ('christmas_gifts', 'christmas_budgets', 'christmas_seasons', 'christmas_people', 'christmas_cards', 'christmas_plans')`;
+const TABLES = sql`table_name IN ('christmas_buyers', 'christmas_gifts', 'christmas_budgets', 'christmas_seasons', 'christmas_people', 'christmas_cards', 'christmas_plans')`;
 
 /**
  * The answer a request id got the first time, or undefined when it has none yet. A request id belongs to the person who made it
@@ -512,6 +513,122 @@ export async function persistEntryRemove(db: Db, write: RemoveEntryWrite): Promi
 			.returning({ id: table.id }),
 	];
 	const results: unknown[] = await db.batch(statements);
+	const done = results.at(1);
+	return Array.isArray(done) && done.length > 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The buyer list (MR-560, MR-561). A name or tag is never two buyers': the write checks it again, so two presses at once can't
+// both pass. The audit line keeps ids and what kind of change it was, never a name or a tag.
+
+/** The id a new buyer gets from the request that made it. */
+export const buyerIdFor = (requestId: string): string => `buyer-${requestId}`;
+
+/** No other buyer has this name (in any capitals) or this tag. */
+const buyerFree = (id: string, name: string, tag: string | null) =>
+	sql`NOT EXISTS (SELECT 1 FROM christmas_buyers WHERE id <> ${id} AND (lower(name) = lower(${name}) OR tag = ${tag}))`;
+
+export interface NewBuyerWrite extends Common {
+	readonly name: string;
+	readonly tag: string | null;
+}
+
+/** Adds a buyer at the end of the list, with its audit line. False when nothing was written. */
+export async function persistNewBuyer(db: Db, write: NewBuyerWrite): Promise<boolean> {
+	const { requestId, request, viewer, clock, name, tag, answer } = write;
+	const id = buyerIdFor(requestId);
+	const at = clock.now.toISOString();
+	const results: unknown[] = await db.batch([
+		db
+			.insert(t.christmasBuyers)
+			.select(
+				sql`SELECT ${id}, ${name}, ${tag}, (SELECT COALESCE(max(sort_order), -1) + 1 FROM christmas_buyers), ${viewer.id}, ${at}, NULL
+					WHERE ${requestUnseen(requestId)} AND ${buyerFree(id, name, tag)}
+					AND (SELECT count(*) FROM christmas_buyers) < ${CHRISTMAS_BUYERS_MAX}`,
+			)
+			.returning({ id: t.christmasBuyers.id }),
+		db.insert(t.auditLog).select(
+			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'create', 'christmas_buyers', ${id}, NULL,
+				${JSON.stringify({ requestId, request, answer })}, NULL
+				WHERE EXISTS (SELECT 1 FROM christmas_buyers WHERE id = ${id} AND created_at = ${at}) AND ${requestUnseen(requestId)}`,
+		),
+	]);
+	const inserted = results.at(0);
+	return Array.isArray(inserted) && inserted.length > 0;
+}
+
+export interface EditBuyerWrite extends Common {
+	readonly id: string;
+	readonly before: { readonly name: string; readonly tag: string | null };
+	readonly name: string;
+	readonly tag: string | null;
+}
+
+/** Renames a buyer or changes its tag, with its audit line. False when it isn't as it was read, or the name or tag was just taken. */
+export async function persistBuyerEdit(db: Db, write: EditBuyerWrite): Promise<boolean> {
+	const { id, requestId, request, viewer, clock, before, name, tag, answer } = write;
+	const at = clock.now.toISOString();
+	const results: unknown[] = await db.batch([
+		auditWhen(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: "update",
+				table: "christmas_buyers",
+				recordId: id,
+				before: {},
+				after: {
+					nameChanged: before.name !== name,
+					tagChanged: before.tag !== tag,
+					requestId,
+					request,
+					answer,
+				},
+			},
+			sql`EXISTS (SELECT 1 FROM christmas_buyers WHERE id = ${id} AND archived_at IS NULL AND name IS ${before.name} AND tag IS ${before.tag})
+				AND ${requestUnseen(requestId)} AND ${buyerFree(id, name, tag)}`,
+		),
+		db
+			.update(t.christmasBuyers)
+			.set({ name, tag })
+			.where(and(eq(t.christmasBuyers.id, id), lineWritten("christmas_buyers", id, requestId, at)))
+			.returning({ id: t.christmasBuyers.id }),
+	]);
+	const done = results.at(1);
+	return Array.isArray(done) && done.length > 0;
+}
+
+export interface ArchiveBuyerWrite extends Common {
+	readonly id: string;
+	readonly archived: boolean;
+}
+
+/** Removes (archives) or restores a buyer, with its audit line. False when it was already that way. */
+export async function persistBuyerArchive(db: Db, write: ArchiveBuyerWrite): Promise<boolean> {
+	const { id, archived, requestId, request, viewer, clock, answer } = write;
+	const at = clock.now.toISOString();
+	const was = archived ? sql`archived_at IS NULL` : sql`archived_at IS NOT NULL`;
+	const results: unknown[] = await db.batch([
+		auditWhen(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: archived ? "archive" : "update",
+				table: "christmas_buyers",
+				recordId: id,
+				before: { archived: !archived },
+				after: { archived, requestId, request, answer },
+			},
+			sql`EXISTS (SELECT 1 FROM christmas_buyers WHERE id = ${id} AND ${was}) AND ${requestUnseen(requestId)}`,
+		),
+		db
+			.update(t.christmasBuyers)
+			.set({ archivedAt: archived ? at : null })
+			.where(and(eq(t.christmasBuyers.id, id), lineWritten("christmas_buyers", id, requestId, at)))
+			.returning({ id: t.christmasBuyers.id }),
+	]);
 	const done = results.at(1);
 	return Array.isArray(done) && done.length > 0;
 }

@@ -1,6 +1,6 @@
 /** The shapes of the other Christmas lists' entries, apart from their checks (`christmas-lists.ts`) so the gift list can read them. */
 
-import type { ChristmasBuyer } from "./christmas.ts";
+import type { ChristmasBuyer } from "./christmas-buyers.ts";
 
 export const CHRISTMAS_LISTS = ["person", "card", "plan"] as const;
 export type ChristmasList = (typeof CHRISTMAS_LISTS)[number];

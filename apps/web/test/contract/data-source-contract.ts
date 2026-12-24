@@ -4283,21 +4283,18 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				...over,
 			});
 
-			it("the admin names the Fund buyer and tags buyers in Settings, a tagged line counts, and a member cannot set them", async () => {
+			it("the admin adds a tagged buyer, a tagged line counts, and a member can neither change the list nor see tags", async () => {
 				const admin = await world.open("gomez");
-				const set = async (key: string, value: string) => {
-					const record = (await admin.settingsSnapshot()).settings.find((r) => r.key === key);
-					return admin.saveSetting(key, {
-						requestId: requestId(),
-						value,
-						effectiveFrom: "2026-12-03",
-						expected: record?.version ?? "",
-					});
-				};
-				expect(await set("christmas_fund_name", "Uncle Fester")).toMatchObject({ kind: "saved" });
-				expect(await set("christmas_tag_santa", "#KringleRun")).toMatchObject({ kind: "saved" });
-				expect(await set("christmas_tag_family", "kringlerun")).toMatchObject({ kind: "refused" });
-				const before = (await admin.christmas(2026)).tagged?.santa ?? 0;
+				const added = await admin.saveChristmasBuyer({
+					requestId: requestId(),
+					name: "Uncle Fester",
+					tag: "#KringleRun",
+				});
+				if (added.kind !== "saved") throw new Error(added.kind);
+				expect(added).toMatchObject({ change: "created", warnings: [] });
+				expect(
+					await admin.saveChristmasBuyer({ requestId: requestId(), name: "Lurch", tag: "kringlerun" }),
+				).toMatchObject({ kind: "refused", first: "tag" });
 				const written = await admin.addEntry({
 					amountCents: 1_250,
 					note: "Bows #kringlerun",
@@ -4308,10 +4305,96 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				// Sales tax is added to what was typed (MR-182).
 				const charged = -written.plan.entry.amountCents;
 				const seen = await admin.christmas(2026);
+				expect(seen.tagged?.[added.id]).toBe(charged);
+				expect(seen.buyers.at(-1)).toEqual({
+					id: added.id,
+					name: "Uncle Fester",
+					tag: "kringlerun",
+					archived: false,
+				});
 				const member = await world.open("morticia");
-				expect(seen.fundBuyerName).toBe("Uncle Fester");
-				expect(seen.tagged?.santa).toBe(before + charged);
-				await expect(member.settingsSnapshot()).rejects.toBeInstanceOf(DataSourceError);
+				const hers = await member.christmas(2026);
+				expect(hers.buyers.length).toBeGreaterThanOrEqual(4);
+				expect(hers.buyers.filter((b) => b.tag !== undefined)).toEqual([]);
+				await expect(
+					member.saveChristmasBuyer({ requestId: requestId(), name: "Cousin Itt", tag: null }),
+				).rejects.toBeInstanceOf(DataSourceError);
+				await expect(
+					member.setChristmasBuyerRemoved(added.id, { requestId: requestId(), basis: "x", archived: true }),
+				).rejects.toBeInstanceOf(DataSourceError);
+			});
+
+			it("a buyer is renamed, removed and restored; its gift stays under it and no new one can take it", async () => {
+				const admin = await world.open("gomez");
+				const added = await admin.saveChristmasBuyer({
+					requestId: requestId(),
+					name: "Grandmama",
+					tag: null,
+				});
+				if (added.kind !== "saved") throw new Error(added.kind);
+				const row = async () =>
+					christmasPage(await admin.christmas(2026)).buyers.find((b) => b.id === added.id);
+				const gift = {
+					year: 2026,
+					recipient: "Pugsley",
+					item: "Cauldron",
+					links: [],
+					plannedCents: 900,
+					actualCents: null,
+					buyer: added.id,
+					store: null,
+					purchasedOn: null,
+					wrapped: false,
+					sent: false,
+					note: null,
+					fundId: null,
+				};
+				expect(await admin.saveChristmasGift({ ...gift, requestId: requestId() })).toMatchObject({
+					kind: "saved",
+				});
+				expect(
+					await admin.saveChristmasBuyer({
+						requestId: requestId(),
+						id: added.id,
+						basis: (await row())?.basis ?? "",
+						name: "Grandmama Frump",
+						tag: null,
+					}),
+				).toMatchObject({ kind: "saved", change: "edited" });
+				expect(
+					await admin.saveChristmasBuyer({
+						requestId: requestId(),
+						id: added.id,
+						basis: "old",
+						name: "Frump",
+						tag: null,
+					}),
+				).toMatchObject({ kind: "stale" });
+				const basis = (await row())?.basis ?? "";
+				expect(
+					await admin.setChristmasBuyerRemoved(added.id, { requestId: requestId(), basis, archived: true }),
+				).toEqual({ kind: "saved" });
+				const removed = christmasPage(await admin.christmas(2026));
+				expect(removed.buyerOptions.map((o) => o.value)).not.toContain(added.id);
+				expect(removed.categories.find((c) => c.buyer === added.id)).toMatchObject({
+					label: "Grandmama Frump",
+					removed: true,
+					giftCount: 1,
+				});
+				expect(
+					await admin.saveChristmasGift({ ...gift, item: "Broom", requestId: requestId() }),
+				).toMatchObject({ kind: "refused", first: "buyer" });
+				expect(
+					await admin.setChristmasBudget({ requestId: requestId(), year: 2026, buyer: added.id, cents: 100 }),
+				).toMatchObject({ kind: "refused" });
+				expect(
+					await admin.setChristmasBuyerRemoved(added.id, {
+						requestId: requestId(),
+						basis: (await row())?.basis ?? "",
+						archived: false,
+					}),
+				).toEqual({ kind: "saved" });
+				expect((await row())?.archived).toBe(false);
 			});
 
 			it("reads the next Christmas by default, for both people, with the role", async () => {

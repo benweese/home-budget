@@ -443,3 +443,81 @@ test("a named Fund buyer and Ledger tags: the name replaces Fund, and both figur
 	await expect.element(page.getByText(`${W.fromShort} Uncle Fester`)).toBeVisible();
 	expect(root.textContent).not.toMatch(/\bFund\b/);
 });
+
+const buyerItem = (root: HTMLElement, name: string): HTMLElement | undefined =>
+	[...root.querySelectorAll<HTMLElement>(".christmas-card")].find(
+		(c) => c.querySelector(".christmas-name")?.textContent === name,
+	);
+const onBuyers = async (): Promise<void> => {
+	await ready();
+	await section("buyers");
+};
+
+test("the Admin adds a buyer with a tag, and every picker offers it (MR-560)", async () => {
+	const { root } = await open();
+	await onBuyers();
+	await button(W.addBuyer).click();
+	await field(W.buyerName).fill("Cousin Itt");
+	await field(W.buyerTag).fill("itt");
+	await button(W.save).click();
+	await expect.poll(() => statusText(root)).toContain(W.buyerAdded);
+	expect(buyerItem(root, "Cousin Itt")?.textContent).toContain("Ledger tag: #itt");
+	await section("wishlist");
+	await button(W.add).click();
+	await page.getByRole("combobox", { name: W.buyer }).selectOptions("Cousin Itt");
+});
+
+test("a name already on the list, and a tag with another meaning, are said on their own fields", async () => {
+	await open();
+	await onBuyers();
+	await button(W.addBuyer).click();
+	await field(W.buyerName).fill("Santa");
+	await field(W.buyerTag).fill("Not A Tag");
+	await button(W.save).click();
+	await expect.element(page.getByText("Another buyer already has that name.").first()).toBeVisible();
+	await expect.element(field(W.buyerName)).toHaveFocus();
+});
+
+test("the Admin renames a buyer and the gift keeps it", async () => {
+	const { root } = await open();
+	await onBuyers();
+	await button(`${W.edit}: Santa`).click();
+	await field(W.buyerName).fill("Father Christmas");
+	await button(W.saveChanges).click();
+	await expect.poll(() => statusText(root)).toContain(W.buyerSaved);
+	expect(buyerItem(root, "Father Christmas")).toBeDefined();
+	await section("dashboard");
+	await expect.poll(() => categoryText(root, "Father Christmas")).toContain("left of");
+});
+
+test("removing asks first; the buyer leaves the pickers, keeps its money and can be restored (MR-561)", async () => {
+	const { root } = await open();
+	await ready();
+	const before = categoryText(root, "Santa");
+	await section("buyers");
+	await button(`${W.remove}: Santa`).click();
+	await expect.poll(() => buyerItem(root, "Santa")?.textContent).toContain(W.removeBuyerWords);
+	await button(/^Yes/).click();
+	await expect.poll(() => statusText(root)).toContain(W.buyerRemoved);
+	await section("dashboard");
+	await expect.poll(() => categoryText(root, "Santa")).toContain(W.removedBuyer);
+	expect(categoryText(root, "Santa").replace(W.removedBuyer, "")).toBe(before);
+	await section("wishlist");
+	await button(W.add).click();
+	const options = [...page.getByRole("combobox", { name: W.buyer }).element().querySelectorAll("option")];
+	expect(options.map((o) => o.textContent)).not.toContain("Santa");
+	await button(W.cancel).click();
+	await section("buyers");
+	await button(`${W.restore}: Santa`).click();
+	await expect.poll(() => statusText(root)).toContain(W.buyerRestored);
+	expect(button(`${W.remove}: Santa`).elements()).toHaveLength(1);
+});
+
+test("a Member reads the names, with no tags and no way to change the list", async () => {
+	const { root } = await open({ christmas: "tagged" }, (s) => s, "member");
+	await onBuyers();
+	expect(buyerItem(root, "Uncle Fester")).toBeDefined();
+	expect(button(W.addBuyer).elements()).toHaveLength(0);
+	expect(page.getByRole("button", { name: /^(Change|Remove|Restore):/ }).elements()).toHaveLength(0);
+	expect(root.textContent).not.toContain("#");
+});
