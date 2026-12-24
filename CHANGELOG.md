@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.8.0](https://github.com/benweese/home-budget/compare/v1.7.0...v1.8.0) (2026-12-24)
+
+
+### Features
+
+* add receipts that Bob reads and you check ([#380](https://github.com/benweese/home-budget/issues/380)) ([92c0158](https://github.com/benweese/home-budget/commit/92c0158cfcd6be04a5b4b53be5b5a3337524174f))
+* attach receipts to the breakdown PDF ([#382](https://github.com/benweese/home-budget/issues/382)) ([94ce269](https://github.com/benweese/home-budget/commit/94ce269ada7eae60ab88aec0efe5bf5af1231c6f))
+* Christmas gift lists, budgets per buyer and closing a year (core, API) ([#365](https://github.com/benweese/home-budget/issues/365)) ([0fbc0d1](https://github.com/benweese/home-budget/commit/0fbc0d13cfe755e1224ca3870f0fa122a0bbd27e))
+* let Bob answer questions about your tax records ([#368](https://github.com/benweese/home-budget/issues/368)) ([ecf47fa](https://github.com/benweese/home-budget/commit/ecf47fae045b3e9c0f7f95f89701fd967ff2d616))
+* let pending Ledger charges be changed and removed until they post ([#377](https://github.com/benweese/home-budget/issues/377)) ([8711970](https://github.com/benweese/home-budget/commit/8711970ea361086310d6ce9d00781625c761c3d6))
+* let the debt management plan payoff order be picked ([#366](https://github.com/benweese/home-budget/issues/366)) ([2e3932a](https://github.com/benweese/home-budget/commit/2e3932a3b462e6a23f7fc532b78f36ee17e8671f))
+* let the family loan have a Ledger tag like other debts ([#386](https://github.com/benweese/home-budget/issues/386)) ([62a5b22](https://github.com/benweese/home-budget/commit/62a5b2294cc179ec1511abf4bebe70d7ca74c4d7))
+* make a PDF breakdown of a fund or tag to send ([#379](https://github.com/benweese/home-budget/issues/379)) ([cac07ab](https://github.com/benweese/home-budget/commit/cac07ab2fb52ca2d77744577f89185dcaf946621))
+* show why money came out of savings in Year in review ([#364](https://github.com/benweese/home-budget/issues/364)) ([e931e02](https://github.com/benweese/home-budget/commit/e931e0231fc6acbc3861a9c4158cc9154e7f6001))
+* suggest a tax form amount from spending with Bob ([#367](https://github.com/benweese/home-budget/issues/367)) ([9b33016](https://github.com/benweese/home-budget/commit/9b330163e71854a4c8d261f5b478de01812283bd))
+* **web:** add a This week card to the dashboard ([#369](https://github.com/benweese/home-budget/issues/369)) ([7c09bd8](https://github.com/benweese/home-budget/commit/7c09bd8f7ebc1dec3ef82359c0cf2e75c2979017))
+* **web:** add the Christmas page ([#370](https://github.com/benweese/home-budget/issues/370)) ([1e6d93a](https://github.com/benweese/home-budget/commit/1e6d93ad21376abf746a603de38e924cd2cc4af6))
+
+
+### Bug fixes
+
+* **web:** stop field mistakes and the file button pushing pages sideways at large text ([#385](https://github.com/benweese/home-budget/issues/385)) ([f1531d3](https://github.com/benweese/home-budget/commit/f1531d33896030197344330e72f4d425f58ec883))
+
 ## [1.7.0](https://github.com/benweese/home-budget/compare/v1.6.0...v1.7.0) (2026-12-21)
 
 
