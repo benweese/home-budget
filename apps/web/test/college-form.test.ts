@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	assumptionsFormOf,
 	assumptionsFormRead,
+	balanceDayFor,
 	blankKidForm,
 	kidFormOf,
 	kidFormRead,
@@ -90,6 +91,15 @@ describe("reading a kid form", () => {
 		expect(read.errors.balanceAsOf).toBe("Pick the day the balance was read, today or earlier.");
 	});
 
+	it("lists the mistakes in the form's field order, typed ones among core's", () => {
+		const read = kidFormRead(
+			typed({ name: "", balanceText: "lots", balanceAsOf: "", monthlyText: "a bit", goal: "none" }),
+			today,
+		);
+		if (read.ok) throw new Error("should not read");
+		expect(Object.keys(read.errors)).toEqual(["name", "goal", "balance", "balanceAsOf", "monthly"]);
+	});
+
 	it("refuses a start year that is not a number", () => {
 		const read = kidFormRead(typed({ startYear: "soon" }), today);
 		expect(read).toMatchObject({ ok: false, first: "startYear" });
@@ -97,10 +107,32 @@ describe("reading a kid form", () => {
 
 	it("fills the form from a saved kid so that reading it gives the same kid back", () => {
 		for (const scenario of ["list", "edges"] as const) {
-			for (const { id, ...kid } of collegeScenario(scenario).kids) {
-				expect(kidFormRead(kidFormOf({ id, ...kid }), today)).toEqual({ ok: true, kid });
+			for (const saved of collegeScenario(scenario).kids) {
+				// The price year is not typed: the server keeps or sets it.
+				const kid = Object.fromEntries(
+					Object.entries(saved).filter(([name]) => name !== "id" && name !== "yearCostPriceYear"),
+				);
+				expect(kidFormRead(kidFormOf(saved), today)).toEqual({ ok: true, kid });
 			}
 		}
+	});
+});
+
+describe("the balance's day when the balance changes", () => {
+	const opened = typed({ balanceText: "21000.00", balanceAsOf: "2026-11-15" });
+
+	it("is today for another balance, and the saved day again for the saved balance", () => {
+		expect(balanceDayFor(opened, "22000", today)).toBe("2026-12-03");
+		expect(balanceDayFor(opened, "", today)).toBe("2026-12-03");
+		expect(balanceDayFor(opened, "lots", today)).toBe("2026-12-03");
+		expect(balanceDayFor(opened, "21000.00", today)).toBe("2026-11-15");
+		// The same money written another way is not a change.
+		expect(balanceDayFor(opened, "$21,000", today)).toBe("2026-11-15");
+	});
+
+	it("is today on a new kid's form, whatever is typed", () => {
+		expect(balanceDayFor(blankKidForm(today), "100", today)).toBe("2026-12-03");
+		expect(balanceDayFor(blankKidForm(today), "", today)).toBe("2026-12-03");
 	});
 });
 
@@ -125,7 +157,11 @@ describe("the assumptions form", () => {
 			fourYearText: "26720.00",
 			twoYearText: "15470.00",
 		});
-		expect(assumptionsFormRead(assumptionsFormOf(defaults))).toEqual({ ok: true, assumptions: defaults });
+		const { growthBp, costIncreaseBp, fourYearCents, twoYearCents } = defaults;
+		expect(assumptionsFormRead(assumptionsFormOf(defaults))).toEqual({
+			ok: true,
+			assumptions: { growthBp, costIncreaseBp, fourYearCents, twoYearCents },
+		});
 		expect(
 			assumptionsFormRead({ growthText: "0%", increaseText: "4.5", fourYearText: "1", twoYearText: "$2" }),
 		).toEqual({

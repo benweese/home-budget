@@ -35,12 +35,21 @@ const START_MONTH = 9;
 /** Born in this month or later, a kid starts a year later. */
 const LATE_BIRTH_MONTH = 9;
 
-/** The household's four numbers. Costs are a year's cost in today's dollars. */
-export interface CollegeAssumptions {
+/** The school year the starting costs are priced in: 2026-27. */
+export const COLLEGE_PRICE_YEAR = 2026;
+
+/** The household's four numbers, as typed. Costs are one school year's cost. */
+export interface CollegeAssumptionsInput {
 	readonly growthBp: number;
 	readonly costIncreaseBp: number;
 	readonly fourYearCents: number;
 	readonly twoYearCents: number;
+}
+
+/** The four numbers with the school year (by the fall it starts) each cost is the price for. */
+export interface CollegeAssumptions extends CollegeAssumptionsInput {
+	readonly fourYearPriceYear: number;
+	readonly twoYearPriceYear: number;
 }
 
 /**
@@ -53,6 +62,8 @@ export const COLLEGE_DEFAULTS: CollegeAssumptions = {
 	costIncreaseBp: 300,
 	fourYearCents: 2_672_000,
 	twoYearCents: 1_547_000,
+	fourYearPriceYear: COLLEGE_PRICE_YEAR,
+	twoYearPriceYear: COLLEGE_PRICE_YEAR,
 };
 
 export interface CollegeKid {
@@ -68,8 +79,10 @@ export interface CollegeKid {
 	readonly balanceCents: number;
 	readonly balanceAsOf: IsoDate;
 	readonly monthlyCents: number;
-	/** A year's cost in today's dollars, when typed over the household's. */
+	/** A school year's cost, when typed over the household's. */
 	readonly yearCostCents?: number;
+	/** The school year `yearCostCents` is the price for; there whenever that cost is. */
+	readonly yearCostPriceYear?: number;
 }
 
 export type CollegeKidFields = Omit<CollegeKid, "id">;
@@ -97,9 +110,9 @@ export const currentSchoolYear = (today: IsoDate): number =>
 const share = (cents: number, bp: number, divisor: number): number =>
 	Math.floor((cents * bp + divisor / 2) / divisor);
 
-/** MR-561: today's yearly cost after `years` yearly increases, each rounded to the cent. None for a year already past. */
-export function collegeYearCostCents(todayCents: number, increaseBp: number, years: number): number {
-	let cents = todayCents;
+/** MR-561: a yearly cost after `years` yearly increases, each rounded to the cent. None for zero years or fewer. */
+export function collegeYearCostCents(priceCents: number, increaseBp: number, years: number): number {
+	let cents = priceCents;
 	for (let n = 0; n < years; n += 1) cents += share(cents, increaseBp, 10_000);
 	return cents;
 }
@@ -121,9 +134,48 @@ export const collegeRates = (growthBp: number): CollegeRates => ({
 	high: growthBp + COLLEGE_SPREAD_BP,
 });
 
-/** A kid's cost for one school year in today's dollars. */
-export const collegeTodayCostCents = (kid: CollegeKid, assumptions: CollegeAssumptions): number =>
-	kid.yearCostCents ?? (kid.goal === "two_year" ? assumptions.twoYearCents : assumptions.fourYearCents);
+/** A yearly cost and the school year it is the price for. */
+export interface CollegeCost {
+	readonly cents: number;
+	readonly priceYear: number;
+}
+
+/** MR-561: a kid's own yearly cost, else the household's for the goal. */
+export function collegeCostOf(kid: CollegeKid, assumptions: CollegeAssumptions): CollegeCost {
+	if (kid.yearCostCents !== undefined)
+		return { cents: kid.yearCostCents, priceYear: kid.yearCostPriceYear ?? COLLEGE_PRICE_YEAR };
+	return kid.goal === "two_year"
+		? { cents: assumptions.twoYearCents, priceYear: assumptions.twoYearPriceYear }
+		: { cents: assumptions.fourYearCents, priceYear: assumptions.fourYearPriceYear };
+}
+
+/**
+ * MR-561: the school year a kid's own cost is the price for, set when it is saved. An amount that is added or changed takes the
+ * school year running now; one left as it was (`before`) keeps its year.
+ */
+export function collegeKidPriced(
+	kid: CollegeKidFields,
+	before: CollegeKidFields | undefined,
+	today: IsoDate,
+): CollegeKidFields {
+	if (kid.yearCostCents === undefined) return kid;
+	const kept = before?.yearCostCents === kid.yearCostCents ? before.yearCostPriceYear : undefined;
+	return { ...kid, yearCostPriceYear: kept ?? currentSchoolYear(today) };
+}
+
+/** MR-561: the same for the household's two costs, each on its own. */
+export function collegeAssumptionsPriced(
+	input: CollegeAssumptionsInput,
+	before: CollegeAssumptions,
+	today: IsoDate,
+): CollegeAssumptions {
+	const now = currentSchoolYear(today);
+	return {
+		...input,
+		fourYearPriceYear: input.fourYearCents === before.fourYearCents ? before.fourYearPriceYear : now,
+		twoYearPriceYear: input.twoYearCents === before.twoYearCents ? before.twoYearPriceYear : now,
+	};
+}
 
 export interface CollegeDraw {
 	/** The fall the school year starts. */
@@ -161,8 +213,7 @@ export function simulateCollege(
 	const stop = monthIndex(start, START_MONTH);
 	const last = monthIndex(end - 1, START_MONTH);
 	const now = monthIndexOf(today);
-	const reference = currentSchoolYear(today);
-	const todayCost = collegeTodayCostCents(kid, assumptions);
+	const price = collegeCostOf(kid, assumptions);
 
 	let balance = kid.balanceCents;
 	let savedAtStart: number | undefined;
@@ -173,7 +224,7 @@ export function simulateCollege(
 		if (month === stop) savedAtStart = balance;
 		const year = Math.floor(month / 12);
 		if (month === monthIndex(year, START_MONTH) && year >= start) {
-			const costCents = collegeYearCostCents(todayCost, assumptions.costIncreaseBp, year - reference);
+			const costCents = collegeYearCostCents(price.cents, assumptions.costIncreaseBp, year - price.priceYear);
 			const coveredCents = Math.min(balance, costCents);
 			balance -= coveredCents;
 			draws.push({ year, costCents, coveredCents, shortCents: costCents - coveredCents });
@@ -353,14 +404,14 @@ export type CollegeAssumptionField = (typeof COLLEGE_ASSUMPTION_FIELD_ORDER)[num
 export type CollegeAssumptionErrors = Readonly<Partial<Record<CollegeAssumptionField, string>>>;
 
 export type CollegeAssumptionsCheck =
-	| { readonly ok: true; readonly assumptions: CollegeAssumptions }
+	| { readonly ok: true; readonly assumptions: CollegeAssumptionsInput }
 	| {
 			readonly ok: false;
 			readonly errors: CollegeAssumptionErrors;
 			readonly first: CollegeAssumptionField;
 	  };
 
-export function collegeAssumptionsCheck(input: CollegeAssumptions): CollegeAssumptionsCheck {
+export function collegeAssumptionsCheck(input: CollegeAssumptionsInput): CollegeAssumptionsCheck {
 	const errors: Partial<Record<CollegeAssumptionField, string>> = {};
 	const rate = `Enter a yearly rate from 0% to ${String(COLLEGE_MAX_RATE_BP / 100)}%.`;
 	const cost = `Enter a yearly cost from ${formatMoney(COLLEGE_MIN_COST_CENTS)} to ${formatMoney(COLLEGE_MAX_COST_CENTS)}.`;

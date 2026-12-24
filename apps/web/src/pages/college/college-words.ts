@@ -49,8 +49,10 @@ export const COLLEGE_WORDS = {
 	assumptionsHeading: "Assumptions",
 	growthTerm: "Savings growth a year",
 	increaseTerm: "College cost increase a year",
-	fourTerm: "Four-year college, a year today",
-	twoTerm: "Community college, a year today",
+	fourTerm: "Four-year college, a year",
+	twoTerm: "Community college, a year",
+	/** After a yearly cost: "$1.00 in 2026–27 prices". */
+	inPrices: (prices: string): string => ` in ${prices}`,
 	startingCosts: (source: string): string => `The starting yearly costs are ${source}.`,
 	ownNumbers: (source: string): string =>
 		`Changed from the starting numbers. The starting yearly costs are ${source}.`,
@@ -73,11 +75,12 @@ export const COLLEGE_WORDS = {
 	balance: "529 balance",
 	balanceHint: "Dollars, like 1200.00. Type 0 if there is none.",
 	balanceAsOf: "Balance as of",
-	balanceAsOfHint: "The day you read that balance.",
+	balanceAsOfHint: "The day you read that balance. Changing the balance sets it to today.",
 	monthly: "Monthly saving",
 	monthlyHint: "What goes in each month. Blank means nothing.",
 	yearCost: "Cost a year (optional)",
-	yearCostHint: "In today's dollars. Blank uses the household's figure for the goal.",
+	yearCostHint: (year: string): string =>
+		`A new or changed amount counts as ${year} prices. Blank uses the household's figure for the goal.`,
 	save: "Save",
 	cancel: "Cancel",
 
@@ -85,7 +88,8 @@ export const COLLEGE_WORDS = {
 	growth: "Savings growth a year (%)",
 	growthHint: "Ranges show 2 points below and above this.",
 	increase: "College cost increase a year (%)",
-	fourYear: "Four-year college, a year today",
-	twoYear: "Community college, a year today",
-	costHint: "Tuition, fees, housing and food, in dollars.",
+	fourYear: "Four-year college, a year",
+	twoYear: "Community college, a year",
+	costHint: (year: string): string =>
+		`Tuition, fees, housing and food, in dollars. A changed amount counts as ${year} prices.`,
 } as const;

@@ -360,6 +360,7 @@ import {
 	saleEventsView,
 	COLLEGE_DEFAULTS,
 	collegeKidCheck,
+	collegeKidPriced,
 	collegeMonthlyNeededCents,
 	collegePage,
 	collegeStartYear,
@@ -6454,10 +6455,25 @@ describe("college (MR-560 to MR-566)", () => {
 		expect(view.kids.at(2)?.goalNote).toBe("Planned as a four-year college.");
 	});
 
-	rule("MR-561", "a school year costs today's cost raised once a year, rounded to the cent", () => {
-		expect(collegeYearCostCents(2_672_000, 300, 1)).toBe(2_752_160);
-		expect(collegeYearCostCents(2_672_000, 300, 4)).toBe(3_007_360);
-	});
+	rule(
+		"MR-561",
+		"a cost is raised once a year from the school year it is the price for, rounded to the cent",
+		() => {
+			expect(collegeYearCostCents(2_672_000, 300, 1)).toBe(2_752_160);
+			expect(collegeYearCostCents(2_672_000, 300, 4)).toBe(3_007_360);
+			expect(view.kids.at(0)?.costParts.at(-1)).toBe(" in 2026–27 prices.");
+			// Aug 31 and Sep 1 of the next year cost the same: the price year stays 2026.
+			const total = (today: string) => simulateCollege(kidA, COLLEGE_DEFAULTS, d(today), 500).totalCents;
+			expect(total("2027-08-31")).toBe(12_581_672);
+			expect(total("2027-09-01")).toBe(12_581_672);
+			// A cost saved in 2027-28 takes that year; one left as it was keeps its own.
+			const typed = { ...kidA, yearCostCents: 3_000_000 };
+			expect(collegeKidPriced(typed, kidA, d("2027-09-01")).yearCostPriceYear).toBe(2027);
+			expect(
+				collegeKidPriced(typed, { ...typed, yearCostPriceYear: 2026 }, d("2027-09-01")).yearCostPriceYear,
+			).toBe(2026);
+		},
+	);
 
 	rule("MR-562", "deposits on the 1st until September, each year drawn in September", () => {
 		const run = simulateCollege(
@@ -6469,7 +6485,14 @@ describe("college (MR-560 to MR-566)", () => {
 				balanceAsOf: list.today,
 				monthlyCents: 10_000,
 			},
-			{ growthBp: 1200, costIncreaseBp: 0, fourYearCents: 100_000, twoYearCents: 100_000 },
+			{
+				growthBp: 1200,
+				costIncreaseBp: 0,
+				fourYearCents: 100_000,
+				twoYearCents: 100_000,
+				fourYearPriceYear: 2026,
+				twoYearPriceYear: 2026,
+			},
 			list.today,
 			1200,
 		);

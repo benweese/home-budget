@@ -1814,8 +1814,10 @@ export const collegeKids = sqliteTable(
 		balanceCents: integer("balance_cents").notNull(),
 		balanceAsOf: text("balance_as_of").notNull(),
 		monthlyCents: integer("monthly_cents").notNull(),
-		/** A year's cost in today's dollars, typed over the household's; null = not typed. */
+		/** A school year's cost, typed over the household's; null = not typed. */
 		yearCostCents: integer("year_cost_cents"),
+		/** The school year (the fall it starts) that cost is the price for; there whenever the cost is. */
+		yearCostPriceYear: integer("year_cost_price_year"),
 		createdBy: text("created_by")
 			.notNull()
 			.references(() => people.id),
@@ -1847,6 +1849,10 @@ export const collegeKids = sqliteTable(
 			"college_kids_year_cost",
 			sql`${wholeCents(t.yearCostCents)} AND (${t.yearCostCents} IS NULL OR ${t.yearCostCents} BETWEEN 100 AND 50000000)`,
 		),
+		check(
+			"college_kids_year_cost_price_year",
+			sql`(${t.yearCostPriceYear} IS NULL) = (${t.yearCostCents} IS NULL) AND (${t.yearCostPriceYear} IS NULL OR (typeof(${t.yearCostPriceYear}) = 'integer' AND ${t.yearCostPriceYear} BETWEEN 2000 AND 2300))`,
+		),
 		check("college_kids_created_at", isoTimestamp(t.createdAt)),
 		check("college_kids_updated_at", isoTimestamp(t.updatedAt)),
 		check("college_kids_archived_at", isoTimestamp(t.archivedAt)),
@@ -1862,6 +1868,9 @@ export const collegeAssumptions = sqliteTable(
 		costIncreaseBp: integer("cost_increase_bp").notNull(),
 		fourYearCents: integer("four_year_cents").notNull(),
 		twoYearCents: integer("two_year_cents").notNull(),
+		/** The school year (the fall it starts) each cost is the price for. */
+		fourYearPriceYear: integer("four_year_price_year").notNull(),
+		twoYearPriceYear: integer("two_year_price_year").notNull(),
 		setBy: text("set_by")
 			.notNull()
 			.references(() => people.id),
@@ -1876,6 +1885,10 @@ export const collegeAssumptions = sqliteTable(
 		check(
 			"college_assumptions_costs",
 			sql`${wholeCents(t.fourYearCents)} AND ${t.fourYearCents} BETWEEN 100 AND 50000000 AND ${wholeCents(t.twoYearCents)} AND ${t.twoYearCents} BETWEEN 100 AND 50000000`,
+		),
+		check(
+			"college_assumptions_price_years",
+			sql`typeof(${t.fourYearPriceYear}) = 'integer' AND ${t.fourYearPriceYear} BETWEEN 2000 AND 2300 AND typeof(${t.twoYearPriceYear}) = 'integer' AND ${t.twoYearPriceYear} BETWEEN 2000 AND 2300`,
 		),
 		check("college_assumptions_updated_at", isoTimestamp(t.updatedAt)),
 	],

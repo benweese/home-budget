@@ -80,6 +80,7 @@ function edgeKids(): readonly CollegeKid[] {
 			startYear: 2027,
 			balanceCents: 0,
 			yearCostCents: 900_000,
+			yearCostPriceYear: 2026,
 		},
 	];
 }

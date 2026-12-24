@@ -13,7 +13,12 @@ import {
 	type CollegeSnapshot,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
-import type { AssumptionsForm, KidForm, Notice } from "./pages/college/college-controller.ts";
+import {
+	kidFormOpened,
+	type AssumptionsForm,
+	type KidForm,
+	type Notice,
+} from "./pages/college/college-controller.ts";
 import { assumptionsFormOf, blankKidForm, kidFormOf, kidFormRead } from "./pages/college/college-form.ts";
 import { CollegeView, type CollegeUi } from "./pages/college/CollegePage.tsx";
 import { COLLEGE_WORDS as W } from "./pages/college/college-words.ts";
@@ -92,6 +97,7 @@ const KIDS: Readonly<Record<Household, readonly CollegeKid[]>> = {
 			goal: "two_year",
 			startYear: 2027,
 			yearCostCents: 900_000,
+			yearCostPriceYear: 2026,
 		}),
 	],
 };
@@ -149,14 +155,14 @@ const wrongForm = (): KidForm => {
 		yearCostText: "0",
 	};
 	const read = kidFormRead(input, demoToday);
-	return { mode: { kind: "new" }, input, errors: read.ok ? {} : read.errors };
+	return { ...kidFormOpened({ kind: "new" }, input), errors: read.ok ? {} : read.errors };
 };
 
 const editForm = (): KidForm => {
 	const kid = snapshotOf("list").kids.at(0);
 	return kid === undefined
-		? { mode: { kind: "new" }, input: blankKidForm(demoToday), errors: {} }
-		: { mode: { kind: "edit", id: kid.id, name: kid.name }, input: kidFormOf(kid), errors: {} };
+		? kidFormOpened({ kind: "new" }, blankKidForm(demoToday))
+		: kidFormOpened({ kind: "edit", id: kid.id, name: kid.name }, kidFormOf(kid));
 };
 
 const assumptions = (): AssumptionsForm => ({
@@ -186,7 +192,7 @@ export function collegeStates(): readonly { readonly title: string; readonly nod
 		{
 			title: "Add a kid",
 			node: show(list, {
-				kidForm: { mode: { kind: "new" }, input: blankKidForm(demoToday), errors: {} },
+				kidForm: kidFormOpened({ kind: "new" }, blankKidForm(demoToday)),
 			}),
 		},
 		{ title: "Every field wrong", node: show(list, { kidForm: wrongForm() }) },

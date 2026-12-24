@@ -4,12 +4,15 @@ CREATE TABLE `college_assumptions` (
 	`cost_increase_bp` integer NOT NULL,
 	`four_year_cents` integer NOT NULL,
 	`two_year_cents` integer NOT NULL,
+	`four_year_price_year` integer NOT NULL,
+	`two_year_price_year` integer NOT NULL,
 	`set_by` text NOT NULL,
 	`updated_at` text NOT NULL,
 	FOREIGN KEY (`set_by`) REFERENCES `people`(`id`) ON UPDATE no action ON DELETE no action,
 	CONSTRAINT "college_assumptions_id" CHECK("college_assumptions"."id" = 'household'),
 	CONSTRAINT "college_assumptions_rates" CHECK(typeof("college_assumptions"."growth_bp") = 'integer' AND "college_assumptions"."growth_bp" BETWEEN 0 AND 1500 AND typeof("college_assumptions"."cost_increase_bp") = 'integer' AND "college_assumptions"."cost_increase_bp" BETWEEN 0 AND 1500),
 	CONSTRAINT "college_assumptions_costs" CHECK(("college_assumptions"."four_year_cents" IS NULL OR (typeof("college_assumptions"."four_year_cents") = 'integer' AND "college_assumptions"."four_year_cents" BETWEEN -9007199254740991 AND 9007199254740991)) AND "college_assumptions"."four_year_cents" BETWEEN 100 AND 50000000 AND ("college_assumptions"."two_year_cents" IS NULL OR (typeof("college_assumptions"."two_year_cents") = 'integer' AND "college_assumptions"."two_year_cents" BETWEEN -9007199254740991 AND 9007199254740991)) AND "college_assumptions"."two_year_cents" BETWEEN 100 AND 50000000),
+	CONSTRAINT "college_assumptions_price_years" CHECK(typeof("college_assumptions"."four_year_price_year") = 'integer' AND "college_assumptions"."four_year_price_year" BETWEEN 2000 AND 2300 AND typeof("college_assumptions"."two_year_price_year") = 'integer' AND "college_assumptions"."two_year_price_year" BETWEEN 2000 AND 2300),
 	CONSTRAINT "college_assumptions_updated_at" CHECK(("college_assumptions"."updated_at" IS NULL OR (substr("college_assumptions"."updated_at", 11, 1) = 'T'
 		AND substr("college_assumptions"."updated_at", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr("college_assumptions"."updated_at", 1, 10)) IS substr("college_assumptions"."updated_at", 1, 10)
 		AND substr("college_assumptions"."updated_at", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr("college_assumptions"."updated_at", 12, 8)) IS substr("college_assumptions"."updated_at", 12, 8)
@@ -29,6 +32,7 @@ CREATE TABLE `college_kids` (
 	`balance_as_of` text NOT NULL,
 	`monthly_cents` integer NOT NULL,
 	`year_cost_cents` integer,
+	`year_cost_price_year` integer,
 	`created_by` text NOT NULL,
 	`created_at` text NOT NULL,
 	`updated_at` text NOT NULL,
@@ -42,6 +46,7 @@ CREATE TABLE `college_kids` (
 	CONSTRAINT "college_kids_balance_as_of" CHECK(("college_kids"."balance_as_of" IS NULL OR ("college_kids"."balance_as_of" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date("college_kids"."balance_as_of") IS "college_kids"."balance_as_of")) AND "college_kids"."balance_as_of" IS NOT NULL),
 	CONSTRAINT "college_kids_monthly" CHECK(("college_kids"."monthly_cents" IS NULL OR (typeof("college_kids"."monthly_cents") = 'integer' AND "college_kids"."monthly_cents" BETWEEN -9007199254740991 AND 9007199254740991)) AND "college_kids"."monthly_cents" BETWEEN 0 AND 10000000),
 	CONSTRAINT "college_kids_year_cost" CHECK(("college_kids"."year_cost_cents" IS NULL OR (typeof("college_kids"."year_cost_cents") = 'integer' AND "college_kids"."year_cost_cents" BETWEEN -9007199254740991 AND 9007199254740991)) AND ("college_kids"."year_cost_cents" IS NULL OR "college_kids"."year_cost_cents" BETWEEN 100 AND 50000000)),
+	CONSTRAINT "college_kids_year_cost_price_year" CHECK(("college_kids"."year_cost_price_year" IS NULL) = ("college_kids"."year_cost_cents" IS NULL) AND ("college_kids"."year_cost_price_year" IS NULL OR (typeof("college_kids"."year_cost_price_year") = 'integer' AND "college_kids"."year_cost_price_year" BETWEEN 2000 AND 2300))),
 	CONSTRAINT "college_kids_created_at" CHECK(("college_kids"."created_at" IS NULL OR (substr("college_kids"."created_at", 11, 1) = 'T'
 		AND substr("college_kids"."created_at", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr("college_kids"."created_at", 1, 10)) IS substr("college_kids"."created_at", 1, 10)
 		AND substr("college_kids"."created_at", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr("college_kids"."created_at", 12, 8)) IS substr("college_kids"."created_at", 12, 8)

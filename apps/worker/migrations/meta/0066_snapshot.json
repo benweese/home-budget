@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7b475f41-d1d4-4157-8250-82a78ae0a21d",
+  "id": "ef0dafa0-4cf2-4dab-a5c8-6fd2ce185e81",
   "prevId": "8fd74e63-9a9e-4667-b3af-32759dfb2f11",
   "tables": {
     "accounts": {
@@ -1584,6 +1584,20 @@
           "notNull": true,
           "autoincrement": false
         },
+        "four_year_price_year": {
+          "name": "four_year_price_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "two_year_price_year": {
+          "name": "two_year_price_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "set_by": {
           "name": "set_by",
           "type": "text",
@@ -1629,6 +1643,10 @@
         "college_assumptions_costs": {
           "name": "college_assumptions_costs",
           "value": "(\"college_assumptions\".\"four_year_cents\" IS NULL OR (typeof(\"college_assumptions\".\"four_year_cents\") = 'integer' AND \"college_assumptions\".\"four_year_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"college_assumptions\".\"four_year_cents\" BETWEEN 100 AND 50000000 AND (\"college_assumptions\".\"two_year_cents\" IS NULL OR (typeof(\"college_assumptions\".\"two_year_cents\") = 'integer' AND \"college_assumptions\".\"two_year_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"college_assumptions\".\"two_year_cents\" BETWEEN 100 AND 50000000"
+        },
+        "college_assumptions_price_years": {
+          "name": "college_assumptions_price_years",
+          "value": "typeof(\"college_assumptions\".\"four_year_price_year\") = 'integer' AND \"college_assumptions\".\"four_year_price_year\" BETWEEN 2000 AND 2300 AND typeof(\"college_assumptions\".\"two_year_price_year\") = 'integer' AND \"college_assumptions\".\"two_year_price_year\" BETWEEN 2000 AND 2300"
         },
         "college_assumptions_updated_at": {
           "name": "college_assumptions_updated_at",
@@ -1704,6 +1722,13 @@
         },
         "year_cost_cents": {
           "name": "year_cost_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "year_cost_price_year": {
+          "name": "year_cost_price_year",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -1788,6 +1813,10 @@
         "college_kids_year_cost": {
           "name": "college_kids_year_cost",
           "value": "(\"college_kids\".\"year_cost_cents\" IS NULL OR (typeof(\"college_kids\".\"year_cost_cents\") = 'integer' AND \"college_kids\".\"year_cost_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND (\"college_kids\".\"year_cost_cents\" IS NULL OR \"college_kids\".\"year_cost_cents\" BETWEEN 100 AND 50000000)"
+        },
+        "college_kids_year_cost_price_year": {
+          "name": "college_kids_year_cost_price_year",
+          "value": "(\"college_kids\".\"year_cost_price_year\" IS NULL) = (\"college_kids\".\"year_cost_cents\" IS NULL) AND (\"college_kids\".\"year_cost_price_year\" IS NULL OR (typeof(\"college_kids\".\"year_cost_price_year\") = 'integer' AND \"college_kids\".\"year_cost_price_year\" BETWEEN 2000 AND 2300))"
         },
         "college_kids_created_at": {
           "name": "college_kids_created_at",

@@ -43,8 +43,8 @@ const kid = (over: object = {}) => ({
 	...over,
 });
 
-const write = async (path: string, method: string, body: unknown, as: Who = "gomez") => {
-	const res = await call(path, { as, method, body, now: later() });
+const write = async (path: string, method: string, body: unknown, as: Who = "gomez", now = later()) => {
+	const res = await call(path, { as, method, body, now });
 	expect(res.status).toBe(200);
 	return res.json();
 };
@@ -115,6 +115,8 @@ describe("reading the College page", () => {
 					costIncreaseBp: 300,
 					fourYearCents: 2_672_000,
 					twoYearCents: 1_547_000,
+					fourYearPriceYear: 2026,
+					twoYearPriceYear: 2026,
 				},
 			});
 			expect(d.canEdit).toBe(who === "gomez");
@@ -231,6 +233,7 @@ describe("a kid", () => {
 			name: "Kid E",
 			startYear: 2031,
 			yearCostCents: 100_000,
+			yearCostPriceYear: 2026,
 		});
 		// The same press again: the first answer, no second line.
 		const lines = (await auditRows()).length;
@@ -243,6 +246,7 @@ describe("a kid", () => {
 		// A change that leaves the optional figures blank clears them.
 		await change(id, await basisOf(id), { name: "Kid E" });
 		expect((await read()).snapshot.kids.find((k) => k.id === id)).not.toHaveProperty("startYear");
+		expect((await read()).snapshot.kids.find((k) => k.id === id)).not.toHaveProperty("yearCostPriceYear");
 		expect(await change(id, await basisOf(id), { balanceCents: -1 })).toMatchObject({
 			result: "refused",
 			first: "balance",
@@ -320,6 +324,8 @@ describe("the assumptions", () => {
 			costIncreaseBp: 300,
 			fourYearCents: 2_000_000,
 			twoYearCents: 1_000_000,
+			fourYearPriceYear: 2026,
+			twoYearPriceYear: 2026,
 		});
 		expect(await assume(d.assumptionsBasis, { growthBp: 700 })).toMatchObject({ result: "saved" });
 		expect((await read()).snapshot.assumptions.growthBp).toBe(700);
@@ -348,5 +354,73 @@ describe("the assumptions", () => {
 		});
 		expect(answer).toMatchObject({ result: "stale" });
 		expect((await read()).snapshot.assumptions.growthBp).toBe(900);
+	});
+});
+
+describe("the school year a cost is the price for (MR-561)", () => {
+	// The household's clock is behind UTC, so this is still Aug 31 there, and the next is Sep 1.
+	const AUGUST_31 = "2027-09-01T02:00:00Z";
+	const SEPTEMBER_1 = "2027-09-01T15:00:00Z";
+	const send = async (path: string, method: string, body: unknown, now: string) =>
+		collegeKidResultSchema.parse(await write(path, method, body, "gomez", now));
+	const kidAt = async (id: string) => (await read()).snapshot.kids.find((k) => k.id === id);
+	const saveAt = async (id: string, over: object, now: string) =>
+		send(
+			`/api/college/kids/${id}`,
+			"PATCH",
+			{ requestId: requestId(), basis: await basisOf(id), kid: kid(over) },
+			now,
+		);
+
+	test("is set on a kid's cost when it is added or changed, on the household's day, and kept otherwise", async () => {
+		// The list is full by now (above): make room.
+		const [first] = (await read()).snapshot.kids;
+		if (first !== undefined) await remove(first.id, await basisOf(first.id));
+		const cost = { name: "Kid P", yearCostCents: 100_000 };
+		const added = await send(
+			"/api/college/kids",
+			"POST",
+			{ requestId: requestId(), kid: kid(cost) },
+			AUGUST_31,
+		);
+		if (added.result !== "saved") throw new Error("not saved");
+		const id = added.kidId;
+		expect((await kidAt(id))?.yearCostPriceYear).toBe(2026);
+		await saveAt(id, { ...cost, name: "Kid Q" }, SEPTEMBER_1);
+		expect(await kidAt(id)).toMatchObject({ name: "Kid Q", yearCostPriceYear: 2026 });
+		await saveAt(id, { ...cost, yearCostCents: 100_001 }, SEPTEMBER_1);
+		expect((await kidAt(id))?.yearCostPriceYear).toBe(2027);
+		await saveAt(id, { name: "Kid Q" }, SEPTEMBER_1);
+		expect(await kidAt(id)).not.toHaveProperty("yearCostPriceYear");
+		await remove(id, await basisOf(id));
+	});
+
+	test("is set on each household cost only when that cost changes", async () => {
+		const save = async (over: object, now: string) => {
+			const current = await read();
+			const { growthBp, costIncreaseBp, fourYearCents, twoYearCents } = current.snapshot.assumptions;
+			const answer = collegeAssumptionsResultSchema.parse(
+				await write(
+					"/api/college/assumptions",
+					"PUT",
+					{
+						requestId: requestId(),
+						basis: current.assumptionsBasis,
+						assumptions: { growthBp, costIncreaseBp, fourYearCents, twoYearCents, ...over },
+					},
+					"gomez",
+					now,
+				),
+			);
+			expect(answer).toMatchObject({ result: "saved" });
+			const { fourYearPriceYear, twoYearPriceYear } = (await read()).snapshot.assumptions;
+			return [fourYearPriceYear, twoYearPriceYear];
+		};
+		// A save that changes only the growth keeps the years the costs had.
+		const [four, two] = await save({ growthBp: 550 }, SEPTEMBER_1);
+		expect([four, two]).toEqual([2026, 2026]);
+		expect(await save({ growthBp: 560 }, SEPTEMBER_1)).toEqual([2026, 2026]);
+		expect(await save({ fourYearCents: 2_700_000 }, SEPTEMBER_1)).toEqual([2027, 2026]);
+		expect(await save({ twoYearCents: 1_600_000 }, "2028-09-01T15:00:00Z")).toEqual([2027, 2028]);
 	});
 });

@@ -41,6 +41,7 @@ export const kidOfRow = (row: CollegeKidRecord): CollegeKid => ({
 	balanceAsOf: parseIsoDate(row.balanceAsOf),
 	monthlyCents: row.monthlyCents,
 	...(row.yearCostCents === null ? {} : { yearCostCents: row.yearCostCents }),
+	...(row.yearCostPriceYear === null ? {} : { yearCostPriceYear: row.yearCostPriceYear }),
 });
 
 export const assumptionsOfRow = (row: CollegeAssumptionsRecord | undefined): CollegeAssumptions =>
@@ -51,6 +52,8 @@ export const assumptionsOfRow = (row: CollegeAssumptionsRecord | undefined): Col
 				costIncreaseBp: row.costIncreaseBp,
 				fourYearCents: row.fourYearCents,
 				twoYearCents: row.twoYearCents,
+				fourYearPriceYear: row.fourYearPriceYear,
+				twoYearPriceYear: row.twoYearPriceYear,
 			};
 
 /** Everything the page needs, fresh, for one viewer. */

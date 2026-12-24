@@ -8,12 +8,14 @@
 import { batch, computed, signal } from "@preact/signals";
 import { collegePage, type CollegePage } from "@home-budget/core";
 import type { CollegeAssumptionsResult, CollegeKidResult, CollegeResponse } from "@home-budget/core/wire";
+import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import {
 	ASSUMPTION_FIELD_OF,
 	assumptionsFormOf,
 	assumptionsFormRead,
+	balanceDayFor,
 	blankKidForm,
 	KID_FIELD_OF,
 	kidFormOf,
@@ -35,7 +37,19 @@ export interface KidForm {
 		{ readonly kind: "new" } | { readonly kind: "edit"; readonly id: string; readonly name: string };
 	readonly input: CollegeKidFormInput;
 	readonly errors: CollegeKidFormErrors;
+	/** What the form opened with, and whether the balance's day has been typed by hand since. */
+	readonly opened: CollegeKidFormInput;
+	readonly dateTyped: boolean;
 }
+
+/** A new kid form, or one filled from a kid, before anything is typed. */
+export const kidFormOpened = (mode: KidForm["mode"], input: CollegeKidFormInput): KidForm => ({
+	mode,
+	input,
+	errors: {},
+	opened: input,
+	dateTyped: false,
+});
 
 export interface AssumptionsForm {
 	readonly input: CollegeAssumptionsFormInput;
@@ -147,11 +161,16 @@ export function createCollegeController(source: DataSource, makeRequestId: () =>
 		moveFocus(heading);
 	};
 
+	/** To the only mistake's field; from two on, to the summary that lists them. */
+	const focusMistake = (errors: object, first: string): void => {
+		moveFocus(Object.keys(errors).length >= ERROR_SUMMARY_FROM ? "summary" : `field:${first}`);
+	};
+
 	const openAdd = (): void => {
 		const response = responseOf();
 		if (response === undefined || !mayEdit()) return;
 		open(() => {
-			kidForm.value = { mode: { kind: "new" }, input: blankKidForm(response.snapshot.today), errors: {} };
+			kidForm.value = kidFormOpened({ kind: "new" }, blankKidForm(response.snapshot.today));
 		}, "form-heading");
 	};
 
@@ -159,7 +178,7 @@ export function createCollegeController(source: DataSource, makeRequestId: () =>
 		const kid = responseOf()?.snapshot.kids.find((k) => k.id === id);
 		if (kid === undefined || !mayEdit()) return;
 		open(() => {
-			kidForm.value = { mode: { kind: "edit", id, name: kid.name }, input: kidFormOf(kid), errors: {} };
+			kidForm.value = kidFormOpened({ kind: "edit", id, name: kid.name }, kidFormOf(kid));
 		}, "form-heading");
 	};
 
@@ -183,16 +202,25 @@ export function createCollegeController(source: DataSource, makeRequestId: () =>
 		moveFocus(back);
 	};
 
-	/** One field changed: its own mistake goes. */
+	/** One field changed: its own mistake goes. A changed balance brings its day to today, unless that was typed by hand. */
 	const setKidField = (field: keyof CollegeKidFormInput, value: string): void => {
 		const current = kidForm.value;
-		if (current === undefined) return;
+		const today = responseOf()?.snapshot.today;
+		if (current === undefined || today === undefined) return;
 		kidRequest = undefined;
-		const gone: string = KID_FIELD_OF[field];
+		const dateTyped = current.dateTyped || field === "balanceAsOf";
+		const gone: string[] = [KID_FIELD_OF[field]];
+		let input: CollegeKidFormInput = { ...current.input, [field]: value };
+		if (field === "balanceText" && !dateTyped) {
+			const balanceAsOf = balanceDayFor(current.opened, value, today);
+			if (balanceAsOf !== input.balanceAsOf) gone.push("balanceAsOf");
+			input = { ...input, balanceAsOf };
+		}
 		kidForm.value = {
 			...current,
-			input: { ...current.input, [field]: value },
-			errors: Object.fromEntries(Object.entries(current.errors).filter(([name]) => name !== gone)),
+			input,
+			dateTyped,
+			errors: Object.fromEntries(Object.entries(current.errors).filter(([name]) => !gone.includes(name))),
 		};
 	};
 
@@ -230,7 +258,7 @@ export function createCollegeController(source: DataSource, makeRequestId: () =>
 		const read = kidFormRead(current.input, response.snapshot.today);
 		if (!read.ok) {
 			kidForm.value = { ...current, errors: read.errors };
-			moveFocus(`field:${read.first}`);
+			focusMistake(read.errors, read.first);
 			return;
 		}
 		const { mode } = current;
@@ -255,7 +283,8 @@ export function createCollegeController(source: DataSource, makeRequestId: () =>
 					kidForm.value = { ...current, errors: result.errors };
 					notice.value = result.first === null ? noticeFrom(result) : undefined;
 				});
-				moveFocus(result.first === null ? "status" : `field:${result.first}`);
+				if (result.first === null) moveFocus("status");
+				else focusMistake(result.errors, result.first);
 			} else await finish(noticeFrom(result));
 		} catch (error) {
 			failed(error, W.retryHint);
@@ -271,7 +300,7 @@ export function createCollegeController(source: DataSource, makeRequestId: () =>
 		const read = assumptionsFormRead(current.input);
 		if (!read.ok) {
 			assumptionsForm.value = { ...current, errors: read.errors };
-			moveFocus(`field:${read.first}`);
+			focusMistake(read.errors, read.first);
 			return;
 		}
 		assumptionsRequest ??= makeRequestId();
@@ -290,7 +319,7 @@ export function createCollegeController(source: DataSource, makeRequestId: () =>
 					assumptionsForm.value = { ...current, errors: result.errors };
 					notice.value = undefined;
 				});
-				moveFocus(`field:${result.first}`);
+				focusMistake(result.errors, result.first);
 			} else await finish(noticeFrom(result));
 		} catch (error) {
 			failed(error, W.retryHint);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	COLLEGE_DEFAULTS,
 	cleanupWizardSnapshot,
 	buildMonthlyRecap,
 	buildYearReview,
@@ -2241,9 +2242,14 @@ describe("college on the wire (MR-560 to MR-566)", () => {
 			expect(schema.safeParse({ ...body, extra: 1 }).success).toBe(false);
 			expect(schema.safeParse({ ...body, requestId: "x".repeat(55) }).success).toBe(false);
 		}
+		// A price year is the server's to set, so a write can't send one.
+		expect(
+			collegeAssumptionsBodySchema.safeParse({ ...bodies[3][1], assumptions: COLLEGE_DEFAULTS }).success,
+		).toBe(false);
 		for (const change of [
 			{ balanceCents: 1.5 },
 			{ balanceCents: 1_000_000_001 },
+			{ yearCostPriceYear: 2026 },
 			{ birthDay: 3 },
 			{ name: "x".repeat(201) },
 		]) {

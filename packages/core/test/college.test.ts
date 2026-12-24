@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
 	COLLEGE_DEFAULTS,
 	collegeAssumptionsCheck,
+	collegeAssumptionsPriced,
+	collegeCostOf,
 	collegeKidCheck,
+	collegeKidPriced,
 	collegeMonthlyNeededCents,
 	collegeOutlook,
 	collegePhase,
@@ -40,6 +43,8 @@ const small: CollegeAssumptions = {
 	costIncreaseBp: 0,
 	fourYearCents: 100_000,
 	twoYearCents: 100_000,
+	fourYearPriceYear: 2026,
+	twoYearPriceYear: 2026,
 };
 const smallKid = (over: Partial<CollegeKid> = {}): CollegeKid =>
 	kid({
@@ -87,6 +92,92 @@ describe("currentSchoolYear and the yearly cost (MR-561)", () => {
 		expect(collegeYearCostCents(100, 0, 9)).toBe(100);
 		// A year already past costs today's figure, never less.
 		expect(collegeYearCostCents(100_000, 300, -2)).toBe(100_000);
+	});
+});
+
+describe("the school year a price is for (MR-561)", () => {
+	const totals = (day: string, of: CollegeKid, assumptions = COLLEGE_DEFAULTS) => {
+		const run = simulateCollege(of, assumptions, d(day), 500);
+		return [run.totalCents, run.coveredCents, run.shortCents];
+	};
+
+	it("moves no total when the school year turns over on September 1", () => {
+		expect(totals("2027-09-01", kid())).toEqual(totals("2027-08-31", kid()));
+		expect(totals("2027-09-01", kid())).toEqual(totals("2026-12-03", kid()));
+		const own = kid({ yearCostCents: 3_000_000, yearCostPriceYear: 2026 });
+		expect(totals("2027-09-01", own)).toEqual(totals("2027-08-31", own));
+	});
+
+	it("raises each cost from its own price year", () => {
+		const assumptions = { ...small, costIncreaseBp: 1000, fourYearPriceYear: 2027, twoYearPriceYear: 2028 };
+		const costs = (over: Partial<CollegeKid>) =>
+			simulateCollege(smallKid(over), assumptions, today, 0).draws.map((draw) => draw.costCents);
+		// School years 2027 and 2028: community college is priced in 2028, four-year in 2027, the kid's own in 2026.
+		expect(costs({})).toEqual([100_000, 100_000]);
+		expect(costs({ goal: "undecided" })).toEqual([100_000, 110_000, 121_000, 133_100]);
+		expect(costs({ goal: "four_year" })).toEqual([100_000, 110_000, 121_000, 133_100]);
+		expect(costs({ yearCostCents: 200_000, yearCostPriceYear: 2026 })).toEqual([220_000, 242_000]);
+	});
+
+	it("never raises backwards: a school year before the price year costs the price", () => {
+		const late = { ...small, costIncreaseBp: 1000, twoYearPriceYear: 2040 };
+		expect(simulateCollege(smallKid(), late, today, 0).totalCents).toBe(200_000);
+	});
+
+	it("is the kid's own cost and its year, else the household's for the goal; the starting prices are 2026-27", () => {
+		const assumptions = { ...COLLEGE_DEFAULTS, fourYearPriceYear: 2028, twoYearPriceYear: 2029 };
+		expect(collegeCostOf(kid(), assumptions)).toEqual({ cents: 2_672_000, priceYear: 2028 });
+		expect(collegeCostOf(kid({ goal: "undecided" }), assumptions)).toEqual({
+			cents: 2_672_000,
+			priceYear: 2028,
+		});
+		expect(collegeCostOf(kid({ goal: "two_year" }), assumptions)).toEqual({
+			cents: 1_547_000,
+			priceYear: 2029,
+		});
+		expect(collegeCostOf(kid({ yearCostCents: 500, yearCostPriceYear: 2031 }), assumptions)).toEqual({
+			cents: 500,
+			priceYear: 2031,
+		});
+		expect(COLLEGE_DEFAULTS.fourYearPriceYear).toBe(2026);
+		expect(COLLEGE_DEFAULTS.twoYearPriceYear).toBe(2026);
+	});
+
+	it("gives a kid's cost this school year's price only when it is added or changed", () => {
+		const later = d("2028-09-01");
+		const plain = collegeKidPriced(kid(), undefined, later);
+		expect(plain).not.toHaveProperty("yearCostPriceYear");
+		expect(collegeKidPriced(kid({ yearCostCents: 900 }), undefined, later).yearCostPriceYear).toBe(2028);
+		const before = kid({ yearCostCents: 900, yearCostPriceYear: 2026 });
+		expect(collegeKidPriced(kid({ yearCostCents: 900 }), before, later).yearCostPriceYear).toBe(2026);
+		expect(collegeKidPriced(kid({ yearCostCents: 901 }), before, later).yearCostPriceYear).toBe(2028);
+		expect(collegeKidPriced(kid({ yearCostCents: 900 }), kid(), later).yearCostPriceYear).toBe(2028);
+		expect(collegeKidPriced(kid(), before, later)).not.toHaveProperty("yearCostPriceYear");
+		expect(collegeKidPriced(kid({ yearCostCents: 900 }), undefined, d("2028-08-31")).yearCostPriceYear).toBe(
+			2027,
+		);
+	});
+
+	it("gives each household cost this school year's price only when that cost changes", () => {
+		const later = d("2028-09-01");
+		const typed = { growthBp: 100, costIncreaseBp: 200, fourYearCents: 2_672_000, twoYearCents: 1_547_000 };
+		expect(collegeAssumptionsPriced(typed, COLLEGE_DEFAULTS, later)).toEqual({
+			...typed,
+			fourYearPriceYear: 2026,
+			twoYearPriceYear: 2026,
+		});
+		expect(
+			collegeAssumptionsPriced({ ...typed, fourYearCents: 3_000_000 }, COLLEGE_DEFAULTS, later),
+		).toMatchObject({ fourYearPriceYear: 2028, twoYearPriceYear: 2026 });
+		expect(
+			collegeAssumptionsPriced({ ...typed, twoYearCents: 1_600_000 }, COLLEGE_DEFAULTS, later),
+		).toMatchObject({ fourYearPriceYear: 2026, twoYearPriceYear: 2028 });
+		// Each keeps its own year, not the other's.
+		const before = { ...COLLEGE_DEFAULTS, fourYearPriceYear: 2027 };
+		expect(collegeAssumptionsPriced(typed, before, later)).toMatchObject({
+			fourYearPriceYear: 2027,
+			twoYearPriceYear: 2026,
+		});
 	});
 });
 
@@ -148,7 +239,8 @@ describe("simulateCollege (MR-562)", () => {
 	});
 
 	it("uses the kid's own yearly cost over the household's", () => {
-		expect(simulateCollege(smallKid({ yearCostCents: 5_000 }), small, today, 0).totalCents).toBe(10_000);
+		const own = smallKid({ yearCostCents: 5_000, yearCostPriceYear: 2026 });
+		expect(simulateCollege(own, small, today, 0).totalCents).toBe(10_000);
 	});
 
 	it("starts the month after the balance's date, deposits already made at the current amount", () => {
@@ -399,12 +491,18 @@ describe("collegeAssumptionsCheck (MR-566)", () => {
 	};
 
 	it("takes the defaults", () => {
-		expect(check({})).toEqual({ ok: true, assumptions: COLLEGE_DEFAULTS });
+		// Only the four typed numbers come back: a price year is the server's to set.
+		expect(check({})).toStrictEqual({
+			ok: true,
+			assumptions: { growthBp: 500, costIncreaseBp: 300, fourYearCents: 2_672_000, twoYearCents: 1_547_000 },
+		});
 		expect(COLLEGE_DEFAULTS).toEqual({
 			growthBp: 500,
 			costIncreaseBp: 300,
 			fourYearCents: 1_229_000 + 1_443_000,
 			twoYearCents: 421_000 + 1_126_000,
+			fourYearPriceYear: 2026,
+			twoYearPriceYear: 2026,
 		});
 	});
 

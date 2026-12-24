@@ -12,9 +12,12 @@
 
 import {
 	collegeAssumptionsCheck,
+	collegeAssumptionsPriced,
 	collegeKidCheck,
+	collegeKidPriced,
 	COLLEGE_MAX_KIDS,
-	type CollegeAssumptions,
+	type CollegeAssumptionsInput,
+	type CollegeKidFields,
 	type CollegeKidInput,
 } from "@home-budget/core";
 import {
@@ -33,7 +36,15 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { z } from "zod";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
-import { ASSUMPTIONS_ID, loadAssumptionsRow, loadKidRows, NO_ASSUMPTIONS_BASIS } from "./college-data.ts";
+import {
+	ASSUMPTIONS_ID,
+	assumptionsOfRow,
+	kidOfRow,
+	loadAssumptionsRow,
+	loadKidRows,
+	NO_ASSUMPTIONS_BASIS,
+	type CollegeKidRecord,
+} from "./college-data.ts";
 import { sha256, USED } from "./debt-writes.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
@@ -118,8 +129,8 @@ const full = (): CollegeKidResult => ({
 	first: null,
 });
 
-/** The values a kid's row holds, from core's checked fields. */
-const columnsOf = (kid: Extract<ReturnType<typeof collegeKidCheck>, { ok: true }>["kid"]) => ({
+/** The values a kid's row holds, from core's checked and priced fields. */
+const columnsOf = (kid: CollegeKidFields) => ({
 	name: kid.name,
 	birthYear: kid.birthYear,
 	birthMonth: kid.birthMonth,
@@ -129,6 +140,7 @@ const columnsOf = (kid: Extract<ReturnType<typeof collegeKidCheck>, { ok: true }
 	balanceAsOf: kid.balanceAsOf,
 	monthlyCents: kid.monthlyCents,
 	yearCostCents: kid.yearCostCents ?? null,
+	yearCostPriceYear: kid.yearCostPriceYear ?? null,
 });
 
 export async function addKid(press: Press, input: CollegeKidInput): Promise<CollegeKidResult> {
@@ -143,7 +155,7 @@ export async function addKid(press: Press, input: CollegeKidInput): Promise<Coll
 	if ((await loadKidRows(db)).length >= COLLEGE_MAX_KIDS) return full();
 	const id = kidIdFor(requestId);
 	const at = clock.now.toISOString();
-	const k = columnsOf(checked.kid);
+	const k = columnsOf(collegeKidPriced(checked.kid, undefined, clock.today));
 	const answer: CollegeKidResult = { result: "saved", kidId: id, message: COLLEGE_SAVED_WORDS };
 	return persist(
 		press,
@@ -160,7 +172,8 @@ export async function addKid(press: Press, input: CollegeKidInput): Promise<Coll
 				.insert(t.collegeKids)
 				.select(
 					sql`SELECT ${id}, ${k.name}, ${k.birthYear}, ${k.birthMonth}, ${k.goal}, ${k.startYear}, ${k.balanceCents},
-						${k.balanceAsOf}, ${k.monthlyCents}, ${k.yearCostCents}, ${viewer.id}, ${at}, ${at}, NULL
+						${k.balanceAsOf}, ${k.monthlyCents}, ${k.yearCostCents}, ${k.yearCostPriceYear}, ${viewer.id}, ${at}, ${at},
+						NULL
 						WHERE ${lineWritten("college_kids", id, requestId, at)}`,
 				)
 				.returning({ id: t.collegeKids.id }),
@@ -219,11 +232,15 @@ async function changeKid(
 	);
 }
 
-/** Why a change to `kidId` read at `basis` can't go ahead, or undefined. */
-async function kidProblem(db: Db, kidId: string, basis: string): Promise<CollegeKidResult | undefined> {
+/** The row a change to `kidId` read at `basis` would change, or why it can't go ahead. */
+async function kidAt(
+	db: Db,
+	kidId: string,
+	basis: string,
+): Promise<{ readonly row: CollegeKidRecord } | { readonly problem: CollegeKidResult }> {
 	const row = (await loadKidRows(db)).find((r) => r.id === kidId);
-	if (row === undefined) return { result: "gone", message: COLLEGE_GONE_WORDS };
-	return row.updatedAt === basis ? undefined : staleKid();
+	if (row === undefined) return { problem: { result: "gone", message: COLLEGE_GONE_WORDS } };
+	return row.updatedAt === basis ? { row } : { problem: staleKid() };
 }
 
 export async function editKid(
@@ -235,13 +252,14 @@ export async function editKid(
 	const hash = await sha256(JSON.stringify(["edit", kidId, basis, input]));
 	const first = await replayOf(press, hash, collegeKidResultSchema);
 	if (first !== undefined) return first;
-	const problem = await kidProblem(press.db, kidId, basis);
-	if (problem !== undefined) return problem;
+	const found = await kidAt(press.db, kidId, basis);
+	if ("problem" in found) return found.problem;
 	const checked = collegeKidCheck(input, press.clock.today);
 	if (!checked.ok) {
 		return { result: "refused", message: COLLEGE_CHECK_WORDS, errors: checked.errors, first: checked.first };
 	}
-	return changeKid(press, hash, kidId, basis, columnsOf(checked.kid));
+	const priced = collegeKidPriced(checked.kid, kidOfRow(found.row), press.clock.today);
+	return changeKid(press, hash, kidId, basis, columnsOf(priced));
 }
 
 /** Removes a kid from the list. The row stays, with the day it was removed. */
@@ -249,8 +267,8 @@ export async function removeKid(press: Press, kidId: string, basis: string): Pro
 	const hash = await sha256(JSON.stringify(["remove", kidId, basis]));
 	const first = await replayOf(press, hash, collegeKidResultSchema);
 	if (first !== undefined) return first;
-	const problem = await kidProblem(press.db, kidId, basis);
-	if (problem !== undefined) return problem;
+	const found = await kidAt(press.db, kidId, basis);
+	if ("problem" in found) return found.problem;
 	return changeKid(press, hash, kidId, basis, { archivedAt: press.clock.now.toISOString() });
 }
 
@@ -258,7 +276,7 @@ export async function removeKid(press: Press, kidId: string, basis: string): Pro
 export async function saveAssumptions(
 	press: Press,
 	basis: string,
-	input: CollegeAssumptions,
+	input: CollegeAssumptionsInput,
 ): Promise<CollegeAssumptionsResult> {
 	const { db, clock, viewer, requestId } = press;
 	const hash = await sha256(JSON.stringify(["assumptions", basis, input]));
@@ -271,7 +289,7 @@ export async function saveAssumptions(
 	if (!checked.ok) {
 		return { result: "refused", message: COLLEGE_CHECK_WORDS, errors: checked.errors, first: checked.first };
 	}
-	const a = checked.assumptions;
+	const a = collegeAssumptionsPriced(checked.assumptions, assumptionsOfRow(row), clock.today);
 	const at = clock.now.toISOString();
 	const answer: CollegeAssumptionsResult = { result: "saved", message: COLLEGE_SAVED_WORDS };
 	const unchanged =
@@ -298,7 +316,7 @@ export async function saveAssumptions(
 					.insert(t.collegeAssumptions)
 					.select(
 						sql`SELECT ${ASSUMPTIONS_ID}, ${a.growthBp}, ${a.costIncreaseBp}, ${a.fourYearCents}, ${a.twoYearCents},
-							${viewer.id}, ${at} WHERE ${written}`,
+							${a.fourYearPriceYear}, ${a.twoYearPriceYear}, ${viewer.id}, ${at} WHERE ${written}`,
 					)
 					.returning({ id: t.collegeAssumptions.id })
 			: db

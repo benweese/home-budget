@@ -11,7 +11,9 @@ import {
 	COLLEGE_MAX_KIDS,
 	addDays,
 	collegeAssumptionsCheck,
+	collegeAssumptionsPriced,
 	collegeKidCheck,
+	collegeKidPriced,
 	dateInZone,
 	type CollegeAssumptions,
 	type CollegeKid,
@@ -133,7 +135,7 @@ export function createMockCollege(options: {
 				}
 				made += 1;
 				const id = `college-new-${String(made)}`;
-				kids = [...kids, { kid: { id, ...check.kid }, version: 1 }];
+				kids = [...kids, { kid: { id, ...collegeKidPriced(check.kid, undefined, today) }, version: 1 }];
 				return saved(id);
 			}),
 
@@ -150,7 +152,8 @@ export function createMockCollege(options: {
 						first: check.first,
 					};
 				}
-				kids = kids.map((k) => (k.kid.id === id ? { kid: { id, ...check.kid }, version: k.version + 1 } : k));
+				const priced = { id, ...collegeKidPriced(check.kid, row.kid, today) };
+				kids = kids.map((k) => (k.kid.id === id ? { kid: priced, version: k.version + 1 } : k));
 				return saved(id);
 			}),
 
@@ -174,7 +177,7 @@ export function createMockCollege(options: {
 						first: check.first,
 					};
 				}
-				assumptions = check.assumptions;
+				assumptions = collegeAssumptionsPriced(check.assumptions, assumptions, today);
 				assumptionsVersion += 1;
 				return { result: "saved", message: COLLEGE_SAVED_WORDS };
 			}),

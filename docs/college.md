@@ -7,16 +7,22 @@ changes it. In the menu the page is **College** (`/college`), after Debts. Every
 
 - A **kid** has a name you type, a **birth month and year** (never the day), a **goal** (Community college is 2 years, Four-year college is 4;
   **Undecided** is planned as four-year, and the page says so), an optional **start year**, the **529 balance** with the day it was read, the
-  **monthly saving** and an optional **cost per year** in today's dollars.
+  **monthly saving** and an optional **cost per year**.
 - College starts in the **fall** of the year the kid turns 18 (born January to August) or 19 (born September to December), unless you type a
   start year.
 - Projections are **ranges**: savings growth at 2 points below the rate, at the rate and 2 points above.
+- Every yearly cost says which school year's prices it is in ("2026–27 prices"). A cost you add or change counts as the school year running
+  now (it starts September 1); one you leave alone keeps its year. Later school years are raised from that year, so totals don't move just
+  because September 1 passed.
+- Changing only a kid's 529 balance sets **Balance as of** to today, so the growth and deposits already in the new figure aren't counted again.
+  A date you typed yourself is left alone.
 - For each kid the page says when college starts, what it may cost in all, what may be saved by then, whether that covers it, and **the monthly
   saving that would cover it** at the middle rate.
 - **School years** lists every year from the first in college to the last: who is in college, the cost, what savings cover and what is still to
-  pay. A year with two or more kids in college at once says so in words.
-- **Assumptions** (the admin can change them): how fast savings grow (5.00%), how fast college costs rise (3.00%), and a year's cost today for
-  a four-year college ($26,720.00) and a community college ($15,470.00).
+  pay. A year with two or more kids in college at once says so in words. A kid who has finished is left out, and a year the balance already
+  counts shows a note instead of figures.
+- **Assumptions** (the admin can change them): how fast savings grow (5.00%), how fast college costs rise (3.00%), and a year's cost for
+  a four-year college ($26,720.00) and a community college ($15,470.00), both in 2026–27 prices.
 
 ## Where the starting costs come from
 
@@ -29,7 +35,7 @@ College Board 2026-27 national averages, before financial aid:
 
 Sources, both from College Board's _Trends in College Pricing 2026_:
 
-- [Trends in College Pricing](https://research.collegeboard.org/trends/college-pricing) (the report and its data)
+- [Trends in College Pricing and Student Aid 2026](https://research.collegeboard.org/media/pdf/trends-in-college-pricing-and-student-aid-2026.pdf) (the report)
 - [Trends in College Pricing: highlights](https://research.collegeboard.org/trends/college-pricing/highlights)
 
 They are averages of published prices. What a family pays after grants is usually different, and a private or out-of-state college usually

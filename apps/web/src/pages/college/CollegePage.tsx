@@ -4,6 +4,8 @@ import {
 	COLLEGE_MONTH_NAMES,
 	COLLEGE_SOURCE_WORDS,
 	COLLEGE_UNDECIDED_WORDS,
+	currentSchoolYear,
+	schoolYearLabel,
 	type CollegeKidRow,
 	type CollegeOutlook,
 	type CollegePage as CollegePageView,
@@ -290,8 +292,8 @@ function YearCard({ row, rate }: { row: CollegeYearRow; rate: string }) {
 				</div>
 			)}
 			<p class="college-line">{row.whoText}</p>
-			{/* A year between two kids has no figures to show: the words above say so. */}
-			{row.names.length > 0 && (
+			{/* No one in college, or every balance already counts the year: the words say so, with no $0.00 figures. */}
+			{row.showFigures && (
 				<SummaryList
 					items={[
 						{ term: W.costTerm, value: <Money cents={row.costCents} plain /> },
@@ -337,8 +339,24 @@ function Assumptions({ view, ui }: { view: CollegePageView; ui: CollegeUi }) {
 				items={[
 					{ term: W.growthTerm, value: a.growthText },
 					{ term: W.increaseTerm, value: a.increaseText },
-					{ term: W.fourTerm, value: <Money cents={a.fourYearCents} plain /> },
-					{ term: W.twoTerm, value: <Money cents={a.twoYearCents} plain /> },
+					{
+						term: W.fourTerm,
+						value: (
+							<>
+								<Money cents={a.fourYearCents} plain />
+								{W.inPrices(a.fourYearPriceText)}
+							</>
+						),
+					},
+					{
+						term: W.twoTerm,
+						value: (
+							<>
+								<Money cents={a.twoYearCents} plain />
+								{W.inPrices(a.twoYearPriceText)}
+							</>
+						),
+					},
 				]}
 			/>
 			<p class="college-line college-muted">
@@ -473,24 +491,31 @@ function KidFormView({ form, today, ui }: { form: KidForm; today: IsoDate; ui: C
 					/>
 				</div>
 				{text("monthly", "monthlyText", W.monthly, W.monthlyHint, "decimal")}
-				{text("yearCost", "yearCostText", W.yearCost, W.yearCostHint, "decimal")}
+				{text(
+					"yearCost",
+					"yearCostText",
+					W.yearCost,
+					W.yearCostHint(schoolYearLabel(currentSchoolYear(today))),
+					"decimal",
+				)}
 				<FormActions saving={ui.saving} onCancel={ui.onCancel} />
 			</form>
 		</section>
 	);
 }
 
-function AssumptionsFormView({ form, ui }: { form: AssumptionsForm; ui: CollegeUi }) {
+function AssumptionsFormView({ form, today, ui }: { form: AssumptionsForm; today: IsoDate; ui: CollegeUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const { input, errors } = form;
 	const idOf = (field: string): string => `${titleId}-${field}`;
 	const items = Object.entries(errors).map(([key, message]) => ({ key, fieldId: idOf(key), message }));
+	const costHint = W.costHint(schoolYearLabel(currentSchoolYear(today)));
 	const fields = [
 		["growth", "growthText", W.growth, W.growthHint],
 		["increase", "increaseText", W.increase, undefined],
-		["fourYear", "fourYearText", W.fourYear, W.costHint],
-		["twoYear", "twoYearText", W.twoYear, W.costHint],
+		["fourYear", "fourYearText", W.fourYear, costHint],
+		["twoYear", "twoYearText", W.twoYear, costHint],
 	] as const;
 	return (
 		<section class="card card--form college-form" aria-labelledby={labelledBy}>
@@ -584,7 +609,9 @@ export function CollegeView({ state, message, view, today, ui, focus, onRetry }:
 						</div>
 					)}
 					{ui.kidForm !== undefined && <KidFormView form={ui.kidForm} today={today} ui={ui} />}
-					{ui.assumptionsForm !== undefined && <AssumptionsFormView form={ui.assumptionsForm} ui={ui} />}
+					{ui.assumptionsForm !== undefined && (
+						<AssumptionsFormView form={ui.assumptionsForm} today={today} ui={ui} />
+					)}
 					<div class="college-main" hidden={covering}>
 						{view.kids.length > 0 && <Summary view={view} />}
 						<Kids view={view} ui={ui} />

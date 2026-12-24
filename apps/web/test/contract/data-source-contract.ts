@@ -4294,6 +4294,8 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					name: "Kid E",
 					startYear: 2034,
 					yearCostCents: 2_000_000,
+					// The server's: the school year running on Dec 3, 2026.
+					yearCostPriceYear: 2026,
 				});
 				const basis = (await source.college()).meta[made.id]?.basis ?? "";
 				expect(
@@ -4333,7 +4335,8 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			it("the assumptions are saved from a current read only", async () => {
 				const source = await world.open("gomez");
 				const { assumptionsBasis, snapshot } = await source.college();
-				const assumptions = { ...snapshot.assumptions, growthBp: 450 };
+				const { costIncreaseBp, fourYearCents, twoYearCents } = snapshot.assumptions;
+				const assumptions = { growthBp: 450, costIncreaseBp, fourYearCents, twoYearCents };
 				expect(
 					await source.saveCollegeAssumptions({
 						requestId: requestId(),
@@ -4355,12 +4358,17 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						assumptions,
 					}),
 				).toMatchObject({ result: "saved" });
-				expect((await source.college()).snapshot.assumptions).toEqual(assumptions);
+				expect((await source.college()).snapshot.assumptions).toEqual({
+					...assumptions,
+					fourYearPriceYear: 2026,
+					twoYearPriceYear: 2026,
+				});
 			});
 
 			it("a Member's writes are refused with a 403", async () => {
 				const source = await world.open("morticia");
-				const { snapshot } = await source.college();
+				const { growthBp, costIncreaseBp, fourYearCents, twoYearCents } = (await source.college()).snapshot
+					.assumptions;
 				const writes = [
 					source.addCollegeKid({ requestId: requestId(), kid }),
 					source.editCollegeKid("college-x", { requestId: requestId(), basis: "v1", kid }),
@@ -4368,7 +4376,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					source.saveCollegeAssumptions({
 						requestId: requestId(),
 						basis: "none",
-						assumptions: snapshot.assumptions,
+						assumptions: { growthBp, costIncreaseBp, fourYearCents, twoYearCents },
 					}),
 				];
 				for (const write of writes) expect(await status(write)).toBe(403);

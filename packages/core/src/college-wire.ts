@@ -16,6 +16,7 @@ import {
 	type CollegeAssumptionErrors,
 	type CollegeAssumptionField,
 	type CollegeAssumptions,
+	type CollegeAssumptionsInput,
 	type CollegeKid,
 	type CollegeKidErrors,
 	type CollegeKidField,
@@ -46,8 +47,13 @@ const basis = z.string().min(1).max(64);
 const cents = z.number().int().min(-1_000_000_000).max(1_000_000_000);
 const whole = z.number().int().min(-1_000_000).max(1_000_000);
 
+const assumptionShape = { growthBp: whole, costIncreaseBp: whole, fourYearCents: cents, twoYearCents: cents };
+/** What a write sends: never a price year, which is the server's to set. */
+export const collegeAssumptionsInputSchema: z.ZodType<CollegeAssumptionsInput> = z
+	.object(assumptionShape)
+	.strict();
 export const collegeAssumptionsSchema: z.ZodType<CollegeAssumptions> = z
-	.object({ growthBp: whole, costIncreaseBp: whole, fourYearCents: cents, twoYearCents: cents })
+	.object({ ...assumptionShape, fourYearPriceYear: whole, twoYearPriceYear: whole })
 	.strict();
 
 export const collegeKidSchema: z.ZodType<CollegeKid> = z.object({
@@ -61,6 +67,7 @@ export const collegeKidSchema: z.ZodType<CollegeKid> = z.object({
 	balanceAsOf: day,
 	monthlyCents: cents,
 	yearCostCents: z.exactOptional(cents),
+	yearCostPriceYear: z.exactOptional(whole),
 });
 
 export const collegeSnapshotSchema: z.ZodType<CollegeSnapshot> = z.object({
@@ -115,7 +122,7 @@ export interface CollegeKidRemoveBody {
 export interface CollegeAssumptionsBody {
 	readonly requestId: string;
 	readonly basis: string;
-	readonly assumptions: CollegeAssumptions;
+	readonly assumptions: CollegeAssumptionsInput;
 }
 
 export const collegeKidCreateBodySchema: z.ZodType<CollegeKidCreateBody> = z
@@ -128,7 +135,7 @@ export const collegeKidRemoveBodySchema: z.ZodType<CollegeKidRemoveBody> = z
 	.object({ requestId, basis })
 	.strict();
 export const collegeAssumptionsBodySchema: z.ZodType<CollegeAssumptionsBody> = z
-	.object({ requestId, basis, assumptions: collegeAssumptionsSchema })
+	.object({ requestId, basis, assumptions: collegeAssumptionsInputSchema })
 	.strict();
 
 export type CollegeKidResult =

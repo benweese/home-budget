@@ -6,12 +6,12 @@
 
 import {
 	COLLEGE_DEFAULTS,
+	collegeCostOf,
 	collegeMonthlyNeededCents,
 	collegeOutlook,
 	collegePhase,
 	collegeRates,
 	collegeStartYear,
-	collegeTodayCostCents,
 	collegeYears,
 	currentSchoolYear,
 	simulateCollege,
@@ -68,6 +68,9 @@ const dayWords = (day: IsoDate): string =>
 export const schoolYearLabel = (year: number): string =>
 	`${String(year)}–${String((year + 1) % 100).padStart(2, "0")}`;
 
+/** The school year a cost is the price for: 2026 -> "2026–27 prices". */
+export const collegePriceText = (year: number): string => `${schoolYearLabel(year)} prices`;
+
 /** 500 -> "5.00%". */
 export const collegeRateText = (bp: number): string =>
 	`${String(Math.floor(bp / 100))}.${String(bp % 100).padStart(2, "0")}%`;
@@ -115,6 +118,8 @@ export interface CollegeYearRow {
 	readonly toPay: CollegeSpan;
 	/** Kids whose cost this year the balance already counts, or "". */
 	readonly note: string;
+	/** False when there is no cost to show: no one is in college, or every balance already counts the year. */
+	readonly showFigures: boolean;
 }
 
 export interface CollegeAssumptionsView {
@@ -122,6 +127,9 @@ export interface CollegeAssumptionsView {
 	readonly increaseText: string;
 	readonly fourYearCents: number;
 	readonly twoYearCents: number;
+	/** "2026–27 prices": the school year each cost is the price for. */
+	readonly fourYearPriceText: string;
+	readonly twoYearPriceText: string;
 	/** True while nothing differs from the starting numbers. */
 	readonly isDefault: boolean;
 }
@@ -132,7 +140,7 @@ export interface CollegePage {
 	readonly years: readonly CollegeYearRow[];
 	/** "Two kids are in college at once in 2032–33 and 2033–34." or "". */
 	readonly overlapText: string;
-	/** The monthly saving needed now across the kids still saving, and what is put in now. */
+	/** The monthly saving needed now across the kids still saving who have a month left to save, and what they put in now. */
 	readonly neededCents: number;
 	readonly savingCents: number;
 	readonly totalParts: readonly MoneyPart[];
@@ -193,6 +201,7 @@ function kidRow(p: Projection, assumptions: CollegeAssumptions, today: IsoDate):
 	const { kid, start, end, phase, mid, needed } = p;
 	const count = end - start;
 	const finished = phase === "finished";
+	const price = collegeCostOf(kid, assumptions);
 	const short = spanOf(p, (run) => run.shortCents);
 	const outlook = finished ? undefined : collegeOutlook(short);
 	const notes: string[] = [];
@@ -219,8 +228,8 @@ function kidRow(p: Projection, assumptions: CollegeAssumptions, today: IsoDate):
 		],
 		costParts: [
 			"A school year costs ",
-			{ cents: collegeTodayCostCents(kid, assumptions), plain: true },
-			kid.yearCostCents === undefined ? " in today's dollars." : " in today's dollars, set for this kid.",
+			{ cents: price.cents, plain: true },
+			` in ${collegePriceText(price.priceYear)}${kid.yearCostCents === undefined ? "." : ", set for this kid."}`,
 		],
 		phase,
 		...(outlook === undefined ? {} : { outlook }),
@@ -243,9 +252,10 @@ function kidRow(p: Projection, assumptions: CollegeAssumptions, today: IsoDate):
 
 const enrolled = (p: Projection, year: number): boolean => year >= p.start && year < p.end;
 
-/** MR-565: a row for every school year from the first with a kid in college, or a cost still to pay, to the last. */
-function yearRows(projections: readonly Projection[], today: IsoDate): readonly CollegeYearRow[] {
+/** MR-565: a row for every school year from the first with a kid in college, or a cost still to pay, to the last. A kid who has finished is in none. */
+function yearRows(all: readonly Projection[], today: IsoDate): readonly CollegeYearRow[] {
 	const now = currentSchoolYear(today);
+	const projections = all.filter((p) => p.phase !== "finished");
 	const wanted: number[] = [];
 	for (const p of projections) {
 		wanted.push(...p.mid.draws.map((draw) => draw.year));
@@ -281,6 +291,7 @@ function yearRows(projections: readonly Projection[], today: IsoDate): readonly 
 			toPay: { low: short((p) => p.low), mid: short((p) => p.mid), high: short((p) => p.high) },
 			note:
 				paid.length === 0 ? "" : `This year's cost for ${listWords(paid)} is already counted in the balance.`,
+			showFigures: paid.length < here.length,
 		});
 	}
 	return rows;
@@ -294,44 +305,62 @@ function overlapWords(years: readonly CollegeYearRow[]): string {
 	return `${who} in college at once in ${listWords(shared.map((row) => row.label))}.`;
 }
 
+/**
+ * MR-564: the household's monthly figure, over the kids it can cover: one with no month left to save before college starts is
+ * named beside it instead, and when that is all of them there is no figure, only words.
+ */
+function monthlyTotal(saving: readonly Projection[], growthBp: number) {
+	const counted = saving.filter((p) => p.needed !== undefined);
+	const stuck = listWords(saving.filter((p) => p.needed === undefined).map((p) => p.kid.name));
+	const neededCents = counted.reduce((sum, p) => sum + (p.needed ?? 0), 0);
+	const savingCents = counted.reduce((sum, p) => sum + p.kid.monthlyCents, 0);
+	const totals = (totalParts: readonly MoneyPart[], totalNotes: readonly string[] = []) => ({
+		neededCents,
+		savingCents,
+		totalParts,
+		totalNotes,
+	});
+	if (saving.length === 0) return totals(["No kid is still saving for college."]);
+	if (counted.length === 0) return totals([`No monthly saving figure for ${stuck}. ${NO_DEPOSIT_WORDS}`]);
+	return totals(
+		[
+			`Saving needed now to cover ${counted.length === 1 ? "one kid" : `${String(counted.length)} kids`} at ${collegeRateText(growthBp)} growth: `,
+			{ cents: neededCents, plain: true },
+			" a month. Going in now: ",
+			{ cents: savingCents, plain: true },
+			" a month.",
+		],
+		stuck === "" ? [] : [`${stuck}: not in that figure. ${NO_DEPOSIT_WORDS}`],
+	);
+}
+
 export function collegePage(snapshot: CollegeSnapshot, viewer: "admin" | "member"): CollegePage {
 	const { today, assumptions } = snapshot;
 	const projections = snapshot.kids.map((kid) => project(kid, assumptions, today));
 	const years = yearRows(projections, today);
 	const saving = projections.filter((p) => p.phase === "saving");
-	const neededCents = saving.reduce((sum, p) => sum + (p.needed ?? 0), 0);
-	const savingCents = saving.reduce((sum, p) => sum + p.kid.monthlyCents, 0);
-	const stuck = saving.filter((p) => p.needed === undefined).map((p) => p.kid.name);
 	const rates = collegeRates(assumptions.growthBp);
 	return {
 		canEdit: viewer === "admin",
 		kids: projections.map((p) => kidRow(p, assumptions, today)),
 		years,
 		overlapText: overlapWords(years),
-		neededCents,
-		savingCents,
-		totalParts:
-			saving.length === 0
-				? ["No kid is still saving for college."]
-				: [
-						`Saving needed now to cover ${saving.length === 1 ? "one kid" : `${String(saving.length)} kids`} at ${collegeRateText(assumptions.growthBp)} growth: `,
-						{ cents: neededCents, plain: true },
-						" a month. Going in now: ",
-						{ cents: savingCents, plain: true },
-						" a month.",
-					],
-		totalNotes: stuck.length === 0 ? [] : [`${listWords(stuck)}: not in that figure. ${NO_DEPOSIT_WORDS}`],
+		...monthlyTotal(saving, assumptions.growthBp),
 		rangeText: `Ranges show savings growing ${collegeRateText(rates.low)}, ${collegeRateText(rates.mid)} and ${collegeRateText(rates.high)} a year. They are estimates, not promises.`,
 		assumptions: {
 			growthText: collegeRateText(assumptions.growthBp),
 			increaseText: collegeRateText(assumptions.costIncreaseBp),
 			fourYearCents: assumptions.fourYearCents,
 			twoYearCents: assumptions.twoYearCents,
+			fourYearPriceText: collegePriceText(assumptions.fourYearPriceYear),
+			twoYearPriceText: collegePriceText(assumptions.twoYearPriceYear),
 			isDefault:
 				assumptions.growthBp === COLLEGE_DEFAULTS.growthBp &&
 				assumptions.costIncreaseBp === COLLEGE_DEFAULTS.costIncreaseBp &&
 				assumptions.fourYearCents === COLLEGE_DEFAULTS.fourYearCents &&
-				assumptions.twoYearCents === COLLEGE_DEFAULTS.twoYearCents,
+				assumptions.twoYearCents === COLLEGE_DEFAULTS.twoYearCents &&
+				assumptions.fourYearPriceYear === COLLEGE_DEFAULTS.fourYearPriceYear &&
+				assumptions.twoYearPriceYear === COLLEGE_DEFAULTS.twoYearPriceYear,
 		},
 	};
 }

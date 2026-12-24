@@ -64,6 +64,8 @@ const small: CollegeAssumptions = {
 	costIncreaseBp: 0,
 	fourYearCents: 100_000,
 	twoYearCents: 100_000,
+	fourYearPriceYear: 2026,
+	twoYearPriceYear: 2026,
 };
 
 describe("labels", () => {
@@ -90,20 +92,25 @@ describe("collegePage: a kid's card", () => {
 		expect(partsText(row.savingParts)).toBe(
 			"529 balance $18,000.00 as of Dec 1, 2026. Adding $250.00 a month.",
 		);
-		expect(partsText(row.costParts)).toBe("A school year costs $26,720.00 in today's dollars.");
+		expect(partsText(row.costParts)).toBe("A school year costs $26,720.00 in 2026–27 prices.");
 		expect(row.phase).toBe("saving");
 		expect(row.notes).toEqual([]);
 	});
 
 	it("says an undecided goal is planned as four-year, and a typed start year and cost", () => {
-		const row = rowOf({ goal: "undecided", startYear: 2031, yearCostCents: 100_000 });
+		const row = rowOf({
+			goal: "undecided",
+			startYear: 2031,
+			yearCostCents: 100_000,
+			yearCostPriceYear: 2028,
+		});
 		expect(row.goalLabel).toBe("Undecided");
 		expect(row.goalNote).toBe("Planned as a four-year college.");
 		expect(row.whenText).toBe(
 			"Starts fall 2031: 4 school years, 2031–32 to 2034–35. Start year set by hand.",
 		);
 		expect(partsText(row.costParts)).toBe(
-			"A school year costs $1,000.00 in today's dollars, set for this kid.",
+			"A school year costs $1,000.00 in 2028–29 prices, set for this kid.",
 		);
 	});
 
@@ -152,9 +159,9 @@ describe("collegePage: a kid's card", () => {
 		expect(partsText(stuck.kids.at(0)?.neededParts ?? [])).toBe(
 			"No monthly deposit is left before September, so saving can't close the gap.",
 		);
-		expect(stuck.totalNotes).toEqual([
-			"Kid A: not in that figure. No monthly deposit is left before September, so saving can't close the gap.",
-		]);
+		expect(partsText(stuck.totalParts)).toBe(
+			"No monthly saving figure for Kid A. No monthly deposit is left before September, so saving can't close the gap.",
+		);
 	});
 
 	it("words a kid in college: saving stopped, and past years already counted", () => {
@@ -265,7 +272,86 @@ describe("collegePage: the household's school years (MR-565)", () => {
 	});
 });
 
+describe("collegePage: school years that have nothing to plan", () => {
+	it("leaves a finished kid out of the school years, even when an old balance never counted them", () => {
+		// Kid B finished in August 2026 with a balance read before their last year; Kid A was in college that year too.
+		const done = kid({
+			id: "k2",
+			name: "Kid B",
+			goal: "two_year",
+			startYear: 2024,
+			balanceAsOf: d("2025-01-01"),
+		});
+		expect(page([done]).years).toEqual([]);
+		const view = page([kid({ startYear: 2025, balanceAsOf: d("2025-01-01") }), done]);
+		expect(view.years.map((row) => [row.label, row.names.join("+")])).toEqual([
+			["2025–26", "Kid A"],
+			["2026–27", "Kid A"],
+			["2027–28", "Kid A"],
+			["2028–29", "Kid A"],
+		]);
+		expect(view.overlapText).toBe("");
+		expect(view.years.at(0)?.costCents).toBe(2_672_000);
+	});
+
+	it("has no figures for a year the balance already counts for everyone in it", () => {
+		const counted = page([kid({ startYear: 2026 })]).years;
+		expect(counted.map((row) => row.showFigures)).toEqual([false, true, true, true]);
+		expect(counted.at(0)?.note).toBe("This year's cost for Kid A is already counted in the balance.");
+		// One of two counted: the other's figures still show.
+		const mixed = page([
+			kid({ startYear: 2026 }),
+			kid({ id: "k2", name: "Kid B", startYear: 2026, balanceAsOf: d("2026-08-15") }),
+		]).years;
+		expect(mixed.at(0)?.showFigures).toBe(true);
+		// A year with no one in college has none either.
+		const gap = page([kidA, kidC]).years.find((row) => row.names.length === 0);
+		expect(gap?.showFigures).toBe(false);
+	});
+});
+
 describe("collegePage: the household's monthly saving (MR-564)", () => {
+	const onAugust20 = (kids: readonly CollegeKid[]) =>
+		collegePage({ today: d("2026-08-20"), kids, assumptions: COLLEGE_DEFAULTS }, "admin");
+	const tooLate = (over: Partial<CollegeKid> = {}) =>
+		kid({
+			id: "late",
+			name: "Kid B",
+			startYear: 2026,
+			balanceAsOf: d("2026-08-20"),
+			balanceCents: 0,
+			monthlyCents: 9_900,
+			...over,
+		});
+
+	it("counts only the kids the figure covers, in the number of kids and in what goes in now", () => {
+		const view = onAugust20([kid({ balanceAsOf: d("2026-08-20") }), tooLate()]);
+		expect(view.savingCents).toBe(25_000);
+		expect(view.neededCents).toBe(view.kids.at(0)?.neededCents);
+		expect(partsText(view.totalParts)).toMatch(
+			/^Saving needed now to cover one kid at 5\.00% growth: \$[\d,.]+ a month\. Going in now: \$250\.00 a month\.$/,
+		);
+		expect(view.totalNotes).toEqual([
+			"Kid B: not in that figure. No monthly deposit is left before September, so saving can't close the gap.",
+		]);
+	});
+
+	it("counts two covered kids as two beside one left out", () => {
+		const two = [kid({ balanceAsOf: d("2026-08-20") }), kid({ id: "k3", balanceAsOf: d("2026-08-20") })];
+		expect(partsText(onAugust20([...two, tooLate()]).totalParts)).toContain("to cover 2 kids at");
+	});
+
+	it("says in words, with no figure, when every kid still saving starts too soon", () => {
+		const view = onAugust20([tooLate(), tooLate({ id: "late-2", name: "Kid C" })]);
+		expect(partsText(view.totalParts)).toBe(
+			"No monthly saving figure for Kid B and Kid C. No monthly deposit is left before September, so saving can't close the gap.",
+		);
+		expect(view.totalParts.every((part) => typeof part === "string")).toBe(true);
+		expect(view.totalNotes).toEqual([]);
+		expect(view.neededCents).toBe(0);
+		expect(view.savingCents).toBe(0);
+	});
+
 	it("adds what each saving kid needs and puts in", () => {
 		const view = page([kidA, kidC, kid({ id: "old", name: "Kid D", birthYear: 2000, startYear: 2018 })]);
 		expect(view.neededCents).toBe((view.kids[0]?.neededCents ?? 0) + (view.kids[1]?.neededCents ?? 0));
@@ -286,6 +372,17 @@ describe("collegePage: the household's monthly saving (MR-564)", () => {
 	});
 });
 
+describe("collegePage: totals over September 1", () => {
+	it("keeps every kid's cost when the school year turns over", () => {
+		const totals = (day: string) =>
+			collegePage(
+				{ today: d(day), kids: [kidA, kidB, kidC], assumptions: COLLEGE_DEFAULTS },
+				"admin",
+			).kids.map((row) => row.totalCents);
+		expect(totals("2027-09-01")).toEqual(totals("2027-08-31"));
+	});
+});
+
 describe("collegePage: the assumptions and the viewer", () => {
 	it("says the rates of the range and whether the numbers are the starting ones", () => {
 		const view = page([]);
@@ -297,13 +394,21 @@ describe("collegePage: the assumptions and the viewer", () => {
 			increaseText: "3.00%",
 			fourYearCents: 2_672_000,
 			twoYearCents: 1_547_000,
+			fourYearPriceText: "2026–27 prices",
+			twoYearPriceText: "2026–27 prices",
 			isDefault: true,
 		});
+		expect(
+			page([], { ...COLLEGE_DEFAULTS, fourYearPriceYear: 2027, twoYearPriceYear: 2029 }).assumptions,
+		).toMatchObject({ fourYearPriceText: "2027–28 prices", twoYearPriceText: "2029–30 prices" });
 		for (const change of [
 			{ growthBp: 501 },
 			{ costIncreaseBp: 301 },
 			{ fourYearCents: 1_000 },
 			{ twoYearCents: 1_000 },
+			// The same amount at a later year's price is not the starting number.
+			{ fourYearPriceYear: 2027 },
+			{ twoYearPriceYear: 2027 },
 		]) {
 			expect(page([], { ...COLLEGE_DEFAULTS, ...change }).assumptions.isDefault).toBe(false);
 		}

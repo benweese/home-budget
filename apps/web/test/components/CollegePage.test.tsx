@@ -198,15 +198,82 @@ test("every mistake is named on its field, with a summary whose links move focus
 	await field(W.birthYear).fill("2027");
 	await page.getByRole("combobox", { name: W.birthMonth }).selectOptions("1");
 	await saveButton().click();
-	await expect.element(field(W.name)).toHaveFocus();
-	await expect.element(field(W.name)).toHaveAttribute("aria-invalid", "true");
 	const summary = page.getByRole("group", { name: /There is a problem/ });
-	await expect.element(summary).toBeVisible();
+	await expect.element(summary).toHaveFocus();
+	await expect.element(field(W.name)).toHaveAttribute("aria-invalid", "true");
 	await summary.getByRole("link", { name: "The birth month can't be in the future." }).click();
 	await expect.element(field(W.birthYear)).toHaveFocus();
 	await field(W.name).fill("Kid D");
 	await expect.element(field(W.name)).not.toHaveAttribute("aria-invalid");
 	await expect.element(field(W.birthYear)).toHaveAttribute("aria-invalid", "true");
+});
+
+test("one mistake takes focus to its field, with no summary", async () => {
+	await open({ college: "empty" });
+	await addButton().click();
+	await fillKid("");
+	await saveButton().click();
+	await expect.element(field(W.name)).toHaveFocus();
+	await expect.element(page.getByRole("group", { name: /There is a problem/ })).not.toBeInTheDocument();
+});
+
+test("two mistakes in the assumptions take focus to the summary, in the fields' order", async () => {
+	await open();
+	await page.getByRole("button", { name: W.changeAssumptions }).click();
+	await field(W.increase).fill("20");
+	await field(W.growth).fill("20");
+	await saveButton().click();
+	await expect.element(page.getByRole("group", { name: /There is a problem/ })).toHaveFocus();
+});
+
+const balanceDay = () => page.getByLabelText(W.balanceAsOf, { exact: true });
+
+test("changing only the balance moves its day to today, on the field and once saved", async () => {
+	await open();
+	await page.getByRole("button", { name: "Change Kid B" }).click();
+	await expect.element(balanceDay()).toHaveValue("2026-11-15");
+	await field(W.balance).fill("22000");
+	await expect.element(balanceDay()).toHaveValue("2026-12-03");
+	// Back to the saved figure: nothing was read again, so the saved day is back.
+	await field(W.balance).fill("21000.00");
+	await expect.element(balanceDay()).toHaveValue("2026-11-15");
+	await field(W.balance).fill("22000");
+	await saveButton().click();
+	await expect.element(card("Kid B")).toBeVisible();
+	expect(cardText("Kid B")).toContain("529 balance $22,000.00 as of Dec 3, 2026.");
+});
+
+test("a balance day typed by hand is left as typed when the balance changes", async () => {
+	await open();
+	await page.getByRole("button", { name: "Change Kid B" }).click();
+	await balanceDay().fill("2026-11-30");
+	await field(W.balance).fill("22000");
+	await expect.element(balanceDay()).toHaveValue("2026-11-30");
+});
+
+test("a year the balance already counts shows its note and no figures", async () => {
+	await open({ college: "empty" });
+	await addButton().click();
+	await field(W.name).fill("Kid D");
+	await page.getByRole("combobox", { name: W.birthMonth }).selectOptions("4");
+	await field(W.birthYear).fill("2008");
+	await field(W.balance).fill("1000");
+	await saveButton().click();
+	const year = () => text(card("2026–27").element());
+	await expect.element(card("2026–27")).toBeVisible();
+	expect(year()).toContain("This year's cost for Kid D is already counted in the balance.");
+	expect(year()).toContain("1 kid in college: Kid D");
+	for (const term of [W.costTerm, W.coveredTerm, W.toPayTerm]) expect(year()).not.toContain(term);
+});
+
+test("costs say which school year's prices they are in", async () => {
+	const { root } = await open();
+	expect(cardText("Kid A")).toContain("A school year costs $26,720.00 in 2026–27 prices.");
+	const box = text(root.querySelector(".college-assumptions"));
+	expect(box).toContain("$26,720.00 in 2026–27 prices");
+	expect(box).toContain("$15,470.00 in 2026–27 prices");
+	await page.getByRole("button", { name: W.changeAssumptions }).click();
+	await expect.element(page.getByText(W.costHint("2026–27")).first()).toBeVisible();
 });
 
 test("Change fills the form with what is saved, and saves the change", async () => {
@@ -377,6 +444,23 @@ test("a server refusal with no field is said in the status box", async () => {
 	await fillKid("Kid D");
 	await saveButton().click();
 	await expect.element(page.getByText("The list is full.")).toBeVisible();
+});
+
+test("two of the server's field words take focus to the summary", async () => {
+	await open({ college: "empty" }, "admin", 402, (s) => ({
+		...s,
+		addCollegeKid: () =>
+			Promise.resolve({
+				result: "refused",
+				message: "Check.",
+				errors: { name: "That name is taken.", goal: "Pick a goal." },
+				first: "name",
+			}),
+	}));
+	await addButton().click();
+	await fillKid("Kid D");
+	await saveButton().click();
+	await expect.element(page.getByRole("group", { name: /There is a problem/ })).toHaveFocus();
 });
 
 test("the server's field words land on the field", async () => {

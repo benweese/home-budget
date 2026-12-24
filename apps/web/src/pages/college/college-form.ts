@@ -13,7 +13,7 @@ import {
 	parseAmountText,
 	parseRateText,
 	type CollegeAssumptionField,
-	type CollegeAssumptions,
+	type CollegeAssumptionsInput,
 	type CollegeKid,
 	type CollegeKidField,
 	type CollegeKidInput,
@@ -90,6 +90,16 @@ export const kidFormOf = (kid: CollegeKid): CollegeKidFormInput => ({
 	yearCostText: kid.yearCostCents === undefined ? "" : centsInputText(kid.yearCostCents),
 });
 
+/**
+ * The balance's day once the balance field reads `balanceText`: today, since that figure has just been read, unless it is back to
+ * the money the form opened with. Keeping the old day with a new balance would count the growth and deposits since then twice.
+ */
+export function balanceDayFor(opened: CollegeKidFormInput, balanceText: string, today: IsoDate): string {
+	const was = parseAmountText(opened.balanceText);
+	const now = parseAmountText(balanceText);
+	return "cents" in was && "cents" in now && was.cents === now.cents ? opened.balanceAsOf : today;
+}
+
 /** A whole number as typed, or NaN (core then says what the field wants). */
 const wholeNumber = (text: string): number =>
 	/^\d{1,4}$/.test(text.trim()) ? Number(text.trim()) : Number.NaN;
@@ -128,13 +138,19 @@ export function kidFormRead(form: CollegeKidFormInput, today: IsoDate): CollegeK
 		...(yearCostCents === undefined ? {} : { yearCostCents }),
 	};
 	const checked = collegeKidCheck(kid, today);
-	// A typed problem is shown in its own words, with core's words for the other fields.
-	const errors = { ...(checked.ok ? {} : checked.errors), ...typed };
-	const first = COLLEGE_KID_FIELD_ORDER.find((field) => Object.hasOwn(errors, field));
+	// A typed problem is shown in its own words, with core's words for the other fields, all in the form's order (the summary's).
+	const found = new Map(Object.entries({ ...(checked.ok ? {} : checked.errors), ...typed }));
+	const errors: CollegeKidFormErrors = Object.fromEntries(
+		COLLEGE_KID_FIELD_ORDER.flatMap((field) => {
+			const message = found.get(field);
+			return message === undefined ? [] : [[field, message]];
+		}),
+	);
+	const first = COLLEGE_KID_FIELD_ORDER.find((field) => found.has(field));
 	return first === undefined ? { ok: true, kid } : { ok: false, errors, first };
 }
 
-export const assumptionsFormOf = (assumptions: CollegeAssumptions): CollegeAssumptionsFormInput => ({
+export const assumptionsFormOf = (assumptions: CollegeAssumptionsInput): CollegeAssumptionsFormInput => ({
 	growthText: centsInputText(assumptions.growthBp),
 	increaseText: centsInputText(assumptions.costIncreaseBp),
 	fourYearText: centsInputText(assumptions.fourYearCents),
@@ -142,7 +158,7 @@ export const assumptionsFormOf = (assumptions: CollegeAssumptions): CollegeAssum
 });
 
 export type CollegeAssumptionsFormRead =
-	| { readonly ok: true; readonly assumptions: CollegeAssumptions }
+	| { readonly ok: true; readonly assumptions: CollegeAssumptionsInput }
 	| {
 			readonly ok: false;
 			readonly errors: CollegeAssumptionsFormErrors;
@@ -163,7 +179,7 @@ export function assumptionsFormRead(form: CollegeAssumptionsFormInput): CollegeA
 		typed[field] = read.problem;
 		return 0;
 	};
-	const assumptions: CollegeAssumptions = {
+	const assumptions: CollegeAssumptionsInput = {
 		growthBp: rate("growth", form.growthText),
 		costIncreaseBp: rate("increase", form.increaseText),
 		fourYearCents: amount("fourYear", form.fourYearText),
