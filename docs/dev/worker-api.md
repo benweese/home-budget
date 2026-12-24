@@ -31,7 +31,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
     The unsigned stub tokens are refused here. There is no stale-key fallback: a key endpoint that fails
     (non-200, bad body, redirect, offline) after the cache expires means 401 for everyone until it answers.
   - **Two vars, set in the generated demo and production config (not in `wrangler.jsonc`):** `TEAM_DOMAIN`
-    (`https://<name>.cloudflareaccess.com`: https, one name, no path, no trailing slash, no port; anything else counts
+    (`https://<name>.cloudflareaccess.com`: https, one name, no path, no port, one trailing slash ignored; anything else counts
     as missing) and `POLICY_AUD` (the Access application's audience tag, non-blank). If either is missing or odd,
     every route but `/api/health` is 401 (fails closed). A failed check is the same 401 ("Sign in to use the
     budget.") whatever the reason, and the token is never logged. Not covered: the Access policy itself (who may
