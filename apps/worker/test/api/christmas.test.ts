@@ -738,7 +738,7 @@ describe("cards and plans (MR-520, MR-521)", () => {
 	});
 });
 
-describe("the buyer list (MR-560, MR-561)", () => {
+describe("the buyer list (MR-580, MR-581)", () => {
 	const save = (as: Who, over: object = {}) =>
 		call("/api/christmas/buyers", {
 			as,

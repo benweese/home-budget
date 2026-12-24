@@ -518,7 +518,7 @@ export async function persistEntryRemove(db: Db, write: RemoveEntryWrite): Promi
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The buyer list (MR-560, MR-561). A name or tag is never two buyers': the write checks it again, so two presses at once can't
+// The buyer list (MR-580, MR-581). A name or tag is never two buyers': the write checks it again, so two presses at once can't
 // both pass. The audit line keeps ids and what kind of change it was, never a name or a tag.
 
 /** The id a new buyer gets from the request that made it. */

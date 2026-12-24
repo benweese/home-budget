@@ -6215,7 +6215,7 @@ describe("the backup fund (MR-400 to MR-402)", () => {
 	);
 });
 
-describe("Christmas (MR-491 to MR-498, MR-530 to MR-532, MR-560, MR-561)", () => {
+describe("Christmas (MR-491 to MR-498, MR-530 to MR-532, MR-580, MR-581)", () => {
 	const buyerIds = new Set(christmasBuyerFixtures().map((b) => b.id));
 	const page = (
 		scenario: "list" | "empty" | "over" | "closed" | "tagged" = "list",
@@ -6360,7 +6360,7 @@ describe("Christmas (MR-491 to MR-498, MR-530 to MR-532, MR-560, MR-561)", () =>
 		expect(add("festerjar")).toMatchObject({ ok: true, warnings: [expect.stringContaining("fund's tag")] });
 	});
 
-	rule("MR-560", "the admin adds a buyer to the four built in; a name is no other buyer's", () => {
+	rule("MR-580", "the admin adds a buyer to the four built in; a name is no other buyer's", () => {
 		const buyers = christmasBuyerFixtures("list");
 		expect(buyers.map((b) => b.name)).toEqual(["Santa", "Family", "Fund", "Secret Santa"]);
 		expect(christmasBuyerSaveCheck(buyers, [], { name: "Uncle Fester", tag: null })).toMatchObject({
@@ -6370,7 +6370,7 @@ describe("Christmas (MR-491 to MR-498, MR-530 to MR-532, MR-560, MR-561)", () =>
 		expect(christmasBuyerSaveCheck(buyers, [], { name: "santa", tag: null })).toMatchObject({ ok: false });
 	});
 
-	rule("MR-561", "a removed buyer leaves the pickers and keeps what was recorded under it", () => {
+	rule("MR-581", "a removed buyer leaves the pickers and keeps what was recorded under it", () => {
 		const data = christmasFixtures("list");
 		const removed = christmasPage({
 			...data,

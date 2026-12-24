@@ -22,9 +22,9 @@ Christmas card list and December plans. Both people read and edit an open year; 
 
 ## Rules
 
-[MR-491 to MR-498, MR-520, MR-521, MR-530 to MR-532, MR-560 and MR-561](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-491), budget against what was
+[MR-491 to MR-498, MR-520, MR-521, MR-530 to MR-532, MR-580 and MR-581](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-491), budget against what was
 bought (MR-492), the days and gifts bought (MR-493), closing a year (MR-494), who changes what (MR-495), links (MR-496), the dashboard
-(MR-497), people (MR-498), cards (MR-520), December plans (MR-521) and the buyer list (MR-560, MR-561).
+(MR-497), people (MR-498), cards (MR-520), December plans (MR-521) and the buyer list (MR-580, MR-581).
 
 ## The page
 

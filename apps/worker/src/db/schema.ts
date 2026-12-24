@@ -989,7 +989,7 @@ export const plannedCosts = sqliteTable(
 );
 
 /**
- * Who buys Christmas gifts (MR-560, MR-561): the admin's list. Santa, Family, Fund and Secret Santa are inserted by migration 0062
+ * Who buys Christmas gifts (MR-580, MR-581): the admin's list. Santa, Family, Fund and Secret Santa are inserted by migration 0062
  * (`created_by` null). A removed buyer is archived (`archived_at`) and can be restored; a row is never deleted or replaced. Names and
  * tags are kept unique by the write (`christmas-writes.ts`), not by an index, so a restore of swapped names can't fail half way.
  */

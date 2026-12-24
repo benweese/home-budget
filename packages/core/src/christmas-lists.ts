@@ -207,7 +207,7 @@ export interface ChristmasEntryRows {
 	readonly people: readonly ChristmasPerson[];
 	readonly cards: readonly ChristmasCard[];
 	readonly plans: readonly ChristmasPlanItem[];
-	/** The buyers on the list now (MR-561): the ones a card may be from. */
+	/** The buyers on the list now (MR-581): the ones a card may be from. */
 	readonly buyerIds: ReadonlySet<ChristmasBuyer>;
 }
 

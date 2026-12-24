@@ -373,7 +373,7 @@ export const christmasEntryRemoveResultSchema: z.ZodType<ChristmasEntryRemoveRes
 ]);
 
 // ---------------------------------------------------------------------------------------------------------------
-// The buyer list (MR-560 to MR-562), the admin's to change
+// The buyer list (MR-580, MR-581), the admin's to change
 
 const buyerFieldSchema = z.enum(["name", "tag"]);
 

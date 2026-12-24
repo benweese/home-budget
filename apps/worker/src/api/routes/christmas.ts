@@ -342,7 +342,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 		return c.json(raced ?? closed);
 	})
 
-	// The buyer list is the admin's (MR-560, MR-561). A tag is checked against the words as the admin reads them.
+	// The buyer list is the admin's (MR-580, MR-581). A tag is checked against the words as the admin reads them.
 	.post(
 		"/christmas/buyers",
 		requireAdmin("christmasBuyers"),

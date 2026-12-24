@@ -92,7 +92,7 @@ export async function seasonRowsOf(db: Db, year: number): Promise<ChristmasSeaso
 	return { year, closed: closed !== undefined, gifts: rows.map((row) => giftFromRow(row, none, new Map())) };
 }
 
-/** The buyer list in its own order, removed buyers included, with their tags (MR-560). */
+/** The buyer list in its own order, removed buyers included, with their tags (MR-580). */
 export async function buyersOf(db: Db): Promise<ChristmasBuyerInfo[]> {
 	const rows = await db
 		.select()

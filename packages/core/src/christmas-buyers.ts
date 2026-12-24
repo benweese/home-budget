@@ -1,5 +1,5 @@
 /**
- * Who buys Christmas gifts (MR-530, MR-531, MR-560, MR-561): a list the admin keeps. Each buyer has a name and, if wanted, a Ledger tag
+ * Who buys Christmas gifts (MR-530, MR-531, MR-580, MR-581): a list the admin keeps. Each buyer has a name and, if wanted, a Ledger tag
  * (`christmas-tags.ts`). Santa, Family, Fund and Secret Santa are there to start with. A removed buyer is archived, never deleted:
  * it leaves the pickers, and what was recorded under it still shows. No name or tag of a household's is written in the code. Pure:
  * the Worker stores what a check passes.
@@ -182,7 +182,7 @@ export type ChristmasBuyerArchiveCheck =
 	| { readonly ok: true; readonly same: boolean }
 	| { readonly ok: false; readonly kind: "stale" | "gone"; readonly message: string };
 
-/** Removes or restores a buyer (MR-561): one that is on the list, as the page read it. Nothing recorded under it changes. */
+/** Removes or restores a buyer (MR-581): one that is on the list, as the page read it. Nothing recorded under it changes. */
 export function christmasBuyerArchiveCheck(
 	buyers: readonly ChristmasBuyerInfo[],
 	request: ChristmasBuyerArchiveRequest,

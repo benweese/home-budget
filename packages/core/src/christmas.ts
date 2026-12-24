@@ -139,7 +139,7 @@ export interface ChristmasData {
 	readonly budgets: readonly ChristmasBudget[];
 	/** The fund envelopes a Fund gift may use. */
 	readonly funds: readonly ChristmasFund[];
-	/** The buyer list in its own order, removed buyers included (MR-560). */
+	/** The buyer list in its own order, removed buyers included (MR-580). */
 	readonly buyers: readonly ChristmasBuyerInfo[];
 	/** What the Ledger's tagged lines add up to in this year, for each buyer that has a tag (MR-532). */
 	readonly tagged?: Readonly<Record<string, number>>;
@@ -488,7 +488,7 @@ const asStored: ChristmasSeenAs = (gift) => gift;
 export function christmasSaveCheck(
 	season: ChristmasSeasonRows,
 	fundIds: ReadonlySet<string>,
-	/** The buyers on the list now (MR-561). */
+	/** The buyers on the list now (MR-581). */
 	buyerIds: ReadonlySet<ChristmasBuyer>,
 	request: ChristmasSaveRequest,
 	today: IsoDate,
@@ -1010,7 +1010,7 @@ export function christmasPage(data: ChristmasData): ChristmasPageView {
 	const live = activeGifts(data.gifts);
 	const budgetOf = (buyer: ChristmasBuyer): number | undefined =>
 		data.budgets.find((b) => b.buyer === buyer)?.cents;
-	// A removed buyer keeps its row in a season that has something of its own: a gift, a budget or tagged spending (MR-561).
+	// A removed buyer keeps its row in a season that has something of its own: a gift, a budget or tagged spending (MR-581).
 	const categories = data.buyers.flatMap((buyer) => {
 		const mine = live.filter((g) => g.buyer === buyer.id);
 		const budget = budgetOf(buyer.id);

@@ -453,7 +453,7 @@ const onBuyers = async (): Promise<void> => {
 	await section("buyers");
 };
 
-test("the Admin adds a buyer with a tag, and every picker offers it (MR-560)", async () => {
+test("the Admin adds a buyer with a tag, and every picker offers it (MR-580)", async () => {
 	const { root } = await open();
 	await onBuyers();
 	await button(W.addBuyer).click();
@@ -490,7 +490,7 @@ test("the Admin renames a buyer and the gift keeps it", async () => {
 	await expect.poll(() => categoryText(root, "Father Christmas")).toContain("left of");
 });
 
-test("removing asks first; the buyer leaves the pickers, keeps its money and can be restored (MR-561)", async () => {
+test("removing asks first; the buyer leaves the pickers, keeps its money and can be restored (MR-581)", async () => {
 	const { root } = await open();
 	await ready();
 	const before = categoryText(root, "Santa");

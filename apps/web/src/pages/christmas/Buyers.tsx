@@ -59,7 +59,7 @@ function BuyerItem({ row, admin, ui }: { row: ChristmasBuyerRowView; admin: bool
 	);
 }
 
-/** The people who buy gifts (MR-560, MR-561): the admin adds, changes, removes and restores them; a Member reads the names. */
+/** The people who buy gifts (MR-580, MR-581): the admin adds, changes, removes and restores them; a Member reads the names. */
 export function Buyers({ view, ui }: { view: ChristmasPageView; ui: ChristmasUi }) {
 	const headingId = useId();
 	const heading = useLabelledBy(headingId);

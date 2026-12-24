@@ -1,4 +1,4 @@
--- Christmas buyers become a list the admin keeps (MR-560, MR-561). The three columns that named one of four fixed buyers now point
+-- Christmas buyers become a list the admin keeps (MR-580, MR-581). The three columns that named one of four fixed buyers now point
 -- at `christmas_buyers`. SQLite can't drop a CHECK, so those three tables are rebuilt: create, copy every row, drop, rename. Nothing
 -- points at them, so D1's foreign keys stay on (checked when the migration commits). Dropping a table drops its triggers, so migration
 -- 0060's are made again at the end, after the copy (a closed year's rows must still copy).
