@@ -15,6 +15,8 @@ import {
 import type { ChristmasUi } from "./christmas-ui.ts";
 import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
 import { Dashboard } from "./Dashboard.tsx";
+import { EntryFormView } from "./EntryForm.tsx";
+import { Cards, Plans } from "./Extras.tsx";
 import { GiftFormView } from "./GiftForm.tsx";
 import { ShopAndWrap, Wishlist } from "./Gifts.tsx";
 
@@ -60,7 +62,7 @@ export function ChristmasView({ state, message, view, ui, focus, onRetry }: Chri
 		const fallbacks = /^(edit|remove|keep|toggle):|^add$|^close/.test(id) ? ["add", "status"] : [];
 		[id, ...fallbacks].some(focusOn);
 	}, [focus.id, focus.seq]);
-	const covering = ui.form !== undefined;
+	const covering = ui.form !== undefined || ui.entryForm !== undefined;
 	const yearId = useId();
 	return (
 		<div class="christmas-body" ref={root}>
@@ -78,7 +80,8 @@ export function ChristmasView({ state, message, view, ui, focus, onRetry }: Chri
 							</Button>
 						</div>
 					)}
-					{covering && <GiftFormView ui={ui} view={view} />}
+					{ui.form !== undefined && <GiftFormView ui={ui} view={view} />}
+					{ui.entryForm !== undefined && <EntryFormView ui={ui} view={view} />}
 					<div class="christmas-main" hidden={covering}>
 						{view.yearOptions.length > 1 && (
 							<div data-christmas-focus="year" class="christmas-year">
@@ -112,6 +115,8 @@ export function ChristmasView({ state, message, view, ui, focus, onRetry }: Chri
 						{ui.tab === "dashboard" && <Dashboard view={view} ui={ui} />}
 						{ui.tab === "wishlist" && <Wishlist view={view} ui={ui} />}
 						{ui.tab === "shop" && <ShopAndWrap view={view} ui={ui} />}
+						{ui.tab === "cards" && <Cards view={view} ui={ui} />}
+						{ui.tab === "plans" && <Plans view={view} ui={ui} />}
 					</div>
 				</>
 			)}
@@ -133,6 +138,7 @@ export function ChristmasBody({ ctrl }: { ctrl: ChristmasController }) {
 				person: ctrl.person.value,
 				personForm: ctrl.personForm.value,
 				form: ctrl.form.value,
+				entryForm: ctrl.entryForm.value,
 				budget: ctrl.budgetForm.value,
 				saving: ctrl.saving.value,
 				notice: ctrl.notice.value,
@@ -151,8 +157,18 @@ export function ChristmasBody({ ctrl }: { ctrl: ChristmasController }) {
 				onAddPerson: () => {
 					void ctrl.addPerson();
 				},
-				onRemovePerson: (id) => {
-					void ctrl.removePerson(id);
+				onAddEntry: ctrl.openAddEntry,
+				onEditEntry: ctrl.openEditEntry,
+				onEntryInput: ctrl.setEntryInput,
+				onSaveEntry: () => {
+					void ctrl.saveEntry();
+				},
+				onCancelEntry: ctrl.cancelEntry,
+				onTickEntry: (list, id, on) => {
+					void ctrl.tickEntry(list, id, on);
+				},
+				onRemoveEntry: (list, id) => {
+					void ctrl.removeEntry(list, id);
 				},
 				onAdd: ctrl.openAdd,
 				onEdit: ctrl.openEdit,

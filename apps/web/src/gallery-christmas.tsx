@@ -6,6 +6,7 @@
 
 import {
 	christmasBlankForm,
+	christmasEntryBlank,
 	christmasPage,
 	parseIsoDate,
 	type ChristmasBuyer,
@@ -30,7 +31,14 @@ const ui = (over: Partial<ChristmasUi> = {}): ChristmasUi => ({
 	onPerson: none,
 	onPersonName: none,
 	onAddPerson: none,
-	onRemovePerson: none,
+	entryForm: undefined,
+	onAddEntry: none,
+	onEditEntry: none,
+	onEntryInput: none,
+	onSaveEntry: none,
+	onCancelEntry: none,
+	onTickEntry: none,
+	onRemoveEntry: none,
 	form: undefined,
 	budget: NO_BUDGET,
 	saving: false,
@@ -122,6 +130,29 @@ const seasonOf = (scenario: ChristmasScenario, role: "admin" | "member"): Christ
 		...(scenario === "closed" ? { closedOn: parseIsoDate("2026-12-26") } : {}),
 		gifts,
 		people: scenario === "empty" ? [] : [{ id: "p1", year: 2026, name: "Stockings" }],
+		cards:
+			scenario === "empty"
+				? []
+				: [
+						{
+							id: "c1",
+							name: "Cousin Itt",
+							delivery: "shipping",
+							address: "1 Example Lane, Sampleville",
+							fromBuyer: "family",
+							sentYear: 2026,
+						},
+						{ id: "c2", name: "The Frumps", delivery: "email", note: "Email is in the family contacts" },
+						{ id: "c3", name: "Lurch", delivery: "shipping", note: "Hand it over" },
+					],
+		plans:
+			scenario === "empty"
+				? []
+				: [
+						{ id: "t1", year: 2026, day: 12, what: "Put up the tree", done: true },
+						{ id: "t2", year: 2026, day: 19, time: "18:00", what: "See the lights", done: false },
+						{ id: "t3", year: 2026, day: 19, what: "Bake cookies", done: false },
+					],
 		budgets:
 			scenario === "empty"
 				? []
@@ -223,6 +254,34 @@ export function christmasStates(): readonly { readonly title: string; readonly n
 		),
 		shown("Christmas: shop and wrap", list, ui({ tab: "shop" })),
 		shown("Christmas: shop and wrap, a closed year", viewOf("closed"), ui({ tab: "shop" })),
+		shown("Christmas: the card list", list, ui({ tab: "cards" })),
+		shown("Christmas: no cards yet", viewOf("empty"), ui({ tab: "cards" })),
+		shown("Christmas: removing a card, asking first", list, ui({ tab: "cards", confirmingRemove: "c1" })),
+		shown("Christmas: December plans", list, ui({ tab: "plans" })),
+		shown("Christmas: no plans yet", viewOf("empty"), ui({ tab: "plans" })),
+		shown("Christmas: plans of a closed year", viewOf("closed"), ui({ tab: "plans" })),
+		shown(
+			"Christmas: add a card, mistakes",
+			list,
+			ui({
+				entryForm: {
+					input: christmasEntryBlank("card"),
+					errors: { name: "Enter a name." },
+				},
+			}),
+		),
+		shown(
+			"Christmas: change a plan",
+			list,
+			ui({
+				entryForm: {
+					id: "t2",
+					basis: "",
+					input: { list: "plan", day: "19", time: "18:00", what: "See the lights", done: false },
+					errors: {},
+				},
+			}),
+		),
 		shown("Christmas: Gomez's list, 22 days to go", list, ui()),
 		shown("Christmas: Morticia's list (no close button)", viewOf("list", "member"), ui()),
 		shown("Christmas: over budget", viewOf("over"), ui()),

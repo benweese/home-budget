@@ -1,7 +1,7 @@
 # Christmas
 
-A gift list for each Christmas season (a year), with a budget for each buyer, the days left and how many gifts are bought. Both people read
-and edit an open year; the admin closes it. In the menu the page is **Christmas** (`/christmas`), after Savings plans.
+A gift list for each Christmas season (a year), with a budget for each buyer, the days left and how many gifts are bought. Beside it are a
+Christmas card list and December plans. Both people read and edit an open year; the admin closes it. In the menu the page is **Christmas** (`/christmas`), after Savings plans.
 
 ## In plain words
 
@@ -11,14 +11,17 @@ and edit an open year; the admin closes it. In the menu the page is **Christmas*
 - **People** can be listed before they have any gifts, and removed while they have none.
 - A **budget** is also one amount for each buyer, set on the page. **Spent** is the cost of the gifts you have bought (the real price if you
   typed one, else the gift's budget). Going over is only a heads-up: nothing is stopped.
+- **Cards** are one list kept from year to year: who, **Email** or **Shipping**, an address or email, who it is from, a note and whether it
+  has been **sent** this Christmas. An address is only shown to the two of you, and never written to the change history.
+- **Plans** are things to do on a day of December, with an optional time and a **done** tick.
 - **Closing a year** keeps the gifts you bought, archives the rest and makes the year read-only. Only the admin closes a year, and there is
   no reopening. Removing a gift archives it; nothing is ever deleted.
 
 ## Rules
 
-[MR-491 to MR-498](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-491), budget against what was
+[MR-491 to MR-498, MR-520 and MR-521](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-491), budget against what was
 bought (MR-492), the days and gifts bought (MR-493), closing a year (MR-494), who changes what (MR-495), links (MR-496), the dashboard
-(MR-497) and people (MR-498).
+(MR-497), people (MR-498), cards (MR-520) and December plans (MR-521).
 
 ## The page
 
@@ -33,6 +36,8 @@ between the sections (no other page is linked), and a year picker shows older ye
   and puts focus on **Keep it**. **Removed or archived** lists what no longer counts, to read.
 - **Shop and wrap**: the same gifts as a checklist with store, buyer and day bought, budget against actual said in words ("Over by $6.00",
   "Under by $5.00") and the **Bought**, **Wrapped** and **Sent** boxes.
+- **Cards**: the counts (total, sent, to send), then each card with its **Sent** box, **Change** and **Remove**, and **Add a card**.
+- **Plans**: plans under their day, each with a **Done** box, and **Add a plan**. The time uses the device's own picker.
 - Every mistake is named on its own field, with a summary that takes focus. A saved change or a refusal is said in a status box that takes
   focus (a tick keeps focus on its box). If the list can't be read again after a save, a note says it may be out of date and offers
   **Read it again**. A closed year shows when it was closed, and no buttons.
@@ -41,7 +46,7 @@ between the sections (no other page is linked), and a year picker shows older ye
 
 - `packages/core`: `christmas.ts` (the form and write checks, `daysUntilChristmas`, `christmasPage`), `christmas-links.ts`, `christmas-lists.ts` and `christmas-wire.ts` (the shapes that
   cross the wire).
-- `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons` and `christmas_people` (migration `0060_christmas.sql`, with triggers that
+- `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons`, `christmas_people`, `christmas_cards` and `christmas_plans` (migration `0060_christmas.sql`, with triggers that
   refuse a delete or a replace and keep a closed year read-only), routes `GET /api/christmas`, `POST /api/christmas/gifts`,
   `POST /api/christmas/gifts/:id/remove`, `PUT /api/christmas/budgets`, `POST /api/christmas/entries`,
   `POST /api/christmas/entries/:id/remove` and `POST /api/christmas/close` (admin).
@@ -50,10 +55,12 @@ between the sections (no other page is linked), and a year picker shows older ye
 
 ## Known limits
 
-- Version 1 is the list, the budgets and the close. The app's [Receipts page](./receipts) keeps and reads receipts and its spending
+- Version 1 is the gift list, the budgets, the close, the card list and the December plans. The app's [Receipts page](./receipts) keeps and reads receipts and its spending
   breakdown makes a PDF of a fund or a tag to send. A saved receipt can mark its gifts bought ([MR-507](./money-rules#receipts)); the
-  Christmas page doesn't show which receipt a gift came from yet. Not built for Christmas: taking receipts by email, importing the older trackers, and flags for a fund charge with no receipt.
+  Christmas page doesn't show which receipt a gift came from yet. Not built for Christmas: taking receipts by email, importing the older trackers, and flags for a fund charge with no receipt. The card list is typed in; nothing is imported.
 - Links are checked for shape only; the page never fetches them.
+- A card's address is free text: an email address is not checked, and nothing is emailed or printed.
+- The change history lists these edits under "Other", not under a Christmas heading.
 - The "#xmas" tag's total is not shown next to the budgets: the page counts the gifts you mark bought, not the Ledger's lines.
 - A Fund gift only names its fund; the page does not move or check that fund's money.
 - A year's budget can be changed (also to $0.00) but not cleared, and a closed year cannot be reopened.

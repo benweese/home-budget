@@ -9,10 +9,12 @@ import {
 	parseIsoDate,
 	upcomingChristmasYear,
 	type ChristmasBudget,
+	type ChristmasCard,
 	type ChristmasData,
 	type ChristmasEntryRows,
 	type ChristmasGift,
 	type ChristmasPerson,
+	type ChristmasPlanItem,
 	type ChristmasSeasonRows,
 	type Envelope,
 } from "@home-budget/core";
@@ -96,10 +98,59 @@ async function peopleOf(db: Db, year: number): Promise<ChristmasPerson[]> {
 	return rows.map((row) => ({ id: row.id, year: row.year, name: row.name }));
 }
 
-/** What a check on the other lists reads: the season and its live rows. */
-export async function entryRowsOf(db: Db, year: number): Promise<ChristmasEntryRows> {
-	const [season, people] = await Promise.all([seasonRowsOf(db, year), peopleOf(db, year)]);
-	return { ...season, people };
+/** The standing card list (removed ones left out). */
+async function cardsOf(db: Db): Promise<ChristmasCard[]> {
+	const rows = await db
+		.select()
+		.from(t.christmasCards)
+		.where(isNull(t.christmasCards.archivedAt))
+		.orderBy(asc(t.christmasCards.name), asc(t.christmasCards.id));
+	return rows.map((row) => ({
+		id: row.id,
+		name: row.name,
+		delivery: row.delivery,
+		...(row.address === null ? {} : { address: row.address }),
+		...(row.fromBuyer === null ? {} : { fromBuyer: row.fromBuyer }),
+		...(row.note === null ? {} : { note: row.note }),
+		...(row.sentYear === null ? {} : { sentYear: row.sentYear }),
+	}));
+}
+
+async function plansOf(db: Db, year: number): Promise<ChristmasPlanItem[]> {
+	const rows = await db
+		.select()
+		.from(t.christmasPlans)
+		.where(and(eq(t.christmasPlans.year, year), isNull(t.christmasPlans.archivedAt)))
+		.orderBy(asc(t.christmasPlans.day), asc(t.christmasPlans.id));
+	return rows.map((row) => ({
+		id: row.id,
+		year: row.year,
+		day: row.day,
+		...(row.time === null ? {} : { time: row.time }),
+		what: row.what,
+		done: row.done,
+	}));
+}
+
+/** The years that have a live person or plan, so a season with no gifts can still be picked. */
+async function listYearsOf(db: Db): Promise<number[]> {
+	const rows = await Promise.all(
+		[t.christmasPeople, t.christmasPlans].map((table) =>
+			db.selectDistinct({ year: table.year }).from(table).where(isNull(table.archivedAt)),
+		),
+	);
+	return rows.flat().map((row) => row.year);
+}
+
+/** What a check on the other lists reads: the season, today and the live rows. */
+export async function entryRowsOf(db: Db, clock: Clock, year: number): Promise<ChristmasEntryRows> {
+	const [season, people, cards, plans] = await Promise.all([
+		seasonRowsOf(db, year),
+		peopleOf(db, year),
+		cardsOf(db),
+		plansOf(db, year),
+	]);
+	return { ...season, today: clock.today, people, cards, plans };
 }
 
 /** A stored gift (`seasonRowsOf`) as this viewer was sent it: a fund they may not see has its opaque id. */
@@ -123,7 +174,7 @@ export async function loadChristmas(
 	requested: number | undefined,
 ): Promise<ChristmasData> {
 	const year = requested ?? upcomingChristmasYear(clock.today);
-	const [gifts, budgets, seasons, allYears, household, people] = await Promise.all([
+	const [gifts, budgets, seasons, allYears, household, people, cards, plans, listYears] = await Promise.all([
 		db
 			.select()
 			.from(t.christmasGifts)
@@ -134,6 +185,9 @@ export async function loadChristmas(
 		db.selectDistinct({ year: t.christmasGifts.year }).from(t.christmasGifts),
 		loadHousehold(db, { entriesFrom: clock.today }),
 		peopleOf(db, year),
+		cardsOf(db),
+		plansOf(db, year),
+		listYearsOf(db),
 	]);
 	const privacy = privacyFor(household, viewer);
 	const fundNames = new Map(household.everyEnvelope.map((e) => [e.id, e.name]));
@@ -143,6 +197,7 @@ export async function loadChristmas(
 			upcomingChristmasYear(clock.today),
 			year,
 			...allYears.map((r) => r.year),
+			...listYears,
 			...seasons.map((s) => s.year),
 		]),
 	].toSorted((a, b) => b - a);
@@ -154,6 +209,8 @@ export async function loadChristmas(
 		...(closedOn === undefined ? {} : { closedOn: parseIsoDate(closedOn) }),
 		gifts: gifts.map((row) => giftFromRow(row, privacy, fundNames)),
 		people,
+		cards,
+		plans,
 		budgets: budgetRows,
 		funds: fundsFor(household.envelopes, viewer),
 		viewerRole: viewer.role,

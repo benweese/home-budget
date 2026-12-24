@@ -11,19 +11,27 @@ import { batch, signal } from "@preact/signals";
 import {
 	christmasBlankForm,
 	christmasBudgetText,
+	christmasEntryBlank,
+	christmasEntryFormCheck,
+	christmasEntryFormFor,
 	christmasFormCheck,
 	christmasPage,
 	christmasTickRequest,
 	isBuyer,
 	type ChristmasBuyer,
 	type ChristmasData,
+	type ChristmasEntry,
+	type ChristmasEntryErrors,
+	type ChristmasEntryForm,
 	type ChristmasField,
 	type ChristmasFormInput,
+	type ChristmasList,
 	type ChristmasPageView,
 	type ChristmasTick,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
+import type { EntryFormState } from "./christmas-ui.ts";
 import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
 
 export type LoadState =
@@ -39,7 +47,7 @@ export interface ChristmasForm {
 	readonly errors: ChristmasFormErrors;
 }
 
-export const CHRISTMAS_TABS = ["dashboard", "wishlist", "shop"] as const;
+export const CHRISTMAS_TABS = ["dashboard", "wishlist", "shop", "cards", "plans"] as const;
 export type ChristmasTab = (typeof CHRISTMAS_TABS)[number];
 
 /** The add-a-person form: what was typed and its mistake. */
@@ -90,6 +98,21 @@ const ERROR_KEY: Readonly<Record<keyof ChristmasFormInput, ChristmasField | unde
 	note: "note",
 };
 
+/** The errors left once `before` became `after`: a changed field's own mistake goes. */
+function errorsLeft(
+	errors: ChristmasEntryErrors,
+	before: ChristmasEntryForm,
+	after: ChristmasEntryForm,
+): ChristmasEntryErrors {
+	const old = new Map(Object.entries(before));
+	const changed = new Set(
+		Object.entries(after)
+			.filter(([name, value]) => old.get(name) !== value)
+			.map(([name]) => name),
+	);
+	return Object.fromEntries(Object.entries(errors).filter(([name]) => !changed.has(name)));
+}
+
 const blankBudget = (): BudgetForm => ({ buyer: "", amountText: "" });
 
 export function createChristmasController(source: DataSource, makeRequestId: () => string = newRequestId) {
@@ -101,6 +124,8 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 	/** The person the wishlist shows: "" for everyone. */
 	const person = signal("");
 	const personForm = signal<PersonForm>({ name: "" });
+	/** The open form of a card or a plan. */
+	const entryForm = signal<EntryFormState | undefined>(undefined);
 	const budgetForm = signal<BudgetForm>(blankBudget());
 	const saving = signal(false);
 	const notice = signal<Notice | undefined>(undefined);
@@ -117,6 +142,7 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 	let removeRequest: { readonly id: string; readonly requestId: string } | undefined;
 	let closeRequest: string | undefined;
 	let personRequest: string | undefined;
+	let entryRequest: string | undefined;
 
 	const moveFocus = (id: string): void => {
 		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
@@ -176,6 +202,7 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 		batch(() => {
 			year.value = next;
 			form.value = undefined;
+			entryForm.value = undefined;
 			budgetForm.value = blankBudget();
 			confirmingRemove.value = undefined;
 			confirmingClose.value = false;
@@ -388,26 +415,163 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 		}
 	};
 
-	/** Removes a person with no gifts (after the in-page "are you sure"). */
-	const removePerson = async (id: string): Promise<void> => {
+	/** A listed entry as the page read it: what to change or remove, and the basis that says so. */
+	const entryRow = (
+		list: ChristmasList,
+		id: string,
+	): { readonly entry: ChristmasEntry | undefined; readonly basis: string } | undefined => {
+		const view = page();
+		if (view === undefined) return undefined;
+		switch (list) {
+			case "person": {
+				const basis = view.groups.find((g) => g.person?.id === id)?.person?.basis;
+				return basis === undefined ? undefined : { entry: undefined, basis };
+			}
+			case "card":
+				return view.cards.rows.find((row) => row.id === id);
+			case "plan":
+				return view.plans.days.flatMap((day) => day.items).find((row) => row.id === id);
+		}
+	};
+
+	const closeEntryForm = (): void => {
+		entryRequest = undefined;
+		entryForm.value = undefined;
+	};
+
+	const openEntryForm = (next: EntryFormState): void => {
+		batch(() => {
+			notice.value = undefined;
+			confirmingRemove.value = undefined;
+			entryForm.value = next;
+		});
+		entryRequest = undefined;
+		moveFocus("form-heading");
+	};
+
+	const openAddEntry = (list: ChristmasList): void => {
+		openEntryForm({ input: christmasEntryBlank(list), errors: {} });
+	};
+
+	const openEditEntry = (list: ChristmasList, id: string): void => {
+		const row = entryRow(list, id);
+		if (row?.entry === undefined) return;
+		openEntryForm({ id, basis: row.basis, input: christmasEntryFormFor(row.entry), errors: {} });
+	};
+
+	const cancelEntry = (): void => {
+		const id = entryForm.value?.id;
+		closeEntryForm();
+		moveFocus(id === undefined ? "add" : `edit:${id}`);
+	};
+
+	const setEntryInput = (input: ChristmasEntryForm): void => {
+		const current = entryForm.value;
+		if (current === undefined) return;
+		entryRequest = undefined;
+		entryForm.value = { ...current, input, errors: errorsLeft(current.errors, current.input, input) };
+	};
+
+	const saveEntry = async (): Promise<void> => {
 		const data = dataOf();
-		const basis = page()?.groups.find((g) => g.person?.id === id)?.person?.basis;
+		const current = entryForm.value;
+		if (data === undefined || current === undefined || saving.value) return;
+		const checked = christmasEntryFormCheck(current.input);
+		if (!checked.ok) {
+			entryForm.value = { ...current, errors: checked.errors };
+			moveFocus(`field:${checked.first}`);
+			return;
+		}
+		entryRequest ??= makeRequestId();
+		saving.value = true;
+		notice.value = { kind: "working", title: W.saving };
+		try {
+			const result = await source.saveChristmasEntry({
+				requestId: entryRequest,
+				year: data.year,
+				entry: checked.entry,
+				...(current.id === undefined || current.basis === undefined
+					? {}
+					: { id: current.id, basis: current.basis }),
+			});
+			entryRequest = undefined;
+			if (result.kind === "refused") {
+				batch(() => {
+					entryForm.value = { ...current, errors: result.errors };
+					notice.value = undefined;
+				});
+				moveFocus(`field:${result.first}`);
+				return;
+			}
+			if (result.kind === "full") {
+				// What was typed stays, to try again once there is room.
+				notice.value = { kind: "refused", title: result.message };
+				moveFocus("status");
+				return;
+			}
+			batch(() => {
+				closeEntryForm();
+				notice.value =
+					result.kind === "saved"
+						? { kind: "saved", title: result.change === "same" ? W.savedSame : W.saved }
+						: { kind: "refused", title: result.message };
+			});
+			await refresh();
+			moveFocus("status");
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemSaveEntry) };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+	};
+
+	/** Ticks a card sent or a plan done, without opening the form. */
+	const tickEntry = async (list: "card" | "plan", id: string, on: boolean): Promise<void> => {
+		const data = dataOf();
+		const row = entryRow(list, id);
+		if (data === undefined || row?.entry === undefined || toggling.value !== undefined) return;
+		const { entry } = row;
+		if (entry.list !== "card" && entry.list !== "plan") return;
+		toggling.value = id;
+		notice.value = { kind: "working", title: W.saving };
+		try {
+			const result = await source.saveChristmasEntry({
+				requestId: makeRequestId(),
+				year: data.year,
+				id,
+				basis: row.basis,
+				entry: entry.list === "card" ? { ...entry, sent: on } : { ...entry, done: on },
+			});
+			notice.value =
+				result.kind === "saved"
+					? { kind: "saved", title: (on ? W.entryTickDone : W.entryTickUndone)[list] }
+					: { kind: "refused", title: result.kind === "refused" ? W.problemSaveEntry : result.message };
+			await refresh();
+			if (result.kind !== "saved") moveFocus("status");
+		} catch (error) {
+			notice.value = { kind: "problem", title: messageOf(error, W.problemSaveEntry) };
+			moveFocus("status");
+		} finally {
+			toggling.value = undefined;
+		}
+	};
+
+	/** Removes a person with no gifts, a card or a plan (after the in-page "are you sure"). */
+	const removeEntry = async (list: ChristmasList, id: string): Promise<void> => {
+		const data = dataOf();
+		const basis = entryRow(list, id)?.basis;
 		if (data === undefined || basis === undefined || removing.value !== undefined) return;
 		const requestId = removeRequest?.id === id ? removeRequest.requestId : makeRequestId();
 		removeRequest = { id, requestId };
 		removing.value = id;
 		notice.value = { kind: "working", title: W.removing };
 		try {
-			const result = await source.removeChristmasEntry(id, {
-				requestId,
-				list: "person",
-				year: data.year,
-				basis,
-			});
+			const result = await source.removeChristmasEntry(id, { requestId, list, year: data.year, basis });
 			removeRequest = undefined;
 			batch(() => {
 				confirmingRemove.value = undefined;
-				if (result.kind === "removed") person.value = "";
+				if (result.kind === "removed" && list === "person") person.value = "";
 				notice.value =
 					result.kind === "removed"
 						? { kind: "saved", title: W.removed }
@@ -416,7 +580,7 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 			await refresh();
 			moveFocus("status");
 		} catch (error) {
-			notice.value = { kind: "problem", title: messageOf(error, W.problemRemove) };
+			notice.value = { kind: "problem", title: messageOf(error, W.problemRemoveEntry) };
 			moveFocus("status");
 		} finally {
 			removing.value = undefined;
@@ -596,7 +760,14 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 		pickPerson,
 		setPersonName,
 		addPerson,
-		removePerson,
+		removeEntry,
+		entryForm,
+		openAddEntry,
+		openEditEntry,
+		setEntryInput,
+		saveEntry,
+		cancelEntry,
+		tickEntry,
 		setField,
 		goToField,
 		save,

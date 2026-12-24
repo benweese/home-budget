@@ -27,6 +27,8 @@ import {
 	plannedBasis,
 	christmasBasis,
 	christmasEntryBasis,
+	christmasPage,
+	type ChristmasEntry,
 	type ChristmasGift,
 	reminderBasis,
 	type Receipt,
@@ -4433,6 +4435,66 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					}),
 				).toEqual({ kind: "removed" });
 				expect((await source.christmas()).people.map((p) => p.id)).not.toContain(added.id);
+			});
+
+			it("adds, changes and removes a card and a plan, the same from both sources", async () => {
+				const source = await world.open("morticia");
+				const name = unique("Frump");
+				const rows: readonly [ChristmasEntry, ChristmasEntry][] = [
+					[
+						{
+							list: "card",
+							name,
+							delivery: "email",
+							address: "frumps@example.com",
+							fromBuyer: null,
+							note: null,
+							sent: false,
+						},
+						{
+							list: "card",
+							name,
+							delivery: "shipping",
+							address: null,
+							fromBuyer: "santa",
+							note: "Hand it over",
+							sent: true,
+						},
+					],
+					[
+						{ list: "plan", day: 12, time: null, what: name, done: false },
+						{ list: "plan", day: 13, time: "18:00", what: name, done: true },
+					],
+				];
+				for (const [first, second] of rows) {
+					const added = await source.saveChristmasEntry({ requestId: requestId(), year: 2026, entry: first });
+					expect(added).toMatchObject({ kind: "saved", change: "created" });
+					if (added.kind !== "saved") throw new Error("not added");
+					const change = {
+						requestId: requestId(),
+						year: 2026,
+						id: added.id,
+						basis: christmasEntryBasis(first),
+						entry: second,
+					};
+					expect(await source.saveChristmasEntry(change)).toMatchObject({ change: "edited" });
+					expect(await source.saveChristmasEntry({ ...change, requestId: requestId() })).toMatchObject({
+						kind: "stale",
+					});
+					const view = christmasPage(await source.christmas());
+					const listed = [...view.cards.rows, ...view.plans.days.flatMap((d) => d.items)].find(
+						(row) => row.id === added.id,
+					);
+					expect(listed?.entry).toEqual(second);
+					expect(
+						await source.removeChristmasEntry(added.id, {
+							requestId: requestId(),
+							list: second.list,
+							year: 2026,
+							basis: christmasEntryBasis(second),
+						}),
+					).toEqual({ kind: "removed" });
+				}
 			});
 
 			it("sets a budget, says when it is the same, and keeps one per buyer", async () => {

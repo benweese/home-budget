@@ -18,12 +18,15 @@ import {
 	dateInZone,
 	upcomingChristmasYear,
 	type ChristmasBudget,
+	type ChristmasCard,
 	type ChristmasData,
+	type ChristmasEntry,
 	type ChristmasEntryRows,
 	type ChristmasFields,
 	type ChristmasFund,
 	type ChristmasGift,
 	type ChristmasPerson,
+	type ChristmasPlanItem,
 	type IsoDate,
 	type ReceiptGiftChange,
 	type ReceiptGiftSeason,
@@ -45,9 +48,11 @@ import type {
 } from "@home-budget/core/wire";
 import {
 	christmasBudgetFixtures,
+	christmasCardFixtures,
 	christmasFundFixtures,
 	christmasGiftFixtures,
 	christmasPeopleFixtures,
+	christmasPlanFixtures,
 	settings,
 	type ChristmasScenario,
 } from "@home-budget/mocks";
@@ -70,6 +75,7 @@ interface Season {
 	gifts: readonly ChristmasGift[];
 	budgets: readonly ChristmasBudget[];
 	people: readonly ChristmasPerson[];
+	plans: readonly ChristmasPlanItem[];
 	closedOn?: IsoDate;
 }
 
@@ -95,10 +101,13 @@ export function createMockChristmas(options: {
 				gifts: christmasGiftFixtures(first, scenario, today),
 				budgets: christmasBudgetFixtures(scenario),
 				people: christmasPeopleFixtures(first, scenario),
+				plans: christmasPlanFixtures(first, scenario),
 				...(scenario === "closed" ? { closedOn: today } : {}),
 			},
 		],
 	]);
+	// The card list stands from year to year.
+	let cards: readonly ChristmasCard[] = christmasCardFixtures(first, scenario);
 	let made = 0;
 	/** The receipt item each gift was marked from, by gift id. */
 	const receiptOf = new Map<string, ReceiptGiftSource>();
@@ -125,7 +134,8 @@ export function createMockChristmas(options: {
 	const entries = memory<ChristmasEntryResult>();
 	const entryRemoves = memory<ChristmasEntryRemoveResult>();
 
-	const seasonOf = (year: number): Season => seasons.get(year) ?? { gifts: [], budgets: [], people: [] };
+	const seasonOf = (year: number): Season =>
+		seasons.get(year) ?? { gifts: [], budgets: [], people: [], plans: [] };
 	const rowsOf = (year: number) => ({
 		year,
 		closed: seasonOf(year).closedOn !== undefined,
@@ -153,10 +163,56 @@ export function createMockChristmas(options: {
 	};
 	const entryRows = (year: number): ChristmasEntryRows => ({
 		...rowsOf(year),
+		today,
 		people: seasonOf(year).people,
+		cards,
+		plans: seasonOf(year).plans,
 	});
 	const put = (year: number, change: Partial<Season>): void => {
 		seasons.set(year, { ...seasonOf(year), ...change });
+	};
+	/** The list with `item` in place of the one with its id, or added at the end. */
+	const withItem = <T extends { readonly id: string }>(list: readonly T[], item: T): readonly T[] =>
+		list.some((other) => other.id === item.id)
+			? list.map((other) => (other.id === item.id ? item : other))
+			: [...list, item];
+	const putEntry = (year: number, id: string, entry: ChristmasEntry, sentYear: number | null): void => {
+		const season = seasonOf(year);
+		switch (entry.list) {
+			case "person":
+				put(year, { people: withItem(season.people, { id, year, name: entry.name }) });
+				return;
+			case "card":
+				cards = withItem(cards, {
+					id,
+					name: entry.name,
+					delivery: entry.delivery,
+					...(entry.address === null ? {} : { address: entry.address }),
+					...(entry.fromBuyer === null ? {} : { fromBuyer: entry.fromBuyer }),
+					...(entry.note === null ? {} : { note: entry.note }),
+					...(sentYear === null ? {} : { sentYear }),
+				});
+				return;
+			case "plan":
+				put(year, {
+					plans: withItem(season.plans, {
+						id,
+						year,
+						day: entry.day,
+						...(entry.time === null ? {} : { time: entry.time }),
+						what: entry.what,
+						done: entry.done,
+					}),
+				});
+		}
+	};
+	const dropEntry = (year: number, list: ChristmasEntry["list"], id: string): void => {
+		const season = seasonOf(year);
+		const keep = <T extends { readonly id: string }>(items: readonly T[]): readonly T[] =>
+			items.filter((item) => item.id !== id);
+		if (list === "person") put(year, { people: keep(season.people) });
+		else if (list === "card") cards = keep(cards);
+		else put(year, { plans: keep(season.plans) });
 	};
 
 	return {
@@ -183,6 +239,8 @@ export function createMockChristmas(options: {
 				...(season.closedOn === undefined ? {} : { closedOn: season.closedOn }),
 				gifts: season.gifts,
 				people: season.people,
+				cards,
+				plans: season.plans,
 				budgets: season.budgets,
 				funds,
 				viewerRole: role,
@@ -271,13 +329,14 @@ export function createMockChristmas(options: {
 				);
 			}
 			const { plan } = checked;
-			if (plan.kind !== "create") return Promise.resolve({ kind: "saved", id: plan.id, change: "same" });
+			if (plan.kind === "same") return Promise.resolve({ kind: "saved", id: plan.id, change: "same" });
+			if (plan.kind === "edit") {
+				putEntry(request.year, plan.id, plan.entry, plan.sentYear);
+				return entries.remember(requestId, key, { kind: "saved", id: plan.id, change: "edited" });
+			}
 			made += 1;
 			const id = `xmas-entry-${String(made)}`;
-			const season = seasonOf(request.year);
-			put(request.year, {
-				people: [...season.people, { id, year: request.year, name: plan.entry.name }],
-			});
+			putEntry(request.year, id, plan.entry, plan.sentYear);
 			return entries.remember(requestId, key, { kind: "saved", id, change: "created" });
 		},
 
@@ -293,7 +352,7 @@ export function createMockChristmas(options: {
 				basis: body.basis,
 			});
 			if (!checked.ok) return Promise.resolve({ kind: checked.kind, message: checked.message });
-			put(body.year, { people: seasonOf(body.year).people.filter((p) => p.id !== id) });
+			dropEntry(body.year, body.list, id);
 			return entryRemoves.remember(body.requestId, key, { kind: "removed" });
 		},
 

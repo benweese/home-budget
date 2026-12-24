@@ -1,4 +1,9 @@
-import type { ChristmasTick } from "@home-budget/core";
+import type {
+	ChristmasEntryErrors,
+	ChristmasEntryForm,
+	ChristmasList,
+	ChristmasTick,
+} from "@home-budget/core";
 import type {
 	BudgetForm,
 	ChristmasController,
@@ -8,6 +13,14 @@ import type {
 	PersonForm,
 } from "./christmas-controller.ts";
 
+/** The open form of a card or a plan. `id` and `basis` are set when it changes one. */
+export interface EntryFormState {
+	readonly id?: string;
+	readonly basis?: string;
+	readonly input: ChristmasEntryForm;
+	readonly errors: ChristmasEntryErrors;
+}
+
 /** What the view shows besides the season, and what a press does. */
 export interface ChristmasUi {
 	readonly tab: ChristmasTab;
@@ -15,6 +28,7 @@ export interface ChristmasUi {
 	readonly person: string;
 	readonly personForm: PersonForm;
 	readonly form: ChristmasForm | undefined;
+	readonly entryForm: EntryFormState | undefined;
 	readonly budget: BudgetForm;
 	readonly saving: boolean;
 	readonly notice: Notice | undefined;
@@ -28,7 +42,13 @@ export interface ChristmasUi {
 	readonly onPerson: (name: string) => void;
 	readonly onPersonName: (name: string) => void;
 	readonly onAddPerson: () => void;
-	readonly onRemovePerson: (id: string) => void;
+	readonly onAddEntry: (list: ChristmasList) => void;
+	readonly onEditEntry: (list: ChristmasList, id: string) => void;
+	readonly onEntryInput: (input: ChristmasEntryForm) => void;
+	readonly onSaveEntry: () => void;
+	readonly onCancelEntry: () => void;
+	readonly onTickEntry: (list: "card" | "plan", id: string, on: boolean) => void;
+	readonly onRemoveEntry: (list: ChristmasList, id: string) => void;
 	readonly onYear: (year: number) => void;
 	readonly onAdd: () => void;
 	readonly onEdit: (id: string) => void;
