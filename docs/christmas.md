@@ -53,7 +53,7 @@ between the sections (no other page is linked), and a year picker shows older ye
   cross the wire).
 - `apps/worker`: tables `christmas_gifts`, `christmas_budgets`, `christmas_seasons`, `christmas_people`, `christmas_cards` and `christmas_plans` (migration `0060_christmas.sql`, with triggers that
   refuse a delete or a replace and keep a closed year read-only) and `christmas_buyers` (migration `0062_christmas_buyers.sql`, which
-  seeds the four, copies names and tags saved in Settings before it, and rebuilds the gift, budget and card tables to point at it), routes `GET /api/christmas`, `POST /api/christmas/gifts`,
+  seeds the four, and rebuilds the gift, budget and card tables to point at it), routes `GET /api/christmas`, `POST /api/christmas/gifts`,
   `POST /api/christmas/gifts/:id/remove`, `PUT /api/christmas/budgets`, `POST /api/christmas/entries`,
   `POST /api/christmas/entries/:id/remove`, and for the admin `POST /api/christmas/close`, `POST /api/christmas/buyers` and
   `POST /api/christmas/buyers/:id/archive`.

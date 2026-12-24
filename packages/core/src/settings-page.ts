@@ -499,17 +499,7 @@ export function settingRecordOf(
 }
 
 /** Keys the app no longer reads: their rows stay in the table (history) but are not listed as "also in the table". */
-const RETIRED_SETTING_KEYS: readonly string[] = [
-	"set_aside",
-	"mortgage_monthly",
-	"low_balance_floor",
-	// Christmas buyers are a table now (migration 0062 copies these).
-	"christmas_fund_name",
-	"christmas_tag_santa",
-	"christmas_tag_family",
-	"christmas_tag_fund",
-	"christmas_tag_secret_santa",
-];
+const RETIRED_SETTING_KEYS: readonly string[] = ["set_aside", "mortgage_monthly", "low_balance_floor"];
 
 /**
  * The page's data from the stored rows. A key in the table that isn't in the catalog is only named (in `other`); a sealed

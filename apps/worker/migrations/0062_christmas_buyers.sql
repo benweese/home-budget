@@ -35,12 +35,6 @@ INSERT INTO `christmas_buyers` (`id`, `name`, `sort_order`, `created_at`) VALUES
 	('fund', 'Fund', 2, '2026-12-24T00:00:00.000Z'),
 	('secret_santa', 'Secret Santa', 3, '2026-12-24T00:00:00.000Z');
 --> statement-breakpoint
--- The Fund buyer's name and the buyers' tags saved as settings (MR-530, MR-531) are copied: the newest row of each, a blank one being
--- turned off. The settings rows stay as history and are no longer read.
-UPDATE `christmas_buyers` SET `name` = COALESCE(NULLIF(trim((SELECT `value` FROM `settings` WHERE `key` = 'christmas_fund_name' ORDER BY `effective_from` DESC LIMIT 1)), ''), `name`) WHERE `id` = 'fund';
---> statement-breakpoint
-UPDATE `christmas_buyers` SET `tag` = NULLIF((SELECT `value` FROM `settings` WHERE `key` = 'christmas_tag_' || `christmas_buyers`.`id` ORDER BY `effective_from` DESC LIMIT 1), '');
---> statement-breakpoint
 CREATE TABLE `__new_christmas_budgets` (
 	`year` integer NOT NULL,
 	`buyer` text NOT NULL,

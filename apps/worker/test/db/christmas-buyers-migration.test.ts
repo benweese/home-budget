@@ -23,13 +23,9 @@ const gift = (id: string, year: number, buyer: string | null, fund: string | nul
 		 VALUES ('${id}', ${String(year)}, 'Wednesday', 'Cloak', '["https://example.com/a"]', 1500, 1400, ${buyer === null ? "NULL" : `'${buyer}'`},
 		 'Toy shop', '2026-12-01', 1, 0, 'velvet', ${fund === null ? "NULL" : `'${fund}'`}, 'gomez', '${AT}', ${archived ? `'${AT}'` : "NULL"})`,
 	);
-const setting = (key: string, value: string, from: string) =>
-	run(
-		`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('${key}', '${from}', '${value}', 'x', '')`,
-	);
 
 describe("migration 0062: Christmas buyers become a list", () => {
-	test("keeps every row, index and trigger, and copies the saved name and tags", async () => {
+	test("keeps every row, index and trigger, and seeds the four buyers", async () => {
 		expect(at).toBeGreaterThan(0);
 		await applyD1Migrations(env.SCRATCH, env.TEST_MIGRATIONS.slice(0, at));
 		await run(
@@ -56,11 +52,6 @@ describe("migration 0062: Christmas buyers become a list", () => {
 		await run(
 			`INSERT INTO christmas_seasons (year, closed_on, closed_by, closed_at) VALUES (2025, '2025-12-27', 'gomez', '${AT}')`,
 		);
-		await setting("christmas_fund_name", "Old name", "2026-01-01");
-		await setting("christmas_fund_name", "Uncle Fester", "2026-06-01");
-		await setting("christmas_tag_santa", "kringle", "2026-01-01");
-		await setting("christmas_tag_family", "xmas", "2026-01-01");
-		await setting("christmas_tag_family", "", "2026-06-01");
 
 		const before = await Promise.all(TABLES.map(rows));
 		const indexes = await Promise.all(TABLES.map((t) => names("index", t)));
@@ -74,9 +65,9 @@ describe("migration 0062: Christmas buyers become a list", () => {
 		expect(await all("PRAGMA foreign_key_check")).toEqual([]);
 		expect(await all("SELECT name FROM sqlite_master WHERE name LIKE '__new%'")).toEqual([]);
 		expect(await all("SELECT id, name, tag, archived_at FROM christmas_buyers ORDER BY sort_order")).toEqual([
-			{ id: "santa", name: "Santa", tag: "kringle", archived_at: null },
+			{ id: "santa", name: "Santa", tag: null, archived_at: null },
 			{ id: "family", name: "Family", tag: null, archived_at: null },
-			{ id: "fund", name: "Uncle Fester", tag: null, archived_at: null },
+			{ id: "fund", name: "Fund", tag: null, archived_at: null },
 			{ id: "secret_santa", name: "Secret Santa", tag: null, archived_at: null },
 		]);
 
@@ -90,7 +81,7 @@ describe("migration 0062: Christmas buyers become a list", () => {
 		await expect(run("DELETE FROM christmas_buyers WHERE id = 'santa'")).rejects.toThrow(/never deleted/);
 	});
 
-	test("a database with nothing saved keeps the four names", async () => {
+	test("a new database starts with the four names", async () => {
 		expect(
 			await env.DB.prepare("SELECT count(*) AS n FROM christmas_buyers WHERE tag IS NULL").first("n"),
 		).toBe(4);
