@@ -414,3 +414,28 @@ test("a closed year's plans are read-only; the cards are not", async () => {
 	await section("cards");
 	await expect.element(button(W.entries.card.add)).toBeVisible();
 });
+
+test("a named Fund buyer and Ledger tags: the name replaces Fund, and both figures are shown beside spent", async () => {
+	const { root } = await open({ christmas: "tagged" });
+	await ready();
+	const fester = categoryText(root, "Uncle Fester");
+	expect(fester).toContain("Tagged in Ledger $30.00");
+	expect(fester).toContain("Gifts bought $0.00");
+	expect(fester).toContain("Spent $30.00");
+	expect(root.textContent).not.toMatch(/\bFund\b/);
+	await section("wishlist");
+	await button(W.add).click();
+	const buyer = page.getByRole("combobox", { name: W.buyer });
+	await buyer.selectOptions("Uncle Fester");
+	await expect
+		.element(page.getByText("Only Uncle Fester gifts are paid from a fund.", { exact: false }))
+		.toBeVisible();
+	await button(W.cancel).click();
+	await section("cards");
+	await button(W.entries.card.add).click();
+	await field(W.cardName).fill("Cousin Melancholia");
+	await page.getByRole("combobox", { name: W.from }).selectOptions("Uncle Fester");
+	await button(W.save).click();
+	await expect.element(page.getByText(`${W.fromShort} Uncle Fester`)).toBeVisible();
+	expect(root.textContent).not.toMatch(/\bFund\b/);
+});

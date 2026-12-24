@@ -7,6 +7,8 @@
  * - A **gift** has a recipient (a name the household types) and an item. Everything else is optional: web links, a planned price (its
  *   budget), a real price, a buyer category (Santa, Family, Fund or Secret Santa), a store, a note, a fund for a Fund gift; and it is
  *   ticked bought (with its day), wrapped and sent.
+ * - The admin may name the Fund buyer and give each buyer a Ledger tag (`christmas-tags.ts`): spent is then the larger of the bought
+ *   gifts and the tagged lines, so a gift and its charge never count twice.
  * - **People** can be listed with no gifts yet (`christmas-lists.ts`).
  * - A season's **budget** is one amount per buyer category. What was spent is the price of the purchased gifts of that category.
  * - **Closing** a season makes it read-only: gifts not bought are archived, bought ones stay. Nothing is ever deleted.
@@ -31,14 +33,14 @@ export const CHRISTMAS_BUYERS = ["santa", "family", "fund", "secret_santa"] as c
 export type ChristmasBuyer = (typeof CHRISTMAS_BUYERS)[number];
 
 /** The words a buyer category is called. */
-export function buyerLabel(buyer: ChristmasBuyer): string {
+export function buyerLabel(buyer: ChristmasBuyer, fundName?: string): string {
 	switch (buyer) {
 		case "santa":
 			return "Santa";
 		case "family":
 			return "Family";
 		case "fund":
-			return "Fund";
+			return fundName ?? "Fund";
 		case "secret_santa":
 			return "Secret Santa";
 	}
@@ -151,6 +153,10 @@ export interface ChristmasData {
 	readonly budgets: readonly ChristmasBudget[];
 	/** The fund envelopes a Fund gift may use. */
 	readonly funds: readonly ChristmasFund[];
+	/** What the household calls the Fund buyer (MR-530); "Fund" when none. */
+	readonly fundBuyerName?: string;
+	/** What the Ledger's tagged lines add up to in this year, for each buyer that has a tag (MR-532). */
+	readonly tagged?: Readonly<Partial<Record<ChristmasBuyer, number>>>;
 	readonly viewerRole: "admin" | "member";
 }
 
@@ -668,8 +674,12 @@ export interface CategoryRowView {
 	readonly giftCount: number;
 	/** What the planned prices of all its gifts add up to. */
 	readonly plannedCents: number;
-	/** What the purchased gifts cost. */
+	/** What counts as spent: the larger of the bought gifts and the tagged Ledger lines. */
 	readonly spentCents: number;
+	/** What the purchased gifts cost. */
+	readonly boughtCents: number;
+	/** What the tagged Ledger lines add up to; none when the buyer has no tag. */
+	readonly taggedCents?: number;
 	readonly state: CategoryState;
 	/** "$120.00 left of $300.00", "Over budget by $20.00 ($320.00 of $300.00)", "No budget set". */
 	readonly text: string;
@@ -690,8 +700,11 @@ export interface ChristmasDashboardView {
 	readonly daysUntil?: number;
 	/** The planned prices of all the gifts together. */
 	readonly budgetCents: number;
-	/** What the bought gifts cost. */
+	/** Every buyer's spent, and the bought gifts with no buyer. */
 	readonly spentCents: number;
+	/** What the bought gifts cost, and what the Ledger's tagged lines add up to (none when no buyer has a tag). */
+	readonly boughtCents: number;
+	readonly taggedCents?: number;
 	/** Budget less spent; below zero when over. */
 	readonly leftCents: number;
 	readonly over: boolean;
@@ -821,6 +834,10 @@ export interface ChristmasPageView {
 		readonly days: readonly ChristmasPlanDayView[];
 		readonly dayOptions: readonly { readonly day: number; readonly label: string }[];
 	};
+	/** The buyers a gift or a budget picks from, in the household's words. */
+	readonly buyerOptions: readonly { readonly value: ChristmasBuyer; readonly label: string }[];
+	/** What the Fund buyer is called. */
+	readonly fundBuyerLabel: string;
 }
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
@@ -831,9 +848,12 @@ function categoryRow(
 	buyer: ChristmasBuyer,
 	rows: readonly ChristmasGift[],
 	budgetCents: number | undefined,
+	taggedCents: number | undefined,
+	fundName: string | undefined,
 ): CategoryRowView {
 	const bought = rows.filter(isPurchased);
-	const spentCents = sum(bought.map(giftCostCents));
+	const boughtCents = sum(bought.map(giftCostCents));
+	const spentCents = Math.max(boughtCents, taggedCents ?? 0);
 	const plannedCents = sum(rows.map((g) => g.plannedCents ?? 0));
 	let state: CategoryState = "none";
 	let text = "No budget set";
@@ -852,7 +872,9 @@ function categoryRow(
 	}
 	return {
 		buyer,
-		label: buyerLabel(buyer),
+		label: buyerLabel(buyer, fundName),
+		boughtCents,
+		...(taggedCents === undefined ? {} : { taggedCents }),
 		...(budgetCents === undefined ? {} : { budgetCents }),
 		giftCount: rows.length,
 		plannedCents,
@@ -874,18 +896,23 @@ function barsOf<K extends string>(
 	}));
 }
 
-function dashboardOf(live: readonly ChristmasGift[], daysUntil: number | undefined): ChristmasDashboardView {
+function dashboardOf(
+	live: readonly ChristmasGift[],
+	categories: readonly CategoryRowView[],
+	daysUntil: number | undefined,
+): ChristmasDashboardView {
 	const bought = live.filter(isPurchased);
 	const budgetCents = sum(live.map((g) => g.plannedCents ?? 0));
-	const spentCents = sum(bought.map(giftCostCents));
+	const nobody = sum(bought.filter((g) => g.buyer === undefined).map(giftCostCents));
+	const spentCents = sum(categories.map((c) => c.spentCents)) + nobody;
+	const tagged = categories.flatMap((c) => (c.taggedCents === undefined ? [] : [c.taggedCents]));
 	const leftCents = budgetCents - spentCents;
-	const spentBy = (buyer: ChristmasBuyer | undefined): number =>
-		sum(bought.filter((g) => g.buyer === buyer).map(giftCostCents));
-	const nobody = spentBy(undefined);
 	return {
 		...(daysUntil === undefined ? {} : { daysUntil }),
 		budgetCents,
 		spentCents,
+		boughtCents: sum(bought.map(giftCostCents)),
+		...(tagged.length === 0 ? {} : { taggedCents: sum(tagged) }),
 		leftCents,
 		over: leftCents < 0,
 		leftLabel: leftCents < 0 ? "Over budget by" : "Left to spend",
@@ -897,7 +924,7 @@ function dashboardOf(live: readonly ChristmasGift[], daysUntil: number | undefin
 			{ key: "actual", label: "Actual", cents: spentCents },
 		]),
 		spending: barsOf<ChristmasBuyer | "none">([
-			...CHRISTMAS_BUYERS.map((buyer) => ({ key: buyer, label: buyerLabel(buyer), cents: spentBy(buyer) })),
+			...categories.map((c) => ({ key: c.buyer, label: c.label, cents: c.spentCents })),
 			...(nobody === 0 ? [] : [{ key: "none" as const, label: "No buyer yet", cents: nobody }]),
 		]),
 	};
@@ -906,7 +933,11 @@ function dashboardOf(live: readonly ChristmasGift[], daysUntil: number | undefin
 const lower = (text: string): string => text.toLowerCase();
 const byText = (a: string, b: string): number => (lower(a) < lower(b) ? -1 : lower(a) > lower(b) ? 1 : 0);
 
-function cardsOf(cards: readonly ChristmasCard[], upcoming: number): ChristmasPageView["cards"] {
+function cardsOf(
+	cards: readonly ChristmasCard[],
+	upcoming: number,
+	fundName?: string,
+): ChristmasPageView["cards"] {
 	const rows = cards
 		.toSorted((a, b) => byText(a.name, b.name) || byText(a.id, b.id))
 		.map((card): ChristmasCardRowView => {
@@ -917,7 +948,7 @@ function cardsOf(cards: readonly ChristmasCard[], upcoming: number): ChristmasPa
 				delivery: card.delivery,
 				deliveryLabel: card.delivery === "email" ? "Email" : "Shipping",
 				...(card.address === undefined ? {} : { address: card.address }),
-				...(card.fromBuyer === undefined ? {} : { fromLabel: buyerLabel(card.fromBuyer) }),
+				...(card.fromBuyer === undefined ? {} : { fromLabel: buyerLabel(card.fromBuyer, fundName) }),
 				...(card.note === undefined ? {} : { note: card.note }),
 				sent: entry.sent,
 				entry,
@@ -979,6 +1010,8 @@ export function christmasPage(data: ChristmasData): ChristmasPageView {
 			buyer,
 			live.filter((g) => g.buyer === buyer),
 			budgetOf(buyer),
+			data.tagged?.[buyer],
+			data.fundBuyerName,
 		),
 	);
 	const rowOf = (gift: ChristmasGift): GiftRowView => {
@@ -994,7 +1027,7 @@ export function christmasPage(data: ChristmasData): ChristmasPageView {
 			item: gift.item,
 			links,
 			...(gift.buyer === undefined ? {} : { buyer: gift.buyer }),
-			buyerLabel: gift.buyer === undefined ? "No buyer yet" : buyerLabel(gift.buyer),
+			buyerLabel: gift.buyer === undefined ? "No buyer yet" : buyerLabel(gift.buyer, data.fundBuyerName),
 			...(gift.store === undefined ? {} : { store: gift.store }),
 			...(gift.plannedCents === undefined ? {} : { plannedCents: gift.plannedCents }),
 			...(gift.actualCents === undefined ? {} : { actualCents: gift.actualCents }),
@@ -1048,7 +1081,7 @@ export function christmasPage(data: ChristmasData): ChristmasPageView {
 		purchasedCount: boughtCount,
 		totalCount: live.length,
 		progressText: `${String(boughtCount)} of ${plural(live.length, "gift", "gifts")} bought`,
-		dashboard: dashboardOf(live, isNext ? daysUntil : undefined),
+		dashboard: dashboardOf(live, categories, isNext ? daysUntil : undefined),
 		categories,
 		groups,
 		archived: data.gifts
@@ -1061,7 +1094,9 @@ export function christmasPage(data: ChristmasData): ChristmasPageView {
 		canEdit: !closed,
 		canClose: !closed && data.viewerRole === "admin",
 		funds: data.funds,
-		cards: cardsOf(data.cards, upcomingChristmasYear(today)),
+		cards: cardsOf(data.cards, upcomingChristmasYear(today), data.fundBuyerName),
 		plans: plansOf(data.plans, year),
+		buyerOptions: CHRISTMAS_BUYERS.map((value) => ({ value, label: buyerLabel(value, data.fundBuyerName) })),
+		fundBuyerLabel: buyerLabel("fund", data.fundBuyerName),
 	};
 }

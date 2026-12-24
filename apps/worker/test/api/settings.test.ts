@@ -551,6 +551,11 @@ describe("the catalog matches what the app reads", () => {
 				SETTING_KEYS.backupFundTarget,
 				SETTING_KEYS.hoursPerWeek,
 				SETTING_KEYS.tagAliases,
+				SETTING_KEYS.christmasFundName,
+				SETTING_KEYS.christmasTagSanta,
+				SETTING_KEYS.christmasTagFamily,
+				SETTING_KEYS.christmasTagFund,
+				SETTING_KEYS.christmasTagSecretSanta,
 				...Object.values(JOB_SETTING_KEYS),
 			].sort(),
 		);

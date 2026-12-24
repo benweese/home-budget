@@ -40,7 +40,16 @@ const keysIn = (id: string): string[] =>
 
 describe("the sections", () => {
 	it("come in the order people look for them, the risky changes last", () => {
-		expect(SECTION_ORDER).toEqual(["money", "bank", "jobs", "people", "words", "household", "risky"]);
+		expect(SECTION_ORDER).toEqual([
+			"money",
+			"bank",
+			"jobs",
+			"people",
+			"words",
+			"household",
+			"christmas",
+			"risky",
+		]);
 		expect(planSections(view).map((p) => p.id)).toEqual(SECTION_ORDER);
 		expect(planSections(view).map((p) => p.title)).toEqual([
 			"Money",
@@ -49,6 +58,7 @@ describe("the sections", () => {
 			"People",
 			"Words the app looks for",
 			"Household",
+			"Christmas",
 			"Risky changes",
 		]);
 	});
@@ -70,6 +80,13 @@ describe("the sections", () => {
 			"virtual_card_owner",
 		]);
 		expect(keysIn("household")).toEqual(["hours_per_week", "time_zone"]);
+		expect(keysIn("christmas")).toEqual([
+			"christmas_fund_name",
+			"christmas_tag_santa",
+			"christmas_tag_family",
+			"christmas_tag_fund",
+			"christmas_tag_secret_santa",
+		]);
 	});
 
 	it("keep going live with the risky changes, and the bank's own wording under the words", () => {

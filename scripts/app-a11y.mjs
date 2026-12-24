@@ -2764,6 +2764,12 @@ interactions.push(
 		run: onChristmas(),
 	},
 	{
+		name: "christmas: a named Fund buyer and Ledger tags",
+		path: "christmas?as=admin&christmas=tagged",
+		forced: true,
+		run: (p) => p.getByText("Tagged in Ledger").first().waitFor({ timeout: 5_000 }),
+	},
+	{
 		name: "christmas: a closed year, read-only",
 		path: "christmas?as=admin&christmas=closed",
 		forced: true,
@@ -3249,7 +3255,7 @@ interactions.push(
 		path: VALUES,
 		run: onValues(
 			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
-			(p) => p.getByText("Showing 1 of 25.", { exact: false }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Showing 1 of 30.", { exact: false }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

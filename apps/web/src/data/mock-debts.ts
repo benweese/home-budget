@@ -131,6 +131,8 @@ export function createMockDebts(options: {
 	readonly recurringItems: () => readonly RecurringRecord[];
 	/** The Ledger's lines now and the tags its notes are read with (without the debts' own): a tagged line moves a debt (MR-485). */
 	readonly ledger?: () => { readonly entries: readonly DebtTagEntry[]; readonly vocabulary: TagVocabulary };
+	/** The Christmas buyers' tags: no debt may take one. */
+	readonly christmasTags?: () => readonly string[];
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
 }): MockDebts {
@@ -166,6 +168,7 @@ export function createMockDebts(options: {
 	const tagProblem = (debtId: string | undefined, tag: string): string | undefined =>
 		debtTagProblem(tag, {
 			words: tagWords(),
+			christmasTags: options.christmasTags?.() ?? [],
 			otherDebtTags: rows.flatMap((r) =>
 				r.debt.id === debtId || r.debt.tag === undefined ? [] : [r.debt.tag],
 			),

@@ -41,6 +41,9 @@ export const settingsSnapshotSchema: z.ZodType<SettingsSnapshot> = z.object({
 	timeZone: z.string(),
 	people: z.array(choiceSchema),
 	settings: z.array(recordSchema),
+	tagWords: z.exactOptional(
+		z.array(z.object({ tag: z.string(), kind: z.enum(["envelope", "fund", "owner", "debt", "hidden"]) })),
+	),
 	other: z.array(z.string()),
 });
 

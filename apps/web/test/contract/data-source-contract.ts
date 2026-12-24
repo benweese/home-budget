@@ -4283,6 +4283,37 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				...over,
 			});
 
+			it("the admin names the Fund buyer and tags buyers in Settings, a tagged line counts, and a member cannot set them", async () => {
+				const admin = await world.open("gomez");
+				const set = async (key: string, value: string) => {
+					const record = (await admin.settingsSnapshot()).settings.find((r) => r.key === key);
+					return admin.saveSetting(key, {
+						requestId: requestId(),
+						value,
+						effectiveFrom: "2026-12-03",
+						expected: record?.version ?? "",
+					});
+				};
+				expect(await set("christmas_fund_name", "Uncle Fester")).toMatchObject({ kind: "saved" });
+				expect(await set("christmas_tag_santa", "#KringleRun")).toMatchObject({ kind: "saved" });
+				expect(await set("christmas_tag_family", "kringlerun")).toMatchObject({ kind: "refused" });
+				const before = (await admin.christmas(2026)).tagged?.santa ?? 0;
+				const written = await admin.addEntry({
+					amountCents: 1_250,
+					note: "Bows #kringlerun",
+					date: "2026-12-03",
+					requestId: requestId(),
+				});
+				if (written.kind !== "write") throw new Error(`not written: ${written.kind}`);
+				// Sales tax is added to what was typed (MR-182).
+				const charged = -written.plan.entry.amountCents;
+				const seen = await admin.christmas(2026);
+				const member = await world.open("morticia");
+				expect(seen.fundBuyerName).toBe("Uncle Fester");
+				expect(seen.tagged?.santa).toBe(before + charged);
+				await expect(member.settingsSnapshot()).rejects.toBeInstanceOf(DataSourceError);
+			});
+
 			it("reads the next Christmas by default, for both people, with the role", async () => {
 				for (const who of ["gomez", "morticia"] as const) {
 					const source = await world.open(who);

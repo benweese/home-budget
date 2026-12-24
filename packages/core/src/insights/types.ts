@@ -58,6 +58,7 @@ export interface InsightsInput {
 		readonly defined: readonly PickerTag[];
 		readonly words: readonly TagWord[];
 		readonly hiddenEntryIds: readonly string[];
+		readonly quiet?: readonly string[];
 	};
 }
 

@@ -70,7 +70,7 @@ const ui = (over: Partial<ChristmasUi> = {}): ChristmasUi => ({
 	...over,
 });
 
-type ChristmasScenario = "list" | "empty" | "over" | "closed";
+type ChristmasScenario = "list" | "empty" | "over" | "closed" | "tagged";
 
 const gift = (
 	id: string,
@@ -124,6 +124,13 @@ const seasonOf = (scenario: ChristmasScenario, role: "admin" | "member"): Christ
 					gift("g7", "Lurch", "Organ sheet music", "family", 2_800, { note: "Ask Morticia about the key" }),
 				].map((g) => (scenario === "closed" && g.purchasedOn === undefined ? { ...g, archived: true } : g));
 	return {
+		// A named Fund buyer and the Ledger's tagged totals (MR-530, MR-532), made up.
+		...(scenario === "tagged"
+			? {
+					fundBuyerName: "Uncle Fester",
+					tagged: { santa: 9_000, family: 2_000, fund: 3_000, secret_santa: 0 },
+				}
+			: {}),
 		today: parseIsoDate(scenario === "closed" ? "2026-12-27" : "2026-12-03"),
 		year: 2026,
 		years: [2026, 2025],
@@ -285,6 +292,7 @@ export function christmasStates(): readonly { readonly title: string; readonly n
 		shown("Christmas: Gomez's list, 22 days to go", list, ui()),
 		shown("Christmas: Morticia's list (no close button)", viewOf("list", "member"), ui()),
 		shown("Christmas: over budget", viewOf("over"), ui()),
+		shown("Christmas: a named Fund buyer and Ledger tags", viewOf("tagged"), ui()),
 		shown("Christmas: a closed year (read-only)", viewOf("closed"), ui()),
 		shown("Christmas: Remove asking first", list, ui({ tab: "wishlist", confirmingRemove: crossbow?.id })),
 		shown("Christmas: close asking first", list, ui({ confirmingClose: true })),

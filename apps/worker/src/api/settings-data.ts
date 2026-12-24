@@ -16,7 +16,9 @@ import { and, asc, isNotNull, isNull, ne } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { SIMPLEFIN_KEY } from "../simplefin/store.ts";
-import type { Clock } from "./env.ts";
+import type { Clock, Viewer } from "./env.ts";
+import { loadHousehold } from "./load.ts";
+import { tagWordsOf } from "./tags-data.ts";
 
 /** One stored row of a setting, as the editor reads it. */
 export interface StoredSetting {
@@ -51,8 +53,20 @@ export async function loadPersonChoices(db: Db): Promise<SettingChoice[]> {
 export async function loadSettingsSnapshot(
 	db: Db,
 	clock: Clock,
+	viewer: Viewer,
 ): Promise<{ readonly snapshot: SettingsSnapshot; readonly rows: readonly StoredSetting[] }> {
-	const [rows, people] = await Promise.all([loadStoredSettings(db), loadPersonChoices(db)]);
-	const snapshot = settingsSnapshotOf({ today: clock.today, timeZone: clock.timeZone, people, rows });
+	const [rows, people, household] = await Promise.all([
+		loadStoredSettings(db),
+		loadPersonChoices(db),
+		loadHousehold(db, { entriesFrom: clock.today }),
+	]);
+	const snapshot = settingsSnapshotOf({
+		today: clock.today,
+		timeZone: clock.timeZone,
+		people,
+		rows,
+		// The words a Christmas buyer's tag is checked against (MR-531), as this viewer may know them.
+		tagWords: tagWordsOf(household, viewer, false),
+	});
 	return { snapshot, rows };
 }

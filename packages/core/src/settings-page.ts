@@ -21,6 +21,8 @@
  * new row from a day whose value is blank, which every reader of an optional key reads as "none". A required key never offers it.
  */
 
+import { buyerLabel, CHRISTMAS_BUYERS } from "./christmas.ts";
+import { CHRISTMAS_NAME_KEY, CHRISTMAS_NAME_MAX, CHRISTMAS_TAG_KEYS } from "./christmas-tags.ts";
 import { BACKUP_FUND_TARGET_MAX_CENTS } from "./backup-fund.ts";
 import { addDays, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import { formatDay, formatMoney, formatTime, parseAmountText } from "./format.ts";
@@ -28,7 +30,8 @@ import { DEFAULT_JOB_SCHEDULE, jobScheduleProblems, MAX_PULLS_PER_DAY } from "./
 import { smsLinkFor } from "./partner.ts";
 import { TAX_PLACE_CHOICES } from "./sales-tax-places.ts";
 import { DEFAULT_ROLL_CAP_DAYS } from "./roll.ts";
-import { parseTagAliases } from "./tags.ts";
+import { parseTagAliases, tagKey } from "./tags.ts";
+import { tagNameProblem, tidyTagName, wordOwnerText, type TagWord } from "./defined-tags.ts";
 import { HOURS_PER_WEEK_MAX, HOURS_PER_WEEK_MIN } from "./year-review/types.ts";
 
 /** The biggest amount a money setting takes: $10,000,000.00 (the same ceiling as every cents number in a request). */
@@ -62,7 +65,8 @@ export type SettingType =
 	| "hours"
 	| "words"
 	| "timezone"
-	| "tags";
+	| "tags"
+	| "tag";
 
 export type SettingGroupId = "money" | "bank-jobs" | "people" | "words" | "bank-words" | "household";
 
@@ -402,6 +406,31 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		fieldLabel: "Time zone",
 		fieldHint: "A name like America/New_York.",
 	}),
+	spec({
+		key: CHRISTMAS_NAME_KEY,
+		label: "Christmas: who the Fund buyer is",
+		group: "household",
+		type: "text",
+		required: false,
+		help: "The name the Christmas page uses instead of Fund, for everyone. Turn it off to say Fund.",
+		fieldLabel: "Name",
+		fieldHint: `Up to ${String(CHRISTMAS_NAME_MAX)} characters.`,
+		fallback: "The Christmas page says Fund.",
+	}),
+	...CHRISTMAS_BUYERS.map((buyer) => {
+		const who = buyerLabel(buyer);
+		return spec({
+			key: CHRISTMAS_TAG_KEYS[buyer],
+			label: `Christmas: ${who} buyer's tag`,
+			group: "household",
+			type: "tag",
+			required: false,
+			help: `Ledger lines with this #tag count as ${who} spending on the Christmas page. It never moves money in an envelope or a fund.`,
+			fieldLabel: "Tag",
+			fieldHint: "Lowercase letters and hyphens, without the #.",
+			fallback: `No Ledger lines count for the ${who} buyer.`,
+		});
+	}),
 ];
 
 /** The catalog entry for a key, or undefined for one that isn't changed here (unknown, or sealed). */
@@ -439,6 +468,8 @@ export interface SettingsSnapshot {
 	/** People with a login, for the one key that names a person. */
 	readonly people: readonly SettingChoice[];
 	readonly settings: readonly SettingRecord[];
+	/** The words notes already give a meaning (the viewer's own view of them), for a tag's check. */
+	readonly tagWords?: readonly TagWord[];
 	/** Keys in the table that this page doesn't change (names only, never values). */
 	readonly other: readonly string[];
 }
@@ -509,6 +540,7 @@ export function settingsSnapshotOf(input: {
 	readonly today: IsoDate;
 	readonly timeZone: string;
 	readonly people: readonly SettingChoice[];
+	readonly tagWords?: readonly TagWord[];
 	readonly rows: readonly {
 		readonly key: string;
 		readonly effectiveFrom: IsoDate;
@@ -522,6 +554,7 @@ export function settingsSnapshotOf(input: {
 		today: input.today,
 		timeZone: input.timeZone,
 		people: input.people,
+		...(input.tagWords === undefined ? {} : { tagWords: input.tagWords }),
 		settings: SETTING_SPECS.map((s) =>
 			settingRecordOf(
 				s.key,
@@ -631,6 +664,8 @@ export function settingValueText(
 			const parts = Object.entries(aliases).map(([tag, spellings]) => `${tag}: ${spellings.join(", ")}`);
 			return parts.length === 0 ? "No other spellings" : parts.join("; ");
 		}
+		case "tag":
+			return `#${stored}`;
 		case "text":
 		case "timezone":
 		case "phone":
@@ -913,11 +948,54 @@ function checkWords(typed: string, label: string): ValueCheck {
 	return good(JSON.stringify(words));
 }
 
+/** What a buyer's tag is checked against: the words with a meaning, and the other buyers' tags (in force or waiting). */
+export interface SettingTagContext {
+	readonly words: readonly TagWord[];
+	readonly buyerTags: readonly { readonly tag: string; readonly label: string }[];
+}
+
+function tagContextOf(snapshot: SettingsSnapshot, key: string): SettingTagContext {
+	const buyerTags = CHRISTMAS_BUYERS.flatMap((buyer) => {
+		const other = CHRISTMAS_TAG_KEYS[buyer];
+		if (other === key) return [];
+		const rows = snapshot.settings.find((r) => r.key === other)?.rows ?? [];
+		const now = valueInForce(rows, snapshot.today);
+		const live = [
+			...(now === undefined ? [] : [now]),
+			...rows.filter((r) => r.effectiveFrom > snapshot.today),
+		];
+		return live.flatMap((r) => (r.value === "" ? [] : [{ tag: r.value, label: buyerLabel(buyer) }]));
+	});
+	return { words: snapshot.tagWords ?? [], buyerTags };
+}
+
+/**
+ * A buyer's tag (MR-531): the tag list's shape, and never a person's, a debt's, `#none`, `#private` or another buyer's. An envelope's
+ * or a fund's word is allowed, because counting it moves nothing (the save warns).
+ */
+function checkBuyerTag(typed: string, context: SettingTagContext): ValueCheck {
+	const name = tidyTagName(typed);
+	const shape = tagNameProblem(name);
+	if (shape !== undefined) return bad(shape);
+	const same = (tag: string): boolean => tagKey(tag) === tagKey(name);
+	if (name === "none" || name === "private")
+		return bad(`#${name} already means something. Pick another word.`);
+	const word = context.words.find((w) => (w.kind === "owner" || w.kind === "debt") && same(w.tag));
+	if (word !== undefined) {
+		return bad(`#${name} is already ${wordOwnerText(word.kind)}, and that meaning stays. Pick another word.`);
+	}
+	const other = context.buyerTags.find((b) => same(b.tag));
+	if (other !== undefined)
+		return bad(`#${name} is already the ${other.label} buyer's tag. Pick another word.`);
+	return good(name);
+}
+
 /** Reads the typed value for a key into the text that is stored, or says what is wrong in plain words. */
 export function settingValueCheck(
 	s: SettingSpec,
 	typedRaw: string,
 	people: readonly SettingChoice[] = [],
+	context: SettingTagContext = { words: [], buyerTags: [] },
 ): ValueCheck {
 	const typed = typedRaw.trim();
 	if (typed === "") {
@@ -985,8 +1063,18 @@ export function settingValueCheck(
 		}
 		case "words":
 			return checkWords(typed, s.label);
+		case "tag":
+			return checkBuyerTag(typed, context);
 		case "text": {
 			if (hasControl(typed)) return bad("Use plain text, with no line breaks.");
+			if (s.key === CHRISTMAS_NAME_KEY) {
+				if (typed.length > CHRISTMAS_NAME_MAX)
+					return bad(`That is too long: ${String(CHRISTMAS_NAME_MAX)} characters at most.`);
+				const taken = CHRISTMAS_BUYERS.some(
+					(b) => b !== "fund" && buyerLabel(b).toLowerCase() === typed.toLowerCase(),
+				);
+				if (taken) return bad("That is already another buyer's name.");
+			}
 			if (typed.length > MAX_SETTING_TEXT)
 				return bad(`That is too long: ${String(MAX_SETTING_TEXT)} characters at most.`);
 			return good(typed);
@@ -1060,8 +1148,22 @@ function dayCheck(
 }
 
 /** The warnings a good change carries (it still saves). */
-function changeWarnings(s: SettingSpec, stored: string, day: IsoDate, today: IsoDate): string[] {
+function changeWarnings(
+	s: SettingSpec,
+	stored: string,
+	day: IsoDate,
+	today: IsoDate,
+	words: readonly TagWord[] = [],
+): string[] {
 	const out: string[] = [];
+	const shared = words.find(
+		(w) => (w.kind === "envelope" || w.kind === "fund") && tagKey(w.tag) === tagKey(stored),
+	);
+	if (s.type === "tag" && shared !== undefined) {
+		out.push(
+			`#${stored} is also ${wordOwnerText(shared.kind)}. Lines with it still draw on it, and count for this buyer too.`,
+		);
+	}
 	if (s.key === "reconcile_mode" && stored === "off") {
 		out.push(
 			`The app stops reading the bank ${day === today ? "now" : `from ${dayText(day)}`}, and the dashboard says its bank facts are old.`,
@@ -1107,7 +1209,7 @@ export function settingFormCheck(snapshot: SettingsSnapshot, input: SettingFormI
 		return { ok: false, kind: "stale", message: SETTING_STALE_WORDS };
 	}
 	const errors: Partial<Record<SettingFormField, string>> = {};
-	const value = settingValueCheck(s, input.value, snapshot.people);
+	const value = settingValueCheck(s, input.value, snapshot.people, tagContextOf(snapshot, s.key));
 	if (!value.ok) errors.value = value.error;
 	const dayProblem = dayCheck(snapshot, s, rows, input.effectiveFrom);
 	if (dayProblem !== undefined) errors.effectiveFrom = dayProblem;
@@ -1139,7 +1241,7 @@ export function settingFormCheck(snapshot: SettingsSnapshot, input: SettingFormI
 		stored: value.stored,
 		label,
 		summary,
-		warnings: changeWarnings(s, value.stored, day, snapshot.today),
+		warnings: changeWarnings(s, value.stored, day, snapshot.today, snapshot.tagWords),
 		...(confirm === undefined ? {} : { confirm }),
 	};
 }
@@ -1259,7 +1361,7 @@ export function settingEditCheck(snapshot: SettingsSnapshot, input: SettingFormI
 	}
 	const found = waitingRow(snapshot, rows, input.effectiveFrom);
 	if ("gone" in found) return { ok: false, kind: "gone", message: found.gone };
-	const value = settingValueCheck(s, input.value, snapshot.people);
+	const value = settingValueCheck(s, input.value, snapshot.people, tagContextOf(snapshot, s.key));
 	if (!value.ok) {
 		return { ok: false, kind: "refused", errors: { value: value.error }, first: "value" };
 	}
@@ -1283,7 +1385,7 @@ export function settingEditCheck(snapshot: SettingsSnapshot, input: SettingFormI
 		stored: value.stored,
 		label,
 		summary: `${label} will be ${shown} from ${dayText(day)}. Until then it stays as it is.`,
-		warnings: changeWarnings(s, value.stored, day, snapshot.today),
+		warnings: changeWarnings(s, value.stored, day, snapshot.today, snapshot.tagWords),
 		...(confirm === undefined ? {} : { confirm }),
 	};
 }

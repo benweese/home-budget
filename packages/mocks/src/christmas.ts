@@ -1,11 +1,17 @@
 /**
  * The Christmas season the Addams household keeps (MR-491 to MR-495): a gift list for one year, a budget per buyer and the one fund
  * envelope the household has (Uncle Fester's gift). The page shows a season with nothing in it (`empty`), the usual list (`list`), one
- * that went over a budget (`over`) and one that was wrapped up (`closed`). Every name and amount is made up; each call builds a fresh
+ * that went over a budget (`over`), one that was wrapped up (`closed`) and one where the Fund buyer is named and every buyer has a
+ * Ledger tag (`tagged`). Every name and amount is made up; each call builds a fresh
  * copy and nothing is stored. The people are Gomez (admin) and Morticia (member).
  */
 
 import {
+	CHRISTMAS_NAME_KEY,
+	CHRISTMAS_TAG_KEYS,
+	christmasBuyerSettings,
+	christmasTaggedCents,
+	type ChristmasTaggedLine,
 	compareDates,
 	parseIsoDate,
 	type IsoDate,
@@ -20,7 +26,35 @@ import {
 } from "@home-budget/core";
 
 /** The seasons the page shows. */
-export type ChristmasScenario = "list" | "empty" | "over" | "closed";
+export type ChristmasScenario = "list" | "empty" | "over" | "closed" | "tagged";
+
+/** The Settings rows of the `tagged` season: a made-up name for the Fund buyer and a tag for each buyer (MR-530, MR-531). */
+export const christmasSettingRows = () =>
+	(
+		[
+			[CHRISTMAS_NAME_KEY, "Uncle Fester", "Christmas: who the Fund buyer is"],
+			[CHRISTMAS_TAG_KEYS.santa, "santa", "Christmas: Santa buyer's tag"],
+			[CHRISTMAS_TAG_KEYS.family, "xmas", "Christmas: Family buyer's tag"],
+			[CHRISTMAS_TAG_KEYS.fund, "festerfund", "Christmas: Fund buyer's tag"],
+			[CHRISTMAS_TAG_KEYS.secret_santa, "secretsanta", "Christmas: Secret Santa buyer's tag"],
+		] as const
+	).map(([key, value, label]) => ({ key, effectiveFrom: parseIsoDate("2026-01-01"), value, label }));
+
+/** Ledger lines that carry those tags, all before the demo's day: a refund takes away. */
+export const christmasTaggedLineFixtures = (year = 2026): ChristmasTaggedLine[] =>
+	(
+		[
+			["11-27", -9_000, "Curio Toy Shop #santa"],
+			["11-28", -2_500, "Chess set #xmas"],
+			["11-30", 500, "Returned ribbon #xmas"],
+			["12-01", -3_000, "Tea tin #festerfund"],
+		] as const
+	).map(([day, amountCents, note]) => ({
+		date: parseIsoDate(`${String(year)}-${day}`),
+		amountCents,
+		status: "posted",
+		note,
+	}));
 
 /** The fund envelope a Fund gift may be paid from. */
 export const christmasFundFixtures = (): readonly ChristmasFund[] => [
@@ -155,9 +189,16 @@ export function christmasFixtures(
 	year = 2026,
 	today = parseIsoDate(`${String(year)}-${scenario === "closed" ? "12-27" : "12-03"}`),
 ): ChristmasData {
+	const named = scenario === "tagged" ? christmasBuyerSettings(christmasSettingRows(), today) : undefined;
 	return {
 		today,
 		year,
+		...(named === undefined
+			? {}
+			: {
+					fundBuyerName: named.fundName ?? "Fund",
+					tagged: christmasTaggedCents(christmasTaggedLineFixtures(year), named.tags, year),
+				}),
 		years: [year, year - 1],
 		...(scenario === "closed" ? { closedOn: parseIsoDate(`${String(year)}-12-26`) } : {}),
 		gifts: christmasGiftFixtures(year, scenario),

@@ -5,6 +5,8 @@
  */
 
 import {
+	CHRISTMAS_NAME_KEY,
+	CHRISTMAS_TAG_KEYS,
 	DEFAULT_TAX_PLACE,
 	HOURS_PER_WEEK_MAX,
 	HOURS_PER_WEEK_MIN,
@@ -134,6 +136,12 @@ export const SETTING_KEYS = {
 	bankCardWord: "bank_card_word",
 	bankPlaceCodes: "bank_place_codes",
 	bankTransferWords: "bank_transfer_words",
+	/** What the Fund buyer is called on the Christmas page, and each buyer's Ledger tag (MR-530, MR-531). All optional. */
+	christmasFundName: CHRISTMAS_NAME_KEY,
+	christmasTagSanta: CHRISTMAS_TAG_KEYS.santa,
+	christmasTagFamily: CHRISTMAS_TAG_KEYS.family,
+	christmasTagFund: CHRISTMAS_TAG_KEYS.fund,
+	christmasTagSecretSanta: CHRISTMAS_TAG_KEYS.secret_santa,
 } as const;
 
 /** `reconcile_mode`: live writes, dry-run only reports, off never runs. */

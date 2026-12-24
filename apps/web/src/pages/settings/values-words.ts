@@ -97,6 +97,7 @@ export const SECTION_WORDS = {
 		title: "Household",
 		intro: "The household itself, and any setting that has no section of its own yet.",
 	},
+	christmas: { title: "Christmas", intro: "What the Fund buyer is called, and each buyer's Ledger tag." },
 	risky: {
 		title: "Risky changes",
 		intro:

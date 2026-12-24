@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+	settingsSnapshotOf,
 	type PullInput,
 	backupFundView,
 	breakdownAmountText,
@@ -375,6 +376,7 @@ import {
 	runBobTool,
 } from "@home-budget/core";
 import {
+	christmasSettingRows,
 	ALIAS_VARY_NOW,
 	aliasVaryEntries,
 	accounts,
@@ -6208,9 +6210,9 @@ describe("the backup fund (MR-400 to MR-402)", () => {
 	);
 });
 
-describe("Christmas (MR-491 to MR-498)", () => {
+describe("Christmas (MR-491 to MR-498, MR-530 to MR-532)", () => {
 	const page = (
-		scenario: "list" | "empty" | "over" | "closed" = "list",
+		scenario: "list" | "empty" | "over" | "closed" | "tagged" = "list",
 		role: "admin" | "member" = "admin",
 	) => christmasPage(christmasFixtures(scenario, role));
 
@@ -6320,6 +6322,51 @@ describe("Christmas (MR-491 to MR-498)", () => {
 		if (crossbow === undefined) throw new Error("no fixture");
 		expect(christmasDifference(crossbow)).toBe("Under by $5.00");
 		expect(christmasDifference({ ...crossbow, actualCents: 8_600 })).toBe("Over by $6.00");
+	});
+
+	rule("MR-530", "the Fund buyer goes by the household's name, everywhere the page says it", () => {
+		const named = christmasPage(christmasFixtures("tagged"));
+		expect(named.categories.map((c) => c.label)).toEqual(["Santa", "Family", "Uncle Fester", "Secret Santa"]);
+		expect(named.buyerOptions.map((o) => o.label)).toContain("Uncle Fester");
+		expect(named.groups.flatMap((g) => g.gifts).find((g) => g.id === "xmas-5")?.buyerLabel).toBe(
+			"Uncle Fester",
+		);
+		expect(page().fundBuyerLabel).toBe("Fund");
+	});
+
+	rule("MR-531", "a buyer's tag is never a person's, a debt's or another buyer's", () => {
+		const snap = settingsSnapshotOf({
+			today: parseIsoDate("2026-12-03"),
+			timeZone: "America/New_York",
+			people: [],
+			tagWords: [
+				{ tag: "gomez", kind: "owner" },
+				{ tag: "festerfund", kind: "fund" },
+			],
+			rows: christmasSettingRows(),
+		});
+		const santa = (value: string) =>
+			settingFormCheck(snap, {
+				key: "christmas_tag_santa",
+				value,
+				effectiveFrom: "2026-12-03",
+				expected: snap.settings.find((r) => r.key === "christmas_tag_santa")?.version ?? "",
+			});
+		expect(santa("gomez")).toMatchObject({ ok: false });
+		expect(santa("xmas")).toMatchObject({ ok: false });
+		expect(santa("festerfund")).toMatchObject({ ok: false });
+		expect(santa("kringle")).toMatchObject({ ok: true });
+	});
+
+	rule("MR-532", "spent is the larger of the bought gifts and the tagged Ledger lines", () => {
+		const tagged = christmasPage(christmasFixtures("tagged"));
+		expect(tagged.categories.map((c) => [c.boughtCents, c.taggedCents, c.spentCents])).toEqual([
+			[7_500, 9_000, 9_000],
+			[4_000, 2_000, 4_000],
+			[0, 3_000, 3_000],
+			[1_500, 0, 1_500],
+		]);
+		expect(tagged.dashboard).toMatchObject({ spentCents: 17_500, leftCents: 10_800 });
 	});
 
 	rule("MR-498", "a person can be listed with no gifts, and removed only while they have none", () => {

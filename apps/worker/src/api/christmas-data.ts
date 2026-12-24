@@ -5,6 +5,8 @@
  */
 
 import {
+	christmasBuyerSettings,
+	christmasTaggedCents,
 	envelopeNameFor,
 	parseIsoDate,
 	upcomingChristmasYear,
@@ -183,13 +185,30 @@ export async function loadChristmas(
 		db.select().from(t.christmasBudgets).where(eq(t.christmasBudgets.year, year)),
 		db.select().from(t.christmasSeasons),
 		db.selectDistinct({ year: t.christmasGifts.year }).from(t.christmasGifts),
-		loadHousehold(db, { entriesFrom: clock.today }),
+		// Every line since the season's year began: the tagged ones are added up (MR-532).
+		loadHousehold(db, { entriesFrom: parseIsoDate(`${String(year)}-01-01`) }),
 		peopleOf(db, year),
 		cardsOf(db),
 		plansOf(db, year),
 		listYearsOf(db),
 	]);
 	const privacy = privacyFor(household, viewer);
+	const { fundName, tags } = christmasBuyerSettings(household.settingRows, clock.today);
+	// Read as this viewer reads the Ledger (MR-113): another person's Private line says nothing, and a private envelope's tag reads
+	// `#private`, so a total never tells them what their Ledger doesn't.
+	const tagged = christmasTaggedCents(
+		household.entries
+			.filter((e) => !privacy.entryHidden(e.id))
+			.map(({ date, amountCents, status, note, userNote }) => ({
+				date,
+				amountCents,
+				status,
+				note: privacy.note(note),
+				...(userNote === undefined ? {} : { userNote: privacy.note(userNote) }),
+			})),
+		tags,
+		year,
+	);
 	const fundNames = new Map(household.everyEnvelope.map((e) => [e.id, e.name]));
 	const closedOn = seasons.find((s) => s.year === year)?.closedOn;
 	const years = [
@@ -213,6 +232,8 @@ export async function loadChristmas(
 		plans,
 		budgets: budgetRows,
 		funds: fundsFor(household.envelopes, viewer),
+		...(fundName === undefined ? {} : { fundBuyerName: fundName }),
+		...(Object.keys(tags).length === 0 ? {} : { tagged }),
 		viewerRole: viewer.role,
 	};
 }

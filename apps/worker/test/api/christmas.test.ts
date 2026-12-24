@@ -731,3 +731,55 @@ describe("cards and plans (MR-520, MR-521)", () => {
 		expect(await removeEntry(id, stored, { year: 2031 })).toMatchObject({ kind: "closed" });
 	});
 });
+
+describe("the Fund buyer's name and the buyers' tags (MR-530 to MR-532)", () => {
+	const setting = (key: string, value: string) =>
+		sql(
+			`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('${key}', '2026-01-01', '${value}', '${key}', '')`,
+		);
+	const entry = (id: string, date: string, cents: number, note: string, privateBy?: string) =>
+		sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, private_by, created_at, updated_at)
+			 VALUES ('${id}', '${date}', ${String(cents)}, 'charged', 'typed', 0, '${note}', 'household', ${
+					privateBy === undefined ? "NULL" : `'${privateBy}'`
+				}, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+		);
+
+	test("nothing is sent until the admin sets them", async () => {
+		const d = await data("morticia");
+		expect(d.fundBuyerName).toBeUndefined();
+		expect(d.tagged).toBeUndefined();
+	});
+
+	test("both people read the name and the year's tagged totals; a Private line is only its owner's", async () => {
+		await setting("christmas_fund_name", "Uncle Fester");
+		await setting("christmas_tag_santa", "kringle");
+		await entry("xm-1", "2026-03-04", -2_000, "Bows #kringle");
+		await entry("xm-2", "2026-11-30", -900, "Surprise #kringle", "gomez");
+		await entry("xm-3", "2025-12-20", -5_000, "Last year #kringle");
+		expect(await data("gomez")).toMatchObject({ fundBuyerName: "Uncle Fester", tagged: { santa: 2_900 } });
+		const hers = await data("morticia");
+		expect(hers).toMatchObject({ fundBuyerName: "Uncle Fester", tagged: { santa: 2_000 } });
+		expect((await data("morticia", 2025)).tagged).toEqual({ santa: 5_000 });
+	});
+
+	test("a tag that is also another person's private envelope's tag adds nothing for this viewer", async () => {
+		await sql("UPDATE envelopes SET private = 1, created_by = 'morticia' WHERE id = 'fester'");
+		const tag = (
+			await env.DB.prepare("SELECT tag FROM envelopes WHERE id = 'fester'").first<{ tag: string }>()
+		)?.tag;
+		await setting("christmas_tag_family", tag ?? "");
+		await entry("xm-4", "2026-11-01", -700, `Candles #${tag ?? ""}`);
+		expect((await data("morticia")).tagged).toMatchObject({ family: 700 });
+		expect((await data("gomez")).tagged).toMatchObject({ family: 0 });
+	});
+
+	test("only the admin changes them", async () => {
+		const res = await call("/api/settings/christmas_fund_name", {
+			as: "morticia",
+			method: "PUT",
+			body: { requestId: requestId(), value: "Cousin Itt", effectiveFrom: "2026-12-03", expected: "0@none" },
+		});
+		expect(await refused(res)).toMatchObject({ status: 403 });
+	});
+});

@@ -100,6 +100,8 @@ export interface DebtTagContext {
 	readonly words: readonly TagWord[];
 	/** The other debts' tags, paid-off ones too: a tag is never handed on, so an old note keeps its meaning. */
 	readonly otherDebtTags: readonly string[];
+	/** The Christmas buyers' tags (MR-531): a payment to a debt isn't gift spending. */
+	readonly christmasTags?: readonly string[];
 }
 
 /**
@@ -118,6 +120,9 @@ export function debtTagProblem(tag: string, context: DebtTagContext): string | u
 	const key = tagKey(name);
 	if (context.otherDebtTags.some((t) => tagKey(t) === key)) {
 		return `Another debt already uses #${name}. Pick another word.`;
+	}
+	if (context.christmasTags?.some((t) => tagKey(t) === key)) {
+		return `#${name} is a Christmas buyer's tag. Pick another word.`;
 	}
 	return undefined;
 }

@@ -5,12 +5,14 @@
  * isn't good comes back `refused` with core's words, a gift that changed since it was read `stale`, one that isn't there `gone`, a year
  * that is closed `closed`). The same request id answers the same and writes once; the same id for something else rejects with a 409.
  * Both people read and edit an open year; closing is the admin's (a Member's close rejects 403). The first season starts as
- * `?christmas=list|empty|over|closed` says (`empty` when nothing is said, so every other page reads the ordinary household).
+ * `?christmas=list|empty|over|closed|tagged` says (`empty` when nothing is said, so every other page reads the ordinary household).
  */
 
 import {
 	christmasBudgetCheck,
+	christmasBuyerSettings,
 	christmasCloseCheck,
+	christmasTaggedCents,
 	christmasEntryRemoveCheck,
 	christmasEntrySaveCheck,
 	christmasRemoveCheck,
@@ -27,6 +29,7 @@ import {
 	type ChristmasGift,
 	type ChristmasPerson,
 	type ChristmasPlanItem,
+	type ChristmasTaggedLine,
 	type IsoDate,
 } from "@home-budget/core";
 import type {
@@ -50,6 +53,7 @@ import {
 	christmasGiftFixtures,
 	christmasPeopleFixtures,
 	christmasPlanFixtures,
+	christmasTaggedLineFixtures,
 	settings,
 	type ChristmasScenario,
 } from "@home-budget/mocks";
@@ -82,6 +86,10 @@ export function createMockChristmas(options: {
 	readonly clock: Date;
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
+	/** The Settings rows as the mock holds them: the Fund buyer's name and the buyers' tags. */
+	readonly settingRows: () => Parameters<typeof christmasBuyerSettings>[0];
+	/** The Ledger's lines this viewer may read. */
+	readonly ledgerLines: () => readonly ChristmasTaggedLine[];
 }): MockChristmas {
 	const { role, fail } = options;
 	const today = dateInZone(options.clock, settings.timeZone);
@@ -212,7 +220,15 @@ export function createMockChristmas(options: {
 			const failed = fail();
 			if (failed !== undefined) return failed;
 			const season = seasonOf(year);
+			const { fundName, tags } = christmasBuyerSettings(options.settingRows(), today);
+			const tagged = christmasTaggedCents(
+				[...(scenario === "tagged" ? christmasTaggedLineFixtures(first) : []), ...options.ledgerLines()],
+				tags,
+				year,
+			);
 			return {
+				...(fundName === undefined ? {} : { fundBuyerName: fundName }),
+				...(Object.keys(tags).length === 0 ? {} : { tagged }),
 				today,
 				year,
 				years: [...new Set([first, year, ...seasons.keys()])].toSorted((a, b) => b - a),

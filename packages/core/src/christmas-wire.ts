@@ -146,6 +146,8 @@ export const christmasDataSchema: z.ZodType<ChristmasData> = z.object({
 	plans: z.array(planSchema).max(1_000),
 	budgets: z.array(budgetSchema).max(4),
 	funds: z.array(fundSchema).max(200),
+	fundBuyerName: z.exactOptional(z.string().min(1).max(60)),
+	tagged: z.exactOptional(z.partialRecord(buyerSchema, z.number().int().min(0))),
 	viewerRole: z.enum(["admin", "member"]),
 });
 

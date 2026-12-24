@@ -14,12 +14,14 @@ Christmas card list and December plans. Both people read and edit an open year; 
 - **Cards** are one list kept from year to year: who, **Email** or **Shipping**, an address or email, who it is from, a note and whether it
   has been **sent** this Christmas. An address is only shown to the two of you, and never written to the change history.
 - **Plans** are things to do on a day of December, with an optional time and a **done** tick.
+- The admin can **name the Fund buyer** and give each buyer a **Ledger tag**, in Settings. Spent is then the larger of the bought gifts and
+  the lines carrying the tag ([MR-530 to MR-532](./money-rules#christmas)).
 - **Closing a year** keeps the gifts you bought, archives the rest and makes the year read-only. Only the admin closes a year, and there is
   no reopening. Removing a gift archives it; nothing is ever deleted.
 
 ## Rules
 
-[MR-491 to MR-498, MR-520 and MR-521](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-491), budget against what was
+[MR-491 to MR-498, MR-520, MR-521 and MR-530 to MR-532](./money-rules#christmas) have the rules and worked examples: a gift and its cost (MR-491), budget against what was
 bought (MR-492), the days and gifts bought (MR-493), closing a year (MR-494), who changes what (MR-495), links (MR-496), the dashboard
 (MR-497), people (MR-498), cards (MR-520) and December plans (MR-521).
 
@@ -51,7 +53,7 @@ between the sections (no other page is linked), and a year picker shows older ye
   `POST /api/christmas/gifts/:id/remove`, `PUT /api/christmas/budgets`, `POST /api/christmas/entries`,
   `POST /api/christmas/entries/:id/remove` and `POST /api/christmas/close` (admin).
 - `apps/web`: `pages/christmas/` (the controller, the pure view and the words), the gallery's Christmas states, and the data source's `christmas`, `saveChristmasGift`, `removeChristmasGift`, `setChristmasBudget` and `closeChristmasYear`, `saveChristmasEntry`, `removeChristmasEntry`
-  (mock: `?christmas=list|empty|over|closed`).
+  (mock: `?christmas=list|empty|over|closed|tagged`).
 
 ## Known limits
 
@@ -61,7 +63,9 @@ between the sections (no other page is linked), and a year picker shows older ye
 - Links are checked for shape only; the page never fetches them.
 - A card's address is free text: an email address is not checked, and nothing is emailed or printed.
 - The change history lists these edits under "Other", not under a Christmas heading.
-- The "#xmas" tag's total is not shown next to the budgets: the page counts the gifts you mark bought, not the Ledger's lines.
+- A tagged line isn't tied to a gift: spent is the larger of the two totals, so tagged spending on one thing and a different bought gift
+  show as the larger figure, not the sum. The name and tags in force today are used for every year.
+- A save warning about a look-alike tag (`#santo`) doesn't know the buyers' tags.
 - A Fund gift only names its fund; the page does not move or check that fund's money.
 - A year's budget can be changed (also to $0.00) but not cleared, and a closed year cannot be reopened.
 - The Worker's demo data has no Christmas rows: a fresh database starts with an empty list.
