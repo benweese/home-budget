@@ -26,15 +26,21 @@ const KEY_COOLDOWN_MS = 30 * 1000;
 /** Give up on the keys request after this long (ms); the sign-in is then refused. */
 const KEY_TIMEOUT_MS = 5 * 1000;
 
-/** `https://<name>.cloudflareaccess.com`: https, one label, no path, no trailing slash, no port, lowercase. */
-const TEAM_DOMAIN_PATTERN = /^https:\/\/([a-z0-9-]{1,63})\.cloudflareaccess\.com$/;
+/**
+ * `https://<name>.cloudflareaccess.com`: https, one label, no path, no port, lowercase. One trailing slash is let
+ * through and dropped (it is easy to paste, and used to break every login).
+ */
+const TEAM_DOMAIN_PATTERN = /^(https:\/\/([a-z0-9-]{1,63})\.cloudflareaccess\.com)\/?$/;
 
-/** The `TEAM_DOMAIN` setting when it has the exact shape, else undefined (a missing or odd value fails closed). */
+/**
+ * The `TEAM_DOMAIN` setting without its trailing slash when it has the right shape, else undefined (a missing or odd
+ * value fails closed).
+ */
 export function parseTeamDomain(value: unknown): string | undefined {
 	if (typeof value !== "string") return undefined;
-	const name = TEAM_DOMAIN_PATTERN.exec(value)?.[1];
+	const [, origin, name] = TEAM_DOMAIN_PATTERN.exec(value) ?? [];
 	// A DNS label neither starts nor ends with a dash.
-	return name !== undefined && !name.startsWith("-") && !name.endsWith("-") ? value : undefined;
+	return name !== undefined && !name.startsWith("-") && !name.endsWith("-") ? origin : undefined;
 }
 
 /** The `POLICY_AUD` setting when it is a non-blank string, else undefined. */
