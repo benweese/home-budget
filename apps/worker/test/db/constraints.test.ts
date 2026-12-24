@@ -390,6 +390,7 @@ describe("no delete path", () => {
 		"tax_years",
 		"tax_items",
 		"planned_costs",
+		"christmas_buyers",
 		"retirement_profiles",
 		"retirement_accounts",
 		"retirement_balances",
@@ -407,7 +408,7 @@ describe("no delete path", () => {
 	test("the seed covers every table that has the guard", () => {
 		// Four working tables carry no guard (bank_links too); debt_plans starts empty (its guard test is debt-plans-constraints.test.ts); fund_corrections, plan_deposits, bob_proposals, reconcile_changes and reconcile_undos have no
 		// seeded row, so each has its own guard test (fund_corrections below, plan_deposits in plans.test.ts, bob_proposals in
-		// bob/proposals.test.ts, reconcile_changes and reconcile_undos in pull/undo.test.ts); sale_events, reminders and receipts start empty (api/sale-events.test.ts, db/reminders-constraints.test.ts, api/receipts.test.ts); the christmas tables start empty (db/christmas-constraints.test.ts).
+		// bob/proposals.test.ts, reconcile_changes and reconcile_undos in pull/undo.test.ts); sale_events, reminders and receipts start empty (api/sale-events.test.ts, db/reminders-constraints.test.ts, api/receipts.test.ts); the christmas tables start empty (db/christmas-constraints.test.ts), except christmas_buyers, which its migration seeds.
 		expect(protectedTables).toHaveLength(t.TABLES.length - 19);
 		expect(t.TABLES.map((x) => getTableName(x))).toEqual(expect.arrayContaining(protectedTables));
 	});

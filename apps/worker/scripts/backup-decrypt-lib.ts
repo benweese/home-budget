@@ -69,11 +69,16 @@ function dayInName(file: string): string | undefined {
 	return /(\d{4}-\d{2}-\d{2})/.exec(name)?.[1];
 }
 
-/** Rows per table actually in the file: its `INSERT INTO "<table>"` lines. */
+/**
+ * Rows per table actually in the file: one line each, an insert, or for a row a migration already made, `INSERT OR REPLACE` or an
+ * `UPDATE` (`format.ts`).
+ */
 function countInserts(text: string): Map<string, number> {
 	const counts = new Map<string, number>();
 	for (const line of text.split("\n")) {
-		const table = /^INSERT INTO "([A-Za-z_][A-Za-z0-9_]*)" /.exec(line)?.[1];
+		const table = /^(?:INSERT INTO|INSERT OR REPLACE INTO|UPDATE) "([A-Za-z_][A-Za-z0-9_]*)" /.exec(
+			line,
+		)?.[1];
 		if (table !== undefined) counts.set(table, (counts.get(table) ?? 0) + 1);
 	}
 	return counts;

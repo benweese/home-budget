@@ -56,9 +56,22 @@ describe("the migrations", () => {
 		expect(checked).toBeGreaterThan(15);
 	});
 
-	test("never drop a table, cascade or restrict, and keep every GLOB / LIKE pattern within D1's 50 bytes", () => {
+	test("never drop a table but to rebuild it, never cascade or restrict, and keep every GLOB / LIKE pattern within D1's 50 bytes", () => {
 		const all = env.TEST_MIGRATIONS.flatMap((m) => m.queries).join("\n");
-		expect(all).not.toMatch(/DROP\s+TABLE/i);
+		// The only drops allowed are the rebuilds named here, each a copy into `__new_<table>` renamed back in the same migration.
+		const rebuilds: Record<string, string[]> = {
+			// Migration 0062 drops the four-buyer CHECKs, which SQLite can't do in place.
+			"0062_christmas_buyers.sql": ["christmas_budgets", "christmas_cards", "christmas_gifts"],
+		};
+		for (const { name, queries } of env.TEST_MIGRATIONS) {
+			const sql = queries.join("\n");
+			const dropped = [...sql.matchAll(/DROP\s+TABLE\s+`?(\w+)`?/gi)].map((m) => m[1] ?? "");
+			expect(dropped.sort(), name).toEqual(rebuilds[name] ?? []);
+			for (const table of dropped) {
+				expect(sql, name).toContain(`INSERT INTO \`__new_${table}\``);
+				expect(sql, name).toContain(`ALTER TABLE \`__new_${table}\` RENAME TO \`${table}\``);
+			}
+		}
 		expect(all).not.toMatch(/ON\s+(DELETE|UPDATE)\s+(CASCADE|RESTRICT|SET)/i);
 		const patterns = [...all.matchAll(/\b(?:GLOB|LIKE)\s+'((?:[^']|'')*)'/gi)].map((m) => m[1] ?? "");
 		expect(patterns.length).toBeGreaterThan(5);
@@ -124,6 +137,7 @@ describe("the migrations", () => {
 		// Settings and the one job-health row may be replaced; every other history table may not.
 		const replaceable = ["settings", "job_health"];
 		const idTables = [
+			"christmas_buyers",
 			"people",
 			"recurring",
 			"envelopes",
@@ -193,6 +207,7 @@ describe("the migrations", () => {
 			"receipts_created_fixed",
 			"receipts_archived_once",
 			"christmas_gifts_created_fixed",
+			"christmas_buyers_created_fixed",
 			"christmas_gifts_archived_once",
 			"christmas_gifts_closed_insert",
 			"christmas_gifts_closed_update",
@@ -216,6 +231,6 @@ describe("the migrations", () => {
 			"retirement_estimates_archived_once",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(46);
+		expect(history).toHaveLength(47);
 	});
 });

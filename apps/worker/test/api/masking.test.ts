@@ -6,6 +6,7 @@ import type { Household } from "../../src/api/load.ts";
 import {
 	auditHistoryPageSchema,
 	christmasDataSchema,
+	receiptGiftsResultSchema,
 	envelopesSnapshotSchema,
 	yearReviewViewSchema,
 } from "@home-budget/core/wire";
@@ -490,7 +491,8 @@ describe("a stored SimpleFIN connection never appears in any answer", () => {
 		// Real answers, not a wall of refusals: the Admin and the Member both read plenty.
 		expect(answered).toBeGreaterThan(60);
 		for (const { where, text } of bodies) expect(leak(text), where).toBeUndefined();
-	});
+		// Every GET route times three logins times three keys: it grows with the app, and CI runners passed 5 s.
+	}, 30_000);
 
 	test("the Settings list, the snapshots and the dashboard also hold nothing of it, whatever the layout", async () => {
 		for (const path of [
@@ -654,5 +656,48 @@ describe("the Christmas page and a private fund", () => {
 		);
 		expect(morticia.gifts[0]).toMatchObject({ fundId: "hush-fund", fundName: "Fester hush fund" });
 		expect(morticia.funds.map((f) => f.id)).toContain("hush-fund");
+	});
+});
+
+describe("marking gifts from a receipt and a private fund", () => {
+	// The gifts a receipt offers carry what a press must send back; a private fund is in it as the same opaque id, and the press works.
+	test("never sends the fund's id to someone else, who can still mark the gift", async () => {
+		const typed = await (
+			await call("/api/receipts", {
+				as: "gomez",
+				method: "POST",
+				body: {
+					requestId: "masking-receipt-0001",
+					store: "Toy Shop",
+					receiptNumber: null,
+					boughtOn: "2026-12-01",
+					totalCents: 1000,
+					taxCents: null,
+					lines: [{ description: "Hat", cents: 1000 }],
+					entryId: null,
+					acceptGap: false,
+				},
+			})
+		).json<{ id: string }>();
+		const text = await (await call(`/api/receipts/${typed.id}/gifts`, { as: "gomez" })).text();
+		expect(text).not.toMatch(/hush/i);
+		const offered = receiptGiftsResultSchema.parse(JSON.parse(text));
+		if (offered.kind !== "ready") throw new Error(offered.message);
+		const gift = offered.data.gifts.find((g) => g.id === "xmas-mask");
+		expect(gift?.basis).toMatch(/private-\d+/);
+		const marked = await call(`/api/receipts/${typed.id}/gifts`, {
+			as: "gomez",
+			method: "POST",
+			body: {
+				requestId: "masking-receipt-0002",
+				basis: offered.data.basis,
+				picks: [{ line: 0, giftId: "xmas-mask", basis: gift?.basis, cents: 1000 }],
+			},
+		});
+		expect(await marked.json()).toEqual({ kind: "marked", count: 1 });
+		const stored = await env.DB.prepare(
+			"SELECT fund_id, purchased_on FROM christmas_gifts WHERE id = 'xmas-mask'",
+		).first();
+		expect(stored).toEqual({ fund_id: "hush-fund", purchased_on: "2026-12-01" });
 	});
 });

@@ -7,12 +7,16 @@
  */
 
 import {
+	activeBuyerIds,
 	christmasBudgetCheck,
+	christmasBuyerArchiveCheck,
+	christmasBuyerSaveCheck,
 	christmasCloseCheck,
 	christmasEntryRemoveCheck,
 	christmasEntrySaveCheck,
 	christmasRemoveCheck,
 	christmasSaveCheck,
+	CHRISTMAS_BUYER_STALE_WORDS,
 	CHRISTMAS_CLOSED_WORDS,
 	CHRISTMAS_FULL_WORDS,
 	CHRISTMAS_STALE_WORDS,
@@ -20,6 +24,10 @@ import {
 import {
 	christmasBudgetBodySchema,
 	christmasBudgetResultSchema,
+	christmasBuyerArchiveBodySchema,
+	christmasBuyerArchiveResultSchema,
+	christmasBuyerBodySchema,
+	christmasBuyerResultSchema,
 	christmasCloseBodySchema,
 	christmasCloseResultSchema,
 	christmasDataSchema,
@@ -33,6 +41,8 @@ import {
 	christmasSaveBodySchema,
 	christmasSaveResultSchema,
 	type ChristmasBudgetResult,
+	type ChristmasBuyerArchiveResult,
+	type ChristmasBuyerResult,
 	type ChristmasCloseResult,
 	type ChristmasEntryRemoveResult,
 	type ChristmasEntryResult,
@@ -43,11 +53,22 @@ import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import * as t from "../../db/schema.ts";
 import { requireAdmin } from "../auth.ts";
-import { entryRowsOf, fundsFor, giftAsSeen, loadChristmas, seasonRowsOf } from "../christmas-data.ts";
 import {
+	buyersOf,
+	entryRowsOf,
+	fundsFor,
+	giftAsSeen,
+	loadChristmas,
+	seasonRowsOf,
+} from "../christmas-data.ts";
+import {
+	buyerIdFor,
 	entryIdFor,
 	giftIdFor,
 	persistBudget,
+	persistBuyerArchive,
+	persistBuyerEdit,
+	persistNewBuyer,
 	persistClose,
 	persistEntryEdit,
 	persistEntryRemove,
@@ -60,6 +81,7 @@ import {
 import { sha256 } from "../debt-writes.ts";
 import type { AppEnv } from "../env.ts";
 import { loadHousehold } from "../load.ts";
+import { tagWordsOf } from "../tags-data.ts";
 import { idParam, validate } from "../schemas.ts";
 import { privacyFor } from "../privacy.ts";
 import { bodyLimit } from "hono/body-limit";
@@ -99,7 +121,14 @@ export const christmasRoutes = new Hono<AppEnv>()
 		const keepsHidden =
 			storedFund !== undefined && privacy.hides(storedFund) && body.fundId === privacy.id(storedFund);
 		const asked = keepsHidden ? { ...body, fundId: storedFund } : body;
-		const checked = christmasSaveCheck(season, fundIds, asked, clock.today, giftAsSeen(privacy));
+		const checked = christmasSaveCheck(
+			season,
+			fundIds,
+			activeBuyerIds(await buyersOf(db)),
+			asked,
+			clock.today,
+			giftAsSeen(privacy),
+		);
 		if (!checked.ok) {
 			const answer: ChristmasSaveResult =
 				checked.kind === "refused"
@@ -296,6 +325,7 @@ export const christmasRoutes = new Hono<AppEnv>()
 		const checked = christmasBudgetCheck(
 			season,
 			stored.map((b) => ({ buyer: b.buyer, cents: b.cents })),
+			activeBuyerIds(await buyersOf(db)),
 			buyer,
 			cents,
 		);
@@ -311,6 +341,94 @@ export const christmasRoutes = new Hono<AppEnv>()
 		const closed: ChristmasBudgetResult = { kind: "closed", message: CHRISTMAS_CLOSED_WORDS };
 		return c.json(raced ?? closed);
 	})
+
+	// The buyer list is the admin's (MR-580, MR-581). A tag is checked against the words as the admin reads them.
+	.post(
+		"/christmas/buyers",
+		requireAdmin("christmasBuyers"),
+		smallBody,
+		validate("json", christmasBuyerBodySchema),
+		async (c) => {
+			const { requestId, ...body } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = await sha256(JSON.stringify(["buyer", body]));
+			const replay = () => replayChristmas(db, requestId, viewer, request, christmasBuyerResultSchema);
+			const first = await replay();
+			if (first !== undefined) return c.json(first);
+			const [buyers, household] = await Promise.all([
+				buyersOf(db),
+				loadHousehold(db, { entriesFrom: clock.today }),
+			]);
+			const checked = christmasBuyerSaveCheck(buyers, tagWordsOf(household, viewer, false), body);
+			if (!checked.ok) {
+				const answer: ChristmasBuyerResult =
+					checked.kind === "refused"
+						? { kind: "refused", errors: checked.errors, first: checked.first }
+						: { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const { plan, warnings } = checked;
+			const answer: ChristmasBuyerResult = {
+				kind: "saved",
+				id: plan.kind === "create" ? buyerIdFor(requestId) : plan.id,
+				change: plan.kind === "create" ? "created" : plan.kind === "edit" ? "edited" : "same",
+				warnings: [...warnings],
+			};
+			if (plan.kind === "same") return c.json(answer);
+			const write = { requestId, request, viewer, clock, answer };
+			const done =
+				plan.kind === "create"
+					? await persistNewBuyer(db, { ...write, name: plan.name, tag: plan.tag })
+					: await persistBuyerEdit(db, { ...write, ...plan });
+			if (done) return c.json(answer);
+			// Not written: an earlier copy of this press, or the list changed in between.
+			const raced = await replay();
+			const stale: ChristmasBuyerResult = { kind: "stale", message: CHRISTMAS_BUYER_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
+
+	// Remove (archive) or restore a buyer. Nothing recorded under it changes.
+	.post(
+		"/christmas/buyers/:id/archive",
+		requireAdmin("christmasBuyers"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", christmasBuyerArchiveBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis, archived } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = await sha256(JSON.stringify(["buyer-archive", id, basis, archived]));
+			const replay = () => replayChristmas(db, requestId, viewer, request, christmasBuyerArchiveResultSchema);
+			const first = await replay();
+			if (first !== undefined) return c.json(first);
+			const checked = christmasBuyerArchiveCheck(await buyersOf(db), { id, basis, archived });
+			if (!checked.ok) {
+				const answer: ChristmasBuyerArchiveResult = { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const answer: ChristmasBuyerArchiveResult = { kind: "saved" };
+			if (checked.same) return c.json(answer);
+			const done = await persistBuyerArchive(db, {
+				id,
+				archived,
+				requestId,
+				request,
+				viewer,
+				clock,
+				answer,
+			});
+			if (done) return c.json(answer);
+			const raced = await replay();
+			const stale: ChristmasBuyerArchiveResult = { kind: "stale", message: CHRISTMAS_BUYER_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
 
 	// Close a season (admin): bought gifts stay, the rest are archived, and the year is read-only from then on.
 	.post(

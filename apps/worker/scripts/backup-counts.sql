@@ -22,6 +22,7 @@ SELECT 'sale_events' AS table_name, count(*) AS row_count FROM sale_events;
 SELECT 'reminders' AS table_name, count(*) AS row_count FROM reminders;
 SELECT 'planned_costs' AS table_name, count(*) AS row_count FROM planned_costs;
 SELECT 'christmas_seasons' AS table_name, count(*) AS row_count FROM christmas_seasons;
+SELECT 'christmas_buyers' AS table_name, count(*) AS row_count FROM christmas_buyers;
 SELECT 'christmas_budgets' AS table_name, count(*) AS row_count FROM christmas_budgets;
 SELECT 'christmas_gifts' AS table_name, count(*) AS row_count FROM christmas_gifts;
 SELECT 'christmas_people' AS table_name, count(*) AS row_count FROM christmas_people;

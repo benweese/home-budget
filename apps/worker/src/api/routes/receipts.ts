@@ -5,6 +5,10 @@
  */
 
 import {
+	receiptGiftsCheck,
+	receiptGiftsView,
+	receiptGiftYear,
+	RECEIPT_GIFT_WORDS,
 	RECEIPT_WORDS,
 	receiptChargesFor,
 	receiptFileProblem,
@@ -14,6 +18,9 @@ import {
 import {
 	RECEIPT_MAX_BASE64,
 	receiptFileSchema,
+	receiptGiftsBodySchema,
+	receiptGiftsResultSchema,
+	receiptGiftsSaveResultSchema,
 	receiptReadBodySchema,
 	receiptReadResultSchema,
 	receiptRemoveBodySchema,
@@ -23,6 +30,8 @@ import {
 	receiptUploadBodySchema,
 	receiptUploadResultSchema,
 	receiptsDataSchema,
+	type ReceiptGiftsResult,
+	type ReceiptGiftsSaveResult,
 	type ReceiptReadResult,
 	type ReceiptRemoveResult,
 	type ReceiptSaveResult,
@@ -31,8 +40,14 @@ import {
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { base64Of, readReceiptFile } from "../../receipts/reader.ts";
+import { giftAsSeen } from "../christmas-data.ts";
+import { replayChristmas } from "../christmas-writes.ts";
+import { sha256 } from "../debt-writes.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError, errorBody } from "../errors.ts";
+import { loadHousehold } from "../load.ts";
+import { privacyFor } from "../privacy.ts";
+import { persistReceiptGifts, receiptGiftSeason } from "../receipt-gifts-data.ts";
 import {
 	fingerprint,
 	persistCheck,
@@ -44,6 +59,7 @@ import {
 	replayReceipt,
 } from "../receipt-writes.ts";
 import { loadReceiptView, receiptFileOf, receiptRow } from "../receipts-data.ts";
+import type { Context } from "hono";
 import { emptyQuery, idParam, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
 
@@ -63,6 +79,27 @@ const EXTENSION = new Map<ReceiptFileType, string>([
 	["image/png", "png"],
 	["application/pdf", "pdf"],
 ]);
+
+/** A press carries each picked gift's copy of itself, links included. */
+const giftsBody = bodyLimit({
+	// A hundred picks, each with its gift's links.
+	maxSize: 1536 * 1024,
+	onError: (c) => c.json(errorBody("payload_too_large", "That request is too large."), 413),
+});
+
+/** What MR-507 works from, read fresh: the receipt as this person may see it, its season, and how they were sent each gift. */
+async function receiptGiftRows(c: Context<AppEnv>, id: string) {
+	const db = c.get("db");
+	const viewer = c.get("viewer");
+	const today = c.get("clock").today;
+	const receipt = (await loadReceiptView(db, viewer)).receipts.find((r) => r.id === id);
+	if (receipt === undefined) return undefined;
+	// A receipt with no day is refused by the view whatever the season holds.
+	const season = await receiptGiftSeason(db, receiptGiftYear(receipt.boughtOn ?? today));
+	const household = await loadHousehold(db, { entriesFrom: today });
+	const view = receiptGiftsView(receipt, season, today, giftAsSeen(privacyFor(household, viewer)));
+	return { view, season };
+}
 
 /** The file's bytes, or undefined when the text isn't base64. A plain loop: a file is millions of characters. */
 function bytesOf(data: string): Uint8Array | undefined {
@@ -167,6 +204,51 @@ export const receiptRoutes = new Hono<AppEnv>()
 				outcome.reading,
 			);
 			return answer({ kind: "read" });
+		},
+	)
+
+	// The gifts a receipt's lines can be marked as (MR-507).
+	.get("/receipts/:id/gifts", validate("param", idParam), validate("query", emptyQuery), async (c) => {
+		const rows = await receiptGiftRows(c, c.req.valid("param").id);
+		const answer: ReceiptGiftsResult = rows?.view ?? { kind: "gone", message: RECEIPT_WORDS.gone };
+		return c.json(receiptGiftsResultSchema.parse(answer));
+	})
+
+	.post(
+		"/receipts/:id/gifts",
+		giftsBody,
+		validate("param", idParam),
+		validate("json", receiptGiftsBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, ...body } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const answer = (result: ReceiptGiftsSaveResult) => c.json(receiptGiftsSaveResultSchema.parse(result));
+			const request = await sha256(JSON.stringify(["receipt-gifts", id, body]));
+			const replay = () => replayChristmas(db, requestId, viewer, request, receiptGiftsSaveResultSchema);
+			const first = await replay();
+			if (first !== undefined) return answer(first);
+			const rows = await receiptGiftRows(c, id);
+			if (rows === undefined) return answer({ kind: "gone", message: RECEIPT_WORDS.gone });
+			const checked = receiptGiftsCheck(rows.view, rows.season.gifts, body);
+			if (!checked.ok) return answer({ kind: checked.kind, message: checked.message });
+			const marked: ReceiptGiftsSaveResult = { kind: "marked", count: checked.changes.length };
+			const written = await persistReceiptGifts(db, {
+				requestId,
+				request,
+				answer: marked,
+				viewer,
+				clock,
+				receiptId: id,
+				receiptBasis: body.basis,
+				year: rows.season.year,
+				changes: checked.changes,
+			});
+			if (written) return answer(marked);
+			// An earlier copy of this press got there first, or something moved between the check and the write.
+			return answer((await replay()) ?? { kind: "stale", message: RECEIPT_GIFT_WORDS.stale });
 		},
 	)
 

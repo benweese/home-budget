@@ -4,8 +4,12 @@
 # Trigger: a manual run only ("Run workflow" in the GitHub mobile app), from main. Never a pull request, never
 # pull_request_target, never a release or a tag, so nothing a fork or a branch contains can reach the credentials.
 #
+# Before anything else changes, the run compares the two login settings (TEAM_DOMAIN, POLICY_AUD) with what the live
+# Worker has and stops if they differ: a deploy overwrites them, and a stale one locks everyone out. Tick "Login settings
+# are changing" when the difference is meant.
+#
 # A release only ever happens as part of a deploy. Once a person has approved the run (the "production" environment's
-# reviewer rule), the first steps merge the open release-please PR (squash; the ruleset on main refuses unless its
+# reviewer rule), the run merges the open release-please PR (squash; the ruleset on main refuses unless its
 # required checks are green), let release-please tag the version and publish the GitHub Release, and the rest of the run
 # deploys that tag. Every deploy is a new version: with no release PR to merge (and no hand-merged one still untagged)
 # the run stops with "nothing new to release". The one exception is "Redeploy an existing release" (a tag such as v1.2.3):
@@ -46,6 +50,10 @@ on:
         description: "Also deploy the demo's files (the files-only public-demo build, as docs/deploy.md describes)"
         type: boolean
         default: true
+      login_change:
+        description: "Login settings are changing on purpose (TEAM_DOMAIN or POLICY_AUD): deploy even though they differ from what is live"
+        type: boolean
+        default: false
       dry_run:
         description: "Dry run: build and check everything on this runner only. Makes no call to Cloudflare, no release and no tag"
         type: boolean
@@ -89,6 +97,17 @@ jobs:
             echo "::error::Deploys run from main only (this run is $REF)."
             exit 1
           fi
+      # Wrangler prints the Worker's variables, cut to 37 characters, and the config drops a trailing slash from the team
+      # domain: neither is the exact secret, so GitHub wouldn't hide them. This log is public.
+      - name: Hide the login values in the log
+        env:
+          TEAM_DOMAIN: ${{ secrets.TEAM_DOMAIN }}
+          POLICY_AUD: ${{ secrets.POLICY_AUD }}
+        run: |
+          team="${TEAM_DOMAIN%/}"
+          for value in "$team" "${team:0:37}" "${POLICY_AUD:0:37}"; do
+            if [ -n "$value" ]; then echo "::add-mask::$value"; fi
+          done
       # The last step registers the Discord slash commands, so its three secrets must exist before anything is released or
       # changed: a run that would end red for a missing secret stops here instead, with nothing merged. (A dry run never
       # calls Discord, so it doesn't need them.)
@@ -131,6 +150,29 @@ jobs:
             *) echo "::error::$TAG isn't on main's history ($status): refusing to deploy it."; exit 1 ;;
           esac
           echo "Redeploying the existing release $TAG; nothing new is released."
+
+      # ---- The login guard -----------------------------------------------------------------------------------
+      # Runs before the release is merged and before any migration. main's copy of the script (the later checkout
+      # replaces it with the tag), built-in modules only, so nothing is installed while the token is in reach.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # Reads the live Worker's variables (GETs only) and prints setting names, never values. A dry run skips it: it
+      # makes no call to Cloudflare.
+      - name: Check the login settings match the live Worker
+        if: inputs.dry_run != true
+        env:
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          TEAM_DOMAIN: ${{ secrets.TEAM_DOMAIN }}
+          POLICY_AUD: ${{ secrets.POLICY_AUD }}
+          CUSTOM_DOMAIN: ${{ secrets.CUSTOM_DOMAIN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LOGIN_CHANGE_OK: ${{ inputs.login_change == true }}
+        run: node apps/worker/scripts/check-login-settings.mjs
 
       # ---- The release (only after the approval above) -------------------------------------------------------
       # release-please's PR is the only one this will merge: its label, its exact branch name (release-please adds the

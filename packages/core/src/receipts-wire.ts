@@ -4,7 +4,9 @@
  */
 
 import { z } from "zod";
+import { CHRISTMAS_MAX_CENTS } from "./christmas.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import type { ReceiptGiftsData, ReceiptGiftsRequest } from "./receipt-gifts.ts";
 import {
 	RECEIPT_FILE_TYPES,
 	RECEIPT_LINE_TEXT_MAX,
@@ -161,3 +163,74 @@ export interface ReceiptReadBody {
 }
 
 export const receiptReadBodySchema: z.ZodType<ReceiptReadBody> = z.strictObject({ requestId });
+
+/* Marking gifts bought from a receipt (MR-507). */
+
+/** What a receipt can mark, or why it can't. */
+export type ReceiptGiftsResult =
+	| { readonly kind: "ready"; readonly data: ReceiptGiftsData }
+	| { readonly kind: "refused" | "gone"; readonly message: string };
+
+const lineIndex = z
+	.number()
+	.int()
+	.min(0)
+	.max(RECEIPT_MAX_LINES - 1);
+const giftId = z.string().min(1).max(64);
+/** A gift's basis holds the fields it was made from, its links included. */
+const giftBasis = z.string().min(1).max(40_000);
+
+const giftsDataSchema: z.ZodType<ReceiptGiftsData> = z.object({
+	receiptId,
+	basis: z.string(),
+	year: z.number().int(),
+	store: z.string().nullable(),
+	boughtOn: isoDay,
+	addsUp: z.boolean(),
+	lines: z.array(
+		z.object({
+			index: lineIndex,
+			description: z.string(),
+			cents,
+			paidCents: z.number().int().min(0),
+			suggested: z.array(giftId),
+		}),
+	),
+	gifts: z.array(z.object({ id: giftId, label: z.string(), bought: z.boolean(), basis: giftBasis })),
+	marked: z.array(z.string()),
+	used: z.record(z.string(), z.number().int().min(1)),
+});
+
+export const receiptGiftsResultSchema: z.ZodType<ReceiptGiftsResult> = z.union([
+	z.object({ kind: z.literal("ready"), data: giftsDataSchema }),
+	z.object({ kind: z.enum(["refused", "gone"]), message: z.string() }),
+]);
+
+export interface ReceiptGiftsBody extends ReceiptGiftsRequest {
+	readonly requestId: string;
+}
+
+export const receiptGiftsBodySchema: z.ZodType<ReceiptGiftsBody> = z.strictObject({
+	requestId,
+	basis: z.string().min(1).max(64),
+	picks: z
+		.array(
+			z.strictObject({
+				line: lineIndex,
+				giftId,
+				basis: giftBasis,
+				cents: z.number().int().min(1).max(CHRISTMAS_MAX_CENTS),
+			}),
+		)
+		.min(1)
+		.max(RECEIPT_MAX_LINES),
+});
+
+export type ReceiptGiftsSaveResult =
+	| { readonly kind: "marked"; readonly count: number }
+	| { readonly kind: "refused" | "stale" | "gone"; readonly message: string };
+
+export const receiptGiftsSaveResultSchema: z.ZodType<ReceiptGiftsSaveResult> = z.union([
+	z.object({ kind: z.literal("marked"), count: z.number().int().min(1) }),
+	z.object({ kind: z.enum(["refused", "stale", "gone"]), message: z.string() }),
+]);

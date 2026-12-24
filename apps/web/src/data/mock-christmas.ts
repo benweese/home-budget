@@ -5,12 +5,17 @@
  * isn't good comes back `refused` with core's words, a gift that changed since it was read `stale`, one that isn't there `gone`, a year
  * that is closed `closed`). The same request id answers the same and writes once; the same id for something else rejects with a 409.
  * Both people read and edit an open year; closing is the admin's (a Member's close rejects 403). The first season starts as
- * `?christmas=list|empty|over|closed` says (`empty` when nothing is said, so every other page reads the ordinary household).
+ * `?christmas=list|empty|over|closed|tagged` says (`empty` when nothing is said, so every other page reads the ordinary household).
  */
 
 import {
+	activeBuyerIds,
 	christmasBudgetCheck,
+	christmasBuyerArchiveCheck,
+	christmasBuyerSaveCheck,
+	christmasBuyerTags,
 	christmasCloseCheck,
+	christmasTaggedCents,
 	christmasEntryRemoveCheck,
 	christmasEntrySaveCheck,
 	christmasRemoveCheck,
@@ -18,6 +23,8 @@ import {
 	dateInZone,
 	upcomingChristmasYear,
 	type ChristmasBudget,
+	type ChristmasBuyerInfo,
+	type TagWord,
 	type ChristmasCard,
 	type ChristmasData,
 	type ChristmasEntry,
@@ -27,11 +34,20 @@ import {
 	type ChristmasGift,
 	type ChristmasPerson,
 	type ChristmasPlanItem,
+	type ChristmasTaggedLine,
 	type IsoDate,
+	type ReceiptGiftChange,
+	type ReceiptGiftSeason,
+	type ReceiptGiftSource,
+	christmasBuyersFor,
 } from "@home-budget/core";
 import type {
 	ChristmasBudgetBody,
 	ChristmasBudgetResult,
+	ChristmasBuyerArchiveBody,
+	ChristmasBuyerArchiveResult,
+	ChristmasBuyerBody,
+	ChristmasBuyerResult,
 	ChristmasCloseBody,
 	ChristmasCloseResult,
 	ChristmasEntryBody,
@@ -45,11 +61,13 @@ import type {
 } from "@home-budget/core/wire";
 import {
 	christmasBudgetFixtures,
+	christmasBuyerFixtures,
 	christmasCardFixtures,
 	christmasFundFixtures,
 	christmasGiftFixtures,
 	christmasPeopleFixtures,
 	christmasPlanFixtures,
+	christmasTaggedLineFixtures,
 	settings,
 	type ChristmasScenario,
 } from "@home-budget/mocks";
@@ -63,6 +81,13 @@ export interface MockChristmas {
 	closeChristmasYear(body: ChristmasCloseBody): Promise<ChristmasCloseResult>;
 	saveChristmasEntry(body: ChristmasEntryBody): Promise<ChristmasEntryResult>;
 	removeChristmasEntry(id: string, body: ChristmasEntryRemoveBody): Promise<ChristmasEntryRemoveResult>;
+	saveChristmasBuyer(body: ChristmasBuyerBody): Promise<ChristmasBuyerResult>;
+	setChristmasBuyerRemoved(id: string, body: ChristmasBuyerArchiveBody): Promise<ChristmasBuyerArchiveResult>;
+	/** Every buyer's tag (MR-531), for the mock of the debts. */
+	christmasTags(): readonly string[];
+	/** A season with the receipt each gift was marked from (MR-507), for the mock of that write. */
+	receiptGiftSeason(year: number): ReceiptGiftSeason;
+	markReceiptGifts(year: number, receiptId: string, changes: readonly ReceiptGiftChange[]): void;
 }
 
 interface Season {
@@ -75,6 +100,7 @@ interface Season {
 
 const USED = "That request id was already used for something else. Make a new request.";
 const NOT_FOR_YOU = "Only an Admin can close a Christmas year.";
+const BUYERS_NOT_FOR_YOU = "Only an Admin can change who buys Christmas gifts.";
 
 export function createMockChristmas(options: {
 	readonly role: Role;
@@ -82,6 +108,10 @@ export function createMockChristmas(options: {
 	readonly clock: Date;
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
+	/** The words notes already give a meaning, for a buyer's tag. */
+	readonly tagWords: () => readonly TagWord[];
+	/** The Ledger's lines this viewer may read. */
+	readonly ledgerLines: () => readonly ChristmasTaggedLine[];
 }): MockChristmas {
 	const { role, fail } = options;
 	const today = dateInZone(options.clock, settings.timeZone);
@@ -103,6 +133,10 @@ export function createMockChristmas(options: {
 	// The card list stands from year to year.
 	let cards: readonly ChristmasCard[] = christmasCardFixtures(first, scenario);
 	let made = 0;
+	/** The buyer list, removed buyers included. */
+	let buyers: readonly ChristmasBuyerInfo[] = christmasBuyerFixtures(scenario);
+	/** The receipt item each gift was marked from, by gift id. */
+	const receiptOf = new Map<string, ReceiptGiftSource>();
 	/** One memory of answers by request id for one kind of write: the same id answers the same, another request with it is a 409. */
 	const memory = <T>() => {
 		const seen = new Map<string, { readonly request: string; readonly result: T }>();
@@ -125,6 +159,8 @@ export function createMockChristmas(options: {
 	const closes = memory<ChristmasCloseResult>();
 	const entries = memory<ChristmasEntryResult>();
 	const entryRemoves = memory<ChristmasEntryRemoveResult>();
+	const buyerSaves = memory<ChristmasBuyerResult>();
+	const buyerArchives = memory<ChristmasBuyerArchiveResult>();
 
 	const seasonOf = (year: number): Season =>
 		seasons.get(year) ?? { gifts: [], budgets: [], people: [], plans: [] };
@@ -159,6 +195,7 @@ export function createMockChristmas(options: {
 		people: seasonOf(year).people,
 		cards,
 		plans: seasonOf(year).plans,
+		buyerIds: activeBuyerIds(buyers),
 	});
 	const put = (year: number, change: Partial<Season>): void => {
 		seasons.set(year, { ...seasonOf(year), ...change });
@@ -208,11 +245,31 @@ export function createMockChristmas(options: {
 	};
 
 	return {
+		receiptGiftSeason: (year) => ({ ...rowsOf(year), receiptOf }),
+		markReceiptGifts: (year, receiptId, changes) => {
+			const byId = new Map(changes.map((c) => [c.id, c.after]));
+			for (const { id, lineKey } of changes) receiptOf.set(id, { receiptId, line: lineKey });
+			put(year, {
+				gifts: seasonOf(year).gifts.map((g) => {
+					const fields = byId.get(g.id);
+					return fields === undefined ? g : giftOf(g.id, fields);
+				}),
+			});
+		},
+
 		christmas: async (year = first) => {
 			const failed = fail();
 			if (failed !== undefined) return failed;
 			const season = seasonOf(year);
+			const tags = Object.fromEntries(buyers.flatMap((b) => (b.tag === undefined ? [] : [[b.id, b.tag]])));
+			const tagged = christmasTaggedCents(
+				[...(scenario === "tagged" ? christmasTaggedLineFixtures(first) : []), ...options.ledgerLines()],
+				tags,
+				year,
+			);
 			return {
+				buyers: christmasBuyersFor(role, buyers),
+				...(Object.keys(tags).length === 0 ? {} : { tagged }),
 				today,
 				year,
 				years: [...new Set([first, year, ...seasons.keys()])].toSorted((a, b) => b - a),
@@ -237,6 +294,7 @@ export function createMockChristmas(options: {
 			const checked = christmasSaveCheck(
 				rowsOf(request.year),
 				new Set(funds.map((f) => f.id)),
+				activeBuyerIds(buyers),
 				request,
 				today,
 			);
@@ -256,6 +314,8 @@ export function createMockChristmas(options: {
 				put(request.year, { gifts: [...season.gifts, giftOf(id, plan.fields)] });
 				return saves.remember(requestId, key, { kind: "saved", id, change: "created" });
 			}
+			// Un-ticking bought forgets the receipt it was marked from.
+			if (plan.fields.purchasedOn === null) receiptOf.delete(plan.id);
 			put(request.year, {
 				gifts: season.gifts.map((g) => (g.id === plan.id ? giftOf(g.id, plan.fields) : g)),
 			});
@@ -282,7 +342,13 @@ export function createMockChristmas(options: {
 			const earlier = budgets.replay(body.requestId, key);
 			if (earlier !== undefined) return Promise.resolve(earlier);
 			const season = seasonOf(body.year);
-			const checked = christmasBudgetCheck(rowsOf(body.year), season.budgets, body.buyer, body.cents);
+			const checked = christmasBudgetCheck(
+				rowsOf(body.year),
+				season.budgets,
+				activeBuyerIds(buyers),
+				body.buyer,
+				body.cents,
+			);
 			if (!checked.ok) return Promise.resolve({ kind: checked.kind, message: checked.message });
 			if (!checked.same) {
 				const others = season.budgets.filter((b) => b.buyer !== body.buyer);
@@ -332,6 +398,63 @@ export function createMockChristmas(options: {
 			if (!checked.ok) return Promise.resolve({ kind: checked.kind, message: checked.message });
 			dropEntry(body.year, body.list, id);
 			return entryRemoves.remember(body.requestId, key, { kind: "removed" });
+		},
+
+		christmasTags: () => christmasBuyerTags(buyers),
+
+		saveChristmasBuyer: async (body) => {
+			const failed = fail();
+			if (failed !== undefined) return failed;
+			if (role !== "admin") {
+				return Promise.reject(new DataSourceError(BUYERS_NOT_FOR_YOU, { status: 403 }));
+			}
+			const { requestId, ...request } = body;
+			const key = JSON.stringify(["buyer", request]);
+			const earlier = buyerSaves.replay(requestId, key);
+			if (earlier !== undefined) return Promise.resolve(earlier);
+			const checked = christmasBuyerSaveCheck(buyers, options.tagWords(), request);
+			if (!checked.ok) {
+				return Promise.resolve(
+					checked.kind === "refused"
+						? { kind: "refused", errors: checked.errors, first: checked.first }
+						: { kind: checked.kind, message: checked.message },
+				);
+			}
+			const { plan } = checked;
+			const warnings = [...checked.warnings];
+			if (plan.kind === "same") {
+				return Promise.resolve({ kind: "saved", id: plan.id, change: "same", warnings });
+			}
+			if (plan.kind === "create") made += 1;
+			const id = plan.kind === "create" ? `buyer-new-${String(made)}` : plan.id;
+			buyers = withItem(buyers, {
+				id,
+				name: plan.name,
+				...(plan.tag === null ? {} : { tag: plan.tag }),
+				archived: false,
+			});
+			return buyerSaves.remember(requestId, key, {
+				kind: "saved",
+				id,
+				change: plan.kind === "create" ? "created" : "edited",
+				warnings,
+			});
+		},
+
+		setChristmasBuyerRemoved: async (id, body) => {
+			const failed = fail();
+			if (failed !== undefined) return failed;
+			if (role !== "admin") {
+				return Promise.reject(new DataSourceError(BUYERS_NOT_FOR_YOU, { status: 403 }));
+			}
+			const key = JSON.stringify(["buyer-archive", id, body.basis, body.archived]);
+			const earlier = buyerArchives.replay(body.requestId, key);
+			if (earlier !== undefined) return Promise.resolve(earlier);
+			const checked = christmasBuyerArchiveCheck(buyers, { id, ...body });
+			if (!checked.ok) return Promise.resolve({ kind: checked.kind, message: checked.message });
+			if (checked.same) return Promise.resolve({ kind: "saved" });
+			buyers = buyers.map((b) => (b.id === id ? { ...b, archived: body.archived } : b));
+			return buyerArchives.remember(body.requestId, key, { kind: "saved" });
 		},
 
 		closeChristmasYear: async (body) => {

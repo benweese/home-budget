@@ -99,6 +99,10 @@ import type {
 	ChristmasCloseBody,
 	ChristmasCloseResult,
 	ChristmasEntryBody,
+	ChristmasBuyerArchiveBody,
+	ChristmasBuyerArchiveResult,
+	ChristmasBuyerBody,
+	ChristmasBuyerResult,
 	ChristmasEntryRemoveBody,
 	ChristmasEntryRemoveResult,
 	ChristmasEntryResult,
@@ -111,6 +115,9 @@ import type {
 	PlannedSaveBody,
 	PlannedSaveResult,
 	ReceiptFile,
+	ReceiptGiftsBody,
+	ReceiptGiftsResult,
+	ReceiptGiftsSaveResult,
 	ReceiptReadBody,
 	ReceiptReadResult,
 	ReceiptRemoveBody,
@@ -720,6 +727,13 @@ export interface DataSource {
 	saveChristmasEntry(body: ChristmasEntryBody): Promise<ChristmasEntryResult>;
 	/** Removes (archives) an entry of one of those lists. */
 	removeChristmasEntry(id: string, body: ChristmasEntryRemoveBody): Promise<ChristmasEntryRemoveResult>;
+	/**
+	 * Adds a Christmas buyer or changes its name or tag (MR-580; admin only, a Member's call rejects with status 403). A refusal, a
+	 * stale page or a full list is an answer; one request id per press.
+	 */
+	saveChristmasBuyer(body: ChristmasBuyerBody): Promise<ChristmasBuyerResult>;
+	/** Removes or restores a buyer (MR-581; admin only). Nothing recorded under it changes. */
+	setChristmasBuyerRemoved(id: string, body: ChristmasBuyerArchiveBody): Promise<ChristmasBuyerArchiveResult>;
 	/** The receipts this person may see and the charges one can be attached to (both roles, MR-502 to MR-506). */
 	receipts(): Promise<ReceiptsData>;
 	/** Sends a photo or PDF: kept, then waiting to be read and checked. A repeat of one request id adds it once. */
@@ -733,6 +747,10 @@ export interface DataSource {
 	saveReceipt(body: ReceiptSaveBody): Promise<ReceiptSaveResult>;
 	/** Removes (archives) one receipt, `gone` when it isn't there. Same request-id rule. */
 	removeReceipt(id: string, body: ReceiptRemoveBody): Promise<ReceiptRemoveResult>;
+	/** The gifts one receipt's lines can be marked as, or why none can (MR-507). */
+	receiptGifts(id: string): Promise<ReceiptGiftsResult>;
+	/** Marks the picked gifts bought from the receipt, all or none: `stale` when something changed. Same request-id rule. */
+	markReceiptGifts(id: string, body: ReceiptGiftsBody): Promise<ReceiptGiftsSaveResult>;
 	/** The photo or PDF of one receipt. */
 	receiptFile(id: string): Promise<ReceiptFile>;
 	/** The household's free-form reminders (both roles, MR-471 to MR-474) and the household's day: the page, the sidebar's count. */

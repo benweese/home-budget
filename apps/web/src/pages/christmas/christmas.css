@@ -288,3 +288,8 @@
 		forced-color-adjust: none;
 	}
 }
+.christmas-receipts-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+}

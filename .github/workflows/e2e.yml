@@ -2,11 +2,15 @@
 # never production, never a remote database. Chromium runs every time (the desktop and phone-sized projects on the demo
 # build, and the local-API project: a fresh local D1 and the stub login). The WebKit projects (iPhone, iPad: the household's
 # phones run Safari's engine) run on a pull request that changes what those projects load (apps/web, apps/worker, packages, the
-# package files, tsconfig, .nvmrc, or this workflow), and when started by hand, in their own jobs (one per project, in parallel with the Chromium
-# job, each with its own time limit). A WebKit failure fails the run like a Chromium one. The last job, "e2e", is the one
-# result for a required check: green only when Chromium and both WebKit jobs are. There is no nightly run, because code
-# only changes in pull requests. The test code is home-budget-e2e's main, unless it has a branch with this pull request's
-# name (then that branch).
+# package files, tsconfig, .nvmrc, or this workflow), and when started by hand. A WebKit failure fails the run like a
+# Chromium one. There is no nightly run, because code only changes in pull requests.
+#
+# Every run is split into jobs that run side by side. Chromium: the whole-gallery accessibility scans (titles with
+# "on /gallery", most of the test time) in three shards, every other test in two. The two filters are exact opposites
+# (--grep and --grep-invert) and every job gets the same commit of the tests, so each test is in exactly one job. WebKit:
+# two shards per project. The last job, "e2e", is the one result for a required check: green only when every job is.
+#
+# The test code is home-budget-e2e's main, unless it has a branch with this pull request's name (then that branch).
 # The browser download is cached (Chromium and WebKit under one key); only runs on main write the cache, never a pull
 # request, so a push to main is what keeps it warm.
 name: e2e
@@ -26,11 +30,52 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  chromium:
-    name: e2e Chromium
+  # Picks the tests' commit once, so every job below splits the same list of tests, also on "Re-run failed jobs". A pull
+  # request here and one in home-budget-e2e that share a branch name are a pair: the pair's tests run together. With no
+  # same-named branch the tests are home-budget-e2e's main. Pull requests only: a push or a manual run (which may save the
+  # browser cache) never leaves main, and neither does a pull request from a fork. A pull request never saves the cache.
+  pick-tests:
+    name: e2e pick the tests
     runs-on: ubuntu-latest
-    # The Chromium run takes about 18 to 21 minutes and a slow runner adds a third (it hit 25 twice): leave headroom.
-    timeout-minutes: 35
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - id: pick
+        # bash with pipefail: a failed lookup fails the job instead of quietly picking main.
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
+        run: |
+          repo=https://github.com/benweese/home-budget-e2e
+          branch="$HEAD_REF"
+          sha=""
+          if [ -n "$branch" ]; then
+            sha="$(git ls-remote "$repo" "refs/heads/$branch" | cut -f1)"
+          fi
+          if [ -z "$sha" ]; then
+            branch=main
+            sha="$(git ls-remote "$repo" refs/heads/main | cut -f1)"
+          fi
+          [ -n "$sha" ]
+          echo "Tests from home-budget-e2e: $branch at $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  chromium:
+    name: e2e Chromium (${{ matrix.group }} ${{ matrix.shard }} of ${{ matrix.of }})
+    needs: [pick-tests]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: pages, shard: 1, of: 2 }
+          - { group: pages, shard: 2, of: 2 }
+          - { group: gallery, shard: 1, of: 3 }
+          - { group: gallery, shard: 2, of: 3 }
+          - { group: gallery, shard: 3, of: 3 }
+    runs-on: ubuntu-latest
+    # The longest shard is estimated at about 8 minutes; a slow runner adds a third.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -39,14 +84,15 @@ jobs:
           persist-credentials: false
           # Two commits: on a pull request the checkout is the merge with main, and its first parent is main.
           fetch-depth: 2
-      # This job runs Chromium only (WebKit has its own job below). A push or a manual run also installs WebKit, to keep the
-      # browser cache warm.
+      # These jobs run Chromium only (WebKit has its own jobs below). On a push or a manual run, one of them also installs
+      # WebKit and saves the browser cache, to keep it warm.
       - name: Work out the browsers
         id: browsers
         env:
           EVENT: ${{ github.event_name }}
+          SAVES_CACHE: ${{ matrix.group == 'pages' && matrix.shard == 1 }}
         run: |
-          if [ "$EVENT" = "push" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+          if [ "$SAVES_CACHE" = "true" ] && { [ "$EVENT" = "push" ] || [ "$EVENT" = "workflow_dispatch" ]; }; then
             echo "install=chromium webkit" >> "$GITHUB_OUTPUT"
           else
             echo "install=chromium" >> "$GITHUB_OUTPUT"
@@ -58,22 +104,13 @@ jobs:
           ref: main
           path: e2e
           persist-credentials: false
-      # A pull request here and one in home-budget-e2e that share a branch name are a pair: the pair's tests run
-      # together. With no same-named branch the tests stay on home-budget-e2e's main. Pull requests only: a push or
-      # a manual run (which may save the browser cache) never leaves main, and neither does a pull request from a fork.
-      # A pull request never saves the cache.
-      - name: Switch to this pull request's paired tests, if there are any
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      - name: Move to this run's tests
         working-directory: e2e
         env:
-          HEAD_REF: ${{ github.head_ref }}
+          SHA: ${{ needs.pick-tests.outputs.sha }}
         run: |
-          if [ -n "$HEAD_REF" ] && [ "$HEAD_REF" != "main" ] && git fetch --quiet --depth=1 origin "refs/heads/$HEAD_REF"; then
-            git checkout --quiet FETCH_HEAD
-            echo "Tests from home-budget-e2e: $HEAD_REF"
-          else
-            echo "Tests from home-budget-e2e: main"
-          fi
+          git fetch --quiet --depth=1 origin "$SHA"
+          git checkout --quiet FETCH_HEAD
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -106,30 +143,34 @@ jobs:
         env:
           BROWSERS: ${{ steps.browsers.outputs.install }}
       - name: Save the browsers
-        if: github.event_name != 'pull_request' && steps.browser-cache.outputs.cache-hit != 'true'
+        if: matrix.group == 'pages' && matrix.shard == 1 && github.event_name != 'pull_request' && steps.browser-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.browser-cache.outputs.cache-primary-key }}
       - name: Run the tests (Chromium)
-        run: npx playwright test --project=desktop --project=phone --project=api
+        run: npx playwright test --project=desktop --project=phone --project=api "$FILTER" "on /gallery" --shard="$SHARD"
         working-directory: e2e
         env:
           APP_DIR: ${{ github.workspace }}
+          FILTER: ${{ matrix.group == 'gallery' && '--grep' || '--grep-invert' }}
+          SHARD: ${{ matrix.shard }}/${{ matrix.of }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-chromium-${{ matrix.group }}-${{ matrix.shard }}
           path: e2e/playwright-report
           retention-days: 7
 
   # Same setup as the chromium job above: keep the two in step.
   e2e-webkit:
-    name: e2e WebKit (${{ matrix.project }})
+    name: e2e WebKit (${{ matrix.project }} ${{ matrix.shard }} of 2)
+    needs: [pick-tests]
     strategy:
       fail-fast: false
       matrix:
         project: [iphone, ipad]
+        shard: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -142,7 +183,7 @@ jobs:
           fetch-depth: 2
       # Does this run need WebKit (iPhone, iPad)? A pull request that touches the web app, the Worker that serves it or a
       # package it is built from, or a manual run.
-      # A push to main never runs WebKit here (the chromium job warms the cache).
+      # A push to main never runs WebKit here (one of the chromium jobs warms the cache).
       - name: Work out the browsers
         id: browsers
         env:
@@ -168,22 +209,14 @@ jobs:
           ref: main
           path: e2e
           persist-credentials: false
-      # A pull request here and one in home-budget-e2e that share a branch name are a pair: the pair's tests run
-      # together. With no same-named branch the tests stay on home-budget-e2e's main. Pull requests only: a push or
-      # a manual run (which may save the browser cache) never leaves main, and neither does a pull request from a fork.
-      # A pull request never saves the cache.
-      - name: Switch to this pull request's paired tests, if there are any
-        if: steps.browsers.outputs.webkit == 'true' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      - name: Move to this run's tests
+        if: steps.browsers.outputs.webkit == 'true'
         working-directory: e2e
         env:
-          HEAD_REF: ${{ github.head_ref }}
+          SHA: ${{ needs.pick-tests.outputs.sha }}
         run: |
-          if [ -n "$HEAD_REF" ] && [ "$HEAD_REF" != "main" ] && git fetch --quiet --depth=1 origin "refs/heads/$HEAD_REF"; then
-            git checkout --quiet FETCH_HEAD
-            echo "Tests from home-budget-e2e: $HEAD_REF"
-          else
-            echo "Tests from home-budget-e2e: main"
-          fi
+          git fetch --quiet --depth=1 origin "$SHA"
+          git checkout --quiet FETCH_HEAD
       - if: steps.browsers.outputs.webkit == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -227,14 +260,14 @@ jobs:
         if: steps.browsers.outputs.webkit == 'true'
         # Its own limit, below the job's: a stuck run is stopped here, so the report still uploads.
         timeout-minutes: 20
-        run: npx playwright test --project=${{ matrix.project }}
+        run: npx playwright test --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
         working-directory: e2e
         env:
           APP_DIR: ${{ github.workspace }}
       - if: steps.browsers.outputs.webkit == 'true' && failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ matrix.project }}
+          name: playwright-report-${{ matrix.project }}-${{ matrix.shard }}
           path: e2e/playwright-report
           retention-days: 7
 

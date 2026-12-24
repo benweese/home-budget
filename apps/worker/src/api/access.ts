@@ -27,6 +27,7 @@ export const ADMIN_ACTIONS = {
 	retirement:
 		"add or change retirement accounts, balances, birth months, Social Security estimates and assumptions",
 	christmasClose: "close a Christmas year",
+	christmasBuyers: "change who buys Christmas gifts",
 	taxes:
 		"start a tax year, set it aside, bring it back or delete it, type its result, or add, change, move, fill in or remove a tax form",
 } as const;
@@ -64,6 +65,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		debts: admin,
 		retirement: admin,
 		christmasClose: admin,
+		christmasBuyers: admin,
 		taxes: admin,
 	};
 }
@@ -200,7 +202,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/debts", access: "admin", action: "debts" },
 	{ method: "PATCH", path: "/api/debts/:id", access: "admin", action: "debts" },
 	{ method: "POST", path: "/api/debts/:id/paid-off", access: "admin", action: "debts" },
-	// The Christmas page (MR-491 to MR-495): everyone signed in reads and edits an open year's gifts and budgets; closing a year is the admin's. See routes/christmas.ts.
+	// The Christmas page (MR-491 to MR-495): everyone signed in reads and edits an open year's gifts and budgets; closing a year and the buyer list are the admin's. See routes/christmas.ts.
 	{ method: "GET", path: "/api/christmas", access: "any" },
 	{ method: "POST", path: "/api/christmas/gifts", access: "any" },
 	{ method: "POST", path: "/api/christmas/gifts/:id/remove", access: "any" },
@@ -208,6 +210,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/christmas/entries/:id/remove", access: "any" },
 	{ method: "PUT", path: "/api/christmas/budgets", access: "any" },
 	{ method: "POST", path: "/api/christmas/close", access: "admin", action: "christmasClose" },
+	{ method: "POST", path: "/api/christmas/buyers", access: "admin", action: "christmasBuyers" },
+	{ method: "POST", path: "/api/christmas/buyers/:id/archive", access: "admin", action: "christmasBuyers" },
 	// The debt management plan (MR-480 to MR-483): set it up, change it, end it. Reading it is part of GET /api/debts.
 	{ method: "POST", path: "/api/debts/plan", access: "admin", action: "debts" },
 	{ method: "PATCH", path: "/api/debts/plan/:id", access: "admin", action: "debts" },
@@ -306,13 +310,15 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/reminders", access: "any" },
 	{ method: "POST", path: "/api/reminders/:id/done", access: "any" },
 	{ method: "POST", path: "/api/reminders/:id/remove", access: "any" },
-	// Receipts (MR-502 to MR-506): both people send, check and read them; one attached to another person's private line is left out.
+	// Receipts (MR-502 to MR-507): both people send, check and read them; one attached to another person's private line is left out.
 	{ method: "GET", path: "/api/receipts", access: "any" },
 	{ method: "POST", path: "/api/receipts/upload", access: "any" },
 	{ method: "POST", path: "/api/receipts/:id/read", access: "any" },
 	{ method: "POST", path: "/api/receipts", access: "any" },
 	{ method: "POST", path: "/api/receipts/:id/remove", access: "any" },
 	{ method: "GET", path: "/api/receipts/:id/file", access: "any" },
+	{ method: "GET", path: "/api/receipts/:id/gifts", access: "any" },
+	{ method: "POST", path: "/api/receipts/:id/gifts", access: "any" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	// The Money movements page (MR-122): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/money-movements/snapshot", access: "admin", action: "movements" },

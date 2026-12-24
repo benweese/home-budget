@@ -61,6 +61,29 @@ describe("decryptFile", () => {
 		expect(text).not.toContain(KEY);
 	});
 
+	test("counts the rows a restore writes over ones a migration already made (settings, the built-in Christmas buyers)", async () => {
+		const seeded = renderDump(
+			{ day: "2026-12-03", createdAt: "2026-12-03T09:00:00.000Z", migrations: ["0062_christmas_buyers.sql"] },
+			[
+				{ name: "settings", columns: ["key"], rows: [["time_zone"]] },
+				{
+					name: "christmas_buyers",
+					columns: ["id", "name", "created_at"],
+					rows: [
+						["santa", "Santa Claus", "2026-12-24T00:00:00.000Z"],
+						["buyer-1", "Uncle Fester", "2026-12-24T00:00:00.000Z"],
+					],
+				},
+			],
+		);
+		expect(seeded).toContain(`UPDATE "christmas_buyers" SET "name" = 'Santa Claus' WHERE "id" = 'santa';`);
+		expect(seeded).toContain(`INSERT INTO "christmas_buyers" ("id", "name", "created_at") VALUES ('buyer-1'`);
+		const { io } = memory({ "in.hbb": await sealed(seeded) });
+		const result = await decryptFile(["in.hbb", "out.sql"], { BACKUP_KEY: KEY }, io);
+		expect(result.messages.join("\n")).toMatch(/christmas_buyers\s+2/);
+		expect(result.exitCode).toBe(0);
+	});
+
 	test("the key comes from BACKUP_KEY only: missing is a plain refusal and nothing is read or written", async () => {
 		const { io, written } = memory({ "in.hbb": await sealed() });
 		for (const env of [{}, { BACKUP_KEY: "" }, { BACKUP_KEY: "   " }]) {

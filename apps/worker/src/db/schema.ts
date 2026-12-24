@@ -22,7 +22,6 @@ import {
 	BOB_ASK_KINDS,
 	BOB_CHANNELS,
 	CADENCE_KINDS,
-	CHRISTMAS_BUYERS,
 	DEBT_KINDS,
 	DEBT_PLAN_ROLLOVER_ORDERS,
 	DEBT_PLAN_STATUSES,
@@ -992,6 +991,32 @@ export const plannedCosts = sqliteTable(
 );
 
 /**
+ * Who buys Christmas gifts (MR-580, MR-581): the admin's list. Santa, Family, Fund and Secret Santa are inserted by migration 0062
+ * (`created_by` null). A removed buyer is archived (`archived_at`) and can be restored; a row is never deleted or replaced. Names and
+ * tags are kept unique by the write (`christmas-writes.ts`), not by an index, so a restore of swapped names can't fail half way.
+ */
+export const christmasBuyers = sqliteTable(
+	"christmas_buyers",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		/** The Ledger tag, without the `#`. */
+		tag: text("tag"),
+		sortOrder: integer("sort_order").notNull(),
+		createdBy: text("created_by").references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("christmas_buyers_name", sql`length(trim(${t.name})) BETWEEN 1 AND 30`),
+		check("christmas_buyers_tag", sql`${t.tag} IS NULL OR length(${t.tag}) BETWEEN 1 AND 60`),
+		check("christmas_buyers_sort_order", sql`typeof(${t.sortOrder}) = 'integer' AND ${t.sortOrder} >= 0`),
+		check("christmas_buyers_created_at", isoTimestamp(t.createdAt)),
+		check("christmas_buyers_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/**
  * Christmas gifts (MR-491 to MR-495): one row per gift on a season's list (`year`). `purchased_on` is set exactly when the gift is
  * bought; `actual_cents` (the real price) only then. `fund_id` is the fund envelope a Fund gift is paid from. A removed gift, and one
  * not bought when its season closed, is archived (`archived_at`), never deleted. Its triggers are migration 0060's.
@@ -1007,7 +1032,7 @@ export const christmasGifts = sqliteTable(
 		links: text("links").notNull().default("[]"),
 		plannedCents: integer("planned_cents"),
 		actualCents: integer("actual_cents"),
-		buyer: text("buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>(),
+		buyer: text("buyer").references(() => christmasBuyers.id),
 		store: text("store"),
 		purchasedOn: text("purchased_on"),
 		wrapped: bool("wrapped").notNull().default(false),
@@ -1019,6 +1044,10 @@ export const christmasGifts = sqliteTable(
 			.references(() => people.id),
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
+		/** The receipt it was marked bought from (MR-507); means nothing once it is not bought. Last: inserts list columns by place. */
+		receiptId: text("receipt_id").references(() => receipts.id),
+		/** Which item of that receipt (core's `receiptLineKey`): an item is one gift. */
+		receiptLine: text("receipt_line"),
 	},
 	(t) => [
 		check("christmas_gifts_year", sql`${t.year} BETWEEN 2020 AND 2100`),
@@ -1038,7 +1067,6 @@ export const christmasGifts = sqliteTable(
 			"christmas_gifts_actual",
 			sql`${wholeCents(t.actualCents)} AND (${t.actualCents} IS NULL OR ${t.actualCents} BETWEEN 1 AND 100000000)`,
 		),
-		check("christmas_gifts_buyer", sql`${t.buyer} IS NULL OR ${oneOf(t.buyer, CHRISTMAS_BUYERS)}`),
 		check("christmas_gifts_purchased_on", isoDate(t.purchasedOn)),
 		check(
 			"christmas_gifts_actual_needs_purchase",
@@ -1060,7 +1088,9 @@ export const christmasBudgets = sqliteTable(
 	"christmas_budgets",
 	{
 		year: integer("year").notNull(),
-		buyer: text("buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>().notNull(),
+		buyer: text("buyer")
+			.notNull()
+			.references(() => christmasBuyers.id),
 		cents: integer("cents").notNull(),
 		setBy: text("set_by")
 			.notNull()
@@ -1070,7 +1100,6 @@ export const christmasBudgets = sqliteTable(
 	(t) => [
 		primaryKey({ columns: [t.year, t.buyer] }),
 		check("christmas_budgets_year", sql`${t.year} BETWEEN 2020 AND 2100`),
-		check("christmas_budgets_buyer", oneOf(t.buyer, CHRISTMAS_BUYERS)),
 		check("christmas_budgets_cents", sql`${wholeCents(t.cents)} AND ${t.cents} BETWEEN 0 AND 100000000`),
 		check("christmas_budgets_updated_at", isoTimestamp(t.updatedAt)),
 	],
@@ -1132,7 +1161,7 @@ export const christmasCards = sqliteTable(
 		name: text("name").notNull(),
 		delivery: text("delivery").$type<"email" | "shipping">().notNull(),
 		address: text("address"),
-		fromBuyer: text("from_buyer").$type<(typeof CHRISTMAS_BUYERS)[number]>(),
+		fromBuyer: text("from_buyer").references(() => christmasBuyers.id),
 		note: text("note"),
 		sentYear: integer("sent_year"),
 		createdBy: text("created_by")
@@ -1151,7 +1180,6 @@ export const christmasCards = sqliteTable(
 			"christmas_cards_address",
 			sql`${t.address} IS NULL OR length(trim(${t.address})) BETWEEN 1 AND 200`,
 		),
-		check("christmas_cards_from", sql`${t.fromBuyer} IS NULL OR ${oneOf(t.fromBuyer, CHRISTMAS_BUYERS)}`),
 		check("christmas_cards_note", sql`${t.note} IS NULL OR length(trim(${t.note})) BETWEEN 1 AND 200`),
 		check("christmas_cards_sent_year", sql`${t.sentYear} IS NULL OR ${t.sentYear} BETWEEN 2020 AND 2100`),
 		check("christmas_cards_created_at", isoTimestamp(t.createdAt)),
@@ -2007,6 +2035,7 @@ export const TABLES = [
 	reminders,
 	plannedCosts,
 	christmasSeasons,
+	christmasBuyers,
 	christmasBudgets,
 	christmasGifts,
 	christmasPeople,

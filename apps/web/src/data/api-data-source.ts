@@ -47,6 +47,8 @@ import {
 	christmasBudgetResultSchema,
 	christmasCloseResultSchema,
 	christmasDataSchema,
+	christmasBuyerArchiveResultSchema,
+	christmasBuyerResultSchema,
 	christmasEntryRemoveResultSchema,
 	christmasEntryResultSchema,
 	christmasRemoveResultSchema,
@@ -54,6 +56,8 @@ import {
 	plannedRemoveResultSchema,
 	plannedSaveResultSchema,
 	receiptFileSchema,
+	receiptGiftsResultSchema,
+	receiptGiftsSaveResultSchema,
 	receiptReadResultSchema,
 	receiptRemoveResultSchema,
 	receiptSaveResultSchema,
@@ -190,6 +194,10 @@ import type {
 	ChristmasCloseBody,
 	ChristmasCloseResult,
 	ChristmasEntryBody,
+	ChristmasBuyerArchiveBody,
+	ChristmasBuyerArchiveResult,
+	ChristmasBuyerBody,
+	ChristmasBuyerResult,
 	ChristmasEntryRemoveBody,
 	ChristmasEntryRemoveResult,
 	ChristmasEntryResult,
@@ -202,6 +210,9 @@ import type {
 	PlannedSaveBody,
 	PlannedSaveResult,
 	ReceiptFile,
+	ReceiptGiftsBody,
+	ReceiptGiftsResult,
+	ReceiptGiftsSaveResult,
 	ReceiptReadBody,
 	ReceiptReadResult,
 	ReceiptRemoveBody,
@@ -1173,6 +1184,22 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(await sendJson(`${base}/api/christmas/budgets`, body, "PUT"), christmasBudgetResultSchema),
 			),
 
+		saveChristmasBuyer: (body: ChristmasBuyerBody): Promise<ChristmasBuyerResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/christmas/buyers`, body), christmasBuyerResultSchema),
+			),
+
+		setChristmasBuyerRemoved: (
+			id: string,
+			body: ChristmasBuyerArchiveBody,
+		): Promise<ChristmasBuyerArchiveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/christmas/buyers/${encodeURIComponent(id)}/archive`, body),
+					christmasBuyerArchiveResultSchema,
+				),
+			),
+
 		saveChristmasEntry: (body: ChristmasEntryBody): Promise<ChristmasEntryResult> =>
 			call(async () =>
 				parsed(await sendJson(`${base}/api/christmas/entries`, body), christmasEntryResultSchema),
@@ -1215,6 +1242,22 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/receipts/${encodeURIComponent(id)}/remove`, body),
 					receiptRemoveResultSchema,
+				),
+			),
+
+		receiptGifts: (id: string): Promise<ReceiptGiftsResult> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(`${base}/api/receipts/${encodeURIComponent(id)}/gifts`),
+					receiptGiftsResultSchema,
+				),
+			),
+
+		markReceiptGifts: (id: string, body: ReceiptGiftsBody): Promise<ReceiptGiftsSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/receipts/${encodeURIComponent(id)}/gifts`, body),
+					receiptGiftsSaveResultSchema,
 				),
 			),
 

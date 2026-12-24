@@ -3077,3 +3077,22 @@ describe("Report a problem", () => {
 		}
 	});
 });
+
+describe("gifts from a receipt", () => {
+	it("reads and marks at the receipt's own address, encoded", async () => {
+		const answer = { kind: "gone", message: "That receipt isn't there." } as const;
+		const server = fakeServer((call) => json(call.method === "GET" ? answer : { kind: "marked", count: 1 }));
+		const source = await server.open();
+		expect(await source.receiptGifts("a/b")).toEqual(answer);
+		const body = {
+			requestId: "press-gifts-0001",
+			basis: "stamp",
+			picks: [{ line: 0, giftId: "xmas-1", basis: "as-read", cents: 100 }],
+		};
+		expect(await source.markReceiptGifts("a/b", body)).toEqual({ kind: "marked", count: 1 });
+		expect(server.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+			["GET", "/api/receipts/a%2Fb/gifts", undefined],
+			["POST", "/api/receipts/a%2Fb/gifts", body],
+		]);
+	});
+});

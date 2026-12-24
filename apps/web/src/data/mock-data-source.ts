@@ -17,6 +17,7 @@ import {
 	ledgerAddCheck,
 	ledgerEditCheck,
 	ledgerEntryState,
+	type TagWord,
 	ledgerPrivateCheck,
 	LEDGER_UNDO_GONE,
 	LEDGER_UNDO_STALE,
@@ -178,6 +179,7 @@ import { createMockTaxes, type MockTaxes } from "./mock-taxes.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
 import { createMockChristmas } from "./mock-christmas.ts";
 import { createMockPlanned } from "./mock-planned.ts";
+import { createMockReceiptGifts } from "./mock-receipt-gifts.ts";
 import { createMockReceipts } from "./mock-receipts.ts";
 import { createMockReminders } from "./mock-reminders.ts";
 import { createMockBorrow } from "./mock-borrow.ts";
@@ -515,8 +517,32 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		role,
 		start: options.christmas,
 		clock,
+		tagWords: () => {
+			const { tagVocabulary: words, ledger } = readLedger();
+			const funds = new Set(ledger.envelopes.filter((e) => e.kind === "fund").map((e) => e.id));
+			return [
+				...words.envelopes.map((e): TagWord => ({
+					tag: e.tag,
+					kind: funds.has(e.envelopeId) ? "fund" : "envelope",
+				})),
+				...words.owners.map((o): TagWord => ({ tag: o.tag, kind: "owner" })),
+				...(words.debts ?? []).map((d): TagWord => ({ tag: d.tag, kind: "debt" })),
+			];
+		},
+		// Already redacted for this person: another's Private line says nothing, its tags included.
+		ledgerLines: () => {
+			const { ledger, entryFacts } = readLedger();
+			const userNotes = new Map(entryFacts.map((f) => [f.entryId, f.userNote]));
+			return ledger.entries.map((e) => {
+				const userNote = userNotes.get(e.id);
+				return userNote === undefined ? e : { ...e, userNote };
+			});
+		},
 		fail: () => (broken ? unreachable() : undefined),
 	});
+
+	/** Gifts marked from a receipt (MR-507): the receipts above and the Christmas season's own rows. */
+	const receiptGifts = createMockReceiptGifts({ receipts, christmas: christmasMock });
 
 	/** The debts' tags (MR-484): the Debts mock fills this in once it exists; the Ledger's notes are read with them (MR-486). */
 	let debtTags: () => readonly { readonly tag: string; readonly debtId: string }[] = () => [];
@@ -869,6 +895,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			const snapshot = readLedger();
 			return { entries: snapshot.ledger.entries, vocabulary: snapshot.tagVocabulary };
 		},
+		christmasTags: () => christmasMock.christmasTags(),
 		fail: () => (broken ? unreachable() : undefined),
 	});
 	debtTags = () => debtsMock.debtTagWords();
@@ -1408,12 +1435,16 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		closeChristmasYear: (body) => christmasMock.closeChristmasYear(body),
 		saveChristmasEntry: (body) => christmasMock.saveChristmasEntry(body),
 		removeChristmasEntry: (id, body) => christmasMock.removeChristmasEntry(id, body),
+		saveChristmasBuyer: (body) => christmasMock.saveChristmasBuyer(body),
+		setChristmasBuyerRemoved: (id, body) => christmasMock.setChristmasBuyerRemoved(id, body),
 		receipts: () => receipts.receipts(),
 		uploadReceipt: (body) => receipts.uploadReceipt(body),
 		readReceipt: (id, body) => receipts.readReceipt(id, body),
 		saveReceipt: (body) => receipts.saveReceipt(body),
 		removeReceipt: (id, body) => receipts.removeReceipt(id, body),
 		receiptFile: (id) => receipts.receiptFile(id),
+		receiptGifts: (id) => receiptGifts.receiptGifts(id),
+		markReceiptGifts: (id, body) => receiptGifts.markReceiptGifts(id, body),
 		reminders: () => reminders.reminders(),
 		saveReminder: (body) => reminders.saveReminder(body),
 		setReminderDone: (id, body) => reminders.setReminderDone(id, body),
