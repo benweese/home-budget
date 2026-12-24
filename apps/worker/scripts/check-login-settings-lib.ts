@@ -5,7 +5,8 @@
  *
  * Pure (no network, no environment): the run takes the environment and a `get` function as parameters.
  * `check-login-settings.mjs` is the thin command line around it. Messages name settings and never hold a value: the
- * run log is public, and GitHub only hides the values it was given, not the live ones.
+ * run log is public, and GitHub only hides the values it was given, not the live ones. Wrangler does print the live
+ * ones later (its remote-and-local diff), so on GitHub the run also returns them as `masks` for the runner to hide.
  */
 
 import { buildConfig, validateInputs } from "./generate-config-lib.ts";
@@ -22,10 +23,15 @@ export type ApiGet = (path: string) => Promise<ApiAnswer>;
 export interface LoginCheckResult {
 	readonly exitCode: 0 | 1;
 	readonly messages: string[];
+	/** Live values for `::add-mask::`, escaped for it; empty outside GitHub Actions. */
+	readonly masks: string[];
 }
 
 /** Cloudflare's error code for a Worker that doesn't exist. */
 const NO_SUCH_WORKER = 10_007;
+
+/** Wrangler's bindings table shows this much of a long value, then "...". */
+const WRANGLER_SHOWS = 37;
 
 const NOTHING_CHANGED = "Nothing was released or deployed.";
 
@@ -81,8 +87,19 @@ async function liveVariables(script: string, get: ApiGet): Promise<Map<string, s
 	return all;
 }
 
-const stop = (...messages: string[]): LoginCheckResult => ({ exitCode: 1, messages });
-const go = (...messages: string[]): LoginCheckResult => ({ exitCode: 0, messages });
+const stop = (...messages: string[]): LoginCheckResult => ({ exitCode: 1, messages, masks: [] });
+const go = (...messages: string[]): LoginCheckResult => ({ exitCode: 0, messages, masks: [] });
+
+/** Every form of the live login values that a later step could print. */
+function masksFor(live: readonly Map<string, string>[]): string[] {
+	const values = live
+		.flatMap((variables) => [variables.get("TEAM_DOMAIN"), variables.get("POLICY_AUD")])
+		.flatMap((value) => (value === undefined ? [] : [value, value.replace(/\/$/, "")]))
+		.flatMap((value) => [value, value.slice(0, WRANGLER_SHOWS)])
+		.filter((value) => value !== "")
+		.map((value) => value.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
+	return [...new Set(values)];
+}
 
 /** The whole run: the environment and Cloudflare's answers in, pass or stop and plain words out. */
 export async function checkLoginSettings(
@@ -118,6 +135,7 @@ export async function checkLoginSettings(
 				);
 	}
 	if (live === "none") return go("No live Worker yet, so there are no login settings to compare.");
+	const masks = env["GITHUB_ACTIONS"] === "true" ? masksFor(live) : [];
 
 	const wanted: readonly (readonly [string, string])[] = [
 		["TEAM_DOMAIN", vars.TEAM_DOMAIN],
@@ -132,15 +150,18 @@ export async function checkLoginSettings(
 			}),
 		)
 		.map(([setting]) => setting);
-	if (differing.length === 0) return go("The login settings from GitHub match the live Worker.");
+	if (differing.length === 0)
+		return { ...go("The login settings from GitHub match the live Worker."), masks };
 
 	const names = differing.join(" and ");
 	const what = `${names} from GitHub ${differing.length === 1 ? "differs" : "differ"} from what the live Worker has.`;
-	if (allowed) return go(`::warning::${what} Deploying anyway: the box for a deliberate change is ticked.`);
-	return stop(
-		`::error::${what} ${NOTHING_CHANGED} A deploy would overwrite the live value and could lock everyone out.`,
-		"If the app logs in fine now, GitHub is out of date: repository Settings, Environments, production, Environment secrets. Fix it and run again.",
-		'If you are changing it on purpose, run again with "Login settings are changing" ticked.',
-		"To see the live value: Cloudflare dashboard, Workers & Pages, home-budget, Settings, Variables and Secrets.",
-	);
+	const verdict = allowed
+		? go(`::warning::${what} Deploying anyway: the box for a deliberate change is ticked.`)
+		: stop(
+				`::error::${what} ${NOTHING_CHANGED} A deploy would overwrite the live value and could lock everyone out.`,
+				"If the app logs in fine now, GitHub is out of date: repository Settings, Environments, production, Environment secrets. Fix it and run again.",
+				'If you are changing it on purpose, run again with "Login settings are changing" ticked.',
+				"To see the live value: Cloudflare dashboard, Workers & Pages, home-budget, Settings, Variables and Secrets.",
+			);
+	return { ...verdict, masks };
 }

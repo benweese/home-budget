@@ -283,8 +283,9 @@ merged and before any migration, so nothing has changed. The log names the setti
 - **GitHub is out of date** (the app logs in fine now): update the secret under Settings, Environments, `production`,
   then run again. A secret can't be read back; the live value is in the Cloudflare dashboard under Workers & Pages,
   `home-budget`, Settings, Variables and Secrets.
-- **You are changing it on purpose:** run again with **Login settings are changing** ticked. Wrangler's own log may then
-  show the old and new values, and this repository's logs are public.
+- **You are changing it on purpose:** run again with **Login settings are changing** ticked.
+- The run log is public, so the workflow has GitHub mask both values, the live ones too (Wrangler prints them). If the
+  live values couldn't be read, it can't mask the old ones: check the log and delete the run's logs if they show.
 - A trailing slash on `TEAM_DOMAIN` is ignored, both here and by the Worker.
 - It also stops when it can't read the live values. The same box gets past that, so use it only when you are sure of the
   values in GitHub. With no live Worker yet there is nothing to compare, and the run carries on.

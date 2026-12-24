@@ -97,6 +97,17 @@ jobs:
             echo "::error::Deploys run from main only (this run is $REF)."
             exit 1
           fi
+      # Wrangler prints the Worker's variables, cut to 37 characters, and the config drops a trailing slash from the team
+      # domain: neither is the exact secret, so GitHub wouldn't hide them. This log is public.
+      - name: Hide the login values in the log
+        env:
+          TEAM_DOMAIN: ${{ secrets.TEAM_DOMAIN }}
+          POLICY_AUD: ${{ secrets.POLICY_AUD }}
+        run: |
+          team="${TEAM_DOMAIN%/}"
+          for value in "$team" "${team:0:37}" "${POLICY_AUD:0:37}"; do
+            if [ -n "$value" ]; then echo "::add-mask::$value"; fi
+          done
       # The last step registers the Discord slash commands, so its three secrets must exist before anything is released or
       # changed: a run that would end red for a missing secret stops here instead, with nothing merged. (A dry run never
       # calls Discord, so it doesn't need them.)

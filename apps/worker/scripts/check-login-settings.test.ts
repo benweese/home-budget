@@ -224,6 +224,40 @@ describe("only a real answer from Cloudflare counts", () => {
 	});
 });
 
+describe("masking the live values in the run log", () => {
+	const onActions = { ...ENV, GITHUB_ACTIONS: "true" };
+	const longTeam = "https://a-much-longer-team-name.cloudflareaccess.com";
+
+	test("asks GitHub to hide every live value, whole and as Wrangler cuts it off", async () => {
+		const result = await checkLoginSettings(
+			onActions,
+			live({ v1: { TEAM_DOMAIN: longTeam, POLICY_AUD: OTHER_AUD, OTHER_VAR: "not-a-login-value" } }),
+		);
+		expect(result.exitCode).toBe(1);
+		expect(result.masks).toEqual([longTeam, longTeam.slice(0, 37), OTHER_AUD, OTHER_AUD.slice(0, 37)]);
+		expectNothingPrivate(result.messages.join("\n"));
+	});
+
+	test("hides the live team domain without its slash too, once each", async () => {
+		const result = await checkLoginSettings(
+			onActions,
+			live({ v1: { TEAM_DOMAIN: `${TEAM}/` }, v2: { TEAM_DOMAIN: TEAM } }),
+		);
+		// Cut to 37 characters the two forms are the same text, so it is listed once.
+		expect(result.masks).toEqual([`${TEAM}/`, TEAM.slice(0, 37), TEAM]);
+	});
+
+	test("escapes a value so it stays on one command line", async () => {
+		const result = await checkLoginSettings(onActions, live({ v1: { POLICY_AUD: "a%b\r\nc" } }));
+		expect(result.masks).toEqual(["a%25b%0D%0Ac"]);
+	});
+
+	test("outside GitHub Actions no value is handed out to print", async () => {
+		const result = await checkLoginSettings(ENV, live({ v1: same }));
+		expect(result.masks).toEqual([]);
+	});
+});
+
 describe("check-login-settings.mjs", () => {
 	const script = fileURLToPath(new URL("check-login-settings.mjs", import.meta.url));
 
@@ -255,6 +289,21 @@ describe("the deploy workflow", () => {
 	test("runs for new releases and redeploys, never on a dry run", () => {
 		expect(steps[check]).toMatch(/^ {8}if: inputs\.dry_run != true$/m);
 		expect(steps[check]).toContain("run: node apps/worker/scripts/check-login-settings.mjs");
+	});
+
+	test("hides the values from GitHub in the log on every run, dry runs included, before anything prints them", () => {
+		const mask = indexOf("- name: Hide the login values in the log");
+		expect(mask).toBeLessThan(check);
+		expect(steps[mask]).not.toMatch(/^ {8}if:/m);
+		const script = steps[mask]?.split("        run: |\n")[1] ?? "";
+		const result = spawnSync("bash", ["-e", "-c", script], {
+			env: { TEAM_DOMAIN: `${TEAM}/`, POLICY_AUD: AUD },
+			encoding: "utf8",
+		});
+		expect(result.status).toBe(0);
+		expect(result.stdout.trim().split("\n")).toEqual(
+			[TEAM, TEAM.slice(0, 37), AUD.slice(0, 37)].map((value) => `::add-mask::${value}`),
+		);
 	});
 
 	test("has main's script and Node 24 ready, and installs nothing before it", () => {
