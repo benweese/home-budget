@@ -2989,6 +2989,50 @@ interactions.push(
 		),
 	},
 	{
+		name: "receipts: gifts from one, two picked with their prices",
+		path: `${RECEIPTS}&christmas=list`,
+		forced: true,
+		run: onReceipts(
+			press(/^Mark gifts bought: Spooky Toys/),
+			seeReceiptForm("Gifts from this receipt"),
+			async (p) => {
+				const gift = p.getByRole("combobox", { name: "Gift" });
+				await gift.nth(0).selectOption("xmas-2");
+				await gift.nth(1).selectOption("xmas-4");
+				await p.getByRole("textbox", { name: "What it cost" }).nth(1).waitFor();
+			},
+		),
+	},
+	{
+		name: "receipts: gifts, the same one twice and no price, with the summary",
+		path: `${RECEIPTS}&christmas=list`,
+		run: onReceipts(
+			press(/^Mark gifts bought: Spooky Toys/),
+			seeReceiptForm("Gifts from this receipt"),
+			async (p) => {
+				const gift = p.getByRole("combobox", { name: "Gift" });
+				await gift.nth(0).selectOption("xmas-2");
+				await gift.nth(1).selectOption("xmas-2");
+				await p.getByRole("textbox", { name: "What it cost" }).nth(0).fill("");
+				await press("Mark as bought")(p);
+				await p.getByRole("heading", { name: "There is a problem" }).waitFor({ timeout: 5_000 });
+			},
+		),
+	},
+	{
+		name: "receipts: gifts marked, with the way to the Christmas list",
+		path: `${RECEIPTS}&christmas=list`,
+		run: onReceipts(
+			press(/^Mark gifts bought: Spooky Toys/),
+			seeReceiptForm("Gifts from this receipt"),
+			async (p) => {
+				await p.getByRole("combobox", { name: "Gift" }).nth(0).selectOption("xmas-2");
+				await press("Mark as bought")(p);
+				await p.getByRole("link", { name: "See the Christmas list" }).waitFor({ timeout: 5_000 });
+			},
+		),
+	},
+	{
 		name: "receipts: Remove asks first",
 		path: RECEIPTS,
 		run: onReceipts(press(/^Remove: Spooky Toys/), (p) =>

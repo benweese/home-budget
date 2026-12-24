@@ -25,6 +25,9 @@ import {
 	type ChristmasGift,
 	type ChristmasPerson,
 	type IsoDate,
+	type ReceiptGiftChange,
+	type ReceiptGiftSeason,
+	type ReceiptGiftSource,
 } from "@home-budget/core";
 import type {
 	ChristmasBudgetBody,
@@ -58,6 +61,9 @@ export interface MockChristmas {
 	closeChristmasYear(body: ChristmasCloseBody): Promise<ChristmasCloseResult>;
 	saveChristmasEntry(body: ChristmasEntryBody): Promise<ChristmasEntryResult>;
 	removeChristmasEntry(id: string, body: ChristmasEntryRemoveBody): Promise<ChristmasEntryRemoveResult>;
+	/** A season with the receipt each gift was marked from (MR-507), for the mock of that write. */
+	receiptGiftSeason(year: number): ReceiptGiftSeason;
+	markReceiptGifts(year: number, receiptId: string, changes: readonly ReceiptGiftChange[]): void;
 }
 
 interface Season {
@@ -94,6 +100,8 @@ export function createMockChristmas(options: {
 		],
 	]);
 	let made = 0;
+	/** The receipt item each gift was marked from, by gift id. */
+	const receiptOf = new Map<string, ReceiptGiftSource>();
 	/** One memory of answers by request id for one kind of write: the same id answers the same, another request with it is a 409. */
 	const memory = <T>() => {
 		const seen = new Map<string, { readonly request: string; readonly result: T }>();
@@ -152,6 +160,18 @@ export function createMockChristmas(options: {
 	};
 
 	return {
+		receiptGiftSeason: (year) => ({ ...rowsOf(year), receiptOf }),
+		markReceiptGifts: (year, receiptId, changes) => {
+			const byId = new Map(changes.map((c) => [c.id, c.after]));
+			for (const { id, lineKey } of changes) receiptOf.set(id, { receiptId, line: lineKey });
+			put(year, {
+				gifts: seasonOf(year).gifts.map((g) => {
+					const fields = byId.get(g.id);
+					return fields === undefined ? g : giftOf(g.id, fields);
+				}),
+			});
+		},
+
 		christmas: async (year = first) => {
 			const failed = fail();
 			if (failed !== undefined) return failed;
@@ -198,6 +218,8 @@ export function createMockChristmas(options: {
 				put(request.year, { gifts: [...season.gifts, giftOf(id, plan.fields)] });
 				return saves.remember(requestId, key, { kind: "saved", id, change: "created" });
 			}
+			// Un-ticking bought forgets the receipt it was marked from.
+			if (plan.fields.purchasedOn === null) receiptOf.delete(plan.id);
 			put(request.year, {
 				gifts: season.gifts.map((g) => (g.id === plan.id ? giftOf(g.id, plan.fields) : g)),
 			});

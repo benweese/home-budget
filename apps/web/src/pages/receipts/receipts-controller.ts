@@ -24,6 +24,7 @@ import type { ReceiptsData } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { prepareReceiptFile, type Prepared } from "./prepare-file.ts";
+import { createReceiptGiftsController, type GiftsNotice } from "./receipt-gifts-controller.ts";
 import { RECEIPTS_WORDS as W } from "./receipts-words.ts";
 
 export type LoadState =
@@ -48,10 +49,7 @@ export interface ReceiptForm {
 }
 
 /** What the last press told the person, in words (announced as a status). */
-export interface Notice {
-	readonly kind: "working" | "saved" | "refused" | "problem";
-	readonly title: string;
-}
+export type Notice = GiftsNotice;
 
 /** Where focus goes next; `seq` counts up so the page moves focus again to the same place. */
 export interface FocusTarget {
@@ -180,6 +178,26 @@ export function createReceiptsController(
 			form.value = next;
 		});
 		moveFocus("form-heading");
+	};
+
+	const gifts = createReceiptGiftsController({
+		source,
+		requestFor,
+		answered: (key) => {
+			unanswered.delete(key);
+		},
+		say: (next) => {
+			notice.value = next;
+		},
+		moveFocus,
+		refresh: () => refresh(),
+	});
+
+	/** Gifts from a saved receipt: not while a form is open or a file is on its way. */
+	const openGifts = async (id: string): Promise<void> => {
+		if (rowOf(id) === undefined || adding.value || form.value !== undefined) return;
+		confirmingRemove.value = undefined;
+		await gifts.open(id);
 	};
 
 	const openCheck = (id: string): void => {
@@ -435,6 +453,8 @@ export function createReceiptsController(
 	};
 
 	return {
+		gifts,
+		openGifts,
 		load,
 		form,
 		adding,

@@ -118,7 +118,7 @@ export async function persistNewGift(db: Db, write: NewGiftWrite): Promise<strin
 			.select(
 				sql`SELECT ${id}, ${fields.year}, ${fields.recipient}, ${fields.item}, ${JSON.stringify(fields.links)}, ${fields.plannedCents},
 					${fields.actualCents}, ${fields.buyer}, ${fields.store}, ${fields.purchasedOn}, ${Number(fields.wrapped)}, ${Number(fields.sent)},
-					${fields.note}, ${fields.fundId}, ${viewer.id}, ${at}, NULL
+					${fields.note}, ${fields.fundId}, ${viewer.id}, ${at}, NULL, NULL, NULL
 					WHERE ${requestUnseen(requestId)} AND ${seasonOpen(fields.year)}
 					AND (SELECT count(*) FROM christmas_gifts WHERE year = ${fields.year} AND archived_at IS NULL) < ${CHRISTMAS_MAX_GIFTS}`,
 			)
@@ -173,6 +173,8 @@ export async function persistGiftEdit(db: Db, write: EditGiftWrite): Promise<boo
 				sent: fields.sent,
 				note: fields.note,
 				fundId: fields.fundId,
+				// Un-ticking bought forgets the receipt it was marked from.
+				...(fields.purchasedOn === null ? { receiptId: null, receiptLine: null } : {}),
 			})
 			.where(and(eq(t.christmasGifts.id, id), lineWritten("christmas_gifts", id, requestId, at)))
 			.returning({ id: t.christmasGifts.id }),

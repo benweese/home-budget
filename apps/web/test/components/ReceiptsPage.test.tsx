@@ -1,4 +1,4 @@
-import { RECEIPT_WORDS } from "@home-budget/core";
+import { RECEIPT_GIFT_WORDS, RECEIPT_WORDS } from "@home-budget/core";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/app.css";
@@ -300,4 +300,128 @@ test("a big photo is drawn smaller and sent as a new JPEG; a broken one is said"
 	expect([picture.width, picture.height]).toEqual([1500, PHOTO_MAX_SIDE]);
 	const broken = new File(["not a picture"], "x.jpg", { type: "image/jpeg" });
 	expect(await prepareReceiptFile(broken)).toEqual({ ok: false, message: W.fileUnreadable });
+});
+
+/* Marking gifts bought from a receipt (MR-507). */
+
+const giftsButton = () => button(/^Mark gifts bought: Spooky Toys/);
+const item = (n: 1 | 2) => page.getByRole("group", { name: n === 1 ? /^Item 1: / : /^Item 2: / });
+const pickIn = (n: 1 | 2) => item(n).getByRole("combobox", { name: W.giftPick });
+const priceIn = (n: 1 | 2) => item(n).getByRole("textbox", { name: W.giftPrice });
+const openGifts = async (
+	options: MockOptions = {},
+	wrap?: (source: DataSource) => DataSource,
+	width = 390,
+) => {
+	const opened = await open({ christmas: "list", ...options }, wrap, width);
+	await ready();
+	await giftsButton().click();
+	await expect.element(heading(W.giftsHeading)).toBeVisible();
+	return opened;
+};
+
+test("gifts: only a saved receipt with items offers it", async () => {
+	await open({ christmas: "list" });
+	await ready();
+	await expect.element(giftsButton()).toBeVisible();
+	await expect.element(button(/^Mark gifts bought: Old Apothecary/)).toBeVisible();
+	await expect.element(button(/^Mark gifts bought: Crypt Hardware/)).not.toBeInTheDocument();
+});
+
+test("gifts: pick one, its price is filled in, mark it, and the Christmas list has it bought", async () => {
+	const { root, source } = await openGifts();
+	await expect.element(pickIn(2)).toBeVisible();
+	await expect.poll(() => focused()).toBe(W.giftsHeading);
+	expect(root.querySelector<HTMLElement>(".receipts-main")?.hidden).toBe(true);
+	// No price is asked for until a gift is picked.
+	await expect.element(priceIn(1)).not.toBeInTheDocument();
+	await pickIn(1).selectOptions("xmas-2");
+	await expect.element(priceIn(1)).toHaveValue("23.83");
+	await button(W.giftsSave).click();
+	await expect.poll(() => statusText(root)).toContain("Marked 1 gift bought.");
+	await expect.element(page.getByRole("link", { name: W.christmasLink })).toBeVisible();
+	await expect.element(heading(W.saved)).toBeVisible();
+	expect((await source.christmas()).gifts.find((g) => g.id === "xmas-2")).toMatchObject({
+		actualCents: 2_383,
+		store: "Spooky Toys",
+	});
+	await giftsButton().click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.giftsMarkedHeading })).toBeVisible();
+	await expect.element(page.getByText("Wednesday: Black velvet cloak, $23.83")).toBeVisible();
+});
+
+test("gifts: a receipt whose every item has its gift says so", async () => {
+	await openGifts();
+	await pickIn(1).selectOptions("xmas-2");
+	await pickIn(2).selectOptions("xmas-4");
+	await button(W.giftsSave).click();
+	await giftsButton().click();
+	await expect.element(page.getByText(W.giftsAllMarked)).toBeVisible();
+	await expect.element(page.getByRole("combobox", { name: W.giftPick })).not.toBeInTheDocument();
+});
+
+test("gifts: nothing picked is said on the first item; two mistakes are listed and linked", async () => {
+	await openGifts();
+	await button(W.giftsSave).click();
+	await expect.element(item(1).getByText(RECEIPT_GIFT_WORDS.none)).toBeVisible();
+	await expect.element(pickIn(1)).toHaveFocus();
+	await pickIn(1).selectOptions("xmas-2");
+	await pickIn(2).selectOptions("xmas-2");
+	await priceIn(1).fill("nope");
+	await button(W.giftsSave).click();
+	const summary = page.getByRole("group", { name: /There is a problem/ });
+	await expect.element(summary).toHaveFocus();
+	await summary.getByRole("link", { name: `Item 2: ${RECEIPT_GIFT_WORDS.twice}` }).click();
+	await expect.element(pickIn(2)).toHaveFocus();
+});
+
+test("gifts: Cancel goes back to the receipt's button", async () => {
+	await openGifts();
+	await button(W.cancel).click();
+	await expect.element(heading(W.saved)).toBeVisible();
+	await expect.element(giftsButton()).toHaveFocus();
+});
+
+test("gifts: reading says so", async () => {
+	await openGifts({}, (source) => ({ ...source, receiptGifts: () => new Promise(() => undefined) }));
+	await expect.element(page.getByText(W.giftsLoading)).toBeVisible();
+});
+
+test("gifts: a list that can't be read says so and can be tried again", async () => {
+	let down = true;
+	await openGifts({}, (source) => ({
+		...source,
+		receiptGifts: (id) =>
+			down ? Promise.reject(new DataSourceError("Can't reach the server.")) : source.receiptGifts(id),
+	}));
+	await expect.element(page.getByText(W.giftsFailed)).toBeVisible();
+	down = false;
+	await button(W.giftsRetry).click();
+	await expect.element(pickIn(1)).toBeVisible();
+});
+
+test("gifts: a closed season says why, with the way back", async () => {
+	await openGifts({ christmas: "closed" });
+	await expect.element(page.getByText("Christmas 2026 is closed, so its gifts can't change.")).toBeVisible();
+	await button(W.giftsBack).click();
+	await expect.element(heading(W.saved)).toBeVisible();
+});
+
+test("gifts: an empty Christmas list says there is nothing to mark", async () => {
+	await openGifts({ christmas: "empty" });
+	await expect.element(page.getByText(W.giftsNone(2026))).toBeVisible();
+	await expect.element(page.getByRole("link", { name: W.christmasLink })).toBeVisible();
+	await button(W.giftsBack).click();
+});
+
+test("gifts: fits 320px with nothing scrolling sideways, and every control is at least 44px tall", async () => {
+	const { root } = await openGifts({}, undefined, 320);
+	await pickIn(1).selectOptions("xmas-2");
+	await expect.element(priceIn(1)).toBeVisible();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+	const short = [...root.querySelectorAll<HTMLElement>("button, input, select, a")]
+		.filter((el) => el.offsetParent !== null)
+		.map((el) => el.getBoundingClientRect().height)
+		.filter((height) => height < 44);
+	expect(short).toEqual([]);
 });

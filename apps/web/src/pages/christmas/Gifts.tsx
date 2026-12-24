@@ -1,5 +1,6 @@
 import type { ChristmasPageView, ChristmasTick, GiftRowView } from "@home-budget/core";
 import { useId } from "preact/hooks";
+import { AppLink } from "../../components/AppLink.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
 import { Chip } from "../../components/Chip.tsx";
@@ -7,6 +8,7 @@ import { Money } from "../../components/Money.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
+import { PATHS } from "../../paths.ts";
 import type { ChristmasUi } from "./christmas-ui.ts";
 import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
 
@@ -403,6 +405,13 @@ export function ShopAndWrap({ view, ui }: { view: ChristmasPageView; ui: Christm
 		<section class="christmas-section" aria-labelledby={heading}>
 			<h2 id={headingId}>{W.shopHeading}</h2>
 			<p class="christmas-muted">{groups.length === 0 ? W.shopEmpty : W.shopIntro}</p>
+			{!view.closed && (
+				<p>
+					<AppLink href={PATHS.receipts} class="christmas-receipts-link">
+						{W.fromReceipt}
+					</AppLink>
+				</p>
+			)}
 			{groups.map((group) => (
 				<ShopGroup key={group.recipient} group={group} ui={ui} />
 			))}

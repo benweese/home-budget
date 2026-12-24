@@ -59,6 +59,11 @@ import {
 	type BreakdownPick,
 	parseReceiptReading,
 	receiptFormCheck,
+	paidShares,
+	receiptGiftPicks,
+	receiptGiftsCheck,
+	receiptGiftsFormCheck,
+	receiptGiftsView,
 	RECEIPT_WORDS,
 	receiptGapText,
 	receiptSaveCheck,
@@ -8954,5 +8959,30 @@ describe("receipts (MR-502 to MR-506)", () => {
 			parseReceiptReading('{"total":"21.50","lines":[{"description":"Coupon","amount":"2.00-"}]}'),
 		).toMatchObject({ totalCents: 2_150, lines: [{ description: "Coupon", cents: -200 }] });
 		expect(parseReceiptReading('{"note":"nothing"}')).toBeUndefined();
+	});
+});
+
+describe("gifts from a receipt (MR-507)", () => {
+	const receipt = receiptFixtures("list").find((r) => r.status === "confirmed" && r.lines.length > 0);
+
+	rule("MR-507", "each line's gift costs its share of what was paid, and only picked gifts change", () => {
+		// $40.00 and $20.00 of goods and $6.00 of tax: $44.00 and $22.00.
+		expect(paidShares([{ cents: 4_000 }, { cents: 2_000 }], 600)).toEqual([4_400, 2_200]);
+		if (receipt === undefined) throw new Error("no checked receipt in the fixtures");
+		const gifts = christmasGiftFixtures(2026);
+		const season = { year: 2026, closed: false, gifts, receiptOf: new Map() };
+		const view = receiptGiftsView(receipt, season, parseIsoDate("2026-12-20"));
+		if (view.kind !== "ready") throw new Error(view.message);
+		const form = receiptGiftPicks(view.data);
+		expect(receiptGiftsFormCheck(view.data, form)).toMatchObject({ ok: false });
+		const checked = receiptGiftsFormCheck(
+			view.data,
+			form.map((p, i) => (i === 0 ? { ...p, giftId: "xmas-2" } : p)),
+		);
+		if (!checked.ok) throw new Error("the pick should pass");
+		const result = receiptGiftsCheck(view, gifts, checked.request);
+		expect(result.ok && result.changes.map((c) => [c.id, c.after.purchasedOn, c.after.store])).toEqual([
+			["xmas-2", receipt.boughtOn, receipt.store],
+		]);
 	});
 });

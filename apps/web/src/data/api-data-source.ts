@@ -54,6 +54,8 @@ import {
 	plannedRemoveResultSchema,
 	plannedSaveResultSchema,
 	receiptFileSchema,
+	receiptGiftsResultSchema,
+	receiptGiftsSaveResultSchema,
 	receiptReadResultSchema,
 	receiptRemoveResultSchema,
 	receiptSaveResultSchema,
@@ -191,6 +193,9 @@ import type {
 	PlannedSaveBody,
 	PlannedSaveResult,
 	ReceiptFile,
+	ReceiptGiftsBody,
+	ReceiptGiftsResult,
+	ReceiptGiftsSaveResult,
 	ReceiptReadBody,
 	ReceiptReadResult,
 	ReceiptRemoveBody,
@@ -1204,6 +1209,22 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/receipts/${encodeURIComponent(id)}/remove`, body),
 					receiptRemoveResultSchema,
+				),
+			),
+
+		receiptGifts: (id: string): Promise<ReceiptGiftsResult> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(`${base}/api/receipts/${encodeURIComponent(id)}/gifts`),
+					receiptGiftsResultSchema,
+				),
+			),
+
+		markReceiptGifts: (id: string, body: ReceiptGiftsBody): Promise<ReceiptGiftsSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/receipts/${encodeURIComponent(id)}/gifts`, body),
+					receiptGiftsSaveResultSchema,
 				),
 			),
 
