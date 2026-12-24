@@ -10,7 +10,7 @@ rules are MR-410 to MR-417 in [Money rules](./money-rules#monthly-recap).
 
 ## Where it lives
 
-- **The page** is **Monthly recap**, a row on the **Account** page (under Settings and help) for both people. It is not in the
+- **The page** is **Monthly recap**, a row in **Reports** for both people. It is not in the
   sidebar or the phone's tab bar, and no other page links to it.
 - **Two pickers** (native selects) come first: **Month** (the last twelve months with history, this one marked "so far") and
   **Whose spending** (Everyone, each person, or the Household). Picking one person limits every section to them, and says who

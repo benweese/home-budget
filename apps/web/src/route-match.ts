@@ -4,11 +4,18 @@ import type { ComponentChild } from "preact";
 import { withoutScenarioPairs } from "@home-budget/core";
 import type { Role } from "./data/data-source.ts";
 
+/** The pages of the sidebar that hold other pages (ADR 0051): each lists its own rows, as the Account page does. */
+export type HubId = "bills" | "goals" | "reports";
+
 /**
- * Where a page that is not in the sidebar's list is reached from: "account" (a row on the Account page: the admin's
- * editors and Settings) or "foot" (the Account page itself, the sidebar foot's one link).
+ * Where a page that is not in the sidebar's list is reached from: a hub ("bills", "goals", "reports": a row on that hub's
+ * page), "account" (a row on the Account page: the admin's editors and Settings) or "foot" (the Account page itself, the
+ * sidebar foot's one link).
  */
-export type RouteHome = "account" | "foot";
+export type RouteHome = HubId | "account" | "foot";
+
+const isHub = (home: RouteHome | undefined): home is HubId =>
+	home !== undefined && home !== "account" && home !== "foot";
 
 /** The Account page's lists: the admin's editors under "Manage", then everything else under "Settings and help". */
 export const ACCOUNT_SECTIONS = ["Manage", "Settings and help"] as const;
@@ -36,15 +43,21 @@ export interface Route {
 	/** True for a page that needs a wide screen: a phone shows "This screen is desktop only" instead. */
 	readonly desktopOnly?: true;
 	/**
-	 * Where this page is reached from when it is NOT in the sidebar's list. "account": a row on the Account page (it needs
-	 * `nav` for the row's name, `about` for its one plain line, and follows `audience`). "foot": the Account page itself, the
-	 * sidebar foot's one link. A page with a `nav` label and no `home` is in the sidebar list. A test holds every page to
-	 * being reachable from one of the two, so none is left without a way in.
+	 * Where this page is reached from when it is NOT in the sidebar's list. A hub ("bills", "goals", "reports"): a row on
+	 * that hub's page. "account": a row on the Account page. Both need `nav` for the row's name and `about` for its one plain
+	 * line. "foot": the Account page itself, the sidebar foot's one link. A page with a `nav` label and no `home` is in the
+	 * sidebar list. A test holds every page to being reachable, so none is left without a way in. A page in a hub has no
+	 * `audience`: the hubs are the same for both people.
 	 */
 	readonly home?: RouteHome;
+	/**
+	 * Set on a hub's own page: the pages whose `home` is this hub are its rows. Its sidebar entry counts what its rows count
+	 * (with its own `badgeNoun`) and is marked as the current section while one of them is shown.
+	 */
+	readonly hub?: HubId;
 	/** For `home: "account"`: the Account page list the row is in ("Manage" for an editor); default "Settings and help". */
 	readonly accountSection?: AccountSection;
-	/** For `home: "account"`: the one plain line under the row's name saying what the page is for. */
+	/** For a row (a hub or `home: "account"`): the one plain line under the row's name saying what the page is for. */
 	readonly about?: string;
 	/**
 	 * What a count on this page's menu entry is counting ("unread"): the badge's written words are "<count> <badgeNoun>".
@@ -122,6 +135,8 @@ export interface NavLink {
 	readonly current: boolean;
 	/** True for a page that needs a wide screen: the Menu leaves it out below 56rem. */
 	readonly desktopOnly: boolean;
+	/** True for a hub's entry while one of its rows is shown (it gets `aria-current="true"`). */
+	readonly currentSection?: true;
 	/** A count to draw beside the page's name (never zero: a page with nothing to count has no badge). */
 	readonly badge?: NavBadge;
 }
@@ -157,13 +172,27 @@ function badgeOf(route: Route, counts: NavCounts | undefined): NavBadge | undefi
 	};
 }
 
+/** A hub's count: what its rows count, added up (only whole numbers above zero, as a row's own badge). */
+function hubCounts(
+	routes: readonly Route[],
+	route: Route,
+	counts: NavCounts | undefined,
+): NavCounts | undefined {
+	if (route.hub === undefined) return counts;
+	const total = routes
+		.filter((r) => r.home === route.hub)
+		.reduce((sum, r) => sum + (badgeOf(r, counts)?.count ?? 0), 0);
+	return { [route.path]: total };
+}
+
 /**
  * The pages of the sidebar's list: those with a `nav` label and no `home` that are offered to this role, in the registry's
- * order, marking the one at `path`. A role that isn't known yet (still loading, or unreadable) gets what everyone gets:
- * nothing admin-only.
+ * order, marking the one at `path` (or the hub that holds it). A role that isn't known yet (still loading, or unreadable)
+ * gets what everyone gets: nothing admin-only.
  */
 export function navLinks(routes: readonly Route[], path: string, role?: Role, counts?: NavCounts): NavLink[] {
 	const here = normalizePath(path);
+	const section = matchRoute(routes, here)?.home;
 	return routes.flatMap((r) =>
 		r.nav === undefined || r.home !== undefined || !offeredTo(r, role)
 			? []
@@ -172,6 +201,39 @@ export function navLinks(routes: readonly Route[], path: string, role?: Role, co
 						path: r.path,
 						label: r.nav,
 						current: r.path === here,
+						desktopOnly: r.desktopOnly === true,
+						...(r.hub !== undefined && r.hub === section ? { currentSection: true as const } : {}),
+						...badgeFields(badgeOf(r, hubCounts(routes, r, counts))),
+					},
+				],
+	);
+}
+
+/** One row of a hub's page: the page, its name, the one plain line, and its count if it has one. */
+export interface HubLink {
+	readonly path: string;
+	readonly label: string;
+	readonly about: string;
+	/** True for a page that needs a wide screen: the hub leaves it out below 56rem, as the Menu does. */
+	readonly desktopOnly: boolean;
+	readonly badge?: NavBadge;
+}
+
+/** The hub a route is a row of, or whose page it is. */
+export function hubRoute(routes: readonly Route[], route: Route): Route | undefined {
+	return isHub(route.home) ? routes.find((r) => r.hub === route.home) : undefined;
+}
+
+/** The rows of a hub's page, in the registry's order. */
+export function hubLinks(routes: readonly Route[], hub: HubId, counts?: NavCounts): HubLink[] {
+	return routes.flatMap((r) =>
+		r.home !== hub || r.nav === undefined || r.about === undefined || !offeredTo(r, undefined)
+			? []
+			: [
+					{
+						path: r.path,
+						label: r.nav,
+						about: r.about,
 						desktopOnly: r.desktopOnly === true,
 						...badgeFields(badgeOf(r, counts)),
 					},

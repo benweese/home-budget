@@ -4,6 +4,8 @@ import {
 	accountFoot,
 	accountLinks,
 	DEFAULT_ACCOUNT_SECTION,
+	hubLinks,
+	hubRoute,
 	matchRoute,
 	navLinks,
 	addressFor,
@@ -249,6 +251,76 @@ describe("a page's badge", () => {
 		const admin: Route = { ...inbox, audience: "admin" };
 		expect(navLinks([admin], "/", "member", { "/inbox": 3 })).toEqual([]);
 		expect(navLinks([admin], "/", "admin", { "/inbox": 3 })[0]?.badge?.count).toBe(3);
+	});
+});
+
+describe("the hubs", () => {
+	const hubbed: Route[] = [
+		{ ...page("/spend"), nav: "Spend" },
+		{ ...page("/bills"), nav: "Bills", hub: "bills", badgeNoun: "due" },
+		{ ...page("/goals"), nav: "Goals", hub: "goals" },
+		{ ...page("/reminders"), nav: "Reminders", home: "bills", about: "Dates.", badgeNoun: "due" },
+		{ ...page("/planned"), nav: "Planned", home: "bills", about: "Costs." },
+		{ ...page("/debts"), nav: "Debts", home: "goals", about: "Owed." },
+		{ ...page("/taxes"), nav: "Taxes", home: "goals", about: "Tax.", desktopOnly: true },
+		{ ...page("/nameless"), home: "goals", about: "No name." },
+		{ ...page("/bare"), nav: "No line", home: "goals" },
+		{ ...page("/secret"), nav: "Secret", home: "goals", about: "Admin.", audience: "admin" },
+		{ ...page("/settings"), nav: "Settings", home: "account", about: "Numbers." },
+	];
+	const entry = (path: string, counts?: Record<string, number>, at = "/spend") =>
+		navLinks(hubbed, at, "admin", counts).find((l) => l.path === path);
+
+	it("lists only the hubs and the everyday pages in the sidebar, never a hub's rows", () => {
+		expect(navLinks(hubbed, "/spend", "admin").map((l) => l.path)).toEqual(["/spend", "/bills", "/goals"]);
+	});
+
+	it("gives a hub's rows in the table's order, with their name and line, leaving out a half-written or admin-only one", () => {
+		expect(hubLinks(hubbed, "goals")).toEqual([
+			{ path: "/debts", label: "Debts", about: "Owed.", desktopOnly: false },
+			{ path: "/taxes", label: "Taxes", about: "Tax.", desktopOnly: true },
+		]);
+		expect(hubLinks(hubbed, "reports")).toEqual([]);
+	});
+
+	it("marks a hub as the current section on each of its rows, and as the page on itself", () => {
+		expect(entry("/bills", undefined, "/reminders")).toMatchObject({ current: false, currentSection: true });
+		expect(entry("/goals", undefined, "/debts")).toMatchObject({ current: false, currentSection: true });
+		expect(entry("/bills", undefined, "/debts")?.currentSection).toBeUndefined();
+		expect(entry("/bills", undefined, "/bills")).toMatchObject({ current: true });
+		expect(entry("/bills", undefined, "/bills")?.currentSection).toBeUndefined();
+		for (const path of ["/spend", "/settings", "/nope"]) {
+			expect(entry("/bills", undefined, path)?.currentSection, path).toBeUndefined();
+			expect(entry("/spend", undefined, path)?.currentSection, path).toBeUndefined();
+		}
+	});
+
+	it("counts a hub's entry from its rows, in the hub's own words, and shows the row's count on the row", () => {
+		const counts = { "/reminders": 2, "/planned": 1 };
+		expect(entry("/bills", counts)?.badge).toEqual({ count: 3, words: "3 due" });
+		expect(entry("/goals", counts)?.badge).toBeUndefined();
+		expect(hubLinks(hubbed, "bills", counts).map((l) => l.badge)).toEqual([
+			{ count: 2, words: "2 due" },
+			{ count: 1, words: "1" },
+		]);
+	});
+
+	it("shows no count for a hub with nothing to count, and ignores a count that is not a whole number above zero", () => {
+		expect(entry("/bills")?.badge).toBeUndefined();
+		expect(entry("/bills", { "/reminders": 0 })?.badge).toBeUndefined();
+		expect(entry("/bills", { "/reminders": Number.NaN, "/planned": 4 })?.badge?.count).toBe(4);
+		// A count filed under the hub's own address is not its rows'.
+		expect(entry("/bills", { "/bills": 9 })?.badge).toBeUndefined();
+	});
+
+	it("finds the hub of a row, and none for a page that is not in one", () => {
+		const find = (path: string) => {
+			const route = matchRoute(hubbed, path);
+			return route === undefined ? undefined : hubRoute(hubbed, route)?.path;
+		};
+		expect(find("/reminders")).toBe("/bills");
+		expect(find("/debts")).toBe("/goals");
+		for (const path of ["/spend", "/bills", "/settings"]) expect(find(path), path).toBeUndefined();
 	});
 });
 

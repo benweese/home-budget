@@ -175,7 +175,7 @@ read, so five on the page are one request. See [Insights](./insights).
 the same figures as the [Year in review](./year-review) page: what was spent so far this year, the biggest leak (or, with the hours a week
 set, what spending cost in hours of work) and the runway if income stopped. Each line is a sentence from core. It says "not enough history
 yet" when nothing is on record, and shows loading and an error with Try again. It reads the review only once it is on the page. It has no
-link to the page: open **Year in review** from the **Account** page. Add, hide, move and resize it like any card.
+link to the page: open **Year in review** from **Reports**. Add, hide, move and resize it like any card.
 
 **The This week card** (`week-ahead`, both roles, off to start with: it waits under **Hidden cards**) is the week ahead at a glance: the
 bills due today and the next six days, day by day, what they add up to, and the lowest balance in those days, said in words when it dips

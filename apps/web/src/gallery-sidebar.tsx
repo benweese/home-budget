@@ -11,21 +11,52 @@ import { MenuPanel } from "./components/SiteChrome.tsx";
 import { SidebarBody } from "./components/Sidebar.tsx";
 import type { FootState } from "./components/SidebarFoot.tsx";
 import { SiteHeader } from "./components/SiteHeader.tsx";
-import type { NavLink } from "./route-match.ts";
+import { HubPage } from "./pages/hub/HubPage.tsx";
+import type { HubLink, NavLink } from "./route-match.ts";
 
 /** The everyday pages, in the order the sidebar lists them. Both people have all of them (the pages check the role themselves). */
 const PAGES: readonly NavLink[] = [
 	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
 	{ path: "/dashboard", label: "Dashboard", current: false, desktopOnly: false },
 	{ path: "/ledger", label: "The Lynx Ledger", current: false, desktopOnly: false },
-	{ path: "/bill-calendar", label: "Bill calendar", current: false, desktopOnly: false },
 	{ path: "/envelopes", label: "Envelopes", current: false, desktopOnly: false },
-	{ path: "/plans", label: "Savings plans", current: false, desktopOnly: false },
-	{ path: "/christmas", label: "Christmas", current: false, desktopOnly: false },
-	{ path: "/planned-costs", label: "Planned costs", current: false, desktopOnly: false },
-	{ path: "/reminders", label: "Reminders", current: false, desktopOnly: false },
-	{ path: "/receipts", label: "Receipts", current: false, desktopOnly: false },
+	{ path: "/bills", label: "Bills and dates", current: false, desktopOnly: false },
+	{ path: "/goals", label: "Goals", current: false, desktopOnly: false },
+	{ path: "/reports", label: "Reports", current: false, desktopOnly: false },
 	{ path: "/bob", label: "Ask Bob", current: false, desktopOnly: false },
+];
+/** Goals while one of the pages it holds is shown. */
+const GOALS_SECTION: NavLink = {
+	path: "/goals",
+	label: "Goals",
+	current: false,
+	desktopOnly: false,
+	currentSection: true,
+};
+/** Made-up rows for the hub pages' states. */
+const BILL_ROWS: readonly HubLink[] = [
+	{
+		path: "/bill-calendar",
+		label: "Bill calendar",
+		about: "What is due, day by day.",
+		desktopOnly: false,
+	},
+	{
+		path: "/reminders",
+		label: "Reminders",
+		about: "The things to do by a date, shared by both of you.",
+		desktopOnly: false,
+		badge: { count: 2, words: "2 due" },
+	},
+];
+const REPORT_ROWS: readonly HubLink[] = [
+	{ path: "/recap", label: "Monthly recap", about: "How last month went.", desktopOnly: false },
+	{
+		path: "/taxes",
+		label: "Taxes",
+		about: "A tax checklist and an estimate. Left out of this list on a narrow screen.",
+		desktopOnly: true,
+	},
 ];
 /** The Dashboard with a made-up count, only here to show the badge slot (a later change feeds it the flag count). */
 const DASHBOARD_BADGE: NavLink = {
@@ -89,8 +120,16 @@ export const sidebarStates = (): readonly (readonly [string, ComponentChildren])
 		<Column>{body("admin", "/spend")}</Column>,
 	],
 	[
-		"Flat list for a Member: the same six pages (the admin's editors are on the Account page, not here)",
-		<Column>{body("member", "/bob")}</Column>,
+		"Flat list for a Member on a page the Goals hub holds: the same eight entries, Goals marked as the current section",
+		<Column>{body("member", "/debts", { swap: [GOALS_SECTION] })}</Column>,
+	],
+	[
+		"A hub page: one row per page, the name and one plain line, with a count on a row that has one",
+		<HubPage title="Bills and dates" rows={BILL_ROWS} />,
+	],
+	[
+		"A hub page holding a wide-screen page: it is left out below 56rem",
+		<HubPage title="Reports" rows={REPORT_ROWS} />,
 	],
 	[
 		"The badge slot: made-up count of 3 on the Dashboard, and a count over 99",

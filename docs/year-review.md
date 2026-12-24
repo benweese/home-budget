@@ -9,7 +9,7 @@ The rules are MR-291 to MR-301 in [Money rules](./money-rules#year-in-review).
 
 ## Where it lives
 
-- **The page** is **Year in review**, a row on the **Account** page (under Settings and help) for both people. It is not in
+- **The page** is **Year in review**, a row in **Reports** for both people. It is not in
   the sidebar or the phone's tab bar, and no other page links to it.
 - **In order:** the year in numbers (spent so far, an average month, the number of purchases); the seven insights as cards
   (a heading, the sentence first, then the figures it is made from); spending by envelope; top stores; what the funds saved.
@@ -31,7 +31,7 @@ The rules are MR-291 to MR-301 in [Money rules](./money-rules#year-in-review).
 - **The dashboard card** is **Year in review**, one of the cards under **Hidden cards** (nobody has it to start with). Three lines, from core's
   `yearReviewCard`: the year's total ("You spent ... so far in 2026, in N purchases."), the leak finder when a store leaks (else what spending
   cost in hours of work, else what subscriptions cost a year, else no line) and the runway. Nothing on record says so in one sentence. It
-  loads the review only when it is on the page, shows loading and an error with Try again, and has no link: the Account page is the one
+  loads the review only when it is on the page, shows loading and an error with Try again, and has no link: **Reports** is the one
   way to the page. See [The dashboard](./dashboard).
 - **Bob answers without a model.** Each insight, the funds and the year in a few lines are one question or one tap (a chip) in Ask Bob and in
   Discord: "what are my small leaks?", "did my raise go to savings?", "how many hours did eating out cost?". The answer is the insight's own
@@ -48,7 +48,7 @@ and shows no figure. Both people see the card once it is set.
 
 ## Where it lives
 
-- **The page** is **Year in review**, a row on the **Account** page (under Settings and help) for both people. It is not in
+- **The page** is **Year in review**, a row in **Reports** for both people. It is not in
   the sidebar or the phone's tab bar, and no other page links to it.
 - **In order:** the year in numbers (spent so far, an average month, the number of purchases); the seven insights as cards
   (a heading, the sentence first, then the figures it is made from); spending by envelope; top stores; what the funds saved.

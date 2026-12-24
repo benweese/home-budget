@@ -380,14 +380,14 @@ test("a list that can't be read again after a write says it may be out of date, 
 // ---------------------------------------------------------------------------------------------------------------
 // The sidebar's count
 
-test("the sidebar's Reminders link carries the count of due and overdue ones, in words for a screen reader", async () => {
+test("the sidebar's Bills and dates link carries the count of due and overdue reminders, in words for a screen reader", async () => {
 	await page.viewport(1280, 900);
 	history.replaceState(null, "", "/spend?as=admin&reminders=list");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
 	const link = () =>
 		[...root.querySelectorAll('nav[aria-label="Switch page"] a')].find((a) =>
-			a.textContent.startsWith("Reminders"),
+			a.textContent.startsWith("Bills and dates"),
 		);
 	await expect.poll(() => link()?.querySelector(".sidebar-badge")?.textContent).toBe("2");
 	expect(link()?.querySelector(".visually-hidden")?.textContent).toBe(", 2 due");

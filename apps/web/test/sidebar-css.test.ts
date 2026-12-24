@@ -106,7 +106,7 @@ describe("the sidebar's rows", () => {
 
 	it("mark the current page with a bar (a border that is clear on the other rows, so nothing moves), bold, and a background", () => {
 		expect(bodies(css, ".sidebar-link")).toContain("border-inline-start: 4px solid transparent");
-		const current = bodies(css, '.sidebar-link[aria-current="page"]');
+		const current = bodies(css, ".sidebar-link[aria-current]");
 		expect(current).toContain("font-weight: 700");
 		expect(current).toContain("border-inline-start-color: var(--hb-color-brand)");
 		expect(current).toContain("background: var(--hb-color-surface-inner)");
@@ -114,10 +114,8 @@ describe("the sidebar's rows", () => {
 
 	it("keep the bar, bold words and an outline in forced colours, with system colours", () => {
 		const forced = block(css, "@media (forced-colors: active) {\n\t.sidebar-link {");
-		expect(bodies(forced, '.sidebar-link[aria-current="page"]')).toContain(
-			"border-inline-start-color: LinkText",
-		);
-		expect(bodies(forced, '.sidebar-link[aria-current="page"]')).toContain("outline: 2px solid LinkText");
+		expect(bodies(forced, ".sidebar-link[aria-current]")).toContain("border-inline-start-color: LinkText");
+		expect(bodies(forced, ".sidebar-link[aria-current]")).toContain("outline: 2px solid LinkText");
 		expect(bodies(forced, ".sidebar-badge")).toContain("border-color: CanvasText");
 		// Forced colours draw a clear border in a system colour: the other rows' bar is painted as the background so only one shows.
 		expect(bodies(forced, ".sidebar-link")).toContain("border-inline-start-color: Canvas");

@@ -149,6 +149,7 @@ export default defineConfig({
 					},
 					{ text: "0038 Debts and the payoff plan", link: "/adr/0038-debts-and-the-payoff-plan-in-core" },
 					{ text: "0050 Forwarded bills by email", link: "/adr/0050-forwarded-bills-by-email" },
+					{ text: "0051 Hub menu", link: "/adr/0051-hub-menu" },
 				],
 			},
 		],

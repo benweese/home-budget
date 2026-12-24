@@ -26,7 +26,8 @@ const ROUTES: readonly Route[] = [
 	page(PATHS.ledger, "The Lynx Ledger"),
 	page(PATHS.ledgerSearch, undefined),
 	page(PATHS.envelopes, "Envelopes"),
-	page(PATHS.plans, "Savings plans"),
+	page(PATHS.goals, "Goals", { hub: "goals" }),
+	page(PATHS.plans, "Savings plans", { home: "goals" }),
 	page(PATHS.bob, "Ask Bob"),
 	page(PATHS.account, "Account", { home: "foot" }),
 ];
@@ -67,15 +68,18 @@ export const tabBarStates = (): readonly (readonly [string, ComponentChildren])[
 		<Frame tag="member bob" path={PATHS.bob} role="member" />,
 	],
 	[
-		"Tab bar on the Lynx Ledger and on Savings plans: the current page is the tab, nothing else is marked",
+		"Tab bar on the Lynx Ledger and on Goals: the current page is the tab, nothing else is marked",
 		<>
 			<Frame tag="ledger" path={PATHS.ledger} />
-			<Frame tag="savings plans" path={PATHS.plans} />
+			<Frame tag="goals" path={PATHS.goals} />
 		</>,
 	],
 	[
-		"Tab bar on the Ledger's Search page: the Ledger tab is marked as the current section (aria-current true, not page)",
-		<Frame tag="ledger search" path={PATHS.ledgerSearch} />,
+		"Tab bar on the Ledger's Search page and on Savings plans: the Ledger or the Goals tab is marked as the current section (aria-current true, not page)",
+		<>
+			<Frame tag="ledger search" path={PATHS.ledgerSearch} />
+			<Frame tag="savings plans" path={PATHS.plans} />
+		</>,
 	],
 	[
 		"Tab bar on the Dashboard and on Envelopes, pages the panel holds (no tab of their own on a phone): the Menu tab is marked as the current section",
@@ -92,7 +96,7 @@ export const tabBarStates = (): readonly (readonly [string, ComponentChildren])[
 		"Tab bar while the panel is open: the Menu tab says it is expanded",
 		<Frame tag="panel open" path={PATHS.spend} menuOpen />,
 	],
-	["Tab bar at 320px", <Frame tag="320px" path={PATHS.plans} size="gallery-tabbar--narrow" />],
+	["Tab bar at 320px", <Frame tag="320px" path={PATHS.goals} size="gallery-tabbar--narrow" />],
 	[
 		"Tab bar at 200% text, 402px: the icons grow, the bar stays one row",
 		<Frame tag="200% text" path={PATHS.spend} size="gallery-tabbar--large" />,

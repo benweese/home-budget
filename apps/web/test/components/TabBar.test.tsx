@@ -62,7 +62,7 @@ for (const who of ["admin", "member"] as const) {
 		expect(tabs.map((t) => t.textContent)).toEqual([
 			"Can I spend this?",
 			"The Lynx Ledger",
-			"Savings plans",
+			"Goals",
 			"Ask Bob",
 			"Menu",
 		]);
@@ -79,7 +79,7 @@ for (const who of ["admin", "member"] as const) {
 		expect(tabs.map((t) => t.getAttribute("href"))).toEqual([
 			`/spend?as=${who}`,
 			`/ledger?as=${who}`,
-			`/plans?as=${who}`,
+			`/goals?as=${who}`,
 			`/bob?as=${who}`,
 			null,
 		]);
@@ -133,10 +133,10 @@ test("on a page inside a section the tab says so with aria-current=true (the Led
 	expect(root.querySelector("button.tab-bar-tab")?.hasAttribute("aria-current")).toBe(false);
 });
 
-test("on Savings plans its own tab is the current page (aria-current=page) and the Menu stays unmarked; Envelopes is in the panel, not the bar", async () => {
-	const root = await shell("member", 402, "/plans");
+test("on Goals its own tab is the current page (aria-current=page) and the Menu stays unmarked; Envelopes is in the panel, not the bar", async () => {
+	const root = await shell("member", 402, "/goals");
 	const tabs = tabsOf(root);
-	expect(tabs.at(2)?.textContent).toBe("Savings plans");
+	expect(tabs.at(2)?.textContent).toBe("Goals");
 	expect(tabs.at(2)?.getAttribute("aria-current")).toBe("page");
 	expect(root.querySelectorAll(".tab-bar [aria-current]")).toHaveLength(1);
 	expect(root.querySelector("button.tab-bar-tab")?.hasAttribute("aria-current")).toBe(false);
@@ -147,10 +147,22 @@ test("on Savings plans its own tab is the current page (aria-current=page) and t
 	);
 });
 
+test("on a page the Goals hub holds, the Goals tab is the current section (not the Menu), and so is Goals in the panel", async () => {
+	const root = await shell("member", 402, "/debts");
+	const goals = tabsOf(root).at(2);
+	expect(goals?.getAttribute("aria-current")).toBe("true");
+	expect(root.querySelector("button.tab-bar-tab")?.hasAttribute("aria-current")).toBe(false);
+	const dialog = await openPanel(root);
+	const marked = [...dialog.querySelectorAll("nav[aria-label='Switch page'] a[aria-current]")];
+	expect(marked.map((a) => [a.textContent, a.getAttribute("aria-current")])).toEqual([["Goals", "true"]]);
+});
+
 for (const [path, who] of [
 	["/dashboard", "admin"],
 	["/envelopes", "member"],
 	["/envelopes/groceries", "admin"],
+	["/bills", "member"],
+	["/recap", "admin"],
 	["/account", "member"],
 	["/settings", "admin"],
 	["/aliases", "admin"],
@@ -173,7 +185,7 @@ test("the real routes table: both roles get the four pages and the Menu; the Men
 		expect(tabBar(routes, "/spend", role).tabs.map((t) => t.label)).toEqual([
 			"Can I spend this?",
 			"The Lynx Ledger",
-			"Savings plans",
+			"Goals",
 			"Ask Bob",
 		]);
 		expect(tabBar(routes, "/dashboard", role).menu.state).toBe("section");
@@ -201,15 +213,10 @@ test("the Menu tab opens the modal panel with the whole list (Dashboard, Envelop
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
-		"Bill calendar",
 		"Envelopes",
-		"Savings plans",
-		"Christmas",
-		"Debts",
-		"Planned costs",
-		"Reminders",
-		"Receipts",
-		"What if",
+		"Bills and dates",
+		"Goals",
+		"Reports",
 		"Ask Bob",
 	]);
 	expect(dialog.querySelector(".sidebar-foot-link")?.textContent).toContain("Account and settings");
@@ -388,7 +395,7 @@ test("flipping the constant is all it takes: with the words on every tab draws i
 	expect([...on.querySelectorAll(".tab-bar-word")].map((w) => w.textContent)).toEqual([
 		"Spend",
 		"Ledger",
-		"Savings",
+		"Goals",
 		"Ask Bob",
 		"Menu",
 	]);

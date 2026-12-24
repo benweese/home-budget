@@ -72,10 +72,10 @@ test("figures: core's own lines, each a name over a whole sentence, then where t
 	await expect.element(page.getByRole("list")).toBeVisible();
 });
 
-test("has no link to the page: the Account page is the one way there, and the card says so", async () => {
+test("has no link to the page: the Reports hub is the way there, and the card says so", async () => {
 	const { root } = card(await ready(), 420);
 	expect(root.querySelector("a, [role='link']")).toBeNull();
-	expect(root.textContent).toContain("Account page");
+	expect(root.textContent).toContain("Reports, then Year in review");
 });
 
 test("says the figures in words, never in colour or a picture alone: no bar, no chart", async () => {

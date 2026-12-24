@@ -100,7 +100,7 @@ A debt management plan is one monthly payment to an agency, which splits it acro
 
 ## Using the Debts page
 
-**Debts** is in the page list on the side (and in the Menu on a phone), after Savings plans. Everyone in the household can read it; only the admin sees the
+**Debts** is in **Goals**, after Savings plans and Christmas. Everyone in the household can read it; only the admin sees the
 buttons that add or change a debt.
 
 - **At the top**, a store deal that ends within 60 days gets a reminder card: how many days are left, how much you owe, and how much to set aside from each

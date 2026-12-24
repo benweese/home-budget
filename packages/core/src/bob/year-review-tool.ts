@@ -20,7 +20,7 @@ const fact = (label: string, text: string, cents?: number): BobFact => ({
 
 /** Said last under the overview, so a person knows where the other figures are. */
 export const BOB_YEAR_PAGE_WORDS =
-	"The Year in review page, under Account, has all seven insights with their figures";
+	"The Year in review page, under Reports, has all seven insights with their figures";
 
 /** The facts for the year in review of one person. */
 export function yearReviewFacts(view: YearReviewView, call: YearCall): readonly BobFact[] {

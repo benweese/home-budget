@@ -46,3 +46,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0038](./0038-debts-and-the-payoff-plan-in-core)                  | Debts: the payoff plan is pure maths in core, in cents and basis points              | Accepted |
 | [0039](./0039-debt-management-plan)                               | Debt management plan: one agency payment that splits across enrolled debts           | Accepted |
 | [0050](./0050-forwarded-bills-by-email)                           | Forwarded bills by email: allowlist, no guessing, a threshold, no bodies kept        | Accepted |
+| [0051](./0051-hub-menu)                                           | A shorter menu: three hubs for bills, goals and reports                              | Accepted |

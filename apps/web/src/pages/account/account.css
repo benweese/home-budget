@@ -178,8 +178,20 @@
 .acct-links > h2 {
 	margin: 0;
 }
+/* A hub page (ADR 0051): the same rows, under the page's own heading. */
+.hub {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 40rem;
+	min-width: 0;
+}
 .acct-link-list {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
 	margin: 0;
 	padding: 0;
@@ -206,6 +218,9 @@
 	color: var(--hb-color-brand);
 	font-weight: 700;
 	overflow-wrap: anywhere;
+}
+.acct-link-badge {
+	margin-inline-start: var(--hb-space-2);
 }
 .acct-link::after {
 	content: "";

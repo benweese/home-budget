@@ -27,6 +27,7 @@ export type IconName =
 	| "ledger"
 	| "savings"
 	| "bob"
+	| "goals"
 	| "note";
 
 const paths: Record<IconName, string> = {
@@ -70,6 +71,8 @@ const paths: Record<IconName, string> = {
 	// A page with a folded corner and two lines of writing: a person's note on a Ledger line (the word "Note" is beside it).
 	note: "M6 3.5h8.5L18 7v13.5H6zM14.5 3.5V7H18M9 11.5h6M9 15.5h6",
 	bob: "M5 4l3.5 3.5h7L19 4v9a7 7 0 0 1-14 0V4zM9.5 12h.01M14.5 12h.01M10.5 16h3",
+	// A target, two rings and a centre: the Goals tab. Two rings, so it is not the Ledger's one-ring status marks.
+	goals: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.8a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4zM12 12h.01",
 	// Two columns of three dots: a bar to drag a card by (its words say "Move").
 	grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
 	// The disclosure arrows: down = closed, up = open (the words beside them say which).

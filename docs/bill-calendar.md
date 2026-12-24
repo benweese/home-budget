@@ -1,8 +1,7 @@
 # The Bill calendar
 
 A month at a glance: what is due each day, what comes in, and where the balance ends the day. It is at `/bill-calendar`, named
-**Bill calendar** in the "Switch page" list (on a phone it is in the Menu panel; the bottom bar keeps its four pages and the
-Menu), and both the admin and the member use it. It reads the same forecast as the dashboard and the Lynx Ledger, so it never
+**Bill calendar** in **Bills and dates**, and both the admin and the member use it. It reads the same forecast as the dashboard and the Lynx Ledger, so it never
 works out a balance of its own.
 
 ## In plain words

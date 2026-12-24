@@ -7,8 +7,8 @@ const count = (n: number, one: string, many: string): string => `${String(n)} ${
 export const YEAR_CARD_WORDS = {
 	loadErrorTitle: "Couldn't load the year in review",
 	loading: "Loading…",
-	/** Said under the lines: the page has all seven, and no card links to it (the Account page is the one way in). */
-	more: "The whole review, with all seven insights, is on the Account page, under Year in review.",
+	/** Said under the lines: the page has all seven, and no card links to it (the Reports hub is the one way in). */
+	more: "The whole review, with all seven insights, is in the menu: Reports, then Year in review.",
 } as const;
 
 /**

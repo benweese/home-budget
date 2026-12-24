@@ -291,7 +291,7 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
 });
 
-test("the sidebar's states: the flat list, the badge, the foot's Account link in each state, the phone's header and panel, the bottom tab bar and the demo login", async () => {
+test("the sidebar's states: the flat list, the hub pages, the badge, the foot's Account link in each state, the phone's header and panel, the bottom tab bar and the demo login", async () => {
 	await page.viewport(1280, 900);
 	const root = mount(<Gallery part="components" />);
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
@@ -299,7 +299,7 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent);
 	// The sidebar's states, the tab bar's 12 and the demo login's two.
-	expect(titles).toHaveLength(26);
+	expect(titles).toHaveLength(28);
 	const state = (start: string): Element => {
 		const at = titles.findIndex((t) => t?.startsWith(start) === true);
 		const found = states.at(at);
@@ -308,25 +308,30 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 	};
 	const pages = (el: Element) =>
 		[...el.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
-	const SIX = [
+	const EIGHT = [
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
-		"Bill calendar",
 		"Envelopes",
-		"Savings plans",
-		"Christmas",
-		"Planned costs",
-		"Reminders",
-		"Receipts",
+		"Bills and dates",
+		"Goals",
+		"Reports",
 		"Ask Bob",
 	];
-	// The flat list: no group, summary or heading in it, the same six pages for both people, the current page marked.
+	// The flat list: no group, summary or heading in it, the same eight entries for both people, the current page marked.
 	const admin = state("Flat list for the admin");
-	expect(pages(admin)).toEqual(SIX);
+	expect(pages(admin)).toEqual(EIGHT);
 	expect(admin.querySelector("details, summary, nav h2, nav h3")).toBeNull();
 	expect(admin.querySelector("[aria-current='page']")?.textContent).toBe("Can I spend this?");
-	expect(pages(state("Flat list for a Member"))).toEqual(SIX);
+	expect(pages(state("Flat list for a Member"))).toEqual(EIGHT);
+	// The hub pages: one row per page, and the wide-screen page only where there is room.
+	const bills = state("A hub page: one row per page");
+	expect(
+		[...bills.querySelectorAll(".acct-link")].map(
+			(a) => a.querySelector(".acct-link-badge")?.textContent ?? "",
+		),
+	).toEqual(["", "2"]);
+	expect(state("A hub page holding a wide-screen page").querySelectorAll(".acct-link")).toHaveLength(2);
 	// The badge slot, with made-up counts.
 	expect([...state("The badge slot").querySelectorAll(".sidebar-badge")].map((b) => b.textContent)).toEqual([
 		"3",
@@ -354,7 +359,7 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 	const panel = state("The phone's panel, open, for the admin");
 	expect(panel.querySelector("dialog.site-panel")?.hasAttribute("open")).toBe(true);
 	expect(panel.querySelector("dialog.site-panel")?.matches(":modal")).toBe(false);
-	expect(pages(panel)).toEqual(SIX);
+	expect(pages(panel)).toEqual(EIGHT);
 	expect(panel.querySelector(".sidebar-foot-link")).not.toBeNull();
 	const member = state("The phone's panel, open, for a Member");
 	expect(member.querySelector(".sidebar-foot-link--section")).not.toBeNull();
@@ -362,15 +367,13 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 	const bar = (start: string): Element => state(`Tab bar${start}`);
 	const tabNames = (el: Element) =>
 		[...el.querySelectorAll(".tab-bar-tab")].map((t) => t.querySelector(".visually-hidden")?.textContent);
-	const FIVE = ["Can I spend this?", "The Lynx Ledger", "Savings plans", "Ask Bob", "Menu"];
+	const FIVE = ["Can I spend this?", "The Lynx Ledger", "Goals", "Ask Bob", "Menu"];
 	expect(tabNames(bar(", admin, on Can I spend this?"))).toEqual(FIVE);
 	expect(tabNames(bar(", a Member, on Ask Bob"))).toEqual(FIVE);
 	expect(bar(", admin, on Can I spend this?").querySelector("[aria-current='page']")?.textContent).toBe(
 		"Can I spend this?",
 	);
-	expect(
-		bar(" on the Lynx Ledger and on Savings plans").querySelectorAll("[aria-current='page']"),
-	).toHaveLength(2);
+	expect(bar(" on the Lynx Ledger and on Goals").querySelectorAll("[aria-current='page']")).toHaveLength(2);
 	expect(bar(" on the Ledger's Search page").querySelector("[aria-current='true']")?.textContent).toBe(
 		"The Lynx Ledger",
 	);

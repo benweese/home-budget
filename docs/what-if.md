@@ -2,7 +2,7 @@
 
 A page to try changes without saving anything: skip a bill, move one, a raise, a job loss, all income stopping, a new expense, a one-off. The balance
 line for the next 90 days moves as you add and remove changes, and the page says in plain words what moved. It is at `/what-if`,
-named **What if** in the sidebar (on a phone, in the Menu's list), and both the admin and the member use it. The rules are
+named **What if** in **Reports**, and both the admin and the member use it. The rules are
 [MR-302 to MR-306](./money-rules); the reasons for the shape are in [ADR 0034](./adr/0034-what-if-is-a-copy-of-the-forecast) and [ADR 0035](./adr/0035-what-if-runway-follows-the-scenario-links-and-cuts).
 
 ## In plain words
