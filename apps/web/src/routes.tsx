@@ -28,6 +28,7 @@ import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
 import { DebtsPage } from "./pages/debts/DebtsPage.tsx";
 import { TaxesPage } from "./pages/taxes/TaxesPage.tsx";
 import { DesktopOnly } from "./components/DesktopOnly.tsx";
+import { ChristmasPage } from "./pages/christmas/ChristmasPage.tsx";
 import { PlannedPage } from "./pages/planned/PlannedPage.tsx";
 import { ReceiptsPage } from "./pages/receipts/ReceiptsPage.tsx";
 import { RemindersPage } from "./pages/reminders/RemindersPage.tsx";
@@ -456,6 +457,23 @@ export function TaxesRoute({ load = getDataSource }: { load?: () => Promise<Data
 	);
 }
 
+/** Christmas: both people use it (the admin alone closes a year, and the page hides that button from a member), so it needs no role here. */
+export function ChristmasRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <ChristmasPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Christmas</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Planned costs: both people use it (the adder or the admin changes a row), so it needs no role here. */
 export function PlannedCostsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -754,6 +772,12 @@ export const routes: readonly Route[] = [
 		title: "Savings plans",
 		nav: "Savings plans",
 		render: () => <PlansRoute />,
+	},
+	{
+		path: PATHS.christmas,
+		title: "Christmas",
+		nav: "Christmas",
+		render: () => <ChristmasRoute />,
 	},
 	{
 		path: PATHS.debts,

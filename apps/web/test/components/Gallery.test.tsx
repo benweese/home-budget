@@ -315,6 +315,7 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"Christmas",
 		"Planned costs",
 		"Reminders",
 		"Receipts",

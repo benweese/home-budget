@@ -21,6 +21,8 @@ export interface ButtonProps {
 	unavailableReason?: string;
 	/** The id of a visible or screen-reader-only hint that goes with the button (read after its name). */
 	describedBy?: string;
+	/** For a button that shows which of a group is chosen: said as pressed or not. */
+	pressed?: boolean;
 	/** Lets the page move focus to the button (e.g. back to it after Cancel). */
 	buttonRef?: Ref<HTMLButtonElement> | undefined;
 }
@@ -34,6 +36,7 @@ export function Button({
 	busy = false,
 	unavailableReason,
 	describedBy,
+	pressed,
 	buttonRef,
 }: ButtonProps) {
 	const reasonId = useId();
@@ -44,6 +47,7 @@ export function Button({
 				type={submit ? "submit" : "button"}
 				class={`hb-button hb-button--${variant}`}
 				aria-label={label}
+				aria-pressed={pressed}
 				{...(buttonRef === undefined ? {} : { ref: buttonRef })}
 				aria-disabled={unavailable || busy ? "true" : undefined}
 				aria-describedby={

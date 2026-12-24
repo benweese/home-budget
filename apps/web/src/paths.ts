@@ -12,6 +12,8 @@ export const PATHS = {
 	ledgerSearch: "/ledger/search",
 	envelopes: "/envelopes",
 	plans: "/plans",
+	/** Christmas: both people keep the gift list; the admin closes a year. */
+	christmas: "/christmas",
 	debts: "/debts",
 	/** Taxes: both people read the checklist and the result, the admin alone sees the numbers and changes it; a wide screen only. */
 	taxes: "/taxes",

@@ -49,6 +49,7 @@ export const GALLERY_PARTS = {
 	plans: { title: "Savings plans", sections: ["g-plans"] },
 	debts: { title: "Debts", sections: ["g-debts"] },
 	taxes: { title: "Taxes", sections: ["g-taxes"] },
+	christmas: { title: "Christmas", sections: ["g-christmas"] },
 	planned: { title: "Planned costs", sections: ["g-planned"] },
 	reminders: { title: "Reminders", sections: ["g-reminders"] },
 	receipts: { title: "Receipts", sections: ["g-receipts"] },

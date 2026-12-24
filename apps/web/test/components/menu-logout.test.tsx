@@ -72,6 +72,7 @@ test("the real app's Account page ends with Log out, a plain link to the address
 		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"Christmas",
 		"Debts",
 		"Taxes",
 		"Planned costs",

@@ -59,6 +59,7 @@ import { galleryLineNoteStates } from "./gallery-line-note.ts";
 import { billCalendarStates } from "./gallery-bill-calendar.tsx";
 import { debtsStates } from "./gallery-debts.tsx";
 import { taxesStates } from "./gallery-taxes.tsx";
+import { christmasStates } from "./gallery-christmas.tsx";
 import { plannedStates } from "./gallery-planned.tsx";
 import { receiptsStates } from "./gallery-receipts.tsx";
 import { remindersStates } from "./gallery-reminders.tsx";
@@ -2439,6 +2440,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						appointment.
 					</p>
 					{taxesStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-christmas") && (
+				<section class="gallery-section" aria-labelledby="g-christmas">
+					<h2 id="g-christmas">Christmas page states</h2>
+					<p>
+						Loading, an error with Try again, nothing yet, Gomez's list with the days to go and Morticia's (no
+						close button), a buyer over budget, a closed year (read-only), Remove and Close asking first,
+						every notice, a list that may be out of date, the budget form with a mistake, and the gift form:
+						nothing typed, every field wrong, a Fund gift filled in, changing a gift and a save on its way.
+					</p>
+					{christmasStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

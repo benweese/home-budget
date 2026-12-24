@@ -34,6 +34,7 @@ import "./pages/flags/flags.css";
 import "./pages/plans/plans.css";
 import "./pages/debts/debts.css";
 import "./pages/taxes/taxes.css";
+import "./pages/christmas/christmas.css";
 import "./pages/planned/planned.css";
 import "./pages/reminders/reminders.css";
 import "./pages/receipts/receipts.css";
