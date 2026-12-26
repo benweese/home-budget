@@ -68,6 +68,14 @@ The page is built from the shared **list kit** (see [The Aliases page](./aliases
    first, in the form: "Yes, remove it" or "No, keep it" (focus goes to "No, keep it", then back to Remove). Removing **archives**
    the row: it stops matching, and the row stays in the history. Nothing is deleted. Closing the form closes the question. A search that hides the open row leaves **Remove**, its question and **Saved now** in the form: they read the whole table, not the search.
 
+## Plan a borrow
+
+At the end of the page, **Plan a borrow** shows what taking money out of the mortgage pot would do before anything is saved
+([MR-285](./money-rules#mortgage-pot-and-lock)). Fill in **Amount to borrow** and **Day to borrow**: the verdict, the pot
+before and after and each paycheck's bigger transfer update as you type. **Plan this borrow** writes a planned Mortgage borrow
+on the Lynx Ledger, with an Undo. A borrow that would take the pot below zero is refused; one that won't be put back by the
+month's end needs a ticked box first. Ask Bob answers "can I borrow 150" from the same plan and saves nothing.
+
 ## What a press says
 
 A status box sits above the list before it has words, so a press is announced: "Saved Coffin Cash.", "Removed to trust. It no

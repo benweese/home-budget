@@ -103,7 +103,7 @@ if they aren't there), and the Worker already deployed. All of this is done once
    unset DISCORD_BOT_TOKEN
    ```
 
-   ✅ It prints "Registered 7 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /bug, /help." (The deploy workflow does this on every deploy too.)
+   ✅ It prints "Registered 9 commands on the server: /bob, /balance, /spend, /bill, /envelopes, /funds, /recap, /bug, /help." (The deploy workflow does this on every deploy too.)
 
 5. **Try it.** Open the app, the **Account** link at the foot of the sidebar (on a phone, Menu first), then **Report a problem**, type "Testing the reporter" and press **Send report**.
    ✅ It says "Thanks. It is logged as #1." (or the next number), the issue is in the repository with the labels `bug` and

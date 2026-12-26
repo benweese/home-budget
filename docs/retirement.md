@@ -21,8 +21,8 @@ month, and Social Security estimates from ssa.gov. Every figure is in **today's 
 
 ## Using the Retirement page
 
-**Retirement** is a row in **Goals**, for both people. The page itself is at `/retirement`; a Member who opens that address reads it
-and has nothing to press but their own sliders.
+**Retirement** is a row in **Goals** (`/retirement`), for both people. A Member reads it and has nothing to press but the
+retirement age sliders.
 
 - **Together** shows the household's monthly income estimate and its savings at retirement. It assumes each person has retired at the
   age on their own slider, and says who is left out or counted only in part.
