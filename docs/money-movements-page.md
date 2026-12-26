@@ -74,7 +74,8 @@ At the end of the page, **Plan a borrow** shows what taking money out of the mor
 ([MR-285](./money-rules#mortgage-pot-and-lock)). Fill in **Amount to borrow** and **Day to borrow**: the verdict, the pot
 before and after and each paycheck's bigger transfer update as you type. **Plan this borrow** writes a planned Mortgage borrow
 on the Lynx Ledger, with an Undo. A borrow that would take the pot below zero is refused; one that won't be put back by the
-month's end needs a ticked box first. Ask Bob answers "can I borrow 150" from the same plan and saves nothing.
+month's end needs a ticked box first (inside the
+lock window it is refused). Ask Bob answers "can I borrow 150" from the same plan and saves nothing.
 
 ## What a press says
 
