@@ -3,12 +3,10 @@
 What the Worker stores, who may read and change it, how sign-in works, and how a local run pretends it is another
 day. This page describes the code as it is. If the two ever disagree, the code wins: fix this page.
 
-::: warning Local only for now
-Nothing is deployed. Sign-in checks the Cloudflare Access token on every request; only local runs and tests use an
-unchecked stub login instead (below). Every example uses the made-up **Addams** household (Gomez is the admin, Morticia
-the member). The reasons behind the big choices are in [ADR 0014](./adr/0014-d1-data-model) and
+Sign-in checks the Cloudflare Access token on every request; only local runs and tests use an unchecked stub login
+instead (below). Every example uses the made-up **Addams** household (Gomez is the admin, Morticia the member). The
+reasons behind the big choices are in [ADR 0014](./adr/0014-d1-data-model) and
 [ADR 0018](./adr/0018-roles-stub-sign-in-and-the-clock).
-:::
 
 ## Where it lives
 
@@ -22,7 +20,7 @@ the member). The reasons behind the big choices are in [ADR 0014](./adr/0014-d1-
 
 ## The tables
 
-Seventeen tables, grouped by what they are for.
+The tables, grouped by what they are for.
 
 ### People and Settings
 
@@ -71,9 +69,8 @@ always comes from the session, never from the request.
   answer, but it tells a signed-in person that those four digits are in use, so someone could try the 10,000 possibilities
   one by one (each try is a signed-in write, and the answer never says whose). A member could also register a last four
   before the person who really has that card does. Both are accepted for a household of a few trusted people
-  (see the [threat model](./security/threat-model)). Whoever holds a card they shouldn't is freed by the admin: the admin,
-  directly in the database for now (set `archived_at` on that row), because the admin's Cards page is not built yet.
-  The person then adds their own.
+  (see the [threat model](./security/threat-model)). If someone holds a card they shouldn't, the admin removes it on the
+  [Cards page](./cards-page) and the person then adds their own.
 
 One Settings row, `simplefin_access`, is not a household fact: its `value` is empty and its `sealed_value` column holds the
 SimpleFIN connection, **encrypted** (migration 0004; no new table). It is never listed or returned: the Admin's Settings
@@ -101,12 +98,17 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### Matching words
 
+| Table             | What it holds                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `aliases`         | Words that pick out a merchant, with its usual envelope and owner.                   |
+| `money_movements` | Words that mean a kind of money movement (the kinds themselves are fixed in code).   |
+| `cards`           | A card's last four digits and whose it is, with dates.                               |
+| `tags`            | The defined tag list: a name, a label and a note for each, and when it was archived. |
+
+### The household's own lists and records
+
 | Table                 | What it holds                                                                                                                                                                                                                                                                                                                                        |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `aliases`             | Words that pick out a merchant, with its usual envelope and owner.                                                                                                                                                                                                                                                                                   |
-| `money_movements`     | Words that mean a kind of money movement (the kinds themselves are fixed in code).                                                                                                                                                                                                                                                                   |
-| `cards`               | A card's last four digits and whose it is, with dates.                                                                                                                                                                                                                                                                                               |
-| `tags`                | The defined tag list: a name, a label and a note for each, and when it was archived.                                                                                                                                                                                                                                                                 |
 | `reminders`           | Free-form reminders: text, a day, when it was ticked off, when Bob pinged Discord, who added it, and when it was removed (archived).                                                                                                                                                                                                                 |
 | `receipts`            | A receipt: store, day, total, tax, lines, the charge that paid it, the kept file, whether a person checked it, and when removed.                                                                                                                                                                                                                     |
 | `planned_costs`       | Costs the household plans for: a name, an amount, a day or an event, need or want, who added it, and when it was removed (archived).                                                                                                                                                                                                                 |
@@ -162,7 +164,7 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 Rows are archived (they get an `archived_at` time), never removed.
 
-- Database triggers refuse a `DELETE` on every history table (one exception: the Lynx Ledger's Remove really deletes a Planned, Charged or Pending entry the bank has not confirmed), and `audit_log`, `pull_log`, `bob_asks`, `flag_dismissals`, `flag_asks`, `entry_flag_marks` and `occurrence_changes` refuse `UPDATE` too.
+- Database triggers refuse a `DELETE` on every history table (three exceptions: the Lynx Ledger's Remove really deletes a Planned, Charged or Pending entry the bank has not confirmed, a setting change that hasn't started can be taken back, and a set-aside tax year more than 4 tax years old can be deleted with its forms), and `audit_log`, `pull_log`, `bob_asks`, `flag_dismissals`, `flag_asks`, `entry_flag_marks` and `occurrence_changes` refuse `UPDATE` too.
 - A second set of triggers refuses an `INSERT` that would replace a row, because SQLite's replace deletes the old row
   without a trace. A row's id (and a setting's key and day) never changes.
 - Only `settings` and `job_health` may be replaced on purpose. `entry_parts`, `roll_state`, `bank_links` and `ledger_work` are working data and can
@@ -205,7 +207,8 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Add or change a sale event                                                                          | Yes   | No     |
 | Read the SimpleFIN status and weekly envelope amounts                                               | Yes   | No     |
 | Paste a SimpleFIN setup token, or disconnect SimpleFIN                                              | Yes   | No     |
-| Add, change, close or reopen a custom or fund envelope, or put money into a fund                    | Yes   | Yes    |
+| Add, change, close or reopen a custom or fund envelope, or set a fund's goal                        | Yes   | Yes    |
+| Move a fund's money (put it back, give it back, correct what's left)                                | Yes   | No     |
 | Close a weekly envelope for the week, or change its amount                                          | Yes   | No     |
 | Use a shared savings plan (read, add, change, close, set money aside)                               | Yes   | Yes    |
 | Read or change a private plan (its maker only; nobody else, the Admin included, sees even its name) | Own   | Own    |
@@ -214,6 +217,9 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Open the Reconcile page and press its buttons                                                       | Yes   | No     |
 | See the trust account's balance                                                                     | Yes   | No     |
 | See the reconcile mode, last good pull and errors                                                   | Yes   | No     |
+| Planned costs, reminders, receipts and Christmas gifts and budgets (read and change)                | Yes   | Yes    |
+| Read debts, retirement, college and taxes (a Member sees no tax form's numbers)                     | Yes   | Yes    |
+| Change debts, retirement, college or taxes; close a Christmas year or change the list of buyers     | Yes   | No     |
 
 A Member is refused with a 403 in plain words ("Only an Admin can ..."), before the request's inputs are even read, so a
 refusal teaches them nothing about the route.
@@ -238,11 +244,9 @@ The Worker removes these before an answer leaves it, so the page never has them 
 
 ### The table that keeps it honest
 
-`apps/worker/src/api/access.ts` lists every route as **public**, **any signed-in person** or **Admin**. A test fails when a
-route is missing from the list, when a listed route doesn't exist, or when a Member can reach an Admin row. Settings,
-recurring items, aliases, cards, the tag list, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. (Changing an envelope is not on that list: both people change custom and fund envelopes, MR-132.) The writes for
-those are stubs for now (except unlocking and locking again one entry (`POST /api/entries/:id/unlock` and `.../relock`), changing a weekly envelope's amount (`PUT /api/envelopes/:id/weekly-amounts`, MR-183), the Reconcile buttons, the SimpleFIN token and disconnect routes, saving or removing an alias, saving a setting and adding, changing, ending or removing a recurring item, which are real): a
-Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
+`apps/worker/src/api/access.ts` lists every route as **public**, **any signed-in person** or **Admin**, and is the full
+list of who may do what. A test fails when a route is missing from the list, when a listed route doesn't exist, or when a
+Member can reach an Admin row.
 
 ## Sign-in
 
@@ -319,11 +323,8 @@ Then open `http://localhost:8787/dashboard?login=gomez`, or `/spend?login=mortic
 
 ## Not built yet
 
-- Two Admin-only routes still answer "not implemented" (a 501 after the Admin check): unlocking a day and SimpleFIN's
-  "test the connection". (A weekly envelope's amount is changed with `PUT /api/envelopes/:id/weekly-amounts`: MR-183.) (Unlocking and locking again one entry is built: MR-140.)
-  Everything else the admin pages do (Settings, recurring items, aliases, cards, tags, money movements, SimpleFIN's token and
-  disconnect) is a real write. The scheduled bank pull and reconcile are built ([Hourly jobs](./hourly-jobs)) and have only
-  talked to a fake bank in tests. Sign-in is real (see the [threat model](./security/threat-model)).
-- The list of tag spellings is edited as a Settings row in the Settings editor, as a list the app can read; it has no editor of its own.
+- Two Admin-only routes still answer "not implemented" (a 501 after the Admin check, nothing written): unlocking a day
+  (`POST /api/days/:date/unlock`) and SimpleFIN's "test the connection" (`POST /api/simplefin/test`). Unlocking one entry
+  is built.
 - Two presses at once can both pass core's check before either writes (for example an envelope's last dollar). The
   write is one atomic batch, but the check and the write are two steps.

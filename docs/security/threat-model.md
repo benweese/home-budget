@@ -3,7 +3,8 @@
 The written risk assessment for the app. It's a skeleton: each threat has one line for the risk, what controls it
 today and what's still missing. Later work fills in the detail and adds threats as features ship.
 
-"Today" means what this repo already enforces. Nothing is deployed yet, so most runtime controls are still gaps.
+"Today" means what this repo already enforces. What is set by hand in Cloudflare (Access, MFA, alerts) isn't seen from
+here.
 
 ## Account takeover
 
@@ -12,7 +13,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
   an unlisted route; ADR 0018, [data model](../data-model)). Every API route needs a login except `/api/health` and `POST /api/discord/interactions` (signature + guild guarded, see
   [The Discord endpoint is abused](#the-discord-endpoint-is-abused)), the role is
   read from the database on every request (never from the token), and the Worker verifies the Access token (next
-  section). Nothing is deployed yet, so there is no runtime sign-in yet.
+  section).
 - **Current control, rate limits:** a person's write requests are limited to 120 a minute and 1,500 an hour and their Bob
   questions to 15 a minute (a 429 with `Retry-After`; numbers and proof in [Hardening status](./hardening)). A write that
   another site started is a 403 (`Sec-Fetch-Site`), and a write body must be JSON.
@@ -112,9 +113,11 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 - **Risk:** a leaked Cloudflare token lets someone deploy their own Worker or read and change the database.
 - **Current control:** gitleaks in the pre-commit hook and in CI, GitHub secret scanning with push protection,
-  `wrangler.jsonc` holds no account IDs or secrets, nothing with secrets runs on fork PRs (ADR 0009).
-- **Gap:** deploy tokens scoped to Workers + D1 + R2 only, a separate token per Cloudflare account, deploys only from
-  `main`, yearly rotation. A billing alert at $1 is in the [runbook](../ops-runbook#alerts); it is set by hand and
+  `wrangler.jsonc` holds no account IDs or secrets, nothing with secrets runs on fork PRs (ADR 0009). The deploy
+  workflow's token and ids are secrets of the `production` environment, used by a run a person starts from `main`
+  ([Deploying](../deploy#deploy-from-github)).
+- **Gap:** the token's scope, its yearly rotation, a separate token per Cloudflare account and the environment's
+  approval rule are set by hand and not checked here. A billing alert at $1 is in the [runbook](../ops-runbook#alerts); it is set by hand and
   not checked here.
 
 ## Bad npm package
@@ -127,7 +130,8 @@ today and what's still missing. Later work fills in the detail and adds threats 
 ## Lost phone
 
 - **Risk:** a lost or stolen phone with the installed app gives someone a signed-in session.
-- **Current control:** none yet (no deployed app).
+- **Current control:** the app keeps no session of its own: sign-in is Cloudflare Access's, and its session length is set
+  there.
 - **Gap:** short Access sessions, a way to revoke a device's session, and steps in the runbook for a lost phone.
 
 ## Worker bug
@@ -140,7 +144,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
   sentence: no message, SQL, stack or row value. Only the error's kind is logged (`Unhandled Error`). A test makes the
   database fail at three different points, with SQL, a note and a token in the failure's own text, and checks neither
   the answer nor the log holds any of it (`security-headers.test.ts`).
-- **Current control, logs:** audited: the only `console` calls in the Worker are that one line and the backup job's one line, which writes a fixed sentence per problem (never a key, row or table value). No request body, token,
+- **Current control, logs:** audited: the only `console` calls in the Worker are that one line and two in the hourly jobs (the health check's and the backup's), each a fixed sentence per problem (never a key, row or table value). No request body, token,
   note, amount or query is logged, and a test fails if another `console` call appears. Tests also run successful,
   refused, forged-token and failing requests with sentinel notes and amounts and check nothing is written.
   **Unconfirmed:** what Cloudflare's own Workers observability records about a request (the generated config turns it
@@ -167,11 +171,11 @@ today and what's still missing. Later work fills in the detail and adds threats 
   empty database with identical rows. D1's own Time Travel (30 days on the paid plan) is a second
   layer. Steps for the restore drill, the monthly off-site copy and the alerts are in the
   [runbook](../ops-runbook).
-- **Gap:** the restore drill has **not been run on a real account**; the hourly Cron Trigger that starts the job is in
-  the generated config but has never been seen firing on a real account; the billing alert (at $1) and the
+- **Gap:** the restore drill has **not been run on a real account**; the billing alert (at $1) and the
   Worker-errors alert are set by hand in the dashboard and are not checked by anything here; the backups and the
-  database are in one account, so the monthly off-site copy is manual; **nothing alerts if the backup silently doesn't
-  run** (the job-health check is still a stub), so the monthly look at the bucket is the only detection; a failed
+  database are in one account, so the monthly off-site copy is manual; **nothing alerts if the hourly trigger that
+  runs the backup stops** (the job-health check raises a late backup, but runs on the same trigger), so an uptime monitor
+  ([Hourly jobs](../hourly-jobs#the-missed-run-check)) or the monthly look at the bucket is what notices; a failed
   backup is retried for 6 hours after the backup hour and then the night is lost; a dump over 24 MiB is refused until
   the job streams it, and the append-only `audit_log` and `pull_log` make the dump grow every day (a real household's
   size is unmeasured).
@@ -193,8 +197,8 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Risk:** a bulk copy of household money data leaves the app: a script that reads every route with a stolen token, a
   database export or backup that ends up somewhere it shouldn't, or real data pasted into a place that is public (a
   pull request, an issue, a log).
-- **Current control:** there is no export, download or "dump everything" route: every read is one page of data for the
-  signed-in person's role, with other people's private envelopes masked and the trust balance Admin-only; the entries
+- **Current control:** there is no "dump everything" route (the downloads are one receipt's file at a time and the
+  Spending breakdown PDF of one fund or tag): every read is one page of data for the signed-in person's role, with other people's private envelopes masked and the trust balance Admin-only; the entries
   list covers at most 366 days at a time; answers are `no-store`, so a browser or proxy keeps no copy. A signed-in
   token is needed for every read, so a dump needs a live login (see the sections above for what stops a forged one).
   The repository is public and holds only the fictional Addams household: gitleaks and GitHub push protection watch
@@ -223,8 +227,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
   write needs a signed-in household member.
 - **Gap (accepted):** both the yes or no answer and the pre-claim are accepted for a household of a few trusted people: a
   last four is only four digits of a card number, with no way to spend anything. Whoever holds a card they shouldn't is
-  freed by the admin, directly in the database for now (the admin's Cards page is not built yet); the person then adds
-  their own. The write rate limit (120 a minute) does not narrow the guessing much; a stricter one on this route is not built.
+  freed by the admin on the [Cards page](../cards-page); the person then adds their own. The write rate limit (120 a minute) does not narrow the guessing much; a stricter one on this route is not built.
 
 ## The Discord endpoint is abused
 
@@ -233,17 +236,19 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Current control:** the route is a 404 until the public-key secret is set. Before the body is read the headers must look
   signed; then the Ed25519 signature over timestamp and raw body must verify against the app's public key and the timestamp must be
   within five minutes (else a bare 401, nothing parsed); then the interaction must come from the one configured server
-  (a direct message or another server gets one line and no data). What the bot can show is the read-only Member's view (private
-  envelopes masked, nothing admin-only), and every question goes through Bob's shared daily cap. The only write is a button press
-  on something Bob suggested (ADR 0030): it is signed and guild-checked like a command, maps the Discord user to one person through two
-  admin-only Settings (unmapped means no write), acts with Member rights, and runs the app's own validated writer once. A copy of one real
-  signed request can be replayed inside its five-minute window: a replayed question costs some used-up allowance (and at most 20
-  suggestions a day, which write nothing), and a replayed button press gets the first press's answer and writes nothing more. The public key can only verify, and no bot token is in the Worker.
-  ADR 0026, [the setup guide](../discord-bot).
+  (a direct message or another server gets one line and no data). What the bot shows is the Member's view (private
+  envelopes masked, nothing admin-only), and every question goes through Bob's shared daily cap. It writes in three ways,
+  each signed and server-checked: a button press on something Bob suggested (ADR 0030) and `/bill` (one planned date's
+  amount) need a Discord user that the admin-only Settings map to a person, and run the app's own validated writer; `/bug`
+  files a GitHub issue (words cleaned, five an hour). A copy of one real signed request can be replayed inside its
+  five-minute window: a replayed question costs some used-up allowance (and at most 20 suggestions a day, which write
+  nothing), a replayed button press gets the first press's answer, a replayed `/bill` finds the amount already set
+  (unless it was changed in between) and a replayed `/bug` can file a second issue. The public key can only verify, and
+  no bot token is in the Worker. ADR 0026, [the setup guide](../discord-bot).
 - **Gap:** anyone who gets into the Discord server can ask the bot (the server is private; keeping it that way is part of the
   security), and a leaked or reset Discord app key pair means requests can be forged until the key is changed. The Access Bypass
-  must cover exactly the one path: a wider one exposes the whole app, so the setup guide has a `curl` check for the path and for
-  a longer one. None of this has run against a live Discord or Access: **unconfirmed**.
+  must cover exactly the one path: a wider one exposes the whole app. It is set by hand, so run the setup guide's `curl`
+  check for the path and for a longer one.
 
 ## Parent-domain cookie tossing
 
@@ -256,15 +261,31 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 ## Demo account abuse
 
-- **Risk:** someone hammers the public demo, uses up its quota or tries to reach production through it.
-- **Current control:** the demo's database holds only the fictional Addams household and the demo config is generated
-  separately from production (its own Worker name, no shared bindings), so a visitor who gets in learns nothing real.
-  The demo sits behind Access like everything else, so an anonymous visitor reaches only Access's login and the
-  Worker's `/api/health` is never seen unless Access is off. The deployed-site check ([Deploying](../deploy)) shows
-  that an unauthenticated visitor gets no data from the demo, and no dev routes or clock override. Nothing is deployed
-  yet, so none of this has been run against a real demo: **unconfirmed** until someone runs the check on one.
-- **Gap:** the demo on a separate Cloudflare account with its own deploy token and no production bindings or secrets
-  (a convention in the deploy guide, not something the repo enforces), rate limits on reads and on anyone without a login (none: Access is the
-  only gate, and its own limits are Cloudflare's; a signed-in person's writes are limited, see [Hardening status](./hardening)), a nightly reset, a quota alert. If the demo is ever opened to
-  the public without Access, every one of these becomes a requirement, and the check's "never data without a login"
-  rule has to be replaced with a rule for what a public visitor may see.
+- **Risk:** someone hammers a demo, uses up its quota or tries to reach production through it.
+- **Current control:** the public demo is files only (see [The public demo leaks something](#the-public-demo-leaks-something)):
+  there is nothing to write to. The other demo mode has a database, which holds only the fictional Addams household, its
+  own Worker name and no production bindings, and it sits behind Access. The deployed-site check
+  ([Deploying](../deploy#check-the-deployed-site)) shows whether a stranger gets data, dev routes or a clock override.
+- **Gap:** for the database demo, a separate Cloudflare account and deploy token (a convention in the deploy guide, not
+  something the repo enforces), limits on reads and on anyone without a login, a nightly reset and a quota alert. It must
+  not be opened without Access.
+
+## A forged or hostile bill email
+
+- **Risk:** someone mails the bills address to change what a bill is planned at, or to put their own words in the app or
+  Discord.
+- **Current control:** off until the `BILL_EMAIL_ALLOWLIST` secret is set; other senders, and failed SPF, DKIM or DMARC,
+  are dropped. Only labelled figures are read, and only one planned date of one existing bill can be set, when it is close
+  to the usual amount and day. No body, subject or address is kept, and audit lines and Discord posts are capped per hour
+  ([ADR 0050](../adr/0050-forwarded-bills-by-email), [Forward a bill](../bill-email)).
+- **Gap:** an allowed sender's address can be forged where their domain has no strict mail policy. The change shows in
+  Discord only when the webhook is set, and is undone by hand on the Lynx Ledger.
+
+## Receipt files
+
+- **Risk:** a photo or PDF of a receipt is read by someone who shouldn't see it.
+- **Current control:** JPEG, PNG or PDF only, checked by the first bytes, at most 4 MB, kept in the private R2 bucket
+  under `receipts/` and read only through a signed-in route. A receipt on the other person's private charge is hidden,
+  file and all. Reading one sends it to Workers AI ([Receipts](../receipts#who-sees-what)).
+- **Gap:** the app doesn't encrypt the files itself, so anyone with the Cloudflare account can read them. A removed
+  receipt keeps its file, and the nightly backup does not hold the files.

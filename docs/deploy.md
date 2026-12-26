@@ -1,7 +1,8 @@
 # Deploying
 
-How to put the demo on Cloudflare. A person runs these commands on their own computer, or a person starts the
-[deploy workflow](#deploy-from-github) from GitHub (also from a phone). Nothing here should be pasted into a pull request, a commit or an issue with real values in it.
+How to put the app and the demo on Cloudflare. The real app is released and deployed by the
+[deploy workflow](#deploy-from-github), which a person starts from GitHub (also from a phone). The other commands here are
+run by a person on their own computer. Nothing here should be pasted into a pull request, a commit or an issue with real values in it.
 
 ::: warning The generated file is never committed
 `apps/worker/wrangler.generated.jsonc` holds one deployment's own ids. It is gitignored (`*.generated.jsonc`), and
@@ -23,7 +24,7 @@ of its own below.)
   Cron Trigger (`0 * * * *`, UTC) in both modes. The demo gets it too: it is the one place the backup and the restore drill
   run on a real bucket and database before production. It holds no
   secret: the backup's encryption key, `BACKUP_KEY`, is a Worker secret you set with `wrangler secret put` (step 5).
-  It also binds Workers AI as `AI` for Bob (see [Bob's model](#bobs-model-workers-ai) below).
+  It also binds Workers AI as `AI` for Bob (see [Bob's model](#bob-s-model-workers-ai) below).
 
 | Setting          | What it is                                                       | The generator refuses when                                                                                   |
 | ---------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -36,8 +37,8 @@ of its own below.)
 
 A refusal prints a plain message, exits with an error and writes nothing; so does a file problem (the output is a
 folder or a symbolic link, its folder is missing or read-only). The file is written readable by its owner only.
-`--out <name>.generated.jsonc` exists for the tests: wrangler reads `main`, the assets and the migrations relative to
-the config file, so a deploy config belongs in `apps/worker`, where the default puts it.
+`--out <name>.generated.jsonc` picks another file name (the deploy workflow and the tests use it). Wrangler reads `main`,
+the assets and the migrations relative to the config file, so a deploy config belongs in `apps/worker`.
 
 | Mode         | Worker name        | `workers.dev` address   | Preview URLs | Backup bucket (`BACKUPS`)  |
 | ------------ | ------------------ | ----------------------- | ------------ | -------------------------- |
@@ -48,7 +49,22 @@ The two names differ, so deploying one can never overwrite the other (and each m
 modes turn Workers observability on (with Issues) and leave source maps out of the Worker upload.
 
 Production mode has `workers_dev` off and, unless you set `CUSTOM_DOMAIN`, no routes, so a production Worker is
-unreachable until a production runbook (its routes and Access application) exists. Use `demo` for now.
+reached only on a domain you give it, behind Access.
+
+## The Worker's secrets
+
+Set with `wrangler secret put <name>`, never in a config file or the repository. For the real app, `-c` names its config,
+`wrangler.prod.generated.jsonc` (write it with `config:generate` and `--mode production --out wrangler.prod.generated.jsonc`).
+
+| Secret                                                     | Without it                   | Steps                                                   |
+| ---------------------------------------------------------- | ---------------------------- | ------------------------------------------------------- |
+| `BACKUP_KEY`                                               | the nightly backup fails     | [runbook](./ops-runbook#key-custody)                    |
+| `SETTINGS_KEY`                                             | SimpleFIN can't be connected | [below](#add-the-simplefin-encryption-key-settings-key) |
+| `DISCORD_WEBHOOK_URL`                                      | no Discord messages          | [runbook](./ops-runbook#discord-alerts-optional)        |
+| `DISCORD_PUBLIC_KEY`, `DISCORD_APP_ID`, `DISCORD_GUILD_ID` | no slash commands            | [Discord bot](./discord-bot)                            |
+| `BUG_REPORT_TOKEN`, `BUG_REPORT_REPO`                      | Report a problem is off      | [Report a problem](./report-a-problem)                  |
+| `BILL_EMAIL_ALLOWLIST`                                     | forwarded bills are ignored  | [Forward a bill](./bill-email)                          |
+| `CANARY_TOKENS`                                            | no leak tripwire             | [Bob](./bob)                                            |
 
 ## Before you start
 
@@ -291,8 +307,7 @@ merged and before any migration, so nothing has changed. The log names the setti
   values in GitHub. With no live Worker yet there is nothing to compare, and the run carries on.
 - It can't tell that a value is right, only that the deploy won't change it. A dry run skips it.
 
-The token from step 1 (Workers Scripts, Edit) covers the read; no extra permission is needed (**unconfirmed** until the
-first run).
+The token from step 1 (Workers Scripts, Edit) covers the read; no extra permission is needed.
 
 ### Release and deploy
 
@@ -325,15 +340,13 @@ which has the same files the PR's own checks just ran on).
 If you merge the release PR by hand, no release is published (that is deliberate). Run the deploy as usual: it finds no open
 PR, tags the one you merged, and deploys that tag. If a run fails after the release was made, use the redeploy box above. Until a merged release PR is tagged, release-please opens no new one.
 
-**Unconfirmed** until the first run: that the release-please action tags a release PR the same run merged (it should: the
-label is already on the PR), and that the ruleset lets the `GITHUB_TOKEN` merge. If the merge is refused for that reason, the
-error in the "Merge the release PR" step says so.
+If the ruleset refuses the merge by `GITHUB_TOKEN`, the error in the "Merge the release PR" step says so.
 
 ### Register the Discord commands on every deploy
 
 The last step of every real run (`Register the Discord commands`) runs `npm run discord:register -w @home-budget/worker`, so
 Discord's list of slash commands always matches the code that was just deployed. You no longer run it by hand (the by-hand
-steps in [the Discord bot's setup](./discord-bot.md#6-add-the-commands-to-your-server) are for the first time, or a run that
+steps in [the Discord bot's setup](./discord-bot.md#_6-add-the-commands-to-your-server) are for the first time, or a run that
 failed). The script sends the whole list in one request that **replaces** the server's list (Discord's bulk overwrite, a `PUT`),
 so running it again changes nothing that is already right.
 
@@ -678,9 +691,9 @@ Access application) right away. Generating and deploying again without `CUSTOM_D
 
 Every hourly job, "today" and the day lock read the household's time zone from Settings. A database that has none (a data
 upload whose household file had no time zone) makes every hourly run fail with "The household time zone isn't set in
-Settings." There is no Settings editor for it yet, so it is one row. Run it from `apps/worker`, where
-`wrangler.generated.jsonc` lives (from anywhere else wrangler says it can't find the `DB` database). Check first, then add it (swap
-in your own IANA zone, for example `America/Chicago`):
+Settings." Once a zone is set, the [Settings editor](./settings-page) changes it; the first one is a row you add by hand.
+Run it from `apps/worker`, where `wrangler.generated.jsonc` lives (from anywhere else wrangler says it can't find the `DB`
+database). Check first, then add it (swap in your own IANA zone, for example `America/Chicago`):
 
 ```sh
 cd apps/worker
@@ -757,14 +770,13 @@ before you deploy it:
   generated file and deploy). Bob then answers only the suggested questions, and says so for anything else. Nothing else changes.
 - **The local config has no `AI` binding** (`wrangler dev` and the tests would ask for a Cloudflare login to start). Locally Bob
   answers the suggested questions only; the tests give him a scripted model and never call out.
-- **Check the first real call before you rely on it.** The reply's shape hasn't been seen from the live service yet. With your own
-  account id and an API token that can use Workers AI in your shell, run `npm run bob:smoke -w @home-budget/worker`: it makes one tiny
-  call to Cloudflare's REST API and prints the reply's key names and types (never the words), with a plain verdict on what Bob
-  reads. See [Bob](./bob.md#the-model). It deploys nothing.
+- **Re-check the model's reply** after changing the model: with your own account id and an API token that can use Workers
+  AI in your shell, run `npm run bob:smoke -w @home-budget/worker`. It makes one tiny call to Cloudflare's REST API and
+  prints the reply's key names and types (never the words), with a plain verdict on what Bob reads. See
+  [Bob](./bob.md#the-model). It deploys nothing.
 - **The public demo never has it:** its config is assets only (a test proves it).
-- **You deploy it yourself**, like everything else here: nothing in the repository or CI deploys, binds or bills anything.
 - **What it stores:** two count lines per typed question (a reserve, then the real cost: the day, who, which channel, neurons,
-  calls) in `bob_asks`; never the question or the answer. Run the migration with the deploy as usual (`0019_bob_asks`).
+  calls) in `bob_asks`; never the question or the answer.
 
 ## Send alerts to Discord (optional)
 
@@ -778,12 +790,12 @@ The hourly job pulls the bank four times a day (03, 09, 15 and 21 in the househo
 connected. Until you do these steps it does nothing: with no connection a pull says "SimpleFIN isn't connected yet" and
 writes nothing. In order, from `apps/worker` unless noted:
 
-1. **Deploy this version of the Worker** (the pull is code, so a redeploy is needed). The generated config already has the
-   hourly Cron Trigger; nothing in it changes.
+1. **Deploy the Worker**, if it isn't already. The generated config has the hourly Cron Trigger. The real app is deployed
+   by the [deploy workflow](#deploy-from-github); by hand, for the demo:
 
    ```sh
    cd apps/worker
-   npm run config:generate -w @home-budget/worker -- --mode demo   # or production; the same values as your last deploy
+   npm run config:generate -w @home-budget/worker -- --mode demo   # the same values as your last deploy
    npx wrangler deploy -c wrangler.generated.jsonc
    ```
 
@@ -797,21 +809,14 @@ writes nothing. In order, from `apps/worker` unless noted:
    records a run and a pull-log line per account and changes no entry. To see it sooner, use Cloudflare's dashboard
    (Worker, Settings, Triggers, Cron, "Trigger") or wait. Open the Reconcile page (phone or desktop): the last run should say Dry run,
    "Matched", "Missing", and the counts should look like the week you remember. ✅ the run says OK.
-6. **Go live, only once step 5's dry run looks right.** Settings are effective-dated rows, so the switch is a new row from today. Replace `<today>` with
-   today's date as `YYYY-MM-DD` in the household time zone. This **writes to the live database**:
-
-   ```sh
-   npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
-     --command "INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('reconcile_mode', '<today>', 'live', 'Reconcile mode', 'Went live')"
-   ```
-
-   Check it took: `SELECT key, effective_from, value FROM settings WHERE key = 'reconcile_mode'` shows the new row last. The next
-   pull is live: it adds what the bank has and the record lacks, posts what posted, moves unposted entries on behind the
-   bank, and saves the bank's balances (which the day lock and "Checking today" read).
+6. **Go live, only once step 5's dry run looks right.** In the [Settings editor](./settings-page), change the reconcile
+   mode to `live`; it asks you to confirm. The next pull is live: it adds what the bank has and the record lacks, posts
+   what posted, moves unposted entries on behind the bank, and saves the bank's balances (which the day lock and
+   "Checking today" read).
 
 7. **Check the first live pull by hand.** Compare the bank's balance with the app's "In the bank" line, and look at the
-   new entries on the Ledger. If anything looks wrong, set `reconcile_mode` back to `dry-run` (same command, a row with
-   a later date) and tell Claude; a live pull only adds, changes status, amount and day, and rolls unposted entries on, and
+   new entries on the Ledger. If anything looks wrong, set the reconcile mode back to `dry-run` in Settings; a live pull
+   only adds, changes status, amount and day, and rolls unposted entries on, and
    every change has a `system` line in the audit log under the run's id.
 
 **If a pull fails** the run is recorded (Reconcile page, red), the job's line in the audit log says `failed@pull@...` with a
@@ -839,6 +844,5 @@ that passes an allow-list.
   (who may sign in, MFA) lives in Cloudflare, and the commands above were
   checked against `wrangler --help`, not run against an account in this repository's tests. The backup bucket and key
   steps (3 and 5) are the same: the bucket and secret commands come from `wrangler --help`, that a secret can be set
-  before a Worker's first deploy is unconfirmed, that the hourly trigger fires on a real account has not been seen, and
-  the restore drill that proves a backup can be read back has not been run on a real account
+  before a Worker's first deploy is unconfirmed, and the restore drill that proves a backup can be read back has not been run on a real account
   ([runbook](./ops-runbook)).

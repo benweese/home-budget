@@ -30,8 +30,8 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - **`/api/*` headers** (`src/index.ts`, on every answer: errors, 404s, 405s, 413s and the 500 included): `Cache-Control: no-store`,
   `Strict-Transport-Security: max-age=63072000; includeSubDomains`, CSP `default-src 'none'; frame-ancestors 'none'`,
   `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, a closed `Permissions-Policy`. No CORS header is ever set.
-  `test/api/security-headers.test.ts` holds all of it, the 500 with no detail, and the logging audit (the only `console` call in
-  `src/` is `errors.ts`, which writes the error's kind; a test greps for any other). Don't `export` anything but the app and
+  `test/api/security-headers.test.ts` holds all of it, the 500 with no detail, and the logging audit (the only `console` calls in
+  `src/` are `errors.ts`, which writes the error's kind, and two in `jobs/bodies.ts`, the health check's and the backup's own sentences; a test greps for any other). Don't `export` anything but the app and
   `AppType` from `src/index.ts`: workerd treats every export of the main module as an entrypoint. Static files get
   `apps/web/public/_headers` (HSTS and DENY too).
 - **Deployed check:** `npm run security:check -- https://<site>` (`scripts/security-check.mjs`, logic and tests in

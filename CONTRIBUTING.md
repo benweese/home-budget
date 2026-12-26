@@ -20,7 +20,7 @@ type(optional-scope)!: short summary in the imperative
 | `refactor`, `test`, `build`, `ci`, `chore` | everything else             | hidden                 |
 
 - Scope is optional, lowercase, with dashes: `feat(worker): …`, `fix(ui-tokens): …`, `chore(deps): …`.
-- `!` after the type or scope marks a breaking change: `feat(api)!: …`. Before 1.0.0 it bumps the minor version.
+- `!` after the type or scope marks a breaking change: `feat(api)!: …`. It bumps the major version.
 - Commit messages inside a branch don't matter; only the PR title reaches `main`.
 
 ## Pull request body
