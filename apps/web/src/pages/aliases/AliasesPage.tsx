@@ -11,6 +11,7 @@ import type {
 	VaryingTableView,
 	TryLineResult,
 } from "@home-budget/core";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -146,19 +147,6 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	gone: "caution",
 	problem: "bad",
 };
-
-/** What the status box says about the last press. The box exists before its words, so they are announced. */
-function NoticeBanner({ notice }: { notice: Notice }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="ali-working">{notice.title}</p>;
-	return (
-		<Banner tone={tone} title={notice.title}>
-			{notice.lines.map((line) => (
-				<p key={line}>{line}</p>
-			))}
-		</Banner>
-	);
-}
 
 const EDITING_CHIP = "Editing now";
 
@@ -1236,7 +1224,9 @@ export function AliasesView({
 			{state === "ready" && view !== undefined && list !== undefined && (
 				<>
 					<div tabIndex={-1} role="status" class="ali-notice-box" data-ali-focus="status">
-						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+						{ui.notice !== undefined && (
+							<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="ali-working" />
+						)}
 					</div>
 					{covered && <div class="hb-panel ali-cover">{editorOf({ view, ui, covering: true })}</div>}
 					{/* While an editor covers the list the list and the fold are only hidden, so what was typed in Find and Try stays. */}

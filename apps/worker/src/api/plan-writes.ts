@@ -32,6 +32,7 @@ import { takenTags } from "./envelopes-data.ts";
 import { loadHousehold } from "./load.ts";
 import { loadAllPlans } from "./plans-data.ts";
 import { privacyFor } from "./privacy.ts";
+import { sha256 } from "./sha256.ts";
 
 /** The id a new plan (and its envelope) gets from the request that made it; its own prefix, so it never meets a seeded id. */
 export const planIdFor = (requestId: string): string => `plan-${requestId}`;
@@ -42,12 +43,6 @@ const USED = "That request id was already used for something else. Make a new re
 
 /** What the audit line says instead of a private plan's words. */
 const GENERIC_SAVED = "Saved.";
-
-async function sha256(text: string): Promise<string> {
-	const bytes = new TextEncoder().encode(text);
-	const digest = await crypto.subtle.digest("SHA-256", bytes);
-	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** The first answer a request id got, or undefined when it has none yet (a request id belongs to the person who made it, and to one request). */
 async function replayOf(

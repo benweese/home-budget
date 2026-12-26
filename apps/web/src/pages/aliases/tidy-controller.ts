@@ -415,5 +415,3 @@ export function createTidyController(
 		nextBatch,
 	};
 }
-
-export type TidyController = ReturnType<typeof createTidyController>;

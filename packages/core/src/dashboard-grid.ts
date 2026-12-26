@@ -130,20 +130,6 @@ export function clearOverlaps(
 export const settle = (items: readonly GridItem[], pinned: readonly MovableWidgetId[] = []): GridItem[] =>
 	compact(clearOverlaps(items, pinned));
 
-/** The cards with each one's place and size clamped, a repeat or an unknown card left out (the first of an id wins). */
-export function cleanItems(
-	items: readonly GridItem[],
-	columns: number = LEGACY_COLUMNS,
-	limits: LimitsOf = limitsAt(columns),
-): GridItem[] {
-	const seen = new Set<string>();
-	return items.flatMap((i) => {
-		if (seen.has(i.id)) return [];
-		seen.add(i.id);
-		return [clampItem(i, columns, limits)];
-	});
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Between column counts
 

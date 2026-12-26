@@ -1,5 +1,6 @@
 import type { ChristmasPageView } from "@home-budget/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
@@ -29,12 +30,6 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	refused: "caution",
 	problem: "bad",
 };
-
-function NoticeBanner({ notice }: { notice: Notice }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="christmas-working">{notice.title}</p>;
-	return <Banner tone={tone} title={notice.title} />;
-}
 
 export interface ChristmasViewProps {
 	readonly state: "loading" | "error" | "ready";
@@ -71,7 +66,9 @@ export function ChristmasView({ state, message, view, ui, focus, onRetry }: Chri
 			{state === "ready" && view !== undefined && (
 				<>
 					<div tabIndex={-1} role="status" class="christmas-notice-box" data-christmas-focus="status">
-						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+						{ui.notice !== undefined && (
+							<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="christmas-working" />
+						)}
 					</div>
 					{ui.stale && (
 						<div class="christmas-stale">

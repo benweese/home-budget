@@ -9,6 +9,7 @@ import {
 	type MovementTryResult,
 	type MovementsPage as MovementsPageView,
 } from "@home-budget/core";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -98,19 +99,6 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	gone: "caution",
 	problem: "bad",
 };
-
-/** What the status box says about the last press. The box exists before its words, so they are announced. */
-function NoticeBanner({ notice }: { notice: Notice }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="mov-working">{notice.title}</p>;
-	return (
-		<Banner tone={tone} title={notice.title}>
-			{notice.lines.map((line) => (
-				<p key={line}>{line}</p>
-			))}
-		</Banner>
-	);
-}
 
 /** The focus targets that are themselves the element to focus (the others are a wrapper around the control). */
 const OWN_FOCUS: ReadonlySet<string> = new Set(["status", "summary", "form-heading", "list-heading"]);
@@ -677,7 +665,9 @@ export function MovementsView({
 				<>
 					<p class="mov-intro">{W.intro}</p>
 					<div tabIndex={-1} role="status" class="mov-notice-box" data-mov-focus="status">
-						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+						{ui.notice !== undefined && (
+							<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="mov-working" />
+						)}
 					</div>
 					<TryCard ui={ui} />
 					<ListSplit panel={table ? editorOf({ view, ui }) : undefined}>

@@ -149,11 +149,6 @@ export function buttonMeanings(): readonly Term[] {
 	];
 }
 
-export interface Section {
-	readonly heading: string;
-	readonly body: readonly string[];
-}
-
 /** Who to ask: the sentence depends on who is looking and how they can reach the admin. */
 export function whoToAsk(f: Facts): readonly string[] {
 	const who = `${upperFirst(f.admin)} is the person to ask.`;

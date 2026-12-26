@@ -37,6 +37,7 @@ import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
+import { sha256 } from "./sha256.ts";
 
 const USED = "That request id was already used for something else. Make a new request.";
 const SAVED = "Saved.";
@@ -71,11 +72,6 @@ const refused = (errors: RetirementErrors, first: RetirementField): RetirementWr
 	errors: { ...errors },
 	first,
 });
-
-async function sha256(text: string): Promise<string> {
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** The first answer a request id got, or undefined when it has none yet. */
 async function replayOf(

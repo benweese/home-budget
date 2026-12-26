@@ -79,5 +79,3 @@ export function createRecapController(source: DataSource) {
 		retry: (): Promise<void> => load(asked.value),
 	};
 }
-
-export type RecapController = ReturnType<typeof createRecapController>;

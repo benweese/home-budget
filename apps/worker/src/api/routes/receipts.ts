@@ -42,7 +42,7 @@ import { bodyLimit } from "hono/body-limit";
 import { base64Of, readReceiptFile } from "../../receipts/reader.ts";
 import { giftAsSeen } from "../christmas-data.ts";
 import { replayChristmas } from "../christmas-writes.ts";
-import { sha256 } from "../debt-writes.ts";
+import { sha256 } from "../sha256.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError, errorBody } from "../errors.ts";
 import { loadHousehold } from "../load.ts";

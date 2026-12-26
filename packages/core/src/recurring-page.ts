@@ -10,6 +10,7 @@
  * row in place. Nothing is deleted: removing an item archives it.
  */
 
+import { compareText } from "./compare-text.ts";
 import {
 	addDays,
 	compareDates,
@@ -632,10 +633,6 @@ function entriesNote(n: number, already: boolean): string {
 }
 
 /** Plain code-unit order: the same on every device, never the browser's locale. */
-function compareText(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // The request, the plan and the check
 // ---------------------------------------------------------------------------------------------------------------
