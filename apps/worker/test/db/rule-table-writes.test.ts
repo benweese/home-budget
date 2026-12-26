@@ -10,7 +10,6 @@ import {
 	judge,
 	stripComments,
 	type Allowed,
-	type RuleTable,
 	type Source,
 } from "./rule-table-scan.ts";
 
@@ -21,7 +20,7 @@ import {
 //   (b) writes an `audit_log` row with actor_kind "system" or "reconcile" for one of them.
 // The scanner is `rule-table-scan.ts`; its own cases are the first block below, on made-up files.
 
-// What the scan reads: the Worker's source, the Worker's own scripts and the repo's scripts (the history import). Tests
+// What the scan reads: the Worker's source, the Worker's own scripts and the repo's scripts. Tests
 // are left out on purpose: they write rule tables as fixtures.
 const worker = import.meta.glob(["../../src/**/*.ts", "!**/*.test.ts"], {
 	query: "?raw",
@@ -425,6 +424,7 @@ describe("the Worker's source", () => {
 		expect(paths).toContain("apps/worker/src/jobs/scheduled.ts");
 		expect(paths).toContain("apps/worker/src/api/recurring-writes.ts");
 		expect(paths).toContain("apps/worker/scripts/write-seed-sql.mjs");
+		expect(paths).toContain("scripts/security-check.mjs");
 		expect(paths.some((p) => p.endsWith(".test.ts"))).toBe(false);
 	});
 

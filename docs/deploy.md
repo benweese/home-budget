@@ -788,7 +788,7 @@ writes nothing. In order, from `apps/worker` unless noted:
    A token works once: if Connect says it was used, make a new one.
 4. **Accounts.** Settings keeps an Accounts list (checking, savings, trust by last 4). The pull finds each account by its bank
    id, or, for a row whose id isn't there yet, by the name ("Checking") or the last 4 in the name, and remembers it.
-5. **First pull, a dry run.** `reconcile_mode` starts at `dry-run`. The next 03, 09, 15 or 21 o'clock pull
+5. **First pull, a dry run.** Set `reconcile_mode` to `dry-run` first if it has no row (the demo seed has one; with no row it is `off` and no pull runs). The next 03, 09, 15 or 21 o'clock pull
    records a run and a pull-log line per account and changes no entry. To see it sooner, use Cloudflare's dashboard
    (Worker, Settings, Triggers, Cron, "Trigger") or wait. Open the Reconcile page (phone or desktop): the last run should say Dry run,
    "Matched", "Missing", and the counts should look like the week you remember. ✅ the run says OK.

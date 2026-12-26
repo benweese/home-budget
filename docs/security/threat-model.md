@@ -199,7 +199,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
   token is needed for every read, so a dump needs a live login (see the sections above for what stops a forged one).
   The repository is public and holds only the fictional Addams household: gitleaks and GitHub push protection watch
   for secrets, and the repo's own rules ban real amounts, names and account numbers everywhere, including logs and
-  test data. The import tool's own files (the household's real history) stay on the owner's computer.
+  test data.
   A person's own phone number (Account page) is stored on their `people` row but never sent back: every answer carries
   only its last four digits, the audit line says only "changed phone", and a card is shown only as "Card ending" plus
   its last four. The phone is in the encrypted backup with the rest of `people`.

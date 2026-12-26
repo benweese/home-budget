@@ -17,7 +17,7 @@ A simple family cash-flow app: forecast what's safe to spend, weekly envelopes, 
   merchants, the rolling 90-day forecast, and the view models for Partner's page and the admin's dashboard.
 - **Partner's page** (`/spend`, "Can I spend this?"): runs on the fictional Addams household behind a small
   data-source interface. Nothing is saved; writes stay in memory.
-- **Not yet:** history import and real bank data. The dashboard page, the Worker's D1 schema and the read API
+- **Not yet:** real bank data. The dashboard page, the Worker's D1 schema and the read API
   come in separate pull requests.
 
 End-to-end and accessibility tests live in [home-budget-e2e](https://github.com/benweese/home-budget-e2e);
