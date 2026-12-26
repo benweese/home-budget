@@ -217,7 +217,8 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Open the Reconcile page and press its buttons                                                       | Yes   | No     |
 | See the trust account's balance                                                                     | Yes   | No     |
 | See the reconcile mode, last good pull and errors                                                   | Yes   | No     |
-| Planned costs, reminders, receipts and Christmas gifts and budgets (read and change)                | Yes   | Yes    |
+| Planned costs: read and add; change or remove (a Member only their own)                             | Yes   | Yes    |
+| Reminders, receipts and Christmas gifts and budgets (read and change)                               | Yes   | Yes    |
 | Read debts, retirement, college and taxes (a Member sees no tax form's numbers)                     | Yes   | Yes    |
 | Change debts, retirement, college or taxes; close a Christmas year or change the list of buyers     | Yes   | No     |
 

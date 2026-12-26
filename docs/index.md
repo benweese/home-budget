@@ -18,7 +18,7 @@ why it is built the way it is. Every example uses the made-up Addams household.
 - [Monthly recap](./recap): how last month went against the average of the six before it, by envelope, store and owner, on the page and in Discord, with what counts, privacy and limits.
 - [The dashboard](./dashboard): the admin's page, from the verdict at the top to Add a charge, and what a member sees of it.
 - [Warning flags](./flags): the things the app warns about (an unusual or doubled charge, a new subscription, a missing bill, an envelope running out), and the mark you set yourself.
-- [Insights widgets](./insights): "Where is the money going?" as five dashboard cards, made by plain rules with no AI.
+- [Insights widgets](./insights): "Where is the money going?" as six dashboard cards, made by plain rules with no AI.
 - [The Lynx Ledger](./ledger-page): the day-by-day view, the Danger zone, moving between days and Add a transaction.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
 - [The Aliases page](./aliases-page): the admin's list of bank words that name a merchant, what a new Match would catch, and Try a bank line.
