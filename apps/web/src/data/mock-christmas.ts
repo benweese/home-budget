@@ -21,6 +21,8 @@ import {
 	christmasRemoveCheck,
 	christmasSaveCheck,
 	dateInZone,
+	daysUntilChristmas,
+	parseIsoDate,
 	upcomingChristmasYear,
 	type ChristmasBudget,
 	type ChristmasBuyerInfo,
@@ -69,6 +71,8 @@ import {
 	christmasPlanFixtures,
 	christmasTaggedLineFixtures,
 	settings,
+	showcaseLastChristmas,
+	showcaseNextChristmas,
 	type ChristmasScenario,
 } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
@@ -106,6 +110,8 @@ export function createMockChristmas(options: {
 	readonly role: Role;
 	readonly start: ChristmasScenario | undefined;
 	readonly clock: Date;
+	/** The public demo: months before Christmas it shows early ideas for the next one, with the last one wrapped up. */
+	readonly showcase?: boolean;
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
 	/** The words notes already give a meaning, for a buyer's tag. */
@@ -130,8 +136,26 @@ export function createMockChristmas(options: {
 			},
 		],
 	]);
+	// A list of seven gifts "bought" eleven months early would look wrong, so the filled demo splits it in two.
+	const offSeason = options.showcase === true && scenario === "list" && daysUntilChristmas(today) > 90;
+	if (offSeason) {
+		const last = first - 1;
+		seasons.set(last, {
+			gifts: showcaseLastChristmas(last),
+			budgets: christmasBudgetFixtures(scenario),
+			people: christmasPeopleFixtures(last, scenario),
+			plans: christmasPlanFixtures(last, scenario),
+			closedOn: parseIsoDate(`${String(last)}-12-26`),
+		});
+		seasons.set(first, {
+			gifts: showcaseNextChristmas(first, today),
+			budgets: christmasBudgetFixtures(scenario),
+			people: [],
+			plans: [],
+		});
+	}
 	// The card list stands from year to year.
-	let cards: readonly ChristmasCard[] = christmasCardFixtures(first, scenario);
+	let cards: readonly ChristmasCard[] = christmasCardFixtures(offSeason ? first - 1 : first, scenario);
 	let made = 0;
 	/** The buyer list, removed buyers included. */
 	let buyers: readonly ChristmasBuyerInfo[] = christmasBuyerFixtures(scenario);

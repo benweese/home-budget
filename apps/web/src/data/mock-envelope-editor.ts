@@ -73,6 +73,12 @@ import {
 import { DataSourceError, type Role } from "./data-source.ts";
 import { createMockWeeklyAmount } from "./mock-weekly-amount.ts";
 
+/** What has moved an envelope's numbers since the page loaded. */
+export interface EnvelopeDrift {
+	readonly spentCents: number;
+	readonly leftCents: number;
+}
+
 export interface MockEnvelopeEditor {
 	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
 	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
@@ -116,6 +122,10 @@ export function createMockEnvelopeEditor(options: {
 	readonly clock: Date;
 	/** Whole days the public demo follows today by (0 for a scenario). */
 	readonly days: number;
+	/** The public demo's own envelope numbers, instead of the scenario's. */
+	readonly facts?: readonly EnvelopeFacts[];
+	/** The public demo: what the other pages have changed, added to the numbers on each read. */
+	readonly drift?: () => ReadonlyMap<string, EnvelopeDrift>;
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
 }): MockEnvelopeEditor {
@@ -126,12 +136,14 @@ export function createMockEnvelopeEditor(options: {
 	const adminGuard = (): Promise<never> | undefined =>
 		role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
 	const today = dateInZone(options.clock, settings.timeZone);
-	let facts: readonly EnvelopeFacts[] = envelopeFacts(options.start ?? "list").map((f) => ({
-		...f,
-		...(f.start === undefined ? {} : { start: shiftDay(f.start, options.days) }),
-		...(f.end === undefined ? {} : { end: shiftDay(f.end, options.days) }),
-		...(f.closedOn === undefined ? {} : { closedOn: shiftDay(f.closedOn, options.days) }),
-	}));
+	let facts: readonly EnvelopeFacts[] = (options.facts ?? envelopeFacts(options.start ?? "list")).map(
+		(f) => ({
+			...f,
+			...(f.start === undefined ? {} : { start: shiftDay(f.start, options.days) }),
+			...(f.end === undefined ? {} : { end: shiftDay(f.end, options.days) }),
+			...(f.closedOn === undefined ? {} : { closedOn: shiftDay(f.closedOn, options.days) }),
+		}),
+	);
 	const audit: string[] = [];
 	const seenSaves = new Map<string, { readonly request: string; readonly result: EnvelopeSaveResult }>();
 	const seenChanges = new Map<string, { readonly request: string; readonly result: EnvelopeChangeResult }>();
@@ -142,7 +154,20 @@ export function createMockEnvelopeEditor(options: {
 	/** A fund's corrections (MR-138), in the order made: the signed difference each took off Left, and whether Undo has stopped it. */
 	const corrections: { id: string; fundId: string; cents: number; undone: boolean }[] = [];
 
-	const snapshot = (): EnvelopesSnapshot => envelopesSnapshotFromFacts(personId, facts, today);
+	const drifted = (): readonly EnvelopeFacts[] => {
+		const drift = options.drift?.();
+		if (drift === undefined) return facts;
+		return facts.map((f) => {
+			const moved = drift.get(f.id);
+			if (moved === undefined) return f;
+			return {
+				...f,
+				spentCents: f.spentCents + moved.spentCents,
+				leftCents: f.leftCents === null ? null : f.leftCents + moved.leftCents,
+			};
+		});
+	};
+	const snapshot = (): EnvelopesSnapshot => envelopesSnapshotFromFacts(personId, drifted(), today);
 	const allTaken = (): TakenTag[] => [
 		...facts.map((f) => ({
 			tag: f.tag,

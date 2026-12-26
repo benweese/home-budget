@@ -65,6 +65,11 @@ export interface MockOptions {
 	 * scenario or `now` switch turns it off.
 	 */
 	readonly followToday?: Date;
+	/**
+	 * True: the public demo's filled household (`showcase.ts` in the mocks), one ledger behind every page and no page left
+	 * empty. Never read from the address; the build passes it, and a scenario turns it off.
+	 */
+	readonly showcase?: boolean;
 	/** True: nobody has an avatar picked, so every badge shows initials (`?avatars=none`). */
 	readonly noAvatars?: boolean;
 	/** Where Settings' SimpleFIN connection starts (`?simplefin=connected|nokey|badkey|unreadable`); none = not connected, key ready. */
