@@ -18,6 +18,7 @@ test("before the second file arrives the page shows its heading and says it is l
 test("once it is here a page draws at once, with no loading line", async () => {
 	await loadOtherPages();
 	const root = mount(<Page source={createMockDataSource()} />);
-	expect(root.querySelector("h1")?.textContent).toBe("Debts");
+	// The placeholder has the same heading, so its absence is what shows the page was drawn at once.
+	expect(root.querySelector(".route-note")).toBeNull();
 	await expect.element(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
 });
