@@ -198,11 +198,6 @@ the placeholders they are: type your own values on your own computer.
 
 14. Check the deployed site from the outside, as a stranger. See the next section.
 
-15. Real data (production only, never the demo): the checked local import goes up as one SQL file that you load with your
-    own commands. Migrate the database first (step 7 with the production config), then follow
-    [Loading it into the real app](./import#loading-it-into-the-real-app). Use a production config for it (`--mode
-production`): the steps above are the demo's, and the demo's database must never get real data.
-
 Deploying again later: step 4 (only if a setting changed), the build in step 6, then step 9, then the check below. The bucket
 (step 3) and the key (step 5) are one-time.
 
@@ -793,7 +788,7 @@ writes nothing. In order, from `apps/worker` unless noted:
    A token works once: if Connect says it was used, make a new one.
 4. **Accounts.** Settings keeps an Accounts list (checking, savings, trust by last 4). The pull finds each account by its bank
    id, or, for a row whose id isn't there yet, by the name ("Checking") or the last 4 in the name, and remembers it.
-5. **First pull, a dry run.** The import leaves `reconcile_mode` at `dry-run`. The next 03, 09, 15 or 21 o'clock pull
+5. **First pull, a dry run.** `reconcile_mode` starts at `dry-run`. The next 03, 09, 15 or 21 o'clock pull
    records a run and a pull-log line per account and changes no entry. To see it sooner, use Cloudflare's dashboard
    (Worker, Settings, Triggers, Cron, "Trigger") or wait. Open the Reconcile page (phone or desktop): the last run should say Dry run,
    "Matched", "Missing", and the counts should look like the week you remember. ✅ the run says OK.

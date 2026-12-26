@@ -60,7 +60,6 @@ const realSources: Source[] = [
  * The writers that exist today, one exact file and one table each. Adding to this list is a decision for the owner,
  * not a way to make the test pass: say why, and what the automatic code does instead of proposing.
  */
-const IMPORT_TABLES: readonly RuleTable[] = ["recurring", "aliases", "cards"];
 const ALLOWED: readonly Allowed[] = [
 	{
 		path: "apps/worker/src/jobs/mortgage-changeover.ts",
@@ -74,12 +73,6 @@ const ALLOWED: readonly Allowed[] = [
 		via: "api from api/app.ts",
 		reason:
 			"The Worker's entry point mounts the API router (`api`). The writers it reaches run only inside the API's routes, behind its sign-in; the entry point itself writes nothing.",
-	})),
-	...IMPORT_TABLES.map((table): Allowed => ({
-		path: "scripts/import/src/db.ts",
-		table,
-		reason:
-			"The one-time history import (docs/import.md): a person runs it by hand on their own computer against a local database; it writes the rows the import makes, with system audit lines. Allowed on purpose (the owner's decision); never part of the Worker.",
 	})),
 ];
 
@@ -432,7 +425,6 @@ describe("the Worker's source", () => {
 		expect(paths).toContain("apps/worker/src/jobs/scheduled.ts");
 		expect(paths).toContain("apps/worker/src/api/recurring-writes.ts");
 		expect(paths).toContain("apps/worker/scripts/write-seed-sql.mjs");
-		expect(paths).toContain("scripts/import/src/db.ts");
 		expect(paths.some((p) => p.endsWith(".test.ts"))).toBe(false);
 	});
 

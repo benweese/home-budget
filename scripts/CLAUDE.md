@@ -20,7 +20,7 @@ Shared checks that run against a served site (not part of the unit tests). Read 
   nightly `app a11y, nightly full run` (`app-a11y-nightly.yml`) runs everything unsharded plus the whole gallery page on main.
 - A new page or state: add it to `pages`/`interactions` in `app-a11y.mjs`; the split follows.
 - `security-check*`, `public-demo-check*`: the deployed-site checks (unit tests beside them); `smoke-local.mjs`: the
-  local-API smoke run; `import/`: the one-time history import (`docs/import.md`).
+  local-API smoke run.
 - `revert-rate.mjs` (`npm run revert-rate`, logic and definitions in `revert-rate-lib.ts`): the share of `feat` commits on
   main in the last 30 and 90 days that a revert or a `fix` on the same files followed within 14 days. Needs git history
   (it says so on a shallow clone; CI's `static checks` job checks out the full history and prints the table in the job summary,
