@@ -48,8 +48,17 @@ import "./pages/bob/bob-dock.css";
 import "./pages/rule-offer/rule-offer.css";
 import { render } from "preact";
 import { App } from "./App.tsx";
+import { loadOtherPages } from "./lazy-page.tsx";
 import { removeLegacySidebarMemory } from "./legacy-storage.ts";
 
 removeLegacySidebarMemory();
 const root = document.getElementById("app");
 if (root) render(<App />, root);
+
+// The other pages, once the first one is up (`lazy-page.tsx`). A failure here says nothing: the page that needs them
+// asks again and shows the error itself.
+window.addEventListener("load", () => {
+	setTimeout(() => {
+		loadOtherPages().catch(() => undefined);
+	}, 0);
+});
