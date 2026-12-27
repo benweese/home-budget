@@ -165,8 +165,6 @@ export function judge({ checkRuns, running }: CommitChecks): Verdict {
 			.filter((run) => run.name === name)
 			.reduce<CheckRun | undefined>((a, b) => (a === undefined || b.id > a.id ? b : a), undefined);
 		if (newest?.status === "completed" && newest.conclusion === "success") continue;
-		// A skipped job passes a required check, and `docs` is the one that is skipped when nothing it reads changed.
-		if (name === "docs" && newest?.conclusion === "skipped") continue;
 		// While its workflow runs, a result can still appear or be replaced (a re-run keeps the old one until then).
 		if (running.has(workflow) || (newest !== undefined && newest.status !== "completed")) waiting.push(name);
 		else if (newest === undefined) missing.push(name);
@@ -176,6 +174,30 @@ export function judge({ checkRuns, running }: CommitChecks): Verdict {
 	if (waiting.length > 0) return { state: "waiting", on: waiting };
 	if (missing.length > 0) return { state: "failed", failed, missing };
 	return { state: "passed" };
+}
+
+interface ApiCheckRun extends CheckRun {
+	readonly app: { readonly slug: string };
+}
+interface ApiRun {
+	readonly path: string;
+	readonly status: string;
+}
+export interface ChecksApi {
+	readonly checkRuns: (name: string) => Promise<readonly ApiCheckRun[]>;
+	readonly workflowRuns: () => Promise<readonly ApiRun[]>;
+}
+
+/** What GitHub says about one commit. Only GitHub Actions' own checks count: any app can post a check named `ci`. */
+export async function readChecks(api: ChecksApi): Promise<CommitChecks> {
+	const lists = await Promise.all(REQUIRED_CHECKS.map(({ name }) => api.checkRuns(name)));
+	const runs = await api.workflowRuns();
+	return {
+		checkRuns: lists.flat().filter((run) => run.app.slug === "github-actions"),
+		running: new Set(
+			runs.filter((run) => run.status !== "completed").map((run) => run.path.split("/").at(-1) ?? ""),
+		),
+	};
 }
 
 export interface WaitDeps {

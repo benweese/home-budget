@@ -17,7 +17,8 @@ whole CI again. A deploy could not start until that had finished, so most of the
 - **main's own checks are the gate.** Every push to main runs everything a pull request can, Safari's engine and the
   accessibility shards included, and the deploy waits for `ci`, `app`, `docs`, `e2e` and `gitleaks` to pass on the
   commit it ships. This also covers merges whose pull request was behind main.
-- **The release comes last.** The tag and GitHub Release are made only after the deploy worked, on the deployed commit.
+- **The release comes last.** A job of its own tags the deployed commit and publishes the GitHub Release, only after the
+  deploy worked. It installs nothing, so the job that does never holds a write token.
 - **The version is stamped on the runner** into `package.json`. The number in the repository is a placeholder, and
   `CHANGELOG.md` stops growing: release notes live on the GitHub Releases page.
 

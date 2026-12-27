@@ -1,5 +1,6 @@
 # Deploys to Cloudflare from GitHub, so a release can go out from a phone. It runs the same commands as docs/deploy.md:
-# the real app (build for the API, apply the database migrations, deploy the Worker), then the demo's files.
+# the real app (build for the API, apply the database migrations, deploy the Worker), then the demo's files and the
+# landing page.
 #
 # Trigger: a manual run only ("Run workflow" in the GitHub mobile app), from main. Never a pull request, never
 # pull_request_target, never a release or a tag, so nothing a fork or a branch contains can reach the credentials.
@@ -11,8 +12,9 @@
 # A release only ever happens as part of a deploy, in one press:
 #   1. "check" (no credentials, no approval) works out the next version from the squash titles on main since the last
 #      release, shows it with its notes in the run's summary, and waits for main's required checks to pass on this commit.
-#   2. "deploy" then asks for approval (the "production" environment's reviewer rule), ships that commit with the version
-#      stamped into package.json on the runner, and only when every step worked tags it and publishes the GitHub Release.
+#   2. "deploy" then asks for approval (the "production" environment's reviewer rule) and ships that commit with the
+#      version stamped into package.json on the runner.
+#   3. "publish the release" tags that commit and publishes the GitHub Release, only when the whole deploy worked.
 # So there is no release PR and nothing pushes to main. A run that fails leaves no release: fix the cause and run it again.
 # "Redeploy an existing release" (a tag such as v1.2.3) deploys that tag as it is and releases nothing, for a rollback.
 # The release is made with the built-in GITHUB_TOKEN on purpose: events it makes start no other workflow.
@@ -33,6 +35,7 @@
 #   CUSTOM_DOMAIN          optional: the real app's hostname, only if the config should carry it (needs a zone permission)
 #   DEMO_CUSTOM_DOMAIN     optional: the same for the demo
 #   PRODUCTION_URL         optional: https://<the real app's host>, for the smoke check at the end
+#   DEMO_URL               https://<the demo's host>: the address the landing page links to (needed while its box is ticked)
 #   DISCORD_BOT_TOKEN      the Discord bot's token: used by the last step, to register the slash commands (and the early presence check;
 #                          the Worker never has it)
 #   DISCORD_APP_ID         the Discord Application ID
@@ -49,6 +52,10 @@ on:
         default: ""
       deploy_demo:
         description: "Also deploy the demo's files (the files-only public-demo build, as docs/deploy.md describes)"
+        type: boolean
+        default: true
+      deploy_landing:
+        description: "Also deploy the landing page (needs the DEMO_URL secret)"
         type: boolean
         default: true
       login_change:
@@ -146,17 +153,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: production
-    # The write permission is for the last step only (tag the version and publish the release). The token is job-wide:
-    # the two pinned official actions (checkout, setup-node) take it by default but never keep it (persist-credentials
-    # is off); install, build and deploy steps never see it.
+    # No write permission: this job installs and builds, and the release is published by a job that does neither.
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
     env:
       DRY_RUN: ${{ inputs.dry_run == true }}
       # A new version is made unless this run redeploys an old tag or is a dry run (a dry run builds main and changes nothing).
       RELEASE: ${{ inputs.redeploy_tag == '' && inputs.dry_run != true }}
       # The demo's files go out with every deploy unless the box is unticked.
       DEPLOY_DEMO: ${{ inputs.deploy_demo == true }}
+      # So does the landing page.
+      DEPLOY_LANDING: ${{ inputs.deploy_landing == true }}
     steps:
       # Wrangler prints the Worker's variables, cut to 37 characters, and the config drops a trailing slash from the team
       # domain: neither is the exact secret, so GitHub wouldn't hide them. This log is public.
@@ -187,6 +196,19 @@ jobs:
             fi
           done
           exit "$missing"
+      # The landing page links to the demo, and a public repository can't carry that address: it is a secret. Checked here,
+      # before anything is released or changed, so a forgotten setting can't leave the landing page behind.
+      # Also on a dry run, which is how to try the setting. The pattern is the landing build's own (apps/landing/vite.config.ts).
+      - name: Check the landing page has the demo's address
+        if: env.DEPLOY_LANDING == 'true'
+        env:
+          DEMO_URL: ${{ secrets.DEMO_URL }}
+        run: |
+          pattern='^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}/?$'
+          if [[ ! "$DEMO_URL" =~ $pattern ]]; then
+            echo "::error::The environment secret DEMO_URL isn't set, or isn't an address like https://host (no path). Add it under Settings, Environments, production, Environment secrets (docs/deploy.md, \"Deploy from GitHub\"), or untick \"Also deploy the landing page\". Nothing was released or deployed."
+            exit 1
+          fi
       # ---- The login guard -----------------------------------------------------------------------------------
       # Runs before any migration. main's copy of the script (a redeploy's later checkout replaces it with the tag),
       # built-in modules only, so nothing is installed while the token is in reach.
@@ -220,12 +242,17 @@ jobs:
           SHA: ${{ github.sha }}
           ALLOW_NOTHING: ${{ inputs.dry_run == true && '--allow-nothing' || '' }}
         run: node scripts/release.mjs plan --notes "$RUNNER_TEMP/notes.md" "$ALLOW_NOTHING"
-      # GitHub won't let this token tag a commit whose workflow files differ from main's, so a change to them while this
-      # run waited would end it red after the deploy. Stop before anything changes instead.
-      - name: Check main's workflows haven't changed
+      # Two things to stop before anything changes. A "Re-run" of an old run could put older code over a newer deploy
+      # that failed before its release. And GitHub won't let the release job tag a commit whose workflow files differ from
+      # main's, so a change to them while this run waited would end it red after the deploy.
+      - name: Check this run isn't out of date
         if: env.RELEASE == 'true'
         run: |
           git fetch --quiet origin main
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::main has moved since this run started, so re-running it could deploy old code. Nothing was released or deployed: start a new deploy run."
+            exit 1
+          fi
           if ! git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- .github/workflows; then
             echo "::error::main's workflow files changed after this run started. Nothing was released or deployed: start a new deploy run."
             exit 1
@@ -276,7 +303,7 @@ jobs:
             echo "No release, no tag, no migrations applied, no deploy. A real run would:"
             echo "- apply any of these migrations that the remote database hasn't seen:"
             for f in apps/worker/migrations/*.sql; do echo "  - ${f##*/}"; done
-            echo "- deploy the Worker, then the demo's files (if ticked)"
+            echo "- deploy the Worker, then the demo's files and the landing page (those that are ticked)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check the token and list the migrations still to apply
         if: env.DRY_RUN != 'true'
@@ -334,6 +361,8 @@ jobs:
       - name: Deploy the demo
         if: env.DEPLOY_DEMO == 'true'
         working-directory: apps/worker
+        # Named so that pipefail is on: a failed deploy still fails the step through the filter.
+        shell: bash
         env:
           # A dry run gets no credentials at all, so it can't call Cloudflare even by accident.
           CLOUDFLARE_API_TOKEN: ${{ inputs.dry_run != true && secrets.CLOUDFLARE_API_TOKEN || '' }}
@@ -343,7 +372,32 @@ jobs:
             npx --no-install wrangler deploy --dry-run -c wrangler.demo.generated.jsonc
           else
             npx --no-install wrangler deploy -c wrangler.demo.generated.jsonc
-          fi
+          fi 2>&1 | sed -E 's#[A-Za-z0-9.-]+\.workers\.dev#(workers.dev address hidden)#g'
+
+      # ---- The landing page ----------------------------------------------------------------------------------
+      # After the demo, which it links to. Files only, on its own Worker (apps/landing/wrangler.jsonc); its domains are
+      # set in the Cloudflare dashboard, not in that file.
+      - name: Build the landing page
+        if: env.DEPLOY_LANDING == 'true'
+        env:
+          VITE_DEMO_URL: ${{ secrets.DEMO_URL }}
+        run: npm run landing:build:deploy
+      - name: Deploy the landing page
+        if: env.DEPLOY_LANDING == 'true'
+        working-directory: apps/worker
+        # Named so that pipefail is on: a failed deploy still fails the step through the filter.
+        shell: bash
+        env:
+          # A dry run gets no credentials at all, so it can't call Cloudflare even by accident.
+          CLOUDFLARE_API_TOKEN: ${{ inputs.dry_run != true && secrets.CLOUDFLARE_API_TOKEN || '' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.dry_run != true && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
+        # Wrangler prints the Worker's workers.dev address, which holds the account's subdomain, and this log is public.
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            npx --no-install wrangler deploy --dry-run -c ../landing/wrangler.jsonc
+          else
+            npx --no-install wrangler deploy -c ../landing/wrangler.jsonc
+          fi 2>&1 | sed -E 's#[A-Za-z0-9.-]+\.workers\.dev#(workers.dev address hidden)#g'
 
       # ---- The Discord commands ------------------------------------------------------------------------------
       # Tells Discord the slash commands of the code that was just deployed (a redeploy registers its tag's commands). The
@@ -358,14 +412,39 @@ jobs:
           DISCORD_GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
         run: npm run --if-present discord:register -w @home-budget/worker
 
-      # ---- The release ---------------------------------------------------------------------------------------
-      # Last, and only when everything above worked (a step's default condition is success()), so a release always means
-      # "this went live" and a failed run is safe to start again. The tag goes on the commit that was deployed.
+  # Last, and only when the whole deploy worked (a job's default condition needs success), so a release always means
+  # "this went live" and a failed run is safe to start again. The tag goes on the commit that was deployed. Nothing is
+  # installed here: the only code that sees the write token is this repository's and the two pinned official actions.
+  release:
+    name: publish the release
+    needs: deploy
+    if: inputs.redeploy_tag == '' && inputs.dry_run != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Write the release notes
+        id: plan
+        env:
+          SHA: ${{ github.sha }}
+        run: node scripts/release.mjs plan --notes "$RUNNER_TEMP/notes.md"
       - name: Publish the release
-        if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ steps.plan.outputs.version }}
+          DEPLOYED: ${{ needs.deploy.outputs.version }}
         run: |
+          if [ "$VERSION" != "$DEPLOYED" ]; then
+            echo "::error::The deploy stamped $DEPLOYED, but the version is now $VERSION (a tag appeared meanwhile). Nothing was released: check the releases, then start a new deploy run."
+            exit 1
+          fi
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

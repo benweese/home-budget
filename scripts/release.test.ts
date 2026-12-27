@@ -12,6 +12,7 @@ import {
 	parseLog,
 	parseTag,
 	planRelease,
+	readChecks,
 	waitForChecks,
 	type CheckRun,
 	type Commit,
@@ -148,7 +149,7 @@ describe("did main pass", () => {
 		expect(judge(checks(allGreen))).toEqual({ state: "passed" });
 	});
 
-	test("one red, cancelled or skipped check fails it (docs alone may be skipped)", () => {
+	test("one red, cancelled or skipped check fails it", () => {
 		for (const bad of ["failure", "cancelled", "skipped", "timed_out"]) {
 			expect(judge(checks([...without("e2e"), run("e2e", bad)])), bad).toEqual({
 				state: "failed",
@@ -156,8 +157,7 @@ describe("did main pass", () => {
 				missing: [],
 			});
 		}
-		expect(judge(checks([...without("docs"), run("docs", "skipped")]))).toEqual({ state: "passed" });
-		expect(judge(checks([...without("docs"), run("docs", "failure")])).state).toBe("failed");
+		expect(judge(checks([...without("docs"), run("docs", "skipped")])).state).toBe("failed");
 	});
 
 	test("the newest run of a name counts, in either direction", () => {
@@ -184,6 +184,25 @@ describe("did main pass", () => {
 	test("a failure is reported at once, even with other checks still running", () => {
 		const list = [...without("ci").filter((r) => r.name !== "e2e"), run("ci", "failure")];
 		expect(judge(checks(list, "e2e.yml"))).toMatchObject({ state: "failed", failed: ["ci"] });
+	});
+});
+
+describe("reading GitHub", () => {
+	test("counts GitHub Actions' checks only, and names the unfinished workflows by file", async () => {
+		const result = await readChecks({
+			checkRuns: (name) =>
+				Promise.resolve([
+					{ ...run(name, "success", 1), app: { slug: "github-actions" } },
+					{ ...run(name, "failure", 2), app: { slug: "someone-else" } },
+				]),
+			workflowRuns: () =>
+				Promise.resolve([
+					{ path: ".github/workflows/e2e.yml", status: "queued" },
+					{ path: ".github/workflows/ci.yml", status: "completed" },
+				]),
+		});
+		expect([...result.running]).toEqual(["e2e.yml"]);
+		expect(judge(result)).toEqual({ state: "passed" });
 	});
 });
 
@@ -338,12 +357,16 @@ describe("the deploy workflow", () => {
 		join(import.meta.dirname, "..", ".github", "workflows", "deploy.yml"),
 		"utf8",
 	);
-	const jobAt = workflow.indexOf("\n  deploy:\n");
-	const check = workflow.slice(workflow.indexOf("\n  check:\n"), jobAt);
-	const deploy = workflow.slice(jobAt);
-	const steps = deploy.split(/^(?= {6}- )/m).filter((part) => /^ {6}- /.test(part));
+	const job = (name: string, next?: string): string =>
+		workflow.slice(
+			workflow.indexOf(`\n  ${name}:\n`),
+			next === undefined ? undefined : workflow.indexOf(`\n  ${next}:\n`),
+		);
+	const check = job("check", "deploy");
+	const deploy = job("deploy", "release");
+	const release = job("release");
 	const named = (name: string): string =>
-		steps.find((part) => part.startsWith(`      - name: ${name}\n`)) ?? "";
+		workflow.split(/^(?= {6}- )/m).find((part) => part.startsWith(`      - name: ${name}\n`)) ?? "";
 
 	test("checks main before anyone is asked to approve, with no secret and no write permission", () => {
 		expect(check).toContain("node scripts/release.mjs plan");
@@ -357,19 +380,46 @@ describe("the deploy workflow", () => {
 		expect(check).toContain("if: inputs.redeploy_tag == '' && inputs.dry_run != true\n");
 	});
 
-	test("publishes last, on the deployed commit, and only when every step worked", () => {
-		const publish = named("Publish the release");
-		expect(steps.at(-1)).toBe(publish);
-		// No status function in the condition, so an earlier failure skips it.
-		expect(publish).toMatch(/^ {8}if: env\.RELEASE == 'true'$/m);
-		expect(publish).toContain('--target "$GITHUB_SHA"');
-		expect(publish).toContain('--notes-file "$RUNNER_TEMP/notes.md"');
+	test("the job that installs and builds gets no write token, the one that writes installs nothing", () => {
+		expect(deploy).not.toMatch(/: write/);
+		expect(release).toContain("contents: write");
+		expect(release).not.toMatch(/npm |npx |secrets\./);
+	});
+
+	test("releases only after a whole deploy worked, on the deployed commit, never on a redeploy or dry run", () => {
+		expect(release).toMatch(/^ {4}needs: deploy$/m);
+		// No status function in the condition, so a failed deploy job skips this one.
+		expect(release).toMatch(/^ {4}if: inputs\.redeploy_tag == '' && inputs\.dry_run != true$/m);
+		expect(named("Publish the release")).toContain('--target "$GITHUB_SHA"');
+		expect(named("Publish the release")).toContain('--notes-file "$RUNNER_TEMP/notes.md"');
+	});
+
+	test("a re-run can't deploy an older commit once main has moved", () => {
+		const guard = named("Check this run isn't out of date");
+		const script = guard.split("        run: |\n")[1]?.split(/^ {0,9}\S/m)[0] ?? "";
+		const dir = mkdtempSync(join(tmpdir(), "deploy-guard-"));
+		// A stand-in git: main is at MAIN, and the workflow files are the same.
+		writeFileSync(join(dir, "git"), '#!/bin/sh\n[ "$1" = rev-parse ] && echo "$MAIN"\nexit 0\n', {
+			mode: 0o755,
+		});
+		const status = (attempt: string, main: string): number | null =>
+			spawnSync("bash", ["-e", "-c", script], {
+				env: {
+					PATH: `${dir}:${process.env["PATH"] ?? ""}`,
+					MAIN: main,
+					GITHUB_SHA: "aaa",
+					GITHUB_RUN_ATTEMPT: attempt,
+				},
+			}).status;
+		expect([status("1", "aaa"), status("2", "aaa"), status("1", "bbb"), status("2", "bbb")]).toEqual([
+			0, 0, 0, 1,
+		]);
+		rmSync(dir, { recursive: true, force: true });
 	});
 
 	test("stamps the version before anything is built", () => {
-		const at = (name: string): number => steps.indexOf(named(name));
-		expect(at("Stamp the version")).toBeGreaterThan(-1);
-		expect(at("Stamp the version")).toBeLessThan(at("Build the app for the API"));
+		expect(deploy.indexOf("Stamp the version")).toBeGreaterThan(-1);
+		expect(deploy.indexOf("Stamp the version")).toBeLessThan(deploy.indexOf("Build the app for the API"));
 		expect(named("Stamp the version")).toContain('npm pkg set version="${VERSION:-${TAG#v}}"');
 	});
 });

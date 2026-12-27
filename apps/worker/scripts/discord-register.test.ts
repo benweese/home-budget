@@ -152,7 +152,11 @@ describe("the deploy workflow", () => {
 	// The workflow is plain text here: this guards the wiring that keeps Discord's command list in step with a deploy.
 	const workflow = readFileSync(new URL("../../../.github/workflows/deploy.yml", import.meta.url), "utf8");
 	// Each job step, from its "- " line to the next one (comment lines above a step land in the step before it, which is harmless here).
-	const steps = workflow.split(/^(?= {6}- )/m).filter((part) => /^ {6}- /.test(part));
+	// A job's last step is cut where the next job (or its comment) starts.
+	const steps = workflow
+		.split(/^(?= {6}- )/m)
+		.filter((part) => /^ {6}- /.test(part))
+		.map((part) => part.split(/^(?= {2}\S)/m)[0] ?? part);
 	const named = (name: string): string => {
 		const step = steps.find((part) => part.startsWith(`      - name: ${name}\n`));
 		if (step === undefined) throw new Error(`deploy.yml has no step "${name}"`);
@@ -163,9 +167,11 @@ describe("the deploy workflow", () => {
 
 	test("registers the commands once the Worker is deployed, for new releases and redeploys alike", () => {
 		const register = named("Register the Discord commands");
-		// Only publishing the release comes after it: a run that fails here leaves no release, so it is simply run again.
-		expect(indexOfStep("Register the Discord commands")).toBe(steps.length - 2);
-		expect(indexOfStep("Publish the release")).toBe(steps.length - 1);
+		// Only the release job comes after it: a run that fails here leaves no release, so it is simply run again.
+		expect(indexOfStep("Register the Discord commands")).toBeLessThan(indexOfStep("Publish the release"));
+		expect(workflow.indexOf("- name: Register the Discord commands")).toBeLessThan(
+			workflow.indexOf("\n  release:\n"),
+		);
 		expect(indexOfStep("Register the Discord commands")).toBeGreaterThan(indexOfStep("Deploy the Worker"));
 		expect(indexOfStep("Register the Discord commands")).toBeGreaterThan(indexOfStep("Deploy the demo"));
 		expect(register).toContain("run: npm run --if-present discord:register -w @home-budget/worker");

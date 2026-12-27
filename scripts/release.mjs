@@ -8,7 +8,7 @@
 // Both read SHA and GITHUB_REPOSITORY. Built-in modules only: it runs before `npm ci`. Node 24 runs the TypeScript.
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
-import { REQUIRED_CHECKS, latestTag, parseLog, planRelease, waitForChecks } from "./release-lib.ts";
+import { latestTag, parseLog, planRelease, readChecks, waitForChecks } from "./release-lib.ts";
 
 const LIMIT_MS = 60 * 60_000;
 
@@ -67,23 +67,14 @@ async function wait() {
 		if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
 		return response.json();
 	};
-	const read = async () => {
-		const lists = await Promise.all(
-			REQUIRED_CHECKS.map(({ name }) =>
-				get(`/commits/${sha}/check-runs?check_name=${name}&filter=all&per_page=100`),
-			),
-		);
-		const { workflow_runs: runs } = await get(`/actions/runs?head_sha=${sha}&per_page=100`);
-		return {
-			checkRuns: lists.flatMap((list) => list.check_runs).filter((run) => run.app.slug === "github-actions"),
-			running: new Set(
-				runs.filter((run) => run.status !== "completed").map((run) => run.path.split("/").at(-1)),
-			),
-		};
+	const api = {
+		checkRuns: async (name) =>
+			(await get(`/commits/${sha}/check-runs?check_name=${name}&filter=all&per_page=100`)).check_runs,
+		workflowRuns: async () => (await get(`/actions/runs?head_sha=${sha}&per_page=100`)).workflow_runs,
 	};
 	const result = await waitForChecks(
 		{
-			read,
+			read: () => readChecks(api),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 			now: () => Date.now(),
 			log: (line) => console.log(line),
