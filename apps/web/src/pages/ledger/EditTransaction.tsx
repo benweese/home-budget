@@ -48,6 +48,7 @@ export interface EditTransactionUi {
 	readonly rename?: { readonly offer: RenameOffer; readonly checked: boolean } | undefined;
 }
 
+/** What the edit form's fields and buttons call. */
 export interface EditTransactionActions {
 	readonly setAmount: (value: string) => void;
 	readonly setNote: (value: string) => void;
@@ -74,6 +75,7 @@ export interface EditTransactionActions {
 	readonly dismiss: () => void;
 }
 
+/** What the form that edits one transaction is drawn from. */
 export interface EditTransactionProps {
 	/** What core says is open on this transaction; none when the form has shut and only the last change's line is left. */
 	form?: LedgerEditForm | undefined;

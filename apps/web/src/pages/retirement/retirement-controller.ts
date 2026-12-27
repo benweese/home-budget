@@ -34,6 +34,7 @@ import {
 } from "./retirement-form.ts";
 import { RETIREMENT_WORDS as W } from "./retirement-words.ts";
 
+/** Where reading the Retirement page stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -56,12 +57,14 @@ export type OpenForm = { readonly errors: Errors; readonly opener: string } & (
 	| { readonly kind: "assumptions"; readonly input: AssumptionsForm }
 );
 
+/** What the last press came to, announced on the page. */
 export interface Notice {
 	readonly kind: "working" | "saved" | "refused" | "gone" | "stale" | "problem";
 	readonly title: string;
 	readonly lines: readonly string[];
 }
 
+/** Where the Retirement page should put focus next. */
 export interface FocusTarget {
 	readonly id: string;
 	readonly seq: number;
@@ -70,6 +73,7 @@ export interface FocusTarget {
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind the Retirement page. */
 export function createRetirementController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const form = signal<OpenForm | undefined>(undefined);
@@ -497,4 +501,5 @@ export function createRetirementController(source: DataSource, makeRequestId: ()
 	};
 }
 
+/** What the Retirement page is wired to. */
 export type RetirementController = ReturnType<typeof createRetirementController>;

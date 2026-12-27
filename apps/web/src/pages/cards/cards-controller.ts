@@ -35,6 +35,7 @@ import { newRequestId } from "../spend/spend-controller.ts";
 import { cardsList, type CardsList } from "./cards-list.ts";
 import { CARDS_WORDS as W } from "./cards-words.ts";
 
+/** Where reading the card table stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -47,6 +48,7 @@ export type Editing =
 /** What is typed and picked in the form. "" in a day is "since always" / "still in use", and "" in the owner is nobody yet. */
 export type CardFormValues = Omit<CardFormInput, "id" | "basis">;
 
+/** The message under each field of the card form that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<CardFormField, string>>>;
 
 /** The End box of one row: the row, what it was when the box opened, and the day typed. */
@@ -77,11 +79,13 @@ export interface FocusTarget {
 	readonly seq: number;
 }
 
+/** What the form holds when adding a new card. */
 export const BLANK_FORM: CardFormValues = cardBlankForm();
 
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind the admin's Cards page. */
 export function createCardsController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal("");
@@ -699,4 +703,5 @@ export function createCardsController(source: DataSource, makeRequestId: () => s
 	};
 }
 
+/** What the Cards page is wired to. */
 export type CardsController = ReturnType<typeof createCardsController>;

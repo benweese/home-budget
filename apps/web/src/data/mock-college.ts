@@ -35,6 +35,7 @@ import {
 import { collegeScenario, settings, type CollegeScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The College page calls of the mock data source. */
 export interface MockCollege {
 	college(): Promise<CollegeResponse>;
 	addCollegeKid(body: CollegeKidCreateBody): Promise<CollegeKidResult>;
@@ -47,6 +48,7 @@ const USED = "That request id was already used for something else. Make a new re
 const NOT_FOR_YOU =
 	"Only an Admin can add, change or remove a kid on the College page, or change its assumptions.";
 
+/** Builds the mock college store, seeded by the `?college=` switch. */
 export function createMockCollege(options: {
 	readonly role: Role;
 	readonly start: CollegeScenario | undefined;

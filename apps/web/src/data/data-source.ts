@@ -219,6 +219,7 @@ import type {
 
 import type { AvatarLooks } from "./avatar-look-types.ts";
 
+/** Which of the two kinds of user is signed in. The admin also gets the editors and settings. */
 export type Role = "admin" | "member";
 
 /**
@@ -266,7 +267,6 @@ export interface MoveEnvelopesRequest extends MoveRequest {
 	readonly requestId?: string;
 }
 
-/** One Reconcile button on one item (`itemId` is core's `reconcileItemId`), with the id of the press so a retry writes once. */
 /** One press of "Undo the last reconcile": the run the question named, and the id of the press (a retry reuses it). */
 export interface ReconcileUndoRequest {
 	readonly requestId: string;
@@ -279,6 +279,10 @@ export interface AuditHistoryQuery {
 	readonly skip: number;
 }
 
+/**
+ * One Reconcile button on one item (`itemId` is core's `reconcileItemId`), with the id of the press so a retry
+ * writes once.
+ */
 export interface ReconcileActionRequest {
 	readonly itemId: string;
 	readonly action: ReconcileAction;
@@ -423,6 +427,10 @@ export interface RecapAsk {
 	readonly ownerId?: string | undefined;
 }
 
+/**
+ * Everything the pages read and write. Get one from `getDataSource()`: the mock in dev, the demo and tests, the
+ * API in the real app.
+ */
 export interface DataSource {
 	session(): Promise<Session>;
 	/** Rejects with {@link DataSourceError} when the data can't be read. */

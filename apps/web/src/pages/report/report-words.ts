@@ -14,6 +14,7 @@ import {
 /** How many characters are left when the box starts to say so aloud: the first and the second warning. */
 const COUNTER_NEAR = [100, 20] as const;
 
+/** The words of the Report a problem page. */
 export const REPORT_WORDS = {
 	title: "Report a problem",
 	intro: "Something broken, confusing or missing? Say what went wrong and it is sent to be fixed.",

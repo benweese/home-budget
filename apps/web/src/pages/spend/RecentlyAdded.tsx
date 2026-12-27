@@ -61,6 +61,7 @@ function Row({ row, busy, onUndo }: { row: RecentRow; busy: boolean; onUndo: (en
 	);
 }
 
+/** The "Recently added" rows and their Undo. */
 export interface RecentListProps {
 	readonly recent: RecentData;
 	/** The list is being read again (after an add or an Undo). The rows stay. */

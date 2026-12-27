@@ -2,10 +2,12 @@ import type { ComponentChildren, Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon, type IconName } from "./Icon.tsx";
 
+/** The mood of an answer card. It picks the colour and icon; the heading's words carry the meaning. */
 export type Tone = "good" | "tight" | "bad" | "neutral";
 
 const toneIcon: Record<Tone, IconName> = { good: "check", tight: "alert", bad: "cross", neutral: "question" };
 
+/** An answer set out as a card, such as the reply to "Can I spend this?" or an example on Help. */
 export interface AnswerCardProps {
 	tone: Tone;
 	/** The answer in words, e.g. "Yes". The colour and icon only repeat it. */

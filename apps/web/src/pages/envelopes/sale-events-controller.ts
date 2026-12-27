@@ -19,8 +19,10 @@ import { DataSourceError, type DataSource, type Role } from "../../data/data-sou
 import { newRequestId } from "../spend/spend-controller.ts";
 import { SALE_EVENTS_WORDS as W } from "./sale-events-words.ts";
 
+/** The message under each field of the sale event form that has a mistake. */
 export type SaleEventErrors = Readonly<Partial<Record<SaleEventField, string>>>;
 
+/** Where reading the sale events stands. */
 export type SaleEventsLoad =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -40,11 +42,13 @@ export interface SaleEventsFocus {
 	readonly seq: number;
 }
 
+/** Which sale event form is open. */
 export type SaleEventsEditing = { readonly kind: "new" } | { readonly kind: "edit"; readonly id: string };
 
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The form for adding a sale event. */
 export const blankSaleEventForm = (): SaleEventFormInput => ({
 	name: "",
 	tag: "",
@@ -65,6 +69,7 @@ export function formOf(row: SaleEventRow): SaleEventFormInput {
 	};
 }
 
+/** The state and actions behind the Sale events section. */
 export function createSaleEventsController(
 	source: DataSource,
 	role: Role,
@@ -273,4 +278,5 @@ export function createSaleEventsController(
 	};
 }
 
+/** What the Sale events section is wired to. */
 export type SaleEventsController = ReturnType<typeof createSaleEventsController>;

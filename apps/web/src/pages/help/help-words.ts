@@ -23,6 +23,7 @@ const spend = `“${SPEND_PAGE}”`;
  */
 export type Contact = "link" | "copy" | "none" | "self";
 
+/** What the Help and Emergency words depend on. */
 export interface Facts {
 	readonly admin: string;
 	readonly app: string;
@@ -43,6 +44,7 @@ export function factsOf(help: PartnerHelp, app: string): Facts {
 	return { admin: help.admin.name, app, role, contact };
 }
 
+/** What one "Can I spend this?" answer means, as Help explains it. */
 export interface AnswerMeaning {
 	readonly id: "yes" | "ask" | "no" | "unknown" | "over";
 	/** The answer's heading exactly as the page shows it. */
@@ -110,6 +112,7 @@ export function answerMeanings(f: Facts): readonly AnswerMeaning[] {
 	];
 }
 
+/** A button and what pressing it does. */
 export interface Term {
 	readonly term: string;
 	readonly meaning: readonly string[];
@@ -149,6 +152,7 @@ export function buttonMeanings(): readonly Term[] {
 	];
 }
 
+/** A heading and its paragraphs. */
 export interface Section {
 	readonly heading: string;
 	readonly body: readonly string[];
@@ -223,9 +227,11 @@ export function helpWords(f: Facts) {
 	};
 }
 
+/** The id of one section of the Help page. */
 export type HelpSectionId =
 	"answers" | "buttons" | "out-of-date" | "needs-note" | "ask" | "cannot" | "breaks";
 
+/** One entry of Help's "Jump to" list. */
 export interface HelpSectionLink {
 	readonly id: HelpSectionId;
 	/** The link's short words in the "Jump to" list. */
@@ -291,6 +297,7 @@ export function emergencyWords(f: Facts) {
 	};
 }
 
+/** One thing to try when the app isn't working. */
 export interface BreaksStep {
 	readonly id: "reload" | "connection" | "updated" | "text" | "plan";
 	readonly title: string;

@@ -27,6 +27,7 @@ import type {
 import { cardsSnapshot, type CardsScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The Cards page calls of the mock data source. */
 export interface MockCards {
 	cardsSnapshot(): Promise<CardsSnapshot>;
 	saveCard(body: CardSaveBody): Promise<CardSaveResult>;
@@ -38,6 +39,7 @@ export interface MockCards {
 
 const NOT_FOR_YOU = "Only the admin can use the Cards page.";
 
+/** Builds the mock card table for one viewer, seeded by the `?cards=` switch. */
 export function createMockCards(
 	role: Role,
 	start: CardsScenario | undefined,

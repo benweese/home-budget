@@ -23,11 +23,13 @@ import {
 	type SocialSecurityFigures,
 } from "@home-budget/core";
 
+/** One person's birth month and year as picked. */
 export interface ProfileForm {
 	readonly month: string;
 	readonly year: string;
 }
 
+/** A retirement account as typed. */
 export interface AccountForm {
 	readonly name: string;
 	readonly kind: RetirementAccountKind;
@@ -39,17 +41,20 @@ export interface AccountForm {
 	readonly asOf: string;
 }
 
+/** A new balance for an account, as typed. */
 export interface BalanceForm {
 	readonly balance: string;
 	readonly asOf: string;
 }
 
+/** The three Social Security estimates as typed. */
 export interface EstimateForm {
 	readonly at62: string;
 	readonly at67: string;
 	readonly at70: string;
 }
 
+/** The figures the projections assume, as typed. */
 export interface AssumptionsForm {
 	readonly growth: string;
 	readonly spread: string;
@@ -57,6 +62,7 @@ export interface AssumptionsForm {
 	readonly ssLow: string;
 }
 
+/** A typed form turned into figures, or its mistakes and which box to focus. */
 export type Read<T> =
 	| { readonly ok: true; readonly value: T }
 	| { readonly ok: false; readonly errors: RetirementErrors; readonly first: RetirementField };
@@ -72,6 +78,7 @@ export const FORM_ORDER = {
 	assumptions: ["growth", "spread", "withdrawal", "ssLow"],
 } as const satisfies Record<string, readonly RetirementField[]>;
 
+/** A read with mistakes, focusing the first box of the form that has one. */
 export const failed = (order: readonly RetirementField[], errors: Problems): Read<never> => ({
 	ok: false,
 	errors,
@@ -87,6 +94,7 @@ function amount(text: string, field: RetirementField, problems: Problems, blank?
 	return 0;
 }
 
+/** Checks a picked birth month and year together with the slider's retirement age. */
 export function readProfile(form: ProfileForm, targetAge: number, today: IsoDate) {
 	const { month, year } = form;
 	if ((month === "") !== (year === "")) {
@@ -95,11 +103,13 @@ export function readProfile(form: ProfileForm, targetAge: number, today: IsoDate
 	return retirementProfileCheck({ birthMonth: month === "" ? null : `${year}-${month}`, targetAge }, today);
 }
 
+/** An account to save, with its first balance when one was typed. */
 export interface AccountRead {
 	readonly account: RetirementAccountInput;
 	readonly balance?: { readonly cents: number; readonly asOf: IsoDate };
 }
 
+/** Reads the typed account form and checks it with core. */
 export function readAccount(form: AccountForm, today: IsoDate): Read<AccountRead> {
 	const problems: Problems = {};
 	const own = amount(form.own, "own", problems, 0);
@@ -127,6 +137,7 @@ export function readAccount(form: AccountForm, today: IsoDate): Read<AccountRead
 	};
 }
 
+/** Reads the typed balance and checks it with core. */
 export function readBalance(form: BalanceForm, today: IsoDate) {
 	const problems: Problems = {};
 	const cents = amount(form.balance, "balance", problems);
@@ -136,6 +147,7 @@ export function readBalance(form: BalanceForm, today: IsoDate) {
 	return checked;
 }
 
+/** Reads the typed Social Security estimates and checks them with core. */
 export function readEstimate(form: EstimateForm): Read<SocialSecurityFigures> {
 	const problems: Problems = {};
 	const figures = {
@@ -148,6 +160,7 @@ export function readEstimate(form: EstimateForm): Read<SocialSecurityFigures> {
 	return retirementEstimateCheck(figures);
 }
 
+/** Reads the typed assumptions and checks them with core. */
 export function readAssumptions(form: AssumptionsForm): Read<RetirementAssumptions> {
 	const problems: Problems = {};
 	const rate = (text: string, field: RetirementField): number => {
@@ -167,11 +180,13 @@ export function readAssumptions(form: AssumptionsForm): Read<RetirementAssumptio
 	return checked;
 }
 
+/** The profile form filled in with a saved birth month. */
 export const profileFormOf = (birthMonth: string | undefined): ProfileForm => ({
 	month: birthMonth?.slice(5, 7) ?? "",
 	year: birthMonth?.slice(0, 4) ?? "",
 });
 
+/** The account form for a saved account, or a new one. */
 export const accountFormOf = (account: RetirementAccount | undefined, today: IsoDate): AccountForm => ({
 	name: account?.name ?? "",
 	kind: account?.kind ?? "workplace",
@@ -198,6 +213,7 @@ export const estimateFormOf = (
 				at70: centsInputText(estimate.at70Cents),
 			};
 
+/** The assumptions form filled in with the saved figures. */
 export const assumptionsFormOf = (a: RetirementAssumptions): AssumptionsForm => ({
 	growth: aprText(a.growthBp).replace("%", ""),
 	spread: aprText(a.spreadBp).replace("%", ""),

@@ -26,6 +26,7 @@ import {
 import type { CardView } from "./tidy-cards.ts";
 import { TIDY_WORDS as W } from "./tidy-words.ts";
 
+/** What the ticked groups would change in all, shown before the admin applies them. */
 export interface TidyTotals {
 	readonly groups: number;
 	readonly archives: number;
@@ -33,6 +34,7 @@ export interface TidyTotals {
 	readonly creates: number;
 }
 
+/** What "Tidy up with Bob" is showing and what its buttons do. */
 export interface TidyUi {
 	readonly phase: TidyPhase;
 	readonly cards: readonly CardView[];

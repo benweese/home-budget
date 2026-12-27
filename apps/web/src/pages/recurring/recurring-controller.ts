@@ -44,6 +44,7 @@ import { newRequestId } from "../spend/spend-controller.ts";
 import { recurringList, type RecurringList } from "./recurring-list.ts";
 import { RECURRING_WORDS as W } from "./recurring-words.ts";
 
+/** Where reading the recurring table stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -56,6 +57,7 @@ export type Editing =
 /** What is typed and picked in the form: core's form input without the row's identity. */
 export type RecurringFormValues = Omit<RecurringFormInput, "id" | "basis">;
 
+/** The message under each field of the recurring item form that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<RecurringFormField, string>>>;
 
 /** What the last press told the admin, in words (announced as a status). `lines` are extra sentences under the title. */
@@ -104,6 +106,7 @@ export function drawnFields(unit: string, startedEdit: boolean): readonly Recurr
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind the admin's Recurring items page. */
 export function createRecurringController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal("");
@@ -833,6 +836,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 	};
 }
 
+/** What the Recurring items page is wired to. */
 export type RecurringController = ReturnType<typeof createRecurringController>;
 
 /** The form's values: everything but the row's identity. */

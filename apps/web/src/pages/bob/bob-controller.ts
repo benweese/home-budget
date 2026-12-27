@@ -12,6 +12,7 @@ import { backWhen, charactersLeft } from "./bob-lines.ts";
 import { createProposals, type ProposalFocusId } from "./bob-proposals.ts";
 import { BOB_WORDS as W } from "./bob-words.ts";
 
+/** Where reading the suggested questions stands. */
 export type ChipsState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error" }
@@ -48,6 +49,7 @@ export interface FocusTarget {
 	readonly seq: number;
 }
 
+/** The state and actions of one conversation with Bob, kept for this visit only. */
 export function createBobController(source: DataSource) {
 	const chips = signal<ChipsState>({ kind: "loading" });
 	const draft = signal("");
@@ -200,4 +202,5 @@ export function createBobController(source: DataSource) {
 	};
 }
 
+/** What Ask Bob's view is wired to. */
 export type BobController = ReturnType<typeof createBobController>;

@@ -1,3 +1,4 @@
+/** The Receipts page's words. */
 export const RECEIPTS_WORDS = {
 	title: "Receipts",
 	loadErrorTitle: "Couldn't load your receipts",

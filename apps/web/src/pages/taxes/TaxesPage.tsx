@@ -437,6 +437,7 @@ function Checklist({ view, ui }: { view: TaxesPageView; ui: TaxesUi }) {
 	);
 }
 
+/** What the Taxes page is drawn from. */
 export interface TaxesViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

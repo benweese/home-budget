@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { AppLink } from "./AppLink.tsx";
 
+/** For going somewhere with something that looks like a button. */
 export interface LinkButtonProps {
 	href: string;
 	children: ComponentChildren;

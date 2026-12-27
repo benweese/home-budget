@@ -34,6 +34,7 @@ import {
 } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The settings editor calls of the mock data source. */
 export interface MockSettings {
 	settingsSnapshot(): Promise<SettingsSnapshot>;
 	saveSetting(key: string, body: SettingSaveBody): Promise<SettingSaveResult>;
@@ -46,6 +47,7 @@ export interface MockSettings {
 
 const NOT_FOR_YOU = "Only the admin can use the Settings page.";
 
+/** Builds the mock settings table for one viewer, seeded by the `?settings=` switch. */
 export function createMockSettings(
 	role: Role,
 	start: SettingsScenario | undefined,

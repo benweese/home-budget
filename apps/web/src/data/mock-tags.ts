@@ -27,6 +27,7 @@ import {
 import { tagsSnapshot, type TagsScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The Tags page and tag picker calls of the mock data source. */
 export interface MockTags {
 	definedTags(): Promise<DefinedTagsList>;
 	tagsSnapshot(): Promise<TagsSnapshot>;
@@ -44,6 +45,7 @@ const byLabel = (a: DefinedTag, b: DefinedTag): number => {
 	return x < y ? -1 : x > y ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 };
 
+/** Builds the mock tag list for one viewer, seeded by the `?tags=` switch. */
 export function createMockTags(
 	role: Role,
 	start: TagsScenario | undefined,

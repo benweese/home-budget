@@ -364,6 +364,7 @@ function Elsewhere({ wizard }: { wizard: WizardView }) {
 	);
 }
 
+/** What the Merchant cleanup wizard is drawn from. */
 export interface CleanupViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

@@ -27,6 +27,7 @@ import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { VALUES_WORDS as W } from "./values-words.ts";
 
+/** Where reading the settings stands. */
 export type ValuesLoad =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -59,6 +60,7 @@ export interface ValuesForm {
 	readonly effectiveFrom: string;
 }
 
+/** The message under each field of a setting's form that has a mistake. */
 export type ValuesErrors = Readonly<Partial<Record<SettingFormField, string>>>;
 
 /** What the last press told the admin (announced as a status). */
@@ -83,6 +85,7 @@ const BLANK: ValuesForm = { value: "", effectiveFrom: "" };
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind the settings editor. */
 export function createValuesController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<ValuesLoad>({ kind: "loading" });
 	const editing = signal<ValuesEditing | undefined>(undefined);
@@ -544,4 +547,5 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 	};
 }
 
+/** What the settings editor is wired to. */
 export type ValuesController = ReturnType<typeof createValuesController>;

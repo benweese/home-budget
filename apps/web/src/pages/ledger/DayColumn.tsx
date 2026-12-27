@@ -14,6 +14,7 @@ import { useLabelledBy } from "../../components/StateScope.tsx";
 import { placeProps } from "../../move/drag-move.ts";
 import { dayTarget, EntryButton, type EntryMover, type EntryReorder } from "./EntryButton.tsx";
 
+/** One day of the Lynx Ledger and what can be done on it. */
 export interface DayColumnProps {
 	day: LedgerDay;
 	/** The column the page is on: a phone shows only this one, and focus goes to its heading. */

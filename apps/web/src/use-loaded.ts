@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 
+/** Where a one-off read stands, as the route wrappers draw it. */
 export type Loaded<T> =
 	{ readonly kind: "loading" } | { readonly kind: "error" } | { readonly kind: "ready"; readonly value: T };
 

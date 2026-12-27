@@ -99,6 +99,7 @@ function PickDay({
 	);
 }
 
+/** The bar above the days that steps and jumps through the Ledger. */
 export interface LedgerNavProps {
 	view: LedgerView;
 	onGo: (date: IsoDate) => void;
@@ -154,6 +155,7 @@ export function LedgerNav({ view, onGo, onPick, onType, pickError }: LedgerNavPr
 	);
 }
 
+/** The day-stepping buttons repeated under the days. */
 export interface LedgerNavBottomProps {
 	view: LedgerView;
 	onGo: (date: IsoDate) => void;

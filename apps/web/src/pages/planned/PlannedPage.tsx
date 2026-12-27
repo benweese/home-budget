@@ -323,6 +323,7 @@ function Lists({ view, ui }: { view: PlannedPageView; ui: PlannedUi }) {
 	);
 }
 
+/** What the Planned costs page is drawn from. */
 export interface PlannedViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

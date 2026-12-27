@@ -19,10 +19,12 @@ const isHub = (home: RouteHome | undefined): home is HubId =>
 
 /** The Account page's lists: the admin's editors under "Manage", then everything else under "Settings and help". */
 export const ACCOUNT_SECTIONS = ["Manage", "Settings and help"] as const;
+/** Which of the Account page's lists a row is in. */
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
 /** The section a route with `home: "account"` and no `accountSection` is listed under. */
 export const DEFAULT_ACCOUNT_SECTION: AccountSection = "Settings and help";
 
+/** One page in the route table (`routes.tsx`): its address, how it is drawn and where it is listed. */
 export interface Route {
 	/**
 	 * Exact path, no trailing slash (except "/"). The last segment may be a named part, `/envelopes/:id`: it matches any one

@@ -36,6 +36,7 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 	return <Banner tone={tone} title={notice.title} />;
 }
 
+/** What the Christmas page is drawn from. */
 export interface ChristmasViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

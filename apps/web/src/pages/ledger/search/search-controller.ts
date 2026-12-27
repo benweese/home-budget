@@ -27,23 +27,28 @@ import { DataSourceError, type DataSource } from "../../../data/data-source.ts";
 import { ERROR_SUMMARY_FROM } from "../../../components/list-kit.ts";
 import { SEARCH_WORDS } from "./search-words.ts";
 
+/** Where reading the search's choices stands. */
 export type OpenState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly choices: FindChoices };
 
+/** Where a search stands. */
 export type SearchState =
 	| { readonly kind: "idle" }
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready" };
 
+/** A place on the Search page that focus can be sent to. */
 export type FindFocusId = "find" | "results" | "summary" | `field:${FindFormField}`;
+/** Where the Search page should put focus next. */
 export interface SearchFocus {
 	readonly id: FindFocusId;
 	readonly seq: number;
 }
 
+/** The message under each search field that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<FindFormField, string>>>;
 
 /** The fields that sit inside More filters (the page opens it when one of them is wrong). */
@@ -52,6 +57,7 @@ export const FILTER_FIELDS: readonly FindFormField[] = ["from", "to", "min", "ma
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind the Ledger's Search page. */
 export function createLedgerSearchController(source: DataSource) {
 	const open = signal<OpenState>({ kind: "loading" });
 	const form = signal<FindFormText>(EMPTY_FIND_FORM);
@@ -224,4 +230,5 @@ export function createLedgerSearchController(source: DataSource) {
 	};
 }
 
+/** What the Search page is wired to. */
 export type LedgerSearchController = ReturnType<typeof createLedgerSearchController>;

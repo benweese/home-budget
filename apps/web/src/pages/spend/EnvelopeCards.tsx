@@ -54,6 +54,7 @@ export interface EnvelopeCardsHome {
 	readonly freshness: { readonly asOfText?: string };
 }
 
+/** The "Envelopes this week" cards on the spend page. */
 export interface EnvelopeCardsViewProps {
 	readonly home: EnvelopeCardsHome;
 	/** The id of the "Envelopes this week" heading (the page's section is named by it). */

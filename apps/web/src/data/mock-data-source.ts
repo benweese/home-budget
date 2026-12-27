@@ -196,6 +196,7 @@ export interface MockWrite {
 	readonly plan: WrittenPlan;
 }
 
+/** A {@link DataSource} that also lets tests look at what was written. */
 export interface MockDataSource extends DataSource {
 	readonly scenario: MockScenario | undefined;
 	/**
@@ -321,7 +322,6 @@ interface LedgerUndoRecord {
 	readonly undone: string;
 }
 
-/** The Addams household behind the data-source interface. Each call to this starts a fresh in-memory store. */
 /** The two people the demo can be used as, named from the mock household: the admin and the member. */
 export function demoLogins(): readonly DemoPerson[] {
 	return people.flatMap((p) =>
@@ -329,6 +329,7 @@ export function demoLogins(): readonly DemoPerson[] {
 	);
 }
 
+/** The Addams household behind the data-source interface. Each call to this starts a fresh in-memory store. */
 export function createMockDataSource(options: MockOptions = {}): MockDataSource {
 	const scenario = options.scenario;
 	const role = options.as ?? "member";

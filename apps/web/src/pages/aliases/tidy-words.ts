@@ -8,6 +8,7 @@ const plural = (n: number, one: string, many: string): string => `${String(n)} $
 const listOf = (words: readonly string[]): string =>
 	words.length <= 2 ? words.join(" and ") : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
 
+/** The page's own words for "Tidy up with Bob". */
 export const TIDY_WORDS = {
 	heading: "Tidy up with Bob",
 	intro:

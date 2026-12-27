@@ -37,6 +37,7 @@ import { FIND_WORDS } from "./find-fix-words.ts";
 /** The value of the envelope picker before anything is chosen: there is no safe default, "No envelope" is a real choice. */
 export const PICK = "pick";
 
+/** Where a Find and fix search stands. */
 export type SearchState =
 	| { readonly kind: "idle" }
 	| { readonly kind: "loading" }
@@ -52,11 +53,13 @@ export type Outcome =
 /** Where focus goes next. */
 export type FindFocusId =
 	"results" | "status" | "confirm" | "envelope" | "close" | `field:${SearchFormField}`;
+/** Where Find and fix should put focus next. */
 export interface FindFocus {
 	readonly id: FindFocusId;
 	readonly seq: number;
 }
 
+/** The message under each search field that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<SearchFormField, string>>>;
 
 const messageOf = (error: unknown, fallback: string): string =>
@@ -65,6 +68,7 @@ const messageOf = (error: unknown, fallback: string): string =>
 /** How a read ended: it answered, it failed, or a newer read took over before it finished (which is not a failure). */
 type ReadEnd = "ok" | "failed" | "superseded";
 
+/** The state and actions behind the admin's Find and fix. */
 export function createFindFixController(
 	source: DataSource,
 	today: IsoDate,
@@ -437,6 +441,7 @@ export function createFindFixController(
 	};
 }
 
+/** What the Find and fix panel is wired to. */
 export type FindFixController = ReturnType<typeof createFindFixController>;
 
 /** The query a form makes when nothing is typed. */

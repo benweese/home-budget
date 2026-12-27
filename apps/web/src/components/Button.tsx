@@ -1,6 +1,7 @@
 import type { ComponentChildren, Ref } from "preact";
 import { useId } from "preact/hooks";
 
+/** The app's one button. When it can't act it stays focusable and says why. */
 export interface ButtonProps {
 	children: ComponentChildren;
 	/** Called on click, Enter or Space, but never while the button is unavailable. A submit button may leave it out. */
@@ -27,6 +28,7 @@ export interface ButtonProps {
 	buttonRef?: Ref<HTMLButtonElement> | undefined;
 }
 
+/** Every button in the app: it ignores presses while busy or unavailable, and shows the reason when there is one. */
 export function Button({
 	children,
 	onPress,

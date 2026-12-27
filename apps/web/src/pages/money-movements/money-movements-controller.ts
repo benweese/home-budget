@@ -27,6 +27,7 @@ import { newRequestId } from "../spend/spend-controller.ts";
 import { movementsList, type MovementsList } from "./money-movements-list.ts";
 import { MOVEMENTS_WORDS as W } from "./money-movements-words.ts";
 
+/** Where reading the money movement table stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -43,6 +44,7 @@ export interface MovementFormValues {
 	readonly personId: string;
 }
 
+/** The message under each field of the movement form that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<MovementFormField, string>>>;
 
 /** What the last press told the admin, in words (announced as a status). `lines` are extra sentences under the title. */
@@ -73,6 +75,7 @@ export interface Tried {
 	readonly moneyIn: boolean;
 }
 
+/** What the form holds when adding a new money movement. */
 export const BLANK_FORM: MovementFormValues = { match: "", moneyIn: "", moneyOut: "", personId: "" };
 
 const messageOf = (error: unknown, fallback: string): string =>
@@ -82,6 +85,7 @@ const messageOf = (error: unknown, fallback: string): string =>
 const errorKeyOf = (field: keyof MovementFormValues): MovementFormField =>
 	field === "personId" ? "person" : field;
 
+/** The state and actions behind the admin's Money movements page. */
 export function createMovementsController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal("");
@@ -512,4 +516,5 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 	};
 }
 
+/** What the Money movements page is wired to. */
 export type MovementsController = ReturnType<typeof createMovementsController>;

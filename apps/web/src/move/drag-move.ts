@@ -32,11 +32,13 @@ export interface DragState {
 	readonly over: Signal<string | undefined>;
 }
 
+/** A drag with nothing held, for a page that lets things be moved by dragging. */
 export const createDragState = (): DragState => ({
 	dragging: signal<string | undefined>(undefined),
 	over: signal<string | undefined>(undefined),
 });
 
+/** Attributes for something picked up with the browser's own drag and drop. */
 export interface HandleProps {
 	readonly draggable: boolean;
 	readonly onDragStart: (event: DragLike) => void;
@@ -64,6 +66,7 @@ export function handleProps(state: DragState, id: string, enabled: boolean): Han
 	};
 }
 
+/** Attributes for somewhere a held thing can be dropped. */
 export interface PlaceProps {
 	readonly onDragOver: (event: DragLike) => void;
 	readonly onDragLeave: () => void;
@@ -120,6 +123,7 @@ export interface PointerLike {
 	};
 }
 
+/** Attributes for a grip that is dragged by pointer events rather than the browser's drag and drop. */
 export interface PointerHandleProps {
 	readonly onPointerDown: (event: PointerLike) => void;
 	readonly onPointerMove: (event: PointerLike) => void;

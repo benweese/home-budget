@@ -2,6 +2,7 @@
 
 import { formatDay, formatMoney, signedMoney, type BalanceChart, type IsoDate } from "@home-budget/core";
 
+/** One row of the balance chart's table form. */
 export interface DayRow {
 	readonly date: IsoDate;
 	/** "Thu, Dec 3". */

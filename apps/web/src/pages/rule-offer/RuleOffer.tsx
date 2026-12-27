@@ -4,6 +4,7 @@ import { CheckboxField } from "../../components/CheckboxField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { EarlierPreview, RuleOfferController, RuleQuestion } from "./rule-offer-controller.ts";
 
+/** What the "Always put X in Y?" offer is drawn from. */
 export interface RuleOfferViewProps {
 	readonly question: RuleQuestion | undefined;
 	readonly applyEarlier: boolean;

@@ -7,6 +7,7 @@
 import { ALLOWANCE, movementLabel, type MovementRowView, type MovementsPage } from "@home-budget/core";
 import type { Show } from "./money-movements-controller.ts";
 
+/** The movement list after the "Show" choice is applied. */
 export interface MovementsList {
 	readonly rows: readonly MovementRowView[];
 	/** "7 money movements." / "Showing 2 of 31." */

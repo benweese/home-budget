@@ -558,6 +558,7 @@ function AssumptionsFormView({ form, today, ui }: { form: AssumptionsForm; today
 	);
 }
 
+/** What the College page is drawn from. */
 export interface CollegeViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

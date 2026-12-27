@@ -24,6 +24,7 @@ import {
 
 const NOT_FOR_YOU = "Only the admin can use Find and fix.";
 
+/** What the mock Find and fix borrows from the mock ledger to read and write lines. */
 export interface MockBulkFixDeps {
 	readonly admin: boolean;
 	readonly now: Date;
@@ -35,6 +36,7 @@ export interface MockBulkFixDeps {
 	readonly undoOne: (undoId: string, requestId: string) => Promise<LedgerChangeUndoResult>;
 }
 
+/** The Find and fix calls of the mock data source. */
 export interface MockBulkFix {
 	search(query: LedgerSearchQuery): Promise<LedgerSearchAnswer>;
 	fix(request: BulkFixRequest): Promise<BulkFixAnswer>;
@@ -43,6 +45,7 @@ export interface MockBulkFix {
 
 const version = (n: number): string => `v${String(n)}`;
 
+/** Builds the mock Find and fix; it refuses everyone but the admin. */
 export function createMockBulkFix(deps: MockBulkFixDeps): MockBulkFix {
 	const answers = new Map<string, BulkFixAnswer>();
 	const undoIdsOf = new Map<string, readonly string[]>();

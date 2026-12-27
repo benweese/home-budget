@@ -30,11 +30,13 @@ import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { PLANS_WORDS as W } from "./plans-words.ts";
 
+/** Where reading the savings plans stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly snapshot: PlansSnapshot };
 
+/** The message under each field of the plan form that has a mistake. */
 export type PlanErrors = Readonly<Partial<Record<PlanField, string>>>;
 
 /** The form open for a new plan, or for the plan `id`, with what was typed, the options a Check found and the one picked. */
@@ -82,6 +84,7 @@ const FORM_FIELDS: ReadonlySet<PlanField> = new Set([
 const recommended = (choices: PlanChoices): PlanOptionKey | undefined =>
 	(choices.options.find((o) => o.key === "steady") ?? choices.options.at(0))?.key;
 
+/** The state and actions behind the Savings plans page. */
 export function createPlansController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const form = signal<PlanForm | undefined>(undefined);
@@ -463,4 +466,5 @@ export function createPlansController(source: DataSource, makeRequestId: () => s
 	};
 }
 
+/** What the Savings plans page is wired to. */
 export type PlansController = ReturnType<typeof createPlansController>;

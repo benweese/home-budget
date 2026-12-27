@@ -266,6 +266,7 @@ function Lists({ view, ui }: { view: RemindersPageView; ui: RemindersUi }) {
 	);
 }
 
+/** What the Reminders page is drawn from. */
 export interface RemindersViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

@@ -48,6 +48,7 @@ export type FlagsSource = Pick<
 const readsReminders = (source: FlagsSource): source is FlagsSource & Pick<DataSource, "reminders"> =>
 	source.reminders !== undefined;
 
+/** Where reading the warning flags stands. */
 export type FlagsLoad =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -627,4 +628,5 @@ export function createFlagsController(
 	};
 }
 
+/** What the Flags card and the Ledger's line flags are wired to. */
 export type FlagsController = ReturnType<typeof createFlagsController>;

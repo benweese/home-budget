@@ -7,12 +7,14 @@
 
 import { AVATAR_PICTURE_SIZE, PICTURE_WORDS, checkAvatarPicture, squareCrop } from "@home-budget/core";
 
+/** The picture ready to save, or why the file couldn't be used. */
 export type Shrunk =
 	{ readonly ok: true; readonly url: string } | { readonly ok: false; readonly error: string };
 
 /** The JPEG qualities to try, best first: the first one that fits the size limit is used. */
 const QUALITIES = [0.85, 0.7, 0.55, 0.4, 0.25] as const;
 
+/** Makes a picked photo small enough to save as an avatar, dropping the camera's details. */
 export async function shrinkPicture(file: Blob): Promise<Shrunk> {
 	let bitmap: ImageBitmap;
 	try {

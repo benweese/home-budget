@@ -15,6 +15,7 @@ export const shortDay = (date: IsoDate): string => formatDay(date).split(", ").a
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
+/** The words of the Bill calendar. */
 export const BILL_CALENDAR_WORDS = {
 	title: "Bill calendar",
 	previous: "Previous month",

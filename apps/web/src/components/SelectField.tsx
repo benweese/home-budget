@@ -2,11 +2,13 @@ import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
+/** One entry of a {@link SelectField}. */
 export interface SelectOption {
 	value: string;
 	label: string;
 }
 
+/** A native select, for lists too long to show as radio buttons. */
 export interface SelectFieldProps {
 	label: string;
 	/** The control's `id`, when a link has to point at it (the error summary's links); otherwise one is made. */

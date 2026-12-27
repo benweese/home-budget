@@ -898,6 +898,7 @@ function Lists({ view, debts, ui }: { view: DebtsPageView; debts: readonly Debt[
 	);
 }
 
+/** What the Debts page is drawn from. */
 export interface DebtsViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

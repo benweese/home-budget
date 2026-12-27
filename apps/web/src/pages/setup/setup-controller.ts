@@ -49,6 +49,7 @@ import { createSettingsController } from "../settings/settings-controller.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { SETUP_WORDS as W } from "./setup-words.ts";
 
+/** The household's data the wizard works out its progress from. */
 export interface SetupData {
 	readonly settings: SettingsSnapshot;
 	readonly recurring: RecurringSnapshot;
@@ -59,6 +60,7 @@ export interface SetupData {
 	readonly avatars: Readonly<Record<string, AvatarKey | null>>;
 }
 
+/** Where reading the setup data stands; `stale` means the latest re-read failed. */
 export type SetupLoad =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -103,6 +105,7 @@ const without = (
 		),
 	);
 
+/** The state and actions behind the admin's Household setup wizard. */
 export function createSetupController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	/** The bank step is the Settings page's own connection controller: the same token field, the same words, the same write. */
 	const bank = createSettingsController(source);
@@ -649,4 +652,5 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 	};
 }
 
+/** What the Household setup wizard is wired to. */
 export type SetupController = ReturnType<typeof createSetupController>;

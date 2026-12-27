@@ -73,6 +73,7 @@ import {
 import { DataSourceError, type Role } from "./data-source.ts";
 import { createMockWeeklyAmount } from "./mock-weekly-amount.ts";
 
+/** The Envelopes page calls of the mock data source. */
 export interface MockEnvelopeEditor {
 	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
 	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
@@ -109,6 +110,7 @@ const USED = "That request id was already used for something else. Make a new re
 const NOT_FOR_YOU =
 	"Only an Admin can change a fund's money: money back from savings, giving money back, or correcting what it has left.";
 
+/** Builds the mock envelope store for one person, seeded by the `?envelopes=` switch. */
 export function createMockEnvelopeEditor(options: {
 	readonly personId: string;
 	readonly role: Role;

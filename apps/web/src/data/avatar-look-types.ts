@@ -6,9 +6,11 @@
 
 import type { AvatarColour } from "@home-budget/core";
 
+/** How one person has dressed their avatar. Null means they haven't chosen. */
 export interface AvatarLook {
 	readonly colour: AvatarColour | null;
 	readonly picture: string | null;
 }
 
+/** Everyone's avatar looks, by person id. */
 export type AvatarLooks = Readonly<Record<string, AvatarLook>>;

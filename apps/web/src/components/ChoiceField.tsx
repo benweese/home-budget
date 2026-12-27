@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useId } from "preact/hooks";
 
+/** One radio button in a {@link ChoiceField}. */
 export interface ChoiceOption {
 	value: string;
 	label: string;
@@ -11,6 +12,7 @@ export interface ChoiceOption {
 	adornment?: ComponentChildren;
 }
 
+/** A choice between a few short answers, all on show at once. */
 export interface ChoiceFieldProps {
 	/** The question, as the group's visible name (a native fieldset + legend). */
 	legend: string;

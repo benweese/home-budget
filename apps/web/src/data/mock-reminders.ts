@@ -26,6 +26,7 @@ import type {
 import { reminderFixtures, settings, type ReminderScenario } from "@home-budget/mocks";
 import { DataSourceError } from "./data-source.ts";
 
+/** The Reminders page calls of the mock data source. */
 export interface MockReminders {
 	reminders(): Promise<RemindersData>;
 	saveReminder(body: ReminderSaveBody): Promise<ReminderSaveResult>;
@@ -39,6 +40,7 @@ const USED = "That request id was already used for something else. Make a new re
 
 type Answer = ReminderSaveResult | ReminderDoneResult | ReminderRemoveResult;
 
+/** Builds the mock reminder list, seeded by the `?reminders=` switch. */
 export function createMockReminders(options: {
 	readonly personId: string;
 	readonly start: ReminderScenario | undefined;

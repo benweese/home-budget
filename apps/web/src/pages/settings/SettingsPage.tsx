@@ -241,6 +241,7 @@ export function DisconnectPanel({
 	);
 }
 
+/** What the admin's Settings page is drawn from. */
 export interface SettingsViewProps {
 	readonly state: "loading" | "error" | "ready";
 	/** Why it couldn't load, in words. */

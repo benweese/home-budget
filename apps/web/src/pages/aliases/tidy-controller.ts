@@ -40,6 +40,7 @@ export interface Outcome {
 	readonly keepId?: string;
 }
 
+/** The step "Tidy up with Bob" is on. */
 export type TidyPhase =
 	| { readonly kind: "idle" }
 	| { readonly kind: "running"; readonly next: boolean }
@@ -69,6 +70,7 @@ export interface TidyFocus {
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind "Tidy up with Bob" on the admin's Aliases page. */
 export function createTidyController(
 	source: DataSource,
 	/** Called after something was written, so the page reads its list again. */
@@ -416,4 +418,5 @@ export function createTidyController(
 	};
 }
 
+/** What the "Tidy up with Bob" view is wired to. */
 export type TidyController = ReturnType<typeof createTidyController>;

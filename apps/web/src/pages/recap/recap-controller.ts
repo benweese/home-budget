@@ -10,6 +10,7 @@ import type { RecapChoice, RecapOwnerChoice, RecapView } from "@home-budget/core
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { RECAP_PAGE_WORDS as W } from "./recap-words.ts";
 
+/** Where reading the recap stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -33,6 +34,7 @@ export function monthsToOffer(view: RecapView): readonly RecapChoice[] {
 			);
 }
 
+/** The state and actions behind the Monthly recap page. */
 export function createRecapController(source: DataSource) {
 	const state = signal<LoadState>({ kind: "loading" });
 	const asked = signal<Asked>({});
@@ -80,4 +82,5 @@ export function createRecapController(source: DataSource) {
 	};
 }
 
+/** What the Monthly recap page is wired to. */
 export type RecapController = ReturnType<typeof createRecapController>;

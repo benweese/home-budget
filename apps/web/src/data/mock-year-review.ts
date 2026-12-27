@@ -8,6 +8,7 @@ import { buildYearReview, dateInZone, YEAR_REVIEW_FIRST_YEAR, type YearReviewVie
 import { yearReviewInput, type YearReviewScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** Who is looking and when, for the mock Year in review. */
 export interface MockYearReviewParts {
 	/** Who is using the page: Gomez (admin) or Morticia (member). */
 	readonly role: Role;
@@ -21,10 +22,12 @@ export interface MockYearReviewParts {
 	readonly fail: () => Promise<never> | undefined;
 }
 
+/** The Year in review call of the mock data source. */
 export interface MockYearReview {
 	getYearReview(year?: number): Promise<YearReviewView>;
 }
 
+/** Builds the mock review from the Addams history. */
 export function createMockYearReview(parts: MockYearReviewParts): MockYearReview {
 	return {
 		getYearReview: (year) => {

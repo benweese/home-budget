@@ -11,6 +11,7 @@ import { batch, signal } from "@preact/signals";
 import { BUG_REPORT_LIMITS, BUG_REPORT_PROBLEM_WORDS } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 
+/** Where a problem report is between typing and the answer. */
 export type Phase =
 	| { readonly kind: "idle" }
 	| { readonly kind: "sending" }
@@ -28,6 +29,7 @@ export interface FocusTarget {
 	readonly seq: number;
 }
 
+/** The state and actions behind Report a problem. */
 export function createReportController(source: DataSource, options: { readonly initialPage: string }) {
 	const text = signal("");
 	const page = signal(options.initialPage);
@@ -111,4 +113,5 @@ export function createReportController(source: DataSource, options: { readonly i
 	};
 }
 
+/** What the Report a problem page is wired to. */
 export type ReportController = ReturnType<typeof createReportController>;
