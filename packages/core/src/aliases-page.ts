@@ -288,7 +288,6 @@ export function aliasesPage(snapshot: AliasesSnapshot, filter = ""): AliasesPage
 	};
 }
 
-/** Plain code-unit order: the same on every device, never the browser's locale. */
 // ---------------------------------------------------------------------------------------------------------------
 // The form
 // ---------------------------------------------------------------------------------------------------------------

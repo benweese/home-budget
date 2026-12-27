@@ -9,6 +9,7 @@
  * totals entries by defined tag for the Insights widgets.
  */
 
+import { compareText } from "./compare-text.ts";
 import { compareDates, type IsoDate } from "./dates.ts";
 import { NO_ENVELOPE_TAG, noteTags, tagKey } from "./tags.ts";
 
@@ -269,7 +270,6 @@ export function tagUsage(
 		}
 		if (!tagged) untaggedCount += 1;
 	}
-	const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 	return {
 		rows: [...byId.values()]
 			.map((r): TagUsageRow => ({
@@ -281,10 +281,10 @@ export function tagUsage(
 				outCents: r.out,
 				inCents: r.in,
 			}))
-			.sort((a, b) => b.count - a.count || byName(a.name, b.name)),
+			.sort((a, b) => b.count - a.count || compareText(a.name, b.name)),
 		unlisted: [...other]
 			.map(([name, r]) => ({ name, count: r.count, outCents: r.out, inCents: r.in }))
-			.sort((a, b) => b.count - a.count || byName(a.name, b.name)),
+			.sort((a, b) => b.count - a.count || compareText(a.name, b.name)),
 		untaggedCount,
 	};
 }

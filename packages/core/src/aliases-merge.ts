@@ -113,7 +113,6 @@ export type AliasMergeCheck =
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
-/** Plain code-unit order: the same on every device, never the browser's locale. */
 const matchKeyOf = (match: string): string => matchWords(match).join(" ");
 
 /** The table's order: by Match as the Aliases page lists it, then by id. */

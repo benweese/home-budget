@@ -3,6 +3,7 @@ import { Banner, type BannerTone } from "./Banner.tsx";
 /**
  * A page's answer to a press: its tone comes from the page's own table by kind, and a kind with no tone (work still
  * going) is a quiet line in the page's own class, not a banner.
+ * Draw it inside a `role="status"` box that is already on the page, so its words are announced.
  */
 export function NoticeBanner<Kind extends string>({
 	notice,

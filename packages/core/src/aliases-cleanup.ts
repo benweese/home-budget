@@ -40,6 +40,7 @@ import {
 } from "./aliases-page.ts";
 import { bobStripThinking } from "./bob/prompts.ts";
 import type { BobMessage } from "./bob/types.ts";
+import { compareText } from "./compare-text.ts";
 import { canonicalKey, nameProblem } from "./merchants.ts";
 import { MATCH_SEPARATOR, matchLine, matchPhrases, matchWords, wordsMatch } from "./matching.ts";
 
@@ -106,9 +107,6 @@ export function cleanPromptText(text: string, max: number): string {
 		.trim();
 	return Array.from(cleaned).slice(0, max).join("").trim();
 }
-
-/** Plain code-unit order: the same on every device. */
-const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const spellingsOf = (match: string): string[] =>
 	match

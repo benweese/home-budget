@@ -632,7 +632,6 @@ function entriesNote(n: number, already: boolean): string {
 	return `${subject} ${already ? "already " : ""}tied to this item. ${n === 1 ? "It stays where it is." : "They stay where they are."}`;
 }
 
-/** Plain code-unit order: the same on every device, never the browser's locale. */
 // ---------------------------------------------------------------------------------------------------------------
 // The request, the plan and the check
 // ---------------------------------------------------------------------------------------------------------------

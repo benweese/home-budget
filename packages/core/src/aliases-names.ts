@@ -19,6 +19,7 @@ import {
 	type AliasSaveRequest,
 	type AliasesSnapshot,
 } from "./aliases-page.ts";
+import { compareText } from "./compare-text.ts";
 import { matchLine, matchWords, MATCH_SEPARATOR } from "./matching.ts";
 import { nameProblem } from "./merchants.ts";
 import { stripNoteTags } from "./tags.ts";
@@ -36,9 +37,6 @@ export interface AliasName {
 	readonly envelopeId?: string;
 	readonly archived?: boolean;
 }
-
-/** Plain code-unit order: the same on every device, never the browser's locale. */
-const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Whether every typed word sits inside some word of `words` ("gro" is in "grocer"). */
 const holdsAll = (typed: readonly string[], words: readonly string[]): boolean =>

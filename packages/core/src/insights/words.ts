@@ -7,8 +7,7 @@
 import { formatMoney } from "../format.ts";
 import type { CompareGap, Highlight, HighlightFact } from "./types.ts";
 
-/** Text in order, for sorting names and ids the same way everywhere (never by locale). */
-export const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+export { compareText } from "../compare-text.ts";
 
 /** A whole percent of `part` in `whole`, rounded half up, in integers only; 0 when `whole` is not above 0. */
 export function wholePercent(part: number, whole: number): number {

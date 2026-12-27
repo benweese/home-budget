@@ -78,7 +78,6 @@ export const NO_PERSON_LABEL = "Pick a person";
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
-/** Plain code-unit order: the same on every device, never the browser's locale. */
 const matchKey = (match: string): string => matchWords(match).join(" ");
 
 /** The kinds as dropdown choices. Money in can't be an allowance (it only goes out). */
