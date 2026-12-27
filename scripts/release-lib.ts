@@ -19,6 +19,7 @@ export type Plan =
 	| { readonly kind: "nothing"; readonly previous: string; readonly reason: string };
 
 const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+// eslint-disable-next-line security/detect-unsafe-regex -- anchored, with no repetition inside a repetition: linear
 const TITLE = /^([a-z]+)(?:\(([a-z0-9-]+)\))?(!)?: (.+)$/;
 const BREAKING_FOOTER = /^BREAKING[ -]CHANGE:/m;
 

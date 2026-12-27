@@ -12,14 +12,16 @@ import { latestTag, parseLog, planRelease, readChecks, waitForChecks } from "./r
 
 const LIMIT_MS = 60 * 60_000;
 
+const variables = new Map(Object.entries(process.env));
 const env = (name) => {
-	const value = process.env[name];
+	const value = variables.get(name);
 	if (value === undefined || value === "") throw new Error(`${name} isn't set.`);
 	return value;
 };
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 const write = (file, text) => {
-	if (process.env[file]) appendFileSync(process.env[file], text);
+	const path = variables.get(file);
+	if (path) appendFileSync(path, text);
 };
 const fail = (message) => {
 	console.error(`::error::${message}`);
@@ -27,7 +29,7 @@ const fail = (message) => {
 };
 
 function plan(args) {
-	const notesFile = args[args.indexOf("--notes") + 1];
+	const notesFile = args.at(args.indexOf("--notes") + 1);
 	if (!args.includes("--notes") || notesFile === undefined) fail("plan needs --notes <file>.");
 	const sha = env("SHA");
 	const previous = latestTag(git("tag", "--list", "v*").split("\n"));
