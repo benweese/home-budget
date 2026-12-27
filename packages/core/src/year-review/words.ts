@@ -17,6 +17,7 @@ export function longDay(date: string): string {
 export const monthDay = (date: string): string =>
 	`${MONTHS.at(Number(date.slice(5, 7)) - 1) ?? ""} ${String(Number(date.slice(8, 10)))}`;
 
+/** A count with the singular or plural noun. */
 export const plural = (n: number, one: string, many: string): string =>
 	`${String(n)} ${n === 1 ? one : many}`;
 
@@ -48,4 +49,5 @@ export function listWords(items: readonly string[]): string {
 	return `${items.slice(0, -1).join(", ")} and ${items.at(-1) ?? ""}`;
 }
 
+/** Plain money for a sentence. */
 export const money = formatMoney;

@@ -8,7 +8,9 @@ import { isIsoDate, type IsoDate } from "../dates.ts";
 import { TAX_FORM_KINDS, taxValuesCheck, type TaxFormKind, type TaxValues } from "./forms.ts";
 import { taxTextCheck, whereItLivesCheck } from "./text.ts";
 
+/** A form's steps in order; a status moves one step at a time (MR-447). */
 export const TAX_ITEM_STATUSES = ["expected", "received", "entered"] as const;
+/** Where a form stands. */
 export type TaxItemStatus = (typeof TAX_ITEM_STATUSES)[number];
 
 /** The holder of a form that belongs to the household, not to one person. */
@@ -16,6 +18,7 @@ export const TAX_HOUSEHOLD = "household";
 
 /** The oldest and newest tax year the app accepts. */
 export const TAX_YEAR_MIN = 2000;
+/** The newest tax year accepted (a year after today's is refused anyway). */
 export const TAX_YEAR_MAX = 2100;
 /** A year holds at most this many items. */
 export const TAX_ITEMS_MAX = 60;
@@ -47,14 +50,17 @@ export interface TaxPerson {
 // A tax year
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the start-a-year form. */
 export type TaxYearField = "taxYear" | "appointmentDate";
 
+/** A tax year to start, as typed. */
 export interface TaxYearInput {
 	readonly taxYear: number;
 	/** The day of the appointment with the tax preparer or the day the household files; "" or left out for none. */
 	readonly appointmentDate?: string | undefined;
 }
 
+/** The checked year, or the mistakes (MR-446). */
 export type TaxYearCheck =
 	| { readonly ok: true; readonly taxYear: number; readonly appointmentDate?: IsoDate }
 	| {
@@ -102,6 +108,7 @@ export function taxYearCheck(
 // One item
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the add and edit forms for an item. */
 export type TaxItemField = "formKind" | "label" | "holder" | "whereItLives";
 
 /** What the add and edit forms send. */
@@ -120,6 +127,7 @@ export interface TaxItemDraft {
 	readonly whereItLives: string;
 }
 
+/** The item to save, or the mistakes. */
 export type TaxItemCheck =
 	| { readonly ok: true; readonly item: TaxItemDraft }
 	| {
@@ -141,6 +149,7 @@ export const taxLabelKey = (label: string): string =>
 /** What makes an item "the same one" from one year to the next: its form and its label. */
 export const itemKey = (formKind: TaxFormKind, label: string): string => `${formKind}|${taxLabelKey(label)}`;
 
+/** What an item is checked against. */
 export interface TaxItemContext {
 	/** Every person's id the household has. */
 	readonly peopleIds: readonly string[];
@@ -210,6 +219,7 @@ export const TAX_STATUS_WORDS: Readonly<Record<TaxItemStatus, string>> = {
 	entered: "Entered",
 };
 
+/** The new status, or why the move isn't allowed. */
 export type TaxStatusMove =
 	{ readonly ok: true; readonly status: TaxItemStatus } | { readonly ok: false; readonly message: string };
 

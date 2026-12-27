@@ -13,8 +13,10 @@ export const TAX_DELETE_AFTER_YEARS = 4;
 /** Said when a change is aimed at a year that is set aside. */
 export const TAX_YEAR_ASIDE_WORDS = "This tax year is set aside. Bring it back to change it.";
 
+/** What can be done to a whole tax year (MR-455, MR-456). */
 export type TaxYearActionKind = "set-aside" | "bring-back" | "delete";
 
+/** Whether a year action is allowed, and why not. */
 export type TaxYearActionCheck = { readonly ok: true } | { readonly ok: false; readonly message: string };
 
 /** The first calendar year (of today) in which `taxYear` may be deleted. */
@@ -61,6 +63,7 @@ export interface TaxYearActions {
 	readonly delete?: TaxYearAction & { readonly confirmText: string };
 }
 
+/** The buttons for a year: set aside, or bring back and delete. */
 export function taxYearActionsFor(taxYear: number, archived: boolean, today: IsoDate): TaxYearActions {
 	if (!archived) {
 		return {

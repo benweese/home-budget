@@ -1,6 +1,6 @@
 /**
  * "What can we cut?" (MR-304, MR-305): the cuts worth trying on top of the scenario that is active, ranked, and the smallest set of them
- * that keeps the balance above zero. Pure: the what-if input and the scenarios go in, a list comes out; every figure is core's
+ * that keeps the balance from going below zero. Pure: the what-if input and the scenarios go in, a list comes out; every figure is core's
  * ({@link whatIf} run with the cut added), so Bob and the page can word it but never change a number. Nothing is written.
  *
  * What can be cut (a candidate), and how much:
@@ -110,8 +110,10 @@ export function isProtectedName(name: string): boolean {
 	return words.some((w, i) => w === "pay" && words[i + 1] === "off");
 }
 
+/** Why something counts as cuttable (MR-304). */
 export type CutGroup = "subscription" | "variable bill" | "flex spending" | "big bill" | "envelope";
 
+/** One cut worth trying, with what it saves. */
 export interface WhatIfCut {
 	/** `item:<id>` or `envelope:<id>`: stable across runs. */
 	readonly id: string;
@@ -131,6 +133,7 @@ export interface WhatIfCut {
 	readonly scenario: WhatIfScenario;
 }
 
+/** Whether the cuts are needed and whether they close the gap (MR-305). */
 export type WhatIfCutsState =
 	/** Nothing in the household can be cut. */
 	| "nothing"
@@ -141,6 +144,7 @@ export type WhatIfCutsState =
 	/** Even every helpful cut leaves the balance below zero. */
 	| "not-closable";
 
+/** The ranked cuts and the smallest set found that keeps the balance from going below zero. */
 export interface WhatIfCuts {
 	readonly state: WhatIfCutsState;
 	/** The active scenario, as the page shows it. */

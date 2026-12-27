@@ -24,9 +24,11 @@ export const YEAR_INSIGHT_TITLES: Readonly<Record<YearInsight["id"], string>> = 
 	"best-and-worst-weeks": "Best and worst weeks",
 };
 
+/** Which headline a line is. */
 export type YearHeadlineId =
 	"spent" | "leak-finder" | "true-hourly-cost" | "annualized-subscriptions" | "runway";
 
+/** One headline sentence (MR-301). */
 export interface YearHeadline {
 	readonly id: YearHeadlineId;
 	/** The line's name for a list or a label. */

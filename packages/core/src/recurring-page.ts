@@ -38,6 +38,7 @@ export const RECURRING_MAX_CENTS = 100_000_000;
 export const RECURRING_MAX_EVERY = 99;
 /** The first and last day the page takes (the API answers for the same days). */
 export const RECURRING_FIRST_DAY: IsoDate = parseIsoDate("2000-01-01");
+/** The latest day the page takes; a schedule with no end is treated as running to it. */
 export const RECURRING_LAST_DAY: IsoDate = parseIsoDate("2100-12-31");
 /** How many coming times the form's preview lists. */
 export const PREVIEW_COUNT = 5;
@@ -55,6 +56,7 @@ export const RECURRING_ITEM_KINDS = [
 	"income",
 	"other",
 ] as const;
+/** What a recurring item is; it files the item in lists and decides which features read it. */
 export type RecurringItemKind = (typeof RECURRING_ITEM_KINDS)[number];
 
 const KIND_LABELS: Readonly<Record<RecurringItemKind, string>> = {
@@ -106,35 +108,42 @@ export interface RecurringChoice {
 const choicesOf = (labels: Readonly<Record<string, string>>): RecurringChoice[] =>
 	Object.entries(labels).map(([value, label]) => ({ value, label }));
 
+/** The Kind dropdown's options. */
 export const RECURRING_KIND_CHOICES: readonly RecurringChoice[] = choicesOf(KIND_LABELS);
 /** The kind filter's choices: every kind, or none picked (the value is empty). */
 export const RECURRING_KIND_FILTER_CHOICES: readonly RecurringChoice[] = [
 	{ value: "", label: "All kinds" },
 	...RECURRING_KIND_CHOICES,
 ];
+/** The paycheck dropdown's options, "Not a paycheck" first. */
 export const RECURRING_PAYCHECK_CHOICES: readonly RecurringChoice[] = [
 	{ value: "", label: "Not a paycheck" },
 	...choicesOf(PAYCHECK_LABELS),
 ];
+/** What the "every N" counts: weeks, months or years. */
 export const RECURRING_UNIT_CHOICES: readonly RecurringChoice[] = [
 	{ value: "week", label: "Weeks" },
 	{ value: "month", label: "Months" },
 	{ value: "year", label: "Years" },
 ];
+/** The weekday dropdown of a weekly schedule, 0 for Sunday, with a blank first. */
 export const RECURRING_WEEKDAY_CHOICES: readonly RecurringChoice[] = [
 	{ value: "", label: "Choose a day" },
 	...WEEKDAY_NAMES.map((label, i) => ({ value: String(i), label })),
 ];
+/** The day-of-month dropdown of a monthly or yearly schedule, with a blank first. */
 export const RECURRING_DAY_CHOICES: readonly RecurringChoice[] = [
 	{ value: "", label: "Choose a day" },
 	...Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })),
 	{ value: "last", label: "The last day of the month" },
 ];
+/** What to do when the day is a closed bank day (MR-021). */
 export const RECURRING_SHIFT_CHOICES: readonly RecurringChoice[] = [
 	{ value: "before", label: SHIFT_LABELS.before },
 	{ value: "after", label: SHIFT_LABELS.after },
 	{ value: "none", label: SHIFT_LABELS.none },
 ];
+/** Money out or in: the form takes an unsigned amount and this gives it its sign. */
 export const RECURRING_DIRECTION_CHOICES: readonly RecurringChoice[] = [
 	{ value: "out", label: "Money out" },
 	{ value: "in", label: "Money in" },
@@ -248,6 +257,7 @@ const plural = (n: number, one: string, many: string): string => `${String(n)} $
 // Problems
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the form, so a mistake is shown beside its input. */
 export type RecurringFormField =
 	| "name"
 	| "amount"
@@ -278,6 +288,7 @@ export const RECURRING_FIELD_ORDER: readonly RecurringFormField[] = [
 	"end",
 ];
 
+/** The form's mistakes in words, by field. */
 export type RecurringErrors = Readonly<Partial<Record<RecurringFormField, string>>>;
 
 /** One thing wrong with a row, and the form field it belongs to. */
@@ -425,6 +436,7 @@ export function recurringProblems(
 // The list
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Where an item stands today. */
 export type RecurringStatus = "running" | "upcoming" | "ended";
 
 /** One row of the list, in words. */
@@ -456,6 +468,7 @@ export interface RecurringRowView {
 	readonly entriesText: string;
 }
 
+/** The admin's Recurring list, in words (MR-124). */
 export interface RecurringPage {
 	readonly rows: readonly RecurringRowView[];
 	/** "7 items." / "1 item." / "No recurring items yet." and, with a filter, "Showing 2 of 7." */
@@ -476,6 +489,7 @@ export interface RecurringPage {
 	readonly subscriptionText: string;
 }
 
+/** The list's filters. */
 export interface RecurringPageOptions {
 	/** Words from the name to narrow the list to. */
 	readonly filter?: string;
@@ -668,6 +682,7 @@ export type RecurringPlan =
 	/** Nothing is different. */
 	| { readonly kind: "same"; readonly id: string };
 
+/** What a save does, or why not; the Worker persists the plan. */
 export type RecurringSaveCheck =
 	| {
 			readonly ok: true;
@@ -686,7 +701,9 @@ export type RecurringSaveCheck =
 	/** The item isn't there any more (ended and archived, or never was). */
 	| { readonly ok: false; readonly kind: "gone"; readonly message: string };
 
+/** Said when the item being changed or removed is no longer there. */
 export const RECURRING_GONE_WORDS = "That item is already gone. The list has been read again.";
+/** Said when the item changed after the page read it. */
 export const RECURRING_STALE_WORDS =
 	"That item changed since you opened it, so nothing was saved. The list has been read again: look at it, then change it again.";
 
@@ -874,6 +891,7 @@ export interface RecurringEndRequest {
 	readonly on: IsoDate | null;
 }
 
+/** What setting or clearing an item's last day does, or why not. */
 export type RecurringEndCheck =
 	| {
 			readonly ok: true;
@@ -942,11 +960,13 @@ export interface RecurringRemoveRequest {
 	readonly basis: string;
 }
 
+/** What a remove does, or why not. */
 export type RecurringRemoveCheck =
 	| { readonly ok: true; readonly before: RecurringFields; readonly warnings: readonly string[] }
 	| { readonly ok: false; readonly kind: "stale"; readonly message: string }
 	| { readonly ok: false; readonly kind: "gone"; readonly message: string };
 
+/** Decides a remove: the item must still be as the page read it. */
 export function recurringRemoveCheck(
 	snapshot: RecurringSnapshot,
 	request: RecurringRemoveRequest,
@@ -1155,6 +1175,7 @@ function parseForm(input: RecurringFormInput): Parsed {
 	return { errors, ...out };
 }
 
+/** The typed form checked: the request to send and the plan it makes, or each mistake. */
 export type RecurringFormCheck =
 	| {
 			readonly ok: true;
@@ -1238,6 +1259,7 @@ export function recurringFormCheck(
 // The preview
 // ---------------------------------------------------------------------------------------------------------------
 
+/** One coming date of the rule being typed. */
 export interface PreviewLine {
 	/** "Fri, Dec 18". */
 	readonly dayText: string;
@@ -1249,6 +1271,7 @@ export interface PreviewLine {
 	readonly movedText: string;
 }
 
+/** The form's live preview of when the typed rule falls. */
 export interface PreviewReport {
 	readonly lines: readonly PreviewLine[];
 	/** The whole answer in one sentence, for a status box. */

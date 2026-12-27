@@ -25,10 +25,15 @@ import {
 import { matchLine } from "./matching.ts";
 import { stripNoteTags } from "./tags.ts";
 
+/** Accepts the offer of a new rule (MR-326). */
 export const RULE_YES = "Yes, always";
+/** Accepts changing an existing rule's envelope. */
 export const RULE_CHANGE_YES = "Yes, change it";
+/** Declines: only this line moves. */
 export const RULE_ONCE = "Just this once";
+/** The checkbox that also applies the rule to earlier entries (MR-123). */
 export const RULE_APPLY_LABEL = "Also apply to earlier entries";
+/** Help under that checkbox. */
 export const RULE_APPLY_HINT =
 	"Earlier entries it would change get the new envelope, as on the Aliases page. Off unless you tick it.";
 
@@ -48,6 +53,7 @@ export type RuleNothingWhy =
 	| "same-rule"
 	| "blocked";
 
+/** What to ask after a fix (MR-326): a new rule, a changed one, or nothing and why. */
 export type RuleFromFix =
 	| {
 			readonly kind: "offer";
@@ -77,6 +83,7 @@ export type RuleFromFix =
 	  }
 	| { readonly kind: "nothing"; readonly why: RuleNothingWhy; readonly message?: string };
 
+/** The facts of the move that decides whether to offer a rule. */
 export interface RuleFromFixInput {
 	readonly role: "admin" | "member";
 	/** The line's name as saved (its note; `#tags` are ignored). */
@@ -219,6 +226,7 @@ export function ruleDoneWords(
 	return applied === undefined || applied === "" ? base : `${base} ${applied}`;
 }
 
+/** What is said after declining. */
 export const ruleOnceWords = (merchant: string): string => `Okay, just this once. No rule for ${merchant}.`;
 
 /** What ticking "Also apply to earlier entries" shows before Yes: the Aliases page's own count, in a sentence. */

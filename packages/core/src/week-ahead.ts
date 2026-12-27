@@ -16,6 +16,7 @@ import { hiddenEntryIdsOf, upcomingBills, type BillDay, type UpcomingBills } fro
 /** How many days the week ahead covers, today included. */
 export const WEEK_AHEAD_DAYS = 7;
 
+/** The next seven days' bills and lowest balance, with a sentence. */
 export interface WeekAhead {
 	readonly from: IsoDate;
 	readonly to: IsoDate;

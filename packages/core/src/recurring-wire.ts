@@ -65,6 +65,7 @@ const recordSchema: z.ZodType<RecurringRecord> = z.object({
 	setAside: opt(z.boolean()),
 });
 
+/** Checks the answer of `GET /api/recurring/snapshot` (admin only, like every recurring route). */
 export const recurringSnapshotSchema: z.ZodType<RecurringSnapshot> = z.object({
 	today: day,
 	items: z.array(recordSchema),
@@ -75,6 +76,7 @@ export interface RecurringSaveBody extends RecurringSaveRequest {
 	readonly requestId: string;
 }
 
+/** Checks the body of `POST /api/recurring` (adds or changes an item). */
 export const recurringSaveBodySchema: z.ZodType<RecurringSaveBody> = z.strictObject({
 	// A new row's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
 	requestId: z.string().min(1).max(50),
@@ -94,6 +96,7 @@ export interface RecurringEndBody {
 	readonly on: IsoDate | null;
 }
 
+/** Checks the body of `POST /api/recurring/:id/end`. */
 export const recurringEndBodySchema: z.ZodType<RecurringEndBody> = z.strictObject({
 	requestId: z.string().min(1).max(100),
 	basis: z.string().min(1).max(500),
@@ -106,6 +109,7 @@ export interface RecurringRemoveBody {
 	readonly basis: string;
 }
 
+/** Checks the body of `POST /api/recurring/:id/remove`. */
 export const recurringRemoveBodySchema: z.ZodType<RecurringRemoveBody> = z.strictObject({
 	requestId: z.string().min(1).max(100),
 	basis: z.string().min(1).max(500),
@@ -130,6 +134,7 @@ const fieldSchema = z.enum(FIELDS);
 /** What a save did: a new row, a change in place, a new rule (the old row ended), or nothing (nothing was different). */
 export type RecurringChange = "created" | "edited" | "changed" | "same";
 
+/** A save's answer. A refusal, a stale page and a missing item are answers, not errors. */
 export type RecurringSaveResult =
 	| {
 			readonly kind: "saved";
@@ -148,6 +153,7 @@ export type RecurringSaveResult =
 	/** The item isn't there any more. */
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks a {@link RecurringSaveResult} on the way back to the app. */
 export const recurringSaveResultSchema: z.ZodType<RecurringSaveResult> = z.union([
 	z.object({
 		kind: z.literal("saved"),
@@ -164,6 +170,7 @@ export const recurringSaveResultSchema: z.ZodType<RecurringSaveResult> = z.union
 	z.object({ kind: z.literal("gone"), message: z.string() }),
 ]);
 
+/** What setting or clearing an item's last day answers. */
 export type RecurringEndResult =
 	/** `on` is the last day now, or null when the item has no last day. */
 	| { readonly kind: "ended"; readonly on: IsoDate | null; readonly same: boolean }
@@ -171,6 +178,7 @@ export type RecurringEndResult =
 	| { readonly kind: "stale"; readonly message: string }
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks a {@link RecurringEndResult}. */
 export const recurringEndResultSchema: z.ZodType<RecurringEndResult> = z.union([
 	z.object({ kind: z.literal("ended"), on: day.nullable(), same: z.boolean() }),
 	z.object({ kind: z.literal("refused"), message: z.string() }),
@@ -178,11 +186,13 @@ export const recurringEndResultSchema: z.ZodType<RecurringEndResult> = z.union([
 	z.object({ kind: z.literal("gone"), message: z.string() }),
 ]);
 
+/** What a remove answers. */
 export type RecurringRemoveResult =
 	| { readonly kind: "removed" }
 	| { readonly kind: "stale"; readonly message: string }
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks a {@link RecurringRemoveResult}; the Worker also uses it to replay a repeated request. */
 export const recurringRemoveResultSchema: z.ZodType<RecurringRemoveResult> = z.union([
 	z.object({ kind: z.literal("removed") }),
 	z.object({ kind: z.literal("stale"), message: z.string() }),

@@ -37,9 +37,11 @@ export const TAX_TEXT_MAX = 60;
 /** The longest a "where it lives" note may be. */
 export const TAX_WHERE_MAX = 200;
 
+/** The tidied text, or why it was refused. */
 export type TextCheck =
 	{ readonly ok: true; readonly text: string } | { readonly ok: false; readonly error: string };
 
+/** The refusal for anything shaped like a Social Security number. */
 export const SSN_WORDS =
 	"That looks like a Social Security number. Never type one here: leave it out and keep it where it already lives.";
 

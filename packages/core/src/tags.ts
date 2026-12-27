@@ -40,6 +40,7 @@ export interface DebtPart {
 	readonly cents: number;
 }
 
+/** What `readNoteTags` finds in a note, with what is wrong with it. */
 export interface NoteTags {
 	/** The owner tag's owner, when exactly one owner tag is used correctly. */
 	readonly owner?: OwnerId;

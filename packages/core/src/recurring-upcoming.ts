@@ -79,6 +79,7 @@ export interface UpcomingGroup {
 	readonly countText: string;
 }
 
+/** The Recurring page's Upcoming view (MR-172). */
 export interface RecurringUpcoming {
 	/** The buckets that have lines, nearest first. */
 	readonly groups: readonly UpcomingGroup[];

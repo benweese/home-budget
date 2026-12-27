@@ -21,11 +21,13 @@ export interface UndoFacts {
 	readonly changedSince?: boolean;
 }
 
+/** Who is asking to undo. */
 export interface UndoViewer {
 	readonly id: string;
 	readonly role: "admin" | "member";
 }
 
+/** Why an entry can't be undone (MR-104). */
 export const UNDO_REFUSALS = [
 	"not-found",
 	"already-undone",
@@ -34,8 +36,10 @@ export const UNDO_REFUSALS = [
 	"locked",
 	"changed",
 ] as const;
+/** One of {@link UNDO_REFUSALS}. */
 export type UndoRefusal = (typeof UNDO_REFUSALS)[number];
 
+/** `canUndo`'s answer. */
 export type UndoVerdict =
 	{ readonly ok: true } | { readonly ok: false; readonly reason: UndoRefusal; readonly message: string };
 

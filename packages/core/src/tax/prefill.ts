@@ -80,6 +80,7 @@ export interface TaxPrefillName {
 	readonly totalCents: number;
 }
 
+/** The places the year's money went, for the model: only each one's `ref` and `name` reach the prompt. */
 export interface TaxPrefillInput {
 	readonly names: readonly TaxPrefillName[];
 	/** How many names the model is shown. */
@@ -158,6 +159,7 @@ export interface TaxPrefillProposal {
 	readonly totalCents: number;
 }
 
+/** The model's answer read as proposals, or why it couldn't be. */
 export type TaxPrefillParse =
 	| { readonly ok: true; readonly proposals: readonly TaxPrefillProposal[]; readonly dropped: number }
 	| { readonly ok: false; readonly reason: "not-json" | "bad-shape" };

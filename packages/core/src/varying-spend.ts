@@ -104,6 +104,7 @@ export interface VaryAmount {
 	readonly daysAgo: number;
 }
 
+/** A store's money out in one month. */
 export interface VaryMonth {
 	/** '2026-12'. */
 	readonly month: string;
@@ -220,6 +221,7 @@ export function usualDifferenceWords(differenceCents: number): string {
 // ---------------------------------------------------------------------------------------------------------------
 // In words, for a small table
 
+/** One recent amount, in words. */
 export interface VaryingAmountRow {
 	/** The entry this amount is (a stable key for a drawn row). */
 	readonly entryId: string;
@@ -233,6 +235,7 @@ export interface VaryingAmountRow {
 	readonly moneyCents: number;
 }
 
+/** One month's total, in words. */
 export interface VaryingMonthRow {
 	readonly label: string;
 	readonly totalText: string;

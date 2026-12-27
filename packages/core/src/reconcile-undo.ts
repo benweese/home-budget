@@ -49,6 +49,10 @@ export interface UndoEntryNow {
 	readonly updatedAt: string;
 }
 
+/**
+ * What the Worker reads before an undo (MR-370): the run history, what each run wrote and how those entries look
+ * now.
+ */
 export interface UndoInput {
 	readonly runs: readonly UndoRunFacts[];
 	/** The ids of the runs that have change rows. */
@@ -63,6 +67,7 @@ export interface UndoInput {
 	readonly entries: ReadonlyMap<string, UndoEntryNow>;
 }
 
+/** The run an undo is about, with its counts taken from the change rows. */
 export interface UndoRunSummary {
 	readonly runId: string;
 	readonly startedAt: string;
@@ -70,6 +75,7 @@ export interface UndoRunSummary {
 	readonly changed: number;
 }
 
+/** Why there is no undo to press. */
 export type UndoNoneReason = "never" | "not-recorded" | "nothing-left";
 
 /** What the page is told: nothing to undo (and why), ready, or already done. */
@@ -91,15 +97,18 @@ export type UndoOffer =
 			readonly leftAlone: number;
 	  };
 
+/** A line a run wrote, as the undo plan names it. */
 export interface UndoRowPlan {
 	readonly entryId: string;
 	readonly kind: UndoChangeKind;
 }
 
+/** A line the undo won't touch, and whether that is because it was edited or is already gone. */
 export interface UndoLeftPlan extends UndoRowPlan {
 	readonly why: Exclude<UndoRowResult, "reverted">;
 }
 
+/** `planUndo`'s answer: the offer for the page, and for the Worker which lines to take back and which to leave. */
 export interface UndoPlan {
 	readonly offer: UndoOffer;
 	/** The run the plan is for (the target), or none. */
@@ -232,6 +241,7 @@ export function wroteWords(added: number, changed: number): string {
 	return parts.length === 0 ? "wrote nothing" : parts.join(" and ");
 }
 
+/** The Undo card's sentence for each reason there is nothing to undo. */
 export const UNDO_NONE_WORDS: Readonly<Record<UndoNoneReason, string>> = {
 	never: "Reconcile hasn't added or changed anything yet, so there is nothing to undo.",
 	"not-recorded":
@@ -250,12 +260,18 @@ const UNDO_CHANGED_NOTE =
 export const UNDO_STALE_WORDS =
 	"Reconcile ran again, or a line changed while you were pressing. Nothing was undone. Read the page again and try once more.";
 
+/** The Undo card's heading. */
 export const UNDO_HEADING = "Undo the last reconcile";
+/** The button that opens the question. */
 export const UNDO_BUTTON = "Undo the last reconcile";
+/** The button that goes through with the undo. */
 export const UNDO_YES = "Yes, undo it";
+/** The button that backs out. */
 export const UNDO_NO = "No, keep it";
+/** Asked before anything is taken back. */
 export const UNDO_QUESTION = "Undo the last reconcile?";
 
+/** The Undo card on the Reconcile page, in words. */
 export interface UndoView {
 	readonly kind: UndoOffer["kind"] | "none";
 	readonly heading: string;

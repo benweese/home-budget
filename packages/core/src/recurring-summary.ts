@@ -76,6 +76,7 @@ export interface RecurringGroupSummary {
 	readonly notCountedText: string;
 }
 
+/** The Recurring page's grouped view (MR-171). */
 export interface RecurringSummary {
 	/** The groups that have items, in {@link RECURRING_GROUP_ORDER}. */
 	readonly groups: readonly RecurringGroupSummary[];
