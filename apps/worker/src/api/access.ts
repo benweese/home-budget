@@ -236,7 +236,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/retirement/accounts/:id/balance", access: "admin", action: "retirement" },
 	{ method: "POST", path: "/api/retirement/estimates", access: "admin", action: "retirement" },
 	{ method: "PUT", path: "/api/retirement/assumptions", access: "admin", action: "retirement" },
-	// The Taxes page (MR-446 to MR-456): everyone signed in reads the tax years and forms (only the admin gets the numbers); every write is the admin's.
+	// The Taxes page (MR-446 to MR-456): everyone signed in reads the tax years, forms and each year's result (only the admin gets the numbers copied off the forms); every write is the admin's.
 	{ method: "GET", path: "/api/taxes", access: "any" },
 	{ method: "POST", path: "/api/taxes/years", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/years", access: "admin", action: "taxes" },
