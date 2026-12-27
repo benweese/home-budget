@@ -19,7 +19,7 @@ import {
 	type CommitChecks,
 } from "./release-lib.ts";
 
-const commit = (subject: string, body = "", sha = "abcdef0123456789"): Commit => ({ sha, subject, body });
+const commit = (subject: string, body = "", sha = "abcdef012"): Commit => ({ sha, subject, body });
 const plan = (...commits: Commit[]) => planRelease("v1.2.3", commits, "owner/repo");
 const version = (...subjects: string[]): string => {
 	const result = plan(...subjects.map((s) => commit(s)));
@@ -87,11 +87,11 @@ describe("the next version", () => {
 describe("release notes", () => {
 	test("sections in order, breaking first, hidden types left out, with a compare link", () => {
 		const result = plan(
-			commit("docs: d (#4)", "", "4444444444"),
-			commit("chore: hidden", "", "5555555555"),
-			commit("fix(worker): b (#2)", "", "2222222222"),
-			commit("feat(web)!: a (#1)", "", "1111111111"),
-			commit("perf: c (#3)", "", "3333333333"),
+			commit("docs: d (#4)", "", "44444444"),
+			commit("chore: hidden", "", "55555555"),
+			commit("fix(worker): b (#2)", "", "22222222"),
+			commit("feat(web)!: a (#1)", "", "11111111"),
+			commit("perf: c (#3)", "", "33333333"),
 		);
 		expect(result.kind === "release" && result.notes).toBe(
 			[
@@ -142,7 +142,7 @@ describe("did main pass", () => {
 	test("every required name is a job in the workflow it is mapped to, and that workflow runs on pushes to main", () => {
 		for (const { name, workflow } of REQUIRED_CHECKS) {
 			const text = readFileSync(join(import.meta.dirname, "..", ".github", "workflows", workflow), "utf8");
-			expect(text, name).toMatch(new RegExp(`^ {4}name: ${name}$`, "m"));
+			expect(text.split("\n"), name).toContain(`    name: ${name}`);
 			expect(text, workflow).toMatch(/^ {2}push:\n {4}branches: \[main\]$/m);
 		}
 	});
