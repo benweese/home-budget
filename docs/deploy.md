@@ -225,7 +225,8 @@ Deploying again later: step 4 (only if a setting changed), the build in step 6, 
 ## Deploy from GitHub
 
 The `deploy` workflow (`.github/workflows/deploy.yml`) runs the by-hand deploy for you: it builds the app for the API,
-applies the database migrations, deploys the Worker, then (if asked) deploys the demo's files. It starts only when a person
+applies the database migrations, deploys the Worker, then deploys the demo's files and the
+landing page (a box for each, both ticked). It starts only when a person
 taps **Run workflow**, which the GitHub mobile app can do (Actions, deploy, Run workflow). Never from a pull request, and not
 from a release or a tag. A release is made as part of the deploy ([Release and deploy](#release-and-deploy)), never on its own.
 
@@ -269,6 +270,7 @@ them. Then do this on a computer or in a phone browser (the GitHub mobile app ca
    | `CUSTOM_DOMAIN`         | optional: the real app's hostname, if you set it by hand                                     |
    | `DEMO_CUSTOM_DOMAIN`    | optional: the same for the demo                                                              |
    | `PRODUCTION_URL`        | optional: `https://<the real app's host>`, for the smoke check at the end                    |
+   | `DEMO_URL`              | `https://<the demo's host>`, no path: the address the landing page links to                  |
    | `DISCORD_BOT_TOKEN`     | the Discord bot's token ([where to find it](#register-the-discord-commands-on-every-deploy)) |
    | `DISCORD_APP_ID`        | the Discord Application ID                                                                   |
    | `DISCORD_GUILD_ID`      | the Discord server's id                                                                      |
@@ -285,9 +287,9 @@ them. Then do this on a computer or in a phone browser (the GitHub mobile app ca
    runs `wrangler deploy --dry-run` and lists the migration files, with no token and no call to Cloudflare at all. It does
    **not** prove the token or its permissions: a missing one shows up on the first real run. Then run it for real.
 
-   This repository is public, and so are its run logs. Everything from a secret is hidden there, but the demo's
-   `workers.dev` address (which holds your account's subdomain) is not a secret. Read the first run's log; if anything private is
-   in it, delete the run (the run's page, the three dots, Delete all logs) and turn off `workers_dev` for the demo.
+   This repository is public, and so are its run logs. Everything from a secret is hidden there, and the run filters
+   `workers.dev` addresses (which hold your account's subdomain) out of the demo and landing deploy output. Read the first
+   run's log anyway; if anything private is in it, delete the run (the run's page, the three dots, Delete all logs).
 
 ### The login settings check
 
@@ -383,14 +385,20 @@ Values are never shown again after you save them (to change one, add it again un
 ### Using it
 
 - Run workflow on `main`, leave the boxes as they are, tap Approve when the run waits: it merges the release PR, publishes the
-  release, deploys that version and registers the Discord commands. Untick "Also deploy the demo's files" to skip the demo. To redeploy an old version, fill in
+  release, deploys that version and registers the Discord commands. Untick "Also deploy the demo's files" to skip the demo, or
+  "Also deploy the landing page" to skip that. To redeploy an old version, fill in
   "Redeploy an existing release" (see above).
 - The demo step is the same as the by-hand [public demo](#public-demo) deploy: it swaps the demo Worker for the files-only build
   (no code, database or cron behind it). Access in front of it is a Cloudflare setting, so it stays. If your demo still runs the
   older Worker with a database (the Access-protected "Deploy the demo" above), untick "Also deploy the demo's files" on every run.
 - A failed migration is rolled back by Cloudflare and stops the run before the Worker deploys. A Worker deploy that fails after
   the migrations leaves the new tables with the old Worker (the by-hand deploy has the same gap): fix and run it again.
-- The run doesn't repeat the tests: the release came from `main`, where they have run. It doesn't deploy the landing page.
+- The landing step goes out after the demo, with the same token (Workers Scripts, Edit). It builds with `DEMO_URL`; if that
+  secret is missing or malformed while the box is ticked, the run stops before anything is released or changed. Its
+  `workers.dev` address is filtered out of the log. Domains set on the Worker in the dashboard aren't in the config: after
+  the first run, check they are still listed (see [Landing page](#landing-page)). Redeploying an old release puts that
+  release's landing page back too; untick its box to keep the current one (and for v0.3.0 or older, which has none).
+- The run doesn't repeat the tests: the release came from `main`, where they have run.
 - To stop deploying from GitHub: delete the `production` environment (its secrets go with it) and revoke the token in Cloudflare.
 
 ## Public demo
@@ -525,8 +533,10 @@ The landing page (`apps/landing`, [ADR 0022](./adr/0022-the-landing-page)) is tw
 and no API. It has its own assets-only Worker, `budget-bob-landing`, and its own config, `apps/landing/wrangler.jsonc`, which
 holds no account id, host name, binding or secret (a test checks that). It is meant for the bare domain and `www`.
 
-Use `<demo address>` for the demo's address and `<bare domain>` for your domain. Run these on your own computer, from the
-repository root.
+The [Deploy workflow](#deploy-from-github) does steps 1 and 3 for you. Step 4 is set up once in the dashboard.
+
+To do it by hand instead, use `<demo address>` for the demo's address and `<bare domain>` for your domain, and run these on
+your own computer, from the repository root.
 
 1. Build it with the demo's address. The page links to the demo, and a public repository can't carry that address, so the
    deploy build refuses to run without it:
