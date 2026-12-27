@@ -13,7 +13,7 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0005](./0005-unit-test-runner)                                   | Vitest + `@cloudflare/vitest-plugin`, Istanbul coverage                              | Accepted                        |
 | [0006](./0006-money-integer-cents)                                | Money is integer cents                                                               | Accepted                        |
 | [0007](./0007-typescript-strictness)                              | TypeScript strictness; TypeScript 6.0 for now                                        | Accepted                        |
-| [0008](./0008-squash-conventional-commits-release-please)         | Squash merge, Conventional Commit titles, release-please                             | Accepted                        |
+| [0008](./0008-squash-conventional-commits-release-please)         | Squash merge, Conventional Commit titles, release-please                             | Accepted, amended by 0053       |
 | [0009](./0009-actions-supply-chain)                               | Actions allow list, SHA pins, image-pinned tools                                     | Accepted                        |
 | [0010](./0010-typography-and-reader-settings)                     | Atkinson Hyperlegible Next, Dynamic Type root font, reader settings                  | Accepted                        |
 | [0011](./0011-serving-and-security-headers)                       | Workers Static Assets, strict CSP proven in CI                                       | Accepted                        |
@@ -48,3 +48,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0050](./0050-forwarded-bills-by-email)                           | Forwarded bills by email: allowlist, no guessing, a threshold, no bodies kept        | Accepted                        |
 | [0051](./0051-retirement-ranges-in-todays-dollars)                | Retirement: ranges in today's dollars, worked out in core                            | Accepted                        |
 | [0052](./0052-hub-menu)                                           | A shorter menu: three hubs for bills, goals and reports                              | Accepted                        |
+| [0053](./0053-releases-happen-inside-the-deploy)                  | Releases happen inside the deploy, with no release PR                                | Accepted                        |

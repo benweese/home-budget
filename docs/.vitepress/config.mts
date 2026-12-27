@@ -166,6 +166,7 @@ export default defineConfig({
 						link: "/adr/0051-retirement-ranges-in-todays-dollars",
 					},
 					{ text: "0052 Hub menu", link: "/adr/0052-hub-menu" },
+					{ text: "0053 Releases in the deploy", link: "/adr/0053-releases-happen-inside-the-deploy" },
 				],
 			},
 		],

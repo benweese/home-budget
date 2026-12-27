@@ -281,9 +281,9 @@ describe("the deploy workflow", () => {
 	};
 	const check = indexOf("- name: Check the login settings match the live Worker");
 
-	test("checks before the release is merged or a migration applied", () => {
-		expect(check).toBeLessThan(indexOf("- name: Merge the release PR"));
+	test("checks before a migration is applied or a release published", () => {
 		expect(check).toBeLessThan(indexOf("- name: Apply the database migrations"));
+		expect(check).toBeLessThan(indexOf("- name: Publish the release"));
 	});
 
 	test("runs for new releases and redeploys, never on a dry run", () => {
@@ -307,7 +307,9 @@ describe("the deploy workflow", () => {
 	});
 
 	test("has main's script and Node 24 ready, and installs nothing before it", () => {
-		const before = steps.slice(0, check).join("");
+		// Within its own job: the "check" job ahead of it has no token at all.
+		const job = workflow.slice(workflow.indexOf("\n  deploy:\n"));
+		const before = job.slice(job.indexOf("    steps:"), job.indexOf("- name: Check the login settings"));
 		expect(before).toContain("uses: actions/checkout@");
 		expect(before).toContain("uses: actions/setup-node@");
 		expect(before).not.toMatch(/npm (ci|install)/);

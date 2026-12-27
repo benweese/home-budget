@@ -11,7 +11,7 @@ in CI.
 ## Decision
 
 - **Allow list** (repo setting): GitHub-owned actions plus, by name, `anthropics/claude-code-action`,
-  `oven-sh/setup-bun` (used by it), `ossf/scorecard-action` and `googleapis/release-please-action`. Anything
+  `oven-sh/setup-bun` (used by it) and `ossf/scorecard-action`. Anything
   else is raised before it's added.
 - **Every action is pinned to a full commit SHA** with a version comment; the repo setting that requires SHA
   pinning is on.

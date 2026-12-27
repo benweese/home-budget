@@ -9,14 +9,16 @@
 # Worker has and stops if they differ: a deploy overwrites them, and a stale one locks everyone out. Tick "Login settings
 # are changing" when the difference is meant.
 #
-# A release only ever happens as part of a deploy. Once a person has approved the run (the "production" environment's
-# reviewer rule), the run merges the open release-please PR (squash; the ruleset on main refuses unless its
-# required checks are green), let release-please tag the version and publish the GitHub Release, and the rest of the run
-# deploys that tag. Every deploy is a new version: with no release PR to merge (and no hand-merged one still untagged)
-# the run stops with "nothing new to release". The one exception is "Redeploy an existing release" (a tag such as v1.2.3):
-# it deploys that tag as it is and releases nothing, for a retry after a failed run or a rollback. The release PR is merged
-# and the release made with the built-in GITHUB_TOKEN on purpose: events it makes start no other workflow, so nothing races
-# this run. (The release-please workflow only opens and updates the PR; it never publishes a release itself.)
+# A release only ever happens as part of a deploy, in one press:
+#   1. "check" (no credentials, no approval) works out the next version from the squash titles on main since the last
+#      release, shows it with its notes in the run's summary, and waits for main's required checks to pass on this commit.
+#   2. "deploy" then asks for approval (the "production" environment's reviewer rule) and ships that commit with the
+#      version stamped into package.json on the runner.
+#   3. "publish the release" tags that commit and publishes the GitHub Release, only when the whole deploy worked.
+# So there is no release PR and nothing pushes to main. A run that fails leaves no release: fix the cause and run it again.
+# "Redeploy an existing release" (a tag such as v1.2.3) deploys that tag as it is and releases nothing, for a rollback.
+# The release is made with the built-in GITHUB_TOKEN on purpose: events it makes start no other workflow.
+# Logic: scripts/release.mjs.
 #
 # The credentials live only in the "production" environment (Settings -> Environments), never as repository
 # secrets, so only a run that passes that environment's rules can read them. Set the environment up once with
@@ -74,18 +76,88 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Everything that can stop a deploy without a credential, before anyone is asked to approve it.
+  check:
+    name: check main
+    runs-on: ubuntu-latest
+    # Waits up to an hour for main's checks (scripts/release.mjs).
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      # Only code that is on main. Fail loudly, not a green skipped job; the environment's own branch rule refuses
+      # the rest too.
+      - name: Check the ref
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Deploys run from main only (this run is $REF)."
+            exit 1
+          fi
+      # A redeploy names a tag that is already a release: a plain version number, and it must exist.
+      - name: Check the tag to redeploy
+        if: inputs.redeploy_tag != ''
+        env:
+          TAG: ${{ inputs.redeploy_tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Whole-string match (a multi-line value can't slip through).
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag isn't a release tag like v1.2.3."
+            exit 1
+          fi
+          if ! gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.tag_name' > /dev/null; then
+            echo "::error::There is no published release $TAG."
+            exit 1
+          fi
+          # Only code that is on main: the tag's commit must be main itself or behind it.
+          status=$(gh api "repos/$GH_REPO/compare/$TAG...main" --jq '.status')
+          case "$status" in
+            ahead | identical) ;;
+            *) echo "::error::$TAG isn't on main's history ($status): refusing to deploy it."; exit 1 ;;
+          esac
+          echo "Redeploying the existing release $TAG; nothing new is released."
+      # The full history, with its tags: the version and notes come from the commits since the last release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.redeploy_tag == ''
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: inputs.redeploy_tag == ''
+        with:
+          node-version-file: .nvmrc
+      # Fails here when there is nothing to release, and puts the version and notes where the approver sees them.
+      - name: Show what would be released
+        if: inputs.redeploy_tag == ''
+        env:
+          SHA: ${{ github.sha }}
+          ALLOW_NOTHING: ${{ inputs.dry_run == true && '--allow-nothing' || '' }}
+        run: node scripts/release.mjs plan --notes "$RUNNER_TEMP/notes.md" "$ALLOW_NOTHING"
+      # ci, e2e (Chromium and Safari's engine), the app's accessibility run, docs and gitleaks, on this exact commit.
+      # Waits for them if they are still running, so the button can be pressed straight after a merge.
+      - name: Wait for main to pass its checks
+        if: inputs.redeploy_tag == '' && inputs.dry_run != true
+        env:
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs wait
+
   deploy:
     name: deploy
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: production
-    # The write permissions are for the two release steps only (merge the release PR, tag and publish the release). The
-    # token is job-wide: the two pinned official actions (checkout, setup-node) take it by default but never keep it
-    # (persist-credentials is off); install, build and deploy steps never see it.
+    # No write permission: this job installs and builds, and the release is published by a job that does neither.
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
     env:
       DRY_RUN: ${{ inputs.dry_run == true }}
       # A new version is made unless this run redeploys an old tag or is a dry run (a dry run builds main and changes nothing).
@@ -95,16 +167,6 @@ jobs:
       # So does the landing page.
       DEPLOY_LANDING: ${{ inputs.deploy_landing == true }}
     steps:
-      # Only code that is on main. Fail loudly, not a green skipped job; the environment's own branch rule refuses
-      # the rest before this even starts.
-      - name: Check the ref
-        env:
-          REF: ${{ github.ref }}
-        run: |
-          if [ "$REF" != "refs/heads/main" ]; then
-            echo "::error::Deploys run from main only (this run is $REF)."
-            exit 1
-          fi
       # Wrangler prints the Worker's variables, cut to 37 characters, and the config drops a trailing slash from the team
       # domain: neither is the exact secret, so GitHub wouldn't hide them. This log is public.
       - name: Hide the login values in the log
@@ -116,9 +178,9 @@ jobs:
           for value in "$team" "${team:0:37}" "${POLICY_AUD:0:37}"; do
             if [ -n "$value" ]; then echo "::add-mask::$value"; fi
           done
-      # The last step registers the Discord slash commands, so its three secrets must exist before anything is released or
-      # changed: a run that would end red for a missing secret stops here instead, with nothing merged. (A dry run never
-      # calls Discord, so it doesn't need them.)
+      # A later step registers the Discord slash commands, so its three secrets must exist before anything is changed: a
+      # run that would end red for a missing secret stops here instead. (A dry run never calls Discord, so it doesn't
+      # need them.)
       - name: Check the Discord secrets are set
         if: inputs.dry_run != true
         env:
@@ -147,37 +209,13 @@ jobs:
             echo "::error::The environment secret DEMO_URL isn't set, or isn't an address like https://host (no path). Add it under Settings, Environments, production, Environment secrets (docs/deploy.md, \"Deploy from GitHub\"), or untick \"Also deploy the landing page\". Nothing was released or deployed."
             exit 1
           fi
-      # A redeploy names a tag that is already a release: a plain version number, and it must exist.
-      - name: Check the tag to redeploy
-        if: inputs.redeploy_tag != ''
-        env:
-          TAG: ${{ inputs.redeploy_tag }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          # Whole-string match (a multi-line value can't slip through).
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::The tag isn't a release tag like v1.2.3."
-            exit 1
-          fi
-          if ! gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.tag_name' > /dev/null; then
-            echo "::error::There is no published release $TAG."
-            exit 1
-          fi
-          # Only code that is on main: the tag's commit must be main itself or behind it.
-          status=$(gh api "repos/$GH_REPO/compare/$TAG...main" --jq '.status')
-          case "$status" in
-            ahead | identical) ;;
-            *) echo "::error::$TAG isn't on main's history ($status): refusing to deploy it."; exit 1 ;;
-          esac
-          echo "Redeploying the existing release $TAG; nothing new is released."
-
       # ---- The login guard -----------------------------------------------------------------------------------
-      # Runs before the release is merged and before any migration. main's copy of the script (the later checkout
-      # replaces it with the tag), built-in modules only, so nothing is installed while the token is in reach.
+      # Runs before any migration. main's copy of the script (a redeploy's later checkout replaces it with the tag),
+      # built-in modules only, so nothing is installed while the token is in reach.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -195,98 +233,36 @@ jobs:
           LOGIN_CHANGE_OK: ${{ inputs.login_change == true }}
         run: node apps/worker/scripts/check-login-settings.mjs
 
-      # ---- The release (only after the approval above) -------------------------------------------------------
-      # release-please's PR is the only one this will merge: its label, its exact branch name (release-please adds the
-      # package's component, "home-budget", even with the component left out of the tag), its "chore(main): release" title and this repository's own branch must all match, and
-      # it must sit directly on main's tip. The merge names the head commit it looked at, so a PR that changed meanwhile
-      # is refused.
-      - name: Merge the release PR
-        id: merge
-        if: env.RELEASE == 'true'
+      # ---- The version ---------------------------------------------------------------------------------------
+      # Worked out again here: an approval can come days later, after another release.
+      - name: Work out the version
+        id: plan
+        if: inputs.redeploy_tag == ''
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          ALLOW_NOTHING: ${{ inputs.dry_run == true && '--allow-nothing' || '' }}
+        run: node scripts/release.mjs plan --notes "$RUNNER_TEMP/notes.md" "$ALLOW_NOTHING"
+      # Two things to stop before anything changes. A "Re-run" of an old run could put older code over a newer deploy
+      # that failed before its release. And GitHub won't let the release job tag a commit whose workflow files differ from
+      # main's, so a change to them while this run waited would end it red after the deploy.
+      - name: Check this run isn't out of date
+        if: env.RELEASE == 'true'
         run: |
-          rows=$(gh api "repos/$GH_REPO/pulls?state=open&base=main&per_page=100" --jq '
-            .[] | select((.head.repo.full_name == env.GH_REPO)
-              and .head.ref == "release-please--branches--main--components--home-budget"
-              and (.title | startswith("chore(main): release "))
-              and any(.labels[]; .name == "autorelease: pending"))
-            | "\(.number) \(.head.sha) \(.title)"')
-          if [ -z "$rows" ]; then
-            echo "No open release PR (an earlier one merged by hand is tagged next)."
-            echo "merged=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "$(printf '%s\n' "$rows" | wc -l)" -ne 1 ]; then
-            echo "::error::More than one open release PR; close the extra ones first."
+          git fetch --quiet origin main
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::main has moved since this run started, so re-running it could deploy old code. Nothing was released or deployed: start a new deploy run."
             exit 1
           fi
-          read -r number sha title <<< "$rows"
-          # release-please.yml refreshes the PR after every push to main; merging it before that would release commits
-          # its changelog doesn't list. Wait for the refresh, then run again.
-          parent=$(gh api "repos/$GH_REPO/commits/$sha" --jq '.parents[0].sha')
-          main_sha=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
-          if [ "$parent" != "$main_sha" ]; then
-            # release-please never refreshes the PR for commits its config hides (chore, ci, test, build, refactor, style),
-            # so it stays "behind" for good. That is fine: those commits have nothing for the changelog. Anything else
-            # (a visible type, a "!" breaking mark, a BREAKING CHANGE footer) still waits for the refresh.
-            # Subject line only for the type test (jq's ^ also matches at every line start in the body). One page of 100
-            # commits; a longer gap is treated as not refreshed.
-            # shellcheck disable=SC2016 # $s and $m are jq variables, not shell ones
-            visible=$(gh api "repos/$GH_REPO/compare/$parent...$main_sha?per_page=100" --jq '
-              if .total_commits > (.commits | length) then "(more than 100 commits behind)" else
-                .commits[].commit.message
-                | . as $m | split("\n")[0] as $s
-                | select(($s | test("^(chore|ci|test|build|refactor|style)(\\([^)]*\\))?: ") | not)
-                  or ($s | test("^[a-z]+(\\([^)]*\\))?!:"))
-                  or ($m | test("BREAKING[ -]CHANGE")))
-                | $s end')
-            if [ -n "$visible" ]; then
-              echo "::error::Release PR #$number is behind main (release-please hasn't refreshed it yet). Nothing was released or deployed: wait for the release-please run to finish, then run again."
-              printf 'Not yet in the release PR:\n%s\n' "$visible"
-              exit 1
-            fi
-            echo "Release PR #$number is behind main only by commits the changelog hides; releasing it."
-          fi
-          {
-            echo "### Releasing"
-            echo "PR #$number: $title"
-          } >> "$GITHUB_STEP_SUMMARY"
-          # The ruleset on main refuses the merge until its required checks pass, so a red or still-running PR stops the run here.
-          if ! gh api -X PUT "repos/$GH_REPO/pulls/$number/merge" -f merge_method=squash -f sha="$sha" --jq '.message'; then
-            echo "::error::Release PR #$number could not be merged (checks not green yet, or it changed). Nothing was released or deployed: wait for its checks, then run again."
+          if ! git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- .github/workflows; then
+            echo "::error::main's workflow files changed after this run started. Nothing was released or deployed: start a new deploy run."
             exit 1
           fi
-          echo "merged=true" >> "$GITHUB_OUTPUT"
-      # Tags the version and publishes the GitHub Release for the merged release PR (also one merged by hand earlier and
-      # never tagged). It makes no new release PR: the release-please workflow does that on its own.
-      - name: Tag and publish the release
-        id: release
-        if: env.RELEASE == 'true'
-        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
-        with:
-          token: ${{ github.token }}
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-          skip-github-pull-request: true
-      # Every deploy is a new version: no release made means nothing to deploy.
-      - name: Check there is a new version
-        if: env.RELEASE == 'true' && steps.release.outputs.release_created != 'true'
-        env:
-          MERGED: ${{ steps.merge.outputs.merged }}
-        run: |
-          if [ "$MERGED" = "true" ]; then
-            echo "::error::The release PR was merged but release-please made no release. Nothing was deployed: see the step above, then run again (an already merged release PR is tagged on the next run)."
-          else
-            echo "::error::Nothing new to release: no release PR is open. Merge something to main first (release-please opens its PR after each merge). To put an existing version back, run again with 'Redeploy an existing release' set to its tag."
-          fi
-          exit 1
 
-      # The new release's tag, else the tag being redeployed, else (a dry run only) the commit this run started on.
+      # A redeploy moves to its tag; anything else ships the commit this run started on.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.redeploy_tag != ''
         with:
-          ref: ${{ steps.release.outputs.tag_name || inputs.redeploy_tag || github.sha }}
+          ref: ${{ inputs.redeploy_tag }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -294,6 +270,13 @@ jobs:
           # No npm cache: this job holds deploy credentials, and a cache is a place to plant code for the next run.
       # No credentials in the environment for these steps: install scripts and the build never see them.
       - run: npm ci
+      # The app reads its version from package.json (a problem report says which release it came from). The number in the
+      # repository is a placeholder; this run's version goes in on the runner only and is never committed.
+      - name: Stamp the version
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          TAG: ${{ inputs.redeploy_tag }}
+        run: npm pkg set version="${VERSION:-${TAG#v}}"
 
       # ---- The real app --------------------------------------------------------------------------------------
       - name: Build the app for the API
@@ -317,7 +300,7 @@ jobs:
         run: |
           {
             echo "### Dry run: nothing was sent to Cloudflare"
-            echo "No release PR merged, no tag, no migrations applied, no deploy. A real run would:"
+            echo "No release, no tag, no migrations applied, no deploy. A real run would:"
             echo "- apply any of these migrations that the remote database hasn't seen:"
             for f in apps/worker/migrations/*.sql; do echo "  - ${f##*/}"; done
             echo "- deploy the Worker, then the demo's files and the landing page (those that are ticked)"
@@ -428,3 +411,40 @@ jobs:
           DISCORD_APP_ID: ${{ secrets.DISCORD_APP_ID }}
           DISCORD_GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
         run: npm run --if-present discord:register -w @home-budget/worker
+
+  # Last, and only when the whole deploy worked (a job's default condition needs success), so a release always means
+  # "this went live" and a failed run is safe to start again. The tag goes on the commit that was deployed. Nothing is
+  # installed here: the only code that sees the write token is this repository's and the two pinned official actions.
+  release:
+    name: publish the release
+    needs: deploy
+    if: inputs.redeploy_tag == '' && inputs.dry_run != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Write the release notes
+        id: plan
+        env:
+          SHA: ${{ github.sha }}
+        run: node scripts/release.mjs plan --notes "$RUNNER_TEMP/notes.md"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          DEPLOYED: ${{ needs.deploy.outputs.version }}
+        run: |
+          if [ "$VERSION" != "$DEPLOYED" ]; then
+            echo "::error::The deploy stamped $DEPLOYED, but the version is now $VERSION (a tag appeared meanwhile). Nothing was released: check the releases, then start a new deploy run."
+            exit 1
+          fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

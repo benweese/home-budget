@@ -2,15 +2,15 @@
 
 ## Pull request titles
 
-PRs are **squash-merged**, so the PR title becomes the one commit on `main`, and the release tooling builds the
-changelog and the next version from it. Titles must be [Conventional Commits](https://www.conventionalcommits.org/)
+PRs are **squash-merged**, so the PR title becomes the one commit on `main`, and a deploy builds the release notes
+and the next version from it. Titles must be [Conventional Commits](https://www.conventionalcommits.org/)
 (a required check enforces this):
 
 ```
 type(optional-scope)!: short summary in the imperative
 ```
 
-| Type                                       | Use it for                  | In the changelog       |
+| Type                                       | Use it for                  | In the release notes   |
 | ------------------------------------------ | --------------------------- | ---------------------- |
 | `feat`                                     | a new user-visible feature  | Features (minor bump)  |
 | `fix`                                      | a bug fix                   | Bug fixes (patch bump) |

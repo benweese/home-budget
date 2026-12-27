@@ -37,8 +37,7 @@ describe("the deploy workflow: the landing page", () => {
 			expect(named(name), name).toMatch(/^ {8}if: env\.DEPLOY_LANDING == 'true'$/m);
 	});
 
-	it("stops a missing address before anything is released or changed, dry runs included", () => {
-		expect(indexOfStep(CHECK)).toBeLessThan(indexOfStep("Merge the release PR"));
+	it("stops a missing address before anything is changed, dry runs included", () => {
 		expect(indexOfStep(CHECK)).toBeLessThan(indexOfStep("Apply the database migrations"));
 		expect(named(CHECK)).not.toContain("DRY_RUN");
 		expect(named(CHECK)).not.toContain("dry_run");
