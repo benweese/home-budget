@@ -87,6 +87,7 @@ export interface BobRun {
 	readonly usageComplete: boolean;
 }
 
+/** A typed question and everything answering it needs; the model and snapshots are injected. */
 export interface BobQuestionInput {
 	readonly question: string;
 	readonly asker: BobAsker;
@@ -98,8 +99,11 @@ export interface BobQuestionInput {
 	readonly catalog?: readonly BobToolSpec[];
 }
 
+/** Refuses a question over the length limit. */
 export const BOB_QUESTION_TOO_LONG_WORDS = `Please keep your question under ${String(BOB_QUESTION_MAX)} characters.`;
+/** Refuses an empty question. */
 export const BOB_EMPTY_QUESTION_WORDS = "Ask me a question about your balances, envelopes, paydays or bills.";
+/** Said when neither the model nor the keyword guess picks a tool. */
 export const BOB_NO_TOOL_WORDS =
 	"I couldn't tell which numbers you meant. Try one of the suggested questions, or ask it another way.";
 

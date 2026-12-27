@@ -18,6 +18,7 @@ const cardSchema: z.ZodType<AccountCard> = z.object({
 	last4: z.string().regex(/^[0-9]{4}$/),
 });
 
+/** Checks the profile the Worker sends; a phone can only arrive as its last four digits. */
 export const accountProfileSchema: z.ZodType<AccountProfile> = z.object({
 	name: z.string().max(200),
 	avatar: z.enum(AVATAR_KEYS).nullable(),
@@ -45,6 +46,7 @@ export type AccountChangeBody =
 	  }
 	| { readonly field: "phone"; readonly phone: string | null };
 
+/** Checks a change request's shape and size only; the `account-form.ts` checks judge the value. */
 export const accountChangeBodySchema: z.ZodType<AccountChangeBody> = z.union([
 	z.object({ field: z.literal("name"), name: z.string().max(400) }).strict(),
 	z
@@ -64,6 +66,7 @@ export interface AccountCardBody {
 	readonly requestId: string;
 }
 
+/** Checks an add-a-card request; `requestId` is what the new card's id is made from. */
 export const accountCardBodySchema: z.ZodType<AccountCardBody> = z
 	.object({
 		// A card's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
@@ -77,12 +80,14 @@ export interface AccountRemoveBody {
 	readonly id: string;
 }
 
+/** Checks a remove-a-card request. */
 export const accountRemoveBodySchema: z.ZodType<AccountRemoveBody> = z
 	.object({ id: z.string().min(1).max(64) })
 	.strict();
 
 const FIELDS = ["name", "avatar", "phone", "card"] as const satisfies readonly AccountField[];
 
+/** What an Account write answers. A refusal or a missing card is an answer, not an HTTP error. */
 export type AccountResult =
 	/** It is saved (or already was): the profile as it is now. */
 	| { readonly kind: "saved"; readonly profile: AccountProfile }
@@ -91,6 +96,7 @@ export type AccountResult =
 	/** The card named isn't there to remove (not this person's, or never was): the profile as it is now. */
 	| { readonly kind: "gone"; readonly message: string; readonly profile: AccountProfile };
 
+/** Checks the answer to an Account write before the page uses it. */
 export const accountResultSchema: z.ZodType<AccountResult> = z.union([
 	z.object({ kind: z.literal("saved"), profile: accountProfileSchema }),
 	z.object({ kind: z.literal("refused"), field: z.enum(FIELDS), error: z.string() }),

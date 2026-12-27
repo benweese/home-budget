@@ -56,8 +56,10 @@ const CHECK_NOTE = "Asked Bob";
 export const BOB_UPCOMING_LINES = 10;
 /** How many of the biggest charges "explain_low_point" names, and how many paydays. */
 export const BOB_LOW_POINT_CHARGES = 5;
+/** How many paydays "explain_low_point" names. */
 export const BOB_LOW_POINT_PAYDAYS = 4;
 
+/** A tool's facts, or why it gave none. */
 export type BobToolResult =
 	| { readonly ok: true; readonly facts: BobFacts }
 	| { readonly ok: false; readonly reason: "not-allowed" | "wrong-viewer" | "no-data" | "failed" };

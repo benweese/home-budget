@@ -27,13 +27,16 @@ export const BORROW_MAX_CENTS = 100_000_000;
 /** The note a planned borrow carries (the Money movements table reads it as a mortgage borrow). */
 export const BORROW_NOTE = "Mortgage borrow";
 
+/** A borrow being planned (MR-285): the day, and how many cents to take out of the mortgage pot. */
 export interface BorrowRequest {
 	readonly date: IsoDate;
 	readonly cents: number;
 }
 
+/** Whether a borrow can go ahead: fine, needs the warning acknowledged, or not allowed. */
 export type BorrowStatus = "ok" | "warn" | "blocked";
 
+/** One thing to tell the person about a borrow, and how serious it is. */
 export interface BorrowIssue {
 	readonly code: "amount" | "date" | "pot-too-small" | "locked" | "not-refilled" | "lock-note";
 	readonly severity: "block" | "warn" | "note";
@@ -49,6 +52,7 @@ export interface BorrowRefill {
 	readonly extraCents: number;
 }
 
+/** What a borrow would do (MR-285), worked out before anything is written. */
 export interface BorrowPlan {
 	readonly request: BorrowRequest;
 	readonly status: BorrowStatus;
@@ -251,8 +255,10 @@ export function planBorrow(
 // ---------------------------------------------------------------------------------------------------------------
 // The form
 
+/** The borrow form's fields that can carry an error. */
 export type BorrowField = "amount" | "date";
 
+/** A checked borrow form, or the errors by field. */
 export type BorrowFormCheck =
 	| { readonly ok: true; readonly request: BorrowRequest }
 	| {

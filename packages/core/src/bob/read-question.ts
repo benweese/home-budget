@@ -136,12 +136,16 @@ interface Parts {
 	readonly rest: string;
 }
 
+/** Undefined when nothing was named, null when more than one thing was. */
+const theOnly = <T>(named: readonly T[]): T | null | undefined => (named.length > 1 ? null : named[0]);
+
 function partsOf(text: string): Parts {
 	let rest = text;
-	const days: (string | undefined)[] = [];
+	// A day that can't be read is kept as null, so it isn't taken for no day at all.
+	const days: (string | null)[] = [];
 	for (const pattern of DAY_PATTERNS) {
 		rest = rest.replace(pattern, (match) => {
-			days.push(dayToken(match));
+			days.push(dayToken(match) ?? null);
 			return " ";
 		});
 	}
@@ -152,10 +156,9 @@ function partsOf(text: string): Parts {
 			return " ";
 		});
 	}
-	const [firstDay] = days;
 	return {
-		day: days.length === 0 ? undefined : days.length > 1 || firstDay === undefined ? null : firstDay,
-		rule: rules.length === 0 ? undefined : rules.length > 1 ? null : rules[0],
+		day: theOnly(days),
+		rule: theOnly(rules),
 		rest: rest.replace(/\s+/g, " ").trim(),
 	};
 }
@@ -269,6 +272,7 @@ export function explainFlagProblem(call: BobToolCall, question: string): string 
 // ---------------------------------------------------------------------------------------------------------------
 // Answering with no model
 
+/** What answering an insights or flags question without a model needs. */
 export interface ReadQuestionInput {
 	readonly question: string;
 	readonly asker: BobAsker;

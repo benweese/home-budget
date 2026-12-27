@@ -26,12 +26,14 @@ import {
 import type { IsoDate } from "./dates.ts";
 import type { MoneyPart } from "./format.ts";
 
+/** Everything the College page is worked out from. */
 export interface CollegeSnapshot {
 	readonly today: IsoDate;
 	readonly kids: readonly CollegeKid[];
 	readonly assumptions: CollegeAssumptions;
 }
 
+/** Month names, January first, for the birth month picker and wording. */
 export const COLLEGE_MONTH_NAMES = [
 	"January",
 	"February",
@@ -47,6 +49,7 @@ export const COLLEGE_MONTH_NAMES = [
 	"December",
 ] as const;
 
+/** The words for each college goal. */
 export const COLLEGE_GOAL_LABELS: Readonly<Record<CollegeGoal, string>> = {
 	two_year: "Community college (2 years)",
 	four_year: "Four-year college (4 years)",
@@ -56,6 +59,7 @@ export const COLLEGE_GOAL_LABELS: Readonly<Record<CollegeGoal, string>> = {
 /** Said on screen wherever an undecided goal is planned. */
 export const COLLEGE_UNDECIDED_WORDS = "Planned as a four-year college.";
 
+/** Where the starting college costs come from, shown beside them. */
 export const COLLEGE_SOURCE_WORDS = "College Board 2026-27 national averages, before financial aid";
 
 const monthName = (month: number): string => COLLEGE_MONTH_NAMES.at(month - 1) ?? "";
@@ -79,6 +83,7 @@ export const collegeRateText = (bp: number): string =>
 const listWords = (items: readonly string[]): string =>
 	items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1) ?? ""}`;
 
+/** One kid's card on the College page. */
 export interface CollegeKidRow {
 	readonly id: string;
 	readonly name: string;
@@ -106,6 +111,7 @@ export interface CollegeKidRow {
 	readonly notes: readonly string[];
 }
 
+/** One school year, with who is in college and what it costs. */
 export interface CollegeYearRow {
 	readonly year: number;
 	readonly label: string;
@@ -122,6 +128,7 @@ export interface CollegeYearRow {
 	readonly showFigures: boolean;
 }
 
+/** The growth, cost rise and yearly costs the page is using, worded. */
 export interface CollegeAssumptionsView {
 	readonly growthText: string;
 	readonly increaseText: string;
@@ -134,6 +141,7 @@ export interface CollegeAssumptionsView {
 	readonly isDefault: boolean;
 }
 
+/** Everything the College page draws (MR-560 to MR-566). */
 export interface CollegePage {
 	readonly canEdit: boolean;
 	readonly kids: readonly CollegeKidRow[];
@@ -334,6 +342,7 @@ function monthlyTotal(saving: readonly Projection[], growthBp: number) {
 	);
 }
 
+/** Builds the College page for a viewer; everyone sees the same figures and only the admin may edit. */
 export function collegePage(snapshot: CollegeSnapshot, viewer: "admin" | "member"): CollegePage {
 	const { today, assumptions } = snapshot;
 	const projections = snapshot.kids.map((kid) => project(kid, assumptions, today));

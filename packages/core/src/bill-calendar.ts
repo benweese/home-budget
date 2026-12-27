@@ -87,6 +87,7 @@ export interface IncomeLine {
 	readonly private: boolean;
 }
 
+/** One day of the bill calendar: what is due, what comes in and where the balance ends. */
 export interface CalendarDay {
 	readonly date: IsoDate;
 	readonly dayOfMonth: number;
@@ -109,6 +110,7 @@ export interface CalendarDay {
 	readonly lowest: boolean;
 }
 
+/** One month of the bill calendar, ready to draw as a grid or a list. */
 export interface BillCalendar {
 	readonly month: CalendarMonth;
 	/** "December 2026". */

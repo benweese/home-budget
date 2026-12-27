@@ -75,6 +75,7 @@ export type CleanupItem =
 	  }
 	| { readonly ref: string; readonly kind: "bank"; readonly name: string };
 
+/** One batch for the tidy-up model (MR-212): the only household data it is shown, plus where the next batch starts. */
 export interface CleanupInput {
 	/** The batch, in the order the model sees it. */
 	readonly items: readonly CleanupItem[];
@@ -86,6 +87,7 @@ export interface CleanupInput {
 	readonly next?: string;
 }
 
+/** Overrides for how big a batch is and where it starts. */
 export interface CleanupLimits {
 	readonly maxItems?: number;
 	readonly maxChars?: number;
@@ -278,6 +280,7 @@ export interface TidyGroup {
 	readonly bankNames: readonly string[];
 }
 
+/** The model's reply after strict reading: the usable groups and how many were dropped, or why none could be read. */
 export type CleanupParse =
 	| { readonly ok: true; readonly groups: readonly TidyGroup[]; readonly dropped: number }
 	| { readonly ok: false; readonly reason: "not-json" | "bad-shape" };
@@ -420,9 +423,11 @@ export interface CleanupSave {
 	readonly added: readonly string[];
 }
 
+/** The alias save a group needs (none when there is nothing to add or rename), or why it can't be made. */
 export type CleanupSavePlan =
 	{ readonly ok: true; readonly save?: CleanupSave } | { readonly ok: false; readonly reason: string };
 
+/** What applying one approved group does (MR-214), said in full before anything is written, or why it can't be applied. */
 export type CleanupPlan =
 	| {
 			readonly ok: true;
@@ -544,6 +549,7 @@ export interface CleanupMemberFacts {
 	readonly cardPayment: boolean;
 }
 
+/** What the admin is told about a proposed group's aliases before ticking it (MR-214). */
 export interface CleanupFacts {
 	/** The group's aliases that are still in the table, in the group's order. */
 	readonly members: readonly CleanupMemberFacts[];

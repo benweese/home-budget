@@ -67,6 +67,7 @@ const bankLineWordsSchema: z.ZodType<BankLineWords> = z.object({
 	transferWords: z.array(z.string()),
 });
 
+/** Checks what the Cards page reads before it draws anything. */
 export const cardsSnapshotSchema: z.ZodType<CardsSnapshot> = z.object({
 	today: day,
 	cards: z.array(cardRecordSchema),
@@ -82,6 +83,7 @@ export interface CardSaveBody extends CardSaveRequest {
 	readonly requestId: string;
 }
 
+/** Checks a card save's shape and size; `cardFormCheck` words the real mistakes. */
 export const cardSaveBodySchema: z.ZodType<CardSaveBody> = z.strictObject({
 	// A new row's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
 	requestId: z.string().min(1).max(50),
@@ -101,6 +103,7 @@ export interface CardEndBody {
 	readonly on: IsoDate | null;
 }
 
+/** Checks an end-or-reopen request. */
 export const cardEndBodySchema: z.ZodType<CardEndBody> = z.strictObject({
 	requestId: z.string().min(1).max(100),
 	basis: z.string().min(1).max(500),
@@ -113,6 +116,7 @@ export interface CardRemoveBody {
 	readonly basis: string;
 }
 
+/** Checks a card remove request. */
 export const cardRemoveBodySchema: z.ZodType<CardRemoveBody> = z.strictObject({
 	requestId: z.string().min(1).max(100),
 	basis: z.string().min(1).max(500),
@@ -124,6 +128,7 @@ const fieldSchema = z.enum(FIELDS);
 /** What a save did: a new row, a change in place, or nothing (nothing was different). */
 export type CardChange = "created" | "edited" | "same";
 
+/** What a card save answers. A refusal, stale page or missing row is an answer, not an HTTP error. */
 export type CardSaveResult =
 	| { readonly kind: "saved"; readonly id: string; readonly change: CardChange }
 	| {
@@ -136,6 +141,7 @@ export type CardSaveResult =
 	/** The row isn't there any more. */
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks the answer to a card save. */
 export const cardSaveResultSchema: z.ZodType<CardSaveResult> = z.union([
 	z.object({ kind: z.literal("saved"), id: z.string(), change: z.enum(["created", "edited", "same"]) }),
 	z.object({
@@ -147,12 +153,14 @@ export const cardSaveResultSchema: z.ZodType<CardSaveResult> = z.union([
 	z.object({ kind: z.literal("gone"), message: z.string() }),
 ]);
 
+/** What ending a card answers. */
 export type CardEndResult =
 	| { readonly kind: "ended"; readonly on: IsoDate | null; readonly same: boolean }
 	| { readonly kind: "refused"; readonly message: string }
 	| { readonly kind: "stale"; readonly message: string }
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks the answer to ending a card. */
 export const cardEndResultSchema: z.ZodType<CardEndResult> = z.union([
 	z.object({ kind: z.literal("ended"), on: day.nullable(), same: z.boolean() }),
 	z.object({ kind: z.literal("refused"), message: z.string() }),
@@ -160,11 +168,13 @@ export const cardEndResultSchema: z.ZodType<CardEndResult> = z.union([
 	z.object({ kind: z.literal("gone"), message: z.string() }),
 ]);
 
+/** What removing a card answers. */
 export type CardRemoveResult =
 	| { readonly kind: "removed" }
 	| { readonly kind: "stale"; readonly message: string }
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks the answer to removing a card. */
 export const cardRemoveResultSchema: z.ZodType<CardRemoveResult> = z.union([
 	z.object({ kind: z.literal("removed") }),
 	z.object({ kind: z.literal("stale"), message: z.string() }),

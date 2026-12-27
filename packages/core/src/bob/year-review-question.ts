@@ -77,6 +77,7 @@ const WEEK_ADJ =
 // eslint-disable-next-line security/detect-non-literal-regexp -- built from this file's own constants, never from a question
 const shape = (body: string): RegExp => new RegExp(`^${body}$`);
 
+/** The fixed wordings that read as each year-in-review topic (MR-301); the whole question must match one. */
 export const YEAR_REVIEW_SHAPES: readonly (readonly [BobYearTopic, readonly RegExp[]])[] = [
 	[
 		"overview",
@@ -228,6 +229,7 @@ export function yearReviewProblem(call: BobToolCall, question: string): string |
 // ---------------------------------------------------------------------------------------------------------------
 // Answering with no model
 
+/** What answering a year-in-review question without a model needs. */
 export interface YearReviewQuestionInput {
 	readonly question: string;
 	readonly asker: BobAsker;

@@ -60,6 +60,7 @@ const linksSchema = z.array(z.string().max(CHRISTMAS_LINK_MAX)).max(CHRISTMAS_LI
 const basisSchema = z.string().min(1).max(40_000);
 const fieldSchema = z.enum(CHRISTMAS_FIELD_ORDER);
 
+/** Checks a gift on the wire, with looser string limits than the form's. */
 export const christmasGiftSchema: z.ZodType<ChristmasGift> = z.object({
 	id: z.string().min(1).max(64),
 	year: yearSchema,
@@ -166,14 +167,17 @@ export const christmasDataSchema: z.ZodType<ChristmasData> = z.object({
 	viewerRole: z.enum(["admin", "member"]),
 });
 
+/** Which season to read; left out, the next Christmas. */
 export const christmasQuerySchema = z.strictObject({
 	year: z.exactOptional(z.coerce.number().int().min(CHRISTMAS_FIRST_YEAR).max(CHRISTMAS_LAST_YEAR)),
 });
 
+/** A gift save with the press's `requestId`, so a retry writes once. */
 export interface ChristmasSaveBody extends ChristmasSaveRequest {
 	readonly requestId: string;
 }
 
+/** Checks a gift save's shape and size; core's check words the real mistakes. */
 export const christmasSaveBodySchema: z.ZodType<ChristmasSaveBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	id: z.exactOptional(z.string().min(1).max(64)),
@@ -194,6 +198,7 @@ export const christmasSaveBodySchema: z.ZodType<ChristmasSaveBody> = z.strictObj
 	fundId: z.union([z.string().min(1).max(64), z.null()]),
 });
 
+/** What a gift save answers. A refusal, stale page, gone gift, closed season or full list is an answer, not an error. */
 export type ChristmasSaveResult =
 	| { readonly kind: "saved"; readonly id: string; readonly change: "created" | "edited" | "same" }
 	| {
@@ -203,6 +208,7 @@ export type ChristmasSaveResult =
 	  }
 	| { readonly kind: "stale" | "gone" | "closed" | "full"; readonly message: string };
 
+/** Checks the answer to a gift save. */
 export const christmasSaveResultSchema: z.ZodType<ChristmasSaveResult> = z.union([
 	z.object({ kind: z.literal("saved"), id: z.string(), change: z.enum(["created", "edited", "same"]) }),
 	z.object({
@@ -213,26 +219,31 @@ export const christmasSaveResultSchema: z.ZodType<ChristmasSaveResult> = z.union
 	z.object({ kind: z.enum(["stale", "gone", "closed", "full"]), message: z.string() }),
 ]);
 
+/** A request to remove a gift; the gift's id is in the address. */
 export interface ChristmasRemoveBody {
 	readonly requestId: string;
 	readonly year: number;
 	readonly basis: string;
 }
 
+/** Checks a gift remove request. */
 export const christmasRemoveBodySchema: z.ZodType<ChristmasRemoveBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	year: yearSchema,
 	basis: basisSchema,
 });
 
+/** What removing a gift answers. */
 export type ChristmasRemoveResult =
 	{ readonly kind: "removed" } | { readonly kind: "stale" | "gone" | "closed"; readonly message: string };
 
+/** Checks the answer to removing a gift. */
 export const christmasRemoveResultSchema: z.ZodType<ChristmasRemoveResult> = z.union([
 	z.object({ kind: z.literal("removed") }),
 	z.object({ kind: z.enum(["stale", "gone", "closed"]), message: z.string() }),
 ]);
 
+/** Sets one buyer's planned spending for a season, in cents. */
 export interface ChristmasBudgetBody {
 	readonly requestId: string;
 	readonly year: number;
@@ -240,6 +251,7 @@ export interface ChristmasBudgetBody {
 	readonly cents: number;
 }
 
+/** Checks a budget save. */
 export const christmasBudgetBodySchema: z.ZodType<ChristmasBudgetBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	year: yearSchema,
@@ -247,25 +259,30 @@ export const christmasBudgetBodySchema: z.ZodType<ChristmasBudgetBody> = z.stric
 	cents,
 });
 
+/** What a budget save answers. */
 export type ChristmasBudgetResult =
 	| { readonly kind: "saved"; readonly same: boolean }
 	| { readonly kind: "refused" | "closed"; readonly message: string };
 
+/** Checks the answer to a budget save. */
 export const christmasBudgetResultSchema: z.ZodType<ChristmasBudgetResult> = z.union([
 	z.object({ kind: z.literal("saved"), same: z.boolean() }),
 	z.object({ kind: z.enum(["refused", "closed"]), message: z.string() }),
 ]);
 
+/** A request to wrap up a season. */
 export interface ChristmasCloseBody {
 	readonly requestId: string;
 	readonly year: number;
 }
 
+/** Checks a close request. */
 export const christmasCloseBodySchema: z.ZodType<ChristmasCloseBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	year: yearSchema,
 });
 
+/** What closing a season did: bought gifts kept, the rest archived. */
 export type ChristmasCloseResult =
 	| {
 			readonly kind: "closed";
@@ -275,6 +292,7 @@ export type ChristmasCloseResult =
 	  }
 	| { readonly kind: "already"; readonly message: string };
 
+/** Checks the answer to closing a season. */
 export const christmasCloseResultSchema: z.ZodType<ChristmasCloseResult> = z.union([
 	z.object({
 		kind: z.literal("closed"),
@@ -314,6 +332,7 @@ const entrySchema: z.ZodType<ChristmasEntry> = z.discriminatedUnion("list", [
 	}),
 ]);
 
+/** A save of one person, card or December plan. */
 export interface ChristmasEntryBody {
 	readonly requestId: string;
 	readonly id?: string;
@@ -322,6 +341,7 @@ export interface ChristmasEntryBody {
 	readonly entry: ChristmasEntry;
 }
 
+/** Checks a list-entry save. */
 export const christmasEntryBodySchema: z.ZodType<ChristmasEntryBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	id: z.exactOptional(idSchema),
@@ -330,6 +350,7 @@ export const christmasEntryBodySchema: z.ZodType<ChristmasEntryBody> = z.strictO
 	entry: entrySchema,
 });
 
+/** What a list-entry save answers. */
 export type ChristmasEntryResult =
 	| { readonly kind: "saved"; readonly id: string; readonly change: "created" | "edited" | "same" }
 	| {
@@ -339,6 +360,7 @@ export type ChristmasEntryResult =
 	  }
 	| { readonly kind: "stale" | "gone" | "closed" | "full"; readonly message: string };
 
+/** Checks the answer to a list-entry save. */
 export const christmasEntryResultSchema: z.ZodType<ChristmasEntryResult> = z.union([
 	z.object({ kind: z.literal("saved"), id: z.string(), change: z.enum(["created", "edited", "same"]) }),
 	z.object({
@@ -349,6 +371,7 @@ export const christmasEntryResultSchema: z.ZodType<ChristmasEntryResult> = z.uni
 	z.object({ kind: z.enum(["stale", "gone", "closed", "full"]), message: z.string() }),
 ]);
 
+/** A request to remove a list entry. */
 export interface ChristmasEntryRemoveBody {
 	readonly requestId: string;
 	readonly list: ChristmasList;
@@ -356,6 +379,7 @@ export interface ChristmasEntryRemoveBody {
 	readonly basis: string;
 }
 
+/** Checks a list-entry remove request. */
 export const christmasEntryRemoveBodySchema: z.ZodType<ChristmasEntryRemoveBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	list: listSchema,
@@ -363,10 +387,12 @@ export const christmasEntryRemoveBodySchema: z.ZodType<ChristmasEntryRemoveBody>
 	basis: basisSchema,
 });
 
+/** What removing a list entry answers. */
 export type ChristmasEntryRemoveResult =
 	| { readonly kind: "removed" }
 	| { readonly kind: "stale" | "gone" | "closed" | "refused"; readonly message: string };
 
+/** Checks the answer to removing a list entry. */
 export const christmasEntryRemoveResultSchema: z.ZodType<ChristmasEntryRemoveResult> = z.union([
 	z.object({ kind: z.literal("removed") }),
 	z.object({ kind: z.enum(["stale", "gone", "closed", "refused"]), message: z.string() }),
@@ -377,6 +403,7 @@ export const christmasEntryRemoveResultSchema: z.ZodType<ChristmasEntryRemoveRes
 
 const buyerFieldSchema = z.enum(["name", "tag"]);
 
+/** A save of one buyer: `id` and `basis` are given when changing an existing one. */
 export interface ChristmasBuyerBody {
 	readonly requestId: string;
 	readonly id?: string;
@@ -385,6 +412,7 @@ export interface ChristmasBuyerBody {
 	readonly tag: string | null;
 }
 
+/** Checks a buyer save. */
 export const christmasBuyerBodySchema: z.ZodType<ChristmasBuyerBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	id: z.exactOptional(idSchema),
@@ -393,6 +421,7 @@ export const christmasBuyerBodySchema: z.ZodType<ChristmasBuyerBody> = z.strictO
 	tag: orNone,
 });
 
+/** What a buyer save answers. */
 export type ChristmasBuyerResult =
 	| {
 			readonly kind: "saved";
@@ -407,6 +436,7 @@ export type ChristmasBuyerResult =
 	  }
 	| { readonly kind: "stale" | "gone" | "full"; readonly message: string };
 
+/** Checks the answer to a buyer save. */
 export const christmasBuyerResultSchema: z.ZodType<ChristmasBuyerResult> = z.union([
 	z.object({
 		kind: z.literal("saved"),
@@ -422,6 +452,7 @@ export const christmasBuyerResultSchema: z.ZodType<ChristmasBuyerResult> = z.uni
 	z.object({ kind: z.enum(["stale", "gone", "full"]), message: z.string() }),
 ]);
 
+/** A request to remove or restore a buyer. */
 export interface ChristmasBuyerArchiveBody {
 	readonly requestId: string;
 	readonly basis: string;
@@ -429,15 +460,18 @@ export interface ChristmasBuyerArchiveBody {
 	readonly archived: boolean;
 }
 
+/** Checks a remove-or-restore request. */
 export const christmasBuyerArchiveBodySchema: z.ZodType<ChristmasBuyerArchiveBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	basis: basisSchema,
 	archived: z.boolean(),
 });
 
+/** What removing or restoring a buyer answers. */
 export type ChristmasBuyerArchiveResult =
 	{ readonly kind: "saved" } | { readonly kind: "stale" | "gone"; readonly message: string };
 
+/** Checks the answer to removing or restoring a buyer. */
 export const christmasBuyerArchiveResultSchema: z.ZodType<ChristmasBuyerArchiveResult> = z.union([
 	z.object({ kind: z.literal("saved") }),
 	z.object({ kind: z.enum(["stale", "gone"]), message: z.string() }),

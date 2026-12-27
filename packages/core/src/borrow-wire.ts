@@ -30,6 +30,7 @@ const refillSchema: z.ZodType<BorrowRefill> = z.object({
 	extraCents: cents,
 });
 
+/** Checks a plan inside a commit's answer (MR-285). */
 export const borrowPlanSchema: z.ZodType<BorrowPlan> = z.object({
 	request: z.object({ date: isoDateSchema, cents }),
 	status: z.enum(["ok", "warn", "blocked"]),
@@ -54,6 +55,7 @@ export interface BorrowCommitBody {
 	readonly acknowledged: boolean;
 }
 
+/** Checks a commit request; the Worker runs the plan again before it writes. */
 export const borrowCommitBodySchema: z.ZodType<BorrowCommitBody> = z
 	.object({
 		requestId: z.string().min(1).max(54),
@@ -63,12 +65,14 @@ export const borrowCommitBodySchema: z.ZodType<BorrowCommitBody> = z
 	})
 	.strict();
 
+/** What committing a borrow answers. */
 export type BorrowCommitResult =
 	/** Written: the planned entry's id (Undo takes it) and the plan as it was checked. */
 	| { readonly kind: "saved"; readonly entryId: string; readonly plan: BorrowPlan }
 	/** Not written: the plan is blocked, or it has a warning that wasn't acknowledged. The plan says which. */
 	| { readonly kind: "refused"; readonly plan: BorrowPlan };
 
+/** Checks the answer to a commit. */
 export const borrowCommitResultSchema: z.ZodType<BorrowCommitResult> = z.union([
 	z.object({ kind: z.literal("saved"), entryId: z.string(), plan: borrowPlanSchema }),
 	z.object({ kind: z.literal("refused"), plan: borrowPlanSchema }),

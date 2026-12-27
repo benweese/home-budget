@@ -30,10 +30,14 @@ z.config({ jitless: true });
 
 /** A form that does not pass the checks: the fields carry their own words. */
 export const COLLEGE_CHECK_WORDS = "Some of what you entered needs another look.";
+/** The answer to a write that worked. */
 export const COLLEGE_SAVED_WORDS = "Saved.";
+/** Refuses a change made from an out-of-date page. */
 export const COLLEGE_STALE_WORDS =
 	"This changed since you opened it, so nothing was saved. The page is being read again.";
+/** Refuses a change to a kid who has been removed. */
 export const COLLEGE_GONE_WORDS = "That kid is not on the list any more.";
+/** Refuses another kid once the list is full. */
 export const COLLEGE_FULL_WORDS = "The list is full. Remove a kid before adding another.";
 
 const day = z.custom<IsoDate>((value) => typeof value === "string" && isIsoDate(value), {
@@ -52,10 +56,12 @@ const assumptionShape = { growthBp: whole, costIncreaseBp: whole, fourYearCents:
 export const collegeAssumptionsInputSchema: z.ZodType<CollegeAssumptionsInput> = z
 	.object(assumptionShape)
 	.strict();
+/** Checks the saved assumptions, price years included. */
 export const collegeAssumptionsSchema: z.ZodType<CollegeAssumptions> = z
 	.object({ ...assumptionShape, fourYearPriceYear: whole, twoYearPriceYear: whole })
 	.strict();
 
+/** Checks one saved kid. */
 export const collegeKidSchema: z.ZodType<CollegeKid> = z.object({
 	id,
 	name: z.string(),
@@ -70,12 +76,14 @@ export const collegeKidSchema: z.ZodType<CollegeKid> = z.object({
 	yearCostPriceYear: z.exactOptional(whole),
 });
 
+/** Checks the rows the page's sums run on (MR-560 to MR-566). */
 export const collegeSnapshotSchema: z.ZodType<CollegeSnapshot> = z.object({
 	today: day,
 	kids: z.array(collegeKidSchema),
 	assumptions: collegeAssumptionsSchema,
 });
 
+/** What the College page reads: the snapshot and what each write must send back. */
 export interface CollegeResponse {
 	readonly snapshot: CollegeSnapshot;
 	/** True for the admin: show the buttons. The Worker checks the role again on every write. */
@@ -86,6 +94,7 @@ export interface CollegeResponse {
 	readonly assumptionsBasis: string;
 }
 
+/** Checks the College page's answer. */
 export const collegeResponseSchema: z.ZodType<CollegeResponse> = z.object({
 	snapshot: collegeSnapshotSchema,
 	canEdit: z.boolean(),
@@ -107,37 +116,46 @@ const kidInput: z.ZodType<CollegeKidInput> = z
 	})
 	.strict();
 
+/** A request to add a kid. */
 export interface CollegeKidCreateBody {
 	readonly requestId: string;
 	readonly kid: CollegeKidInput;
 }
+/** A request to change a kid, naming the version the page read. */
 export interface CollegeKidEditBody extends CollegeKidCreateBody {
 	/** The kid's `meta.basis` as read. */
 	readonly basis: string;
 }
+/** A request to remove a kid. */
 export interface CollegeKidRemoveBody {
 	readonly requestId: string;
 	readonly basis: string;
 }
+/** A request to change the household's college assumptions. */
 export interface CollegeAssumptionsBody {
 	readonly requestId: string;
 	readonly basis: string;
 	readonly assumptions: CollegeAssumptionsInput;
 }
 
+/** Checks an add-a-kid request. */
 export const collegeKidCreateBodySchema: z.ZodType<CollegeKidCreateBody> = z
 	.object({ requestId, kid: kidInput })
 	.strict();
+/** Checks a change-a-kid request. */
 export const collegeKidEditBodySchema: z.ZodType<CollegeKidEditBody> = z
 	.object({ requestId, basis, kid: kidInput })
 	.strict();
+/** Checks a remove-a-kid request. */
 export const collegeKidRemoveBodySchema: z.ZodType<CollegeKidRemoveBody> = z
 	.object({ requestId, basis })
 	.strict();
+/** Checks an assumptions change. */
 export const collegeAssumptionsBodySchema: z.ZodType<CollegeAssumptionsBody> = z
 	.object({ requestId, basis, assumptions: collegeAssumptionsInputSchema })
 	.strict();
 
+/** What a kid write answers. */
 export type CollegeKidResult =
 	| { readonly result: "saved"; readonly kidId: string; readonly message: string }
 	| {
@@ -148,6 +166,7 @@ export type CollegeKidResult =
 	  }
 	| { readonly result: "stale" | "gone"; readonly message: string };
 
+/** What an assumptions write answers. */
 export type CollegeAssumptionsResult =
 	| { readonly result: "saved"; readonly message: string }
 	| {
@@ -165,6 +184,7 @@ const assumptionErrors: z.ZodType<CollegeAssumptionErrors> = z.partialRecord(
 	z.string(),
 );
 
+/** Checks the answer to a kid write. */
 export const collegeKidResultSchema: z.ZodType<CollegeKidResult> = z.discriminatedUnion("result", [
 	z.object({ result: z.literal("saved"), kidId: id, message }),
 	z.object({
@@ -177,6 +197,7 @@ export const collegeKidResultSchema: z.ZodType<CollegeKidResult> = z.discriminat
 	z.object({ result: z.literal("gone"), message }),
 ]);
 
+/** Checks the answer to an assumptions write. */
 export const collegeAssumptionsResultSchema: z.ZodType<CollegeAssumptionsResult> = z.discriminatedUnion(
 	"result",
 	[

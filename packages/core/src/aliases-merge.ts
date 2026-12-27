@@ -44,6 +44,7 @@ import {
 
 /** Fewest and most rows one merge takes. */
 export const ALIAS_MERGE_MIN = 2;
+/** Most rows one merge takes (MR-175); tidy-up groups are held to the same limit. */
 export const ALIAS_MERGE_MAX = 40;
 
 /** What the merge form holds. "" in the two dropdowns is "none" / "not set" (the same convention as the alias form). */
@@ -73,11 +74,13 @@ export interface AliasMergeRequest {
 	readonly removeCovered: boolean;
 }
 
+/** The parts of the merge form an error can sit on. */
 export type AliasMergeField = "ids" | "keep" | "merchant" | "envelope" | "owner";
 
 /** What happens to a picked row: it is the one kept, it stays under the new name, or it is removed (archived; its words may move to the kept row). */
 export type AliasMergeFate = "kept" | "stays" | "removed";
 
+/** One picked row in the merge preview. */
 export interface AliasMergeRow {
 	readonly id: string;
 	readonly match: string;
@@ -86,6 +89,7 @@ export interface AliasMergeRow {
 	readonly text: string;
 }
 
+/** A checked merge (MR-175): the table as it will be and the words saying so, shared by the preview and the write. */
 export interface AliasMergePlan {
 	readonly request: AliasMergeRequest;
 	/** The row whose Match stays, as it will be saved. */
@@ -103,6 +107,7 @@ export interface AliasMergePlan {
 	readonly changed: number;
 }
 
+/** A merge plan, or the errors by field and which field to focus first. */
 export type AliasMergeCheck =
 	| { readonly ok: true; readonly plan: AliasMergePlan }
 	| {
@@ -150,6 +155,7 @@ function shortestMatch(rows: readonly AliasRecord[]): AliasRecord | undefined {
 		.at(0);
 }
 
+/** The values the merge form starts with. */
 export interface AliasMergeDefaults {
 	readonly keepId: string;
 	readonly merchant: string;
@@ -252,21 +258,54 @@ const STAY_WORDS = (reason: StayReason): string => {
 	}
 };
 
-/**
- * Checks the merge against the table before anything is sent: at least two rows (and not too many) that are all in the table, a kept
- * row among them, a real name, and an envelope and owner the lists offer. A good merge comes back as the plan.
- */
-export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInput): AliasMergeCheck {
+/** One picked row of the preview: whether it is removed, kept or stays, and why, in words. */
+function previewRow(
+	row: AliasRecord,
+	merge: {
+		readonly changes: string;
+		readonly keptBefore: AliasRecord;
+		readonly keptAfter: AliasRecord;
+		readonly removed: boolean;
+		readonly brought: readonly string[];
+		readonly reason: StayReason;
+	},
+): AliasMergeRow {
+	const { changes, keptBefore } = merge;
+	const base = { id: row.id, match: row.match };
+	if (merge.removed) {
+		// Moved when a spelling the kept Match did not catch is one of its spellings now: compared by words, never by the
+		// letters of the text (a short spelling is not "moved" just because its letters sit inside a longer one).
+		const keptKeys = aliasSpellingKeys(merge.keptAfter.match);
+		const moved = merge.brought.filter((text) => keptKeys.includes(matchWords(text).join(" ")));
+		const text =
+			moved.length === 0
+				? `Removed: "${keptBefore.match}" already catches these words.`
+				: `Removed: its words move into the Match of "${keptBefore.match}".`;
+		return { ...base, fate: "removed", text };
+	}
+	if (row.id === keptBefore.id) {
+		const text = changes === "" ? "Kept as it is." : `Kept. ${sentenceOf(changes)}`;
+		return { ...base, fate: "kept", text };
+	}
+	const why = STAY_WORDS(merge.reason);
+	return { ...base, fate: "stays", text: changes === "" ? why : `${why} ${sentenceOf(changes)}` };
+}
+
+/** What is wrong with the merge form, by field. */
+function formErrors(
+	snapshot: AliasesSnapshot,
+	input: AliasMergeInput,
+	ids: readonly string[],
+	picked: readonly AliasRecord[],
+): Partial<Record<AliasMergeField, string>> {
 	const errors: Partial<Record<AliasMergeField, string>> = {};
-	const ids = [...new Set(input.ids)];
-	const picked = snapshot.aliases.filter((a) => ids.includes(a.id));
 	if (ids.length < ALIAS_MERGE_MIN) errors.ids = `Pick at least ${String(ALIAS_MERGE_MIN)} aliases to merge.`;
 	else if (ids.length > ALIAS_MERGE_MAX) {
 		errors.ids = `Merge at most ${String(ALIAS_MERGE_MAX)} aliases at a time.`;
 	} else if (picked.length !== ids.length)
 		errors.ids = "One of these aliases is already gone. Read the list again.";
-	const keptBefore = picked.find((a) => a.id === input.keepId);
-	if (keptBefore === undefined) errors.keep = "Pick which of these aliases keeps its words.";
+	if (!picked.some((a) => a.id === input.keepId))
+		errors.keep = "Pick which of these aliases keeps its words.";
 
 	const merchant = input.merchant.trim();
 	const merchantWords = aliasMerchantProblem(snapshot, merchant);
@@ -286,7 +325,19 @@ export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInpu
 	if (envelopeWords !== undefined) errors.envelope = envelopeWords;
 	const ownerWords = aliasOwnerProblem(snapshot, input.owner);
 	if (ownerWords !== undefined) errors.owner = ownerWords;
+	return errors;
+}
 
+/**
+ * Checks the merge against the table before anything is sent: at least two rows (and not too many) that are all in the table, a kept
+ * row among them, a real name, and an envelope and owner the lists offer. A good merge comes back as the plan.
+ */
+export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInput): AliasMergeCheck {
+	const ids = [...new Set(input.ids)];
+	const picked = snapshot.aliases.filter((a) => ids.includes(a.id));
+	const keptBefore = picked.find((a) => a.id === input.keepId);
+	const merchant = input.merchant.trim();
+	const errors = formErrors(snapshot, input, ids, picked);
 	const first = firstField(errors);
 	if (first !== undefined || keptBefore === undefined) {
 		return { ok: false, errors, first: first ?? "keep" };
@@ -409,39 +460,17 @@ export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInpu
 			.sort(tableOrder)
 			.flatMap((row) => afterOf.get(row.id) ?? []),
 	];
-	const rows: AliasMergeRow[] = [...picked].sort(tableOrder).map((row): AliasMergeRow => {
+	const rows = [...picked].sort(tableOrder).map((row) => {
 		const after = afterOf.get(row.id) ?? changedRow(row, row.match);
-		const bits = changesOf(snapshot, row, after);
-		if (removing.has(row.id)) {
-			// Moved when a spelling the kept Match did not catch is one of its spellings now: compared by words, never by the
-			// letters of the text (a short spelling is not "moved" just because its letters sit inside a longer one).
-			const keptKeys = aliasSpellingKeys(keptAfter.match);
-			const moved = uncovered(row).filter((text) => keptKeys.includes(matchWords(text).join(" ")));
-			return {
-				id: row.id,
-				match: row.match,
-				fate: "removed",
-				text:
-					moved.length === 0
-						? `Removed: "${keptBefore.match}" already catches these words.`
-						: `Removed: its words move into the Match of "${keptBefore.match}".`,
-			};
-		}
-		if (row.id === keptBefore.id) {
-			return {
-				id: row.id,
-				match: row.match,
-				fate: "kept",
-				text: bits === "" ? "Kept as it is." : `Kept. ${sentenceOf(bits)}`,
-			};
-		}
-		const why = STAY_WORDS(reasons.get(row.id) ?? "chosen");
-		return {
-			id: row.id,
-			match: row.match,
-			fate: "stays",
-			text: bits === "" ? why : `${why} ${sentenceOf(bits)}`,
-		};
+		return previewRow(row, {
+			changes: changesOf(snapshot, row, after),
+			keptBefore,
+			removed: removing.has(row.id),
+			// The spellings the removed row brings to the kept Match.
+			brought: uncovered(row),
+			keptAfter,
+			reason: reasons.get(row.id) ?? "chosen",
+		});
 	});
 
 	const removedIds = [...removing];

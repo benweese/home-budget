@@ -6,9 +6,11 @@
 
 import type { BobAnswer } from "./types.ts";
 
+/** The fixed refusal for tax, investing and retirement advice. */
 export const BOB_OUT_OF_SCOPE_WORDS =
 	"I can't give tax, investing or retirement advice. I can explain your balances, envelopes, funds, paydays and bills.";
 
+/** The fixed refusal for a question that tries to change Bob's rules. */
 export const BOB_INJECTION_WORDS =
 	"I can only read the household's numbers and explain them, and I can't change how I work. Ask me about your balances, envelopes, paydays or bills.";
 

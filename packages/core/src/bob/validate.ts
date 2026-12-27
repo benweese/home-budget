@@ -240,6 +240,7 @@ export type BobValidationReason =
 	| "invented-money"
 	| "invented-number";
 
+/** Whether the model's wording may be shown, and if not, what in it failed. */
 export type BobValidation =
 	| { readonly ok: true }
 	| { readonly ok: false; readonly reason: BobValidationReason; readonly offending: string };

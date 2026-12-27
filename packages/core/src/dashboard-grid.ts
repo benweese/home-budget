@@ -22,6 +22,7 @@ import {
 /** The farthest down a card may be put: far past any real dashboard, so a stored number can't ask for a huge grid. */
 export const MAX_ROW = 400;
 
+/** A card's place on the grid, counted in cells. */
 export interface GridRect {
 	readonly x: number;
 	readonly y: number;
@@ -29,6 +30,7 @@ export interface GridRect {
 	readonly h: number;
 }
 
+/** A placed card. */
 export interface GridItem extends GridRect {
 	readonly id: MovableWidgetId;
 }
@@ -257,6 +259,7 @@ export function resizeTo(
 	);
 }
 
+/** The way a card is asked to move. */
 export type Direction = "left" | "right" | "up" | "down";
 
 /** The nearest card whose rows (left, right) or columns (up, down) overlap this one's, in that direction. */

@@ -19,6 +19,7 @@ export interface BillDue {
 	readonly year?: number;
 }
 
+/** What a bill email yielded (MR-340): the amount and maybe the due date, or why no amount is trusted. */
 export type BillParse =
 	| { readonly ok: true; readonly amountCents: number; readonly due?: BillDue }
 	| {
@@ -298,8 +299,10 @@ export interface BillItem {
 	readonly paycheck: boolean;
 }
 
+/** Why a matched bill waits for a person to confirm it instead of being written. */
 export type BillCheckWhy = "no-date" | "date-far" | "big-change";
 
+/** Which recurring item a bill belongs to (MR-340), and whether its amount is safe to write. */
 export type BillMatch =
 	| { readonly kind: "none" }
 	| { readonly kind: "ambiguous" }

@@ -57,15 +57,20 @@ export type BobAct =
 			readonly day: IsoDate | undefined;
 	  };
 
+/** A write request as read from the question, or the sentence saying what is missing. */
 export type BobActParse =
 	{ readonly ok: true; readonly act: BobAct } | { readonly ok: false; readonly words: string };
 
+/** Asks again when a request doesn't hold exactly one usable amount. */
 export const BOB_ACT_AMOUNT_WORDS =
 	"I couldn't read one amount in dollars and cents, more than $0, like $12.50. Say it again with one amount.";
+/** Asks again when the day can't be read. */
 export const BOB_ACT_DATE_WORDS =
 	"I couldn't read that day. Write it like June 30, 6/30 or 2027-06-30, and make it a real day.";
+/** Asks for the store of a charge. */
 export const BOB_ACT_STORE_WORDS =
 	"Tell me where it was, like: add a charge of $12.50 at Corner Market on Groceries. Use plain words: no # or @.";
+/** Asks which savings plan is meant. */
 export const BOB_ACT_PLAN_WORDS =
 	"Tell me which plan, like: close the Trip plan. I match a plan by the name it was saved with.";
 

@@ -18,6 +18,7 @@ export interface BobAskBody {
 	readonly question: string;
 }
 
+/** Checks a question sent to Bob; unknown fields are refused. */
 export const bobAskBodySchema: z.ZodType<BobAskBody> = z.strictObject({
 	question: z.string().trim().min(1).max(BOB_QUESTION_MAX),
 });
@@ -53,6 +54,7 @@ const bobLinkSchema: z.ZodType<BobLink> = z.strictObject({
 	path: z.string().min(1).max(2_100).refine(isWhatIfLinkPath, { error: "Not a What if path." }),
 });
 
+/** Checks Bob's answer before it is shown. */
 export const bobAnswerSchema: z.ZodType<BobAnswer> = z.union([
 	z.strictObject({ kind: z.literal("answer"), text, link: z.exactOptional(bobLinkSchema) }),
 	z.strictObject({
@@ -94,6 +96,7 @@ export type BobProposalResult =
 			readonly message: string;
 	  };
 
+/** Checks what a confirm or cancel answers. */
 export const bobProposalResultSchema: z.ZodType<BobProposalResult> = z.union([
 	z.strictObject({
 		result: z.literal("saved"),

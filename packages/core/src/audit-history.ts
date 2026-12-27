@@ -14,6 +14,7 @@ import { dateInZone, type IsoDate } from "./dates.ts";
 import { formatMoment } from "./format.ts";
 import { updatedAtOf } from "./freshness.ts";
 
+/** The areas the change history (MR-371) sorts lines into. */
 export const AUDIT_AREAS = [
 	"reconcile",
 	"lines",
@@ -23,11 +24,15 @@ export const AUDIT_AREAS = [
 	"accounts",
 	"other",
 ] as const;
+/** One area of the change history. */
 export type AuditArea = (typeof AUDIT_AREAS)[number];
 
+/** The history's filter choices: everything, or one area. */
 export const AUDIT_FILTERS = ["all", ...AUDIT_AREAS] as const;
+/** The picked history filter. */
 export type AuditFilter = (typeof AUDIT_FILTERS)[number];
 
+/** The words for each filter and area. */
 export const AUDIT_AREA_LABELS: Readonly<Record<AuditFilter, string>> = {
 	all: "Everything",
 	reconcile: "Reconcile",
@@ -39,8 +44,10 @@ export const AUDIT_AREA_LABELS: Readonly<Record<AuditFilter, string>> = {
 	other: "Other",
 };
 
+/** Reads a filter from untrusted text (a control's value or a query); anything unknown shows everything. */
 export const auditFilterOf = (value: string): AuditFilter => AUDIT_FILTERS.find((f) => f === value) ?? "all";
 
+/** What a history line can say happened. */
 export const AUDIT_VERBS = [
 	"added",
 	"changed",
@@ -57,8 +64,10 @@ export const AUDIT_VERBS = [
 	"ran",
 	"failed",
 ] as const;
+/** One thing a history line says happened. */
 export type AuditVerb = (typeof AUDIT_VERBS)[number];
 
+/** What a history line can be about: kinds of thing only, never a name or amount. */
 export const AUDIT_NOUNS = [
 	"line",
 	"alias",
@@ -83,6 +92,7 @@ export const AUDIT_NOUNS = [
 	"pull-now",
 	"something",
 ] as const;
+/** The kind of thing a history line is about. */
 export type AuditNoun = (typeof AUDIT_NOUNS)[number];
 
 /** Each table the audit log names: its area and what a line about it is called. */
@@ -139,6 +149,7 @@ const ACTION_VERBS: Readonly<Record<string, AuditVerb>> = {
 	"pull-now": "pressed",
 };
 
+/** Where one audit line belongs and how it is worded. */
 export interface AuditClass {
 	readonly area: AuditArea;
 	readonly verb: AuditVerb;
@@ -176,6 +187,7 @@ export interface AuditLineFacts {
 	readonly counts?: readonly [number, number];
 }
 
+/** One page of history lines as the Worker sends it, and whether there are more. */
 export interface AuditHistoryPage {
 	readonly lines: readonly AuditLineFacts[];
 	/** How many lines match the filter. */
@@ -183,6 +195,7 @@ export interface AuditHistoryPage {
 	readonly hasMore: boolean;
 }
 
+/** How many lines the history shows at first and adds each time more are asked for. */
 export const AUDIT_PAGE = 25;
 
 const NOUN_PHRASES: Readonly<Record<AuditNoun, string>> = {
@@ -251,6 +264,7 @@ export function auditWhat(line: Pick<AuditLineFacts, "verb" | "noun" | "counts">
 	/* eslint-enable security/detect-object-injection */
 }
 
+/** One history line as the page shows it. */
 export interface AuditRow {
 	readonly id: string;
 	/** "today, 3:00 AM". */
@@ -263,6 +277,7 @@ export interface AuditRow {
 	readonly areaLabel: string;
 }
 
+/** The Activity list on the Reconcile page, ready to draw. */
 export interface AuditHistoryView {
 	readonly filter: AuditFilter;
 	readonly filters: readonly { readonly value: AuditFilter; readonly label: string }[];
@@ -272,7 +287,9 @@ export interface AuditHistoryView {
 	readonly emptyText: string;
 }
 
+/** Shown when there is no history at all. */
 export const AUDIT_EMPTY_WORDS = "Nothing has been changed here yet.";
+/** Shown when the picked area has no history. */
 export const AUDIT_EMPTY_FILTERED_WORDS = "Nothing in this area has been changed yet.";
 
 /** The history as the page shows it: each line in words on the household's clock, and "Showing 25 of 60 changes.". */
