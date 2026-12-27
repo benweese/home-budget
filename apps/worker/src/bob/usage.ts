@@ -35,6 +35,7 @@ export function utcDayBounds(now: Date): { readonly start: string; readonly end:
 	return { start: `${day}T00:00:00`, end: `${nextUtcMidnight(now).toISOString().slice(0, 10)}T00:00:00` };
 }
 
+/** What is already spent, read to say why Bob is resting. */
 export interface TodayUsage {
 	/** Neurons booked by everyone on the UTC day of the moment asked (what Workers AI's allowance sees). */
 	readonly neurons: number;
@@ -61,6 +62,7 @@ const askCount = (day: string, personKey: string) => sql`coalesce((
 	SELECT sum(CASE WHEN kind = 'ask' THEN 1 WHEN model_calls = 0 THEN -1 ELSE 0 END)
 	FROM bob_asks WHERE asked_on = ${day} AND person_id = ${personKey}), 0)`;
 
+/** One model-backed question to book before the model is called. */
 export interface AskPlace {
 	/** The household day (`asked_on`): the per-asker limit's day. */
 	readonly day: string;
@@ -89,8 +91,13 @@ export const DIRECT_ASKS_PER_DAY = 300;
  * and the neuron sums (these lines hold 0) never see them.
  */
 const DIRECT_PREFIX = "direct:";
+/**
+ * The separate key a person's no-model questions (Can I spend, what-if) are counted under, apart from their
+ * typed-question limit.
+ */
 export const directKeyOf = (personKey: string): string => `${DIRECT_PREFIX}${personKey}`.slice(0, 64);
 
+/** One no-model question (Can I spend, what-if) to count; it costs no neurons. */
 export interface DirectPlace {
 	readonly day: string;
 	readonly at: Date;
@@ -120,6 +127,7 @@ export async function reserveAsk(db: Db, place: AskPlace): Promise<boolean> {
 	return result.meta.changes > 0;
 }
 
+/** A question's real cost, booked against what {@link reserveAsk} reserved. */
 export interface Settlement {
 	readonly day: string;
 	readonly at: Date;

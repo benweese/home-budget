@@ -136,6 +136,7 @@ const archiveEntry = (db: Db, entryId: string, updatedAt: string, at: string): B
 		)
 		.returning({ id: t.entries.id });
 
+/** Undo after Add it: archives the entry, and the envelope move that came with it. */
 export interface UndoWrite {
 	readonly entryId: string;
 	/** The entry's `updated_at` when it was read: the write goes through only while it still holds it. */
@@ -200,6 +201,7 @@ export async function persistUndo(db: Db, write: UndoWrite): Promise<boolean> {
 	return Array.isArray(archived) && archived.length > 0;
 }
 
+/** What one button on the Reconcile page does to an entry and its recurring item, as core planned it (Admin only). */
 export interface ReconcileActionWrite {
 	readonly entryId: string;
 	readonly updatedAt: string;

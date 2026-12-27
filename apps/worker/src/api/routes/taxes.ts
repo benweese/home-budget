@@ -41,6 +41,10 @@ import {
 } from "../tax-writes.ts";
 import { smallBody } from "./pages.ts";
 
+/**
+ * The Taxes page: anyone signed in reads (only the Admin gets the form numbers), the Admin writes (MR-446 to
+ * MR-456).
+ */
 export const taxRoutes = new Hono<AppEnv>()
 	// The page's data for this viewer, checked on the way out against the wire schema the page parses. `?year=` is the tax year to show
 	// (the newest when left out).

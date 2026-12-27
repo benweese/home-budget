@@ -49,6 +49,7 @@ const limit = bodyLimit({
 	onError: (c) => c.json(errorBody("payload_too_large", "That request is too large."), 413),
 });
 
+/** Discord's slash commands and buttons. Public: the signature check is what protects it (see the file header). */
 export const discordRoutes = new Hono<AppEnv>().post(
 	"/discord/interactions",
 	botIsOff,

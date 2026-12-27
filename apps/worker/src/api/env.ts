@@ -109,6 +109,7 @@ export interface Clock {
 	readonly overridden: boolean;
 }
 
+/** What the middleware works out once per request and routes read with `c.get`. */
 export interface Variables {
 	db: Db;
 	viewer: Viewer;
@@ -117,6 +118,7 @@ export interface Variables {
 	nowOverride: Date | undefined;
 }
 
+/** The Hono types of this app: every router and middleware is typed with it. */
 export interface AppEnv {
 	Bindings: Bindings;
 	Variables: Variables;

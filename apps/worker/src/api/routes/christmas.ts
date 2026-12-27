@@ -94,6 +94,10 @@ const giftBody = bodyLimit({
 	onError: (c) => c.json(errorBody("payload_too_large", "That request is too large."), 413),
 });
 
+/**
+ * The Christmas page: anyone signed in reads and edits an open season; closing it and the buyer list are the
+ * Admin's (MR-491 to MR-495).
+ */
 export const christmasRoutes = new Hono<AppEnv>()
 	// The page's data for one season (the next Christmas when no `?year=`), checked on the way out against the wire schema.
 	.get("/christmas", validate("query", christmasQuerySchema), async (c) => {

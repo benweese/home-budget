@@ -18,8 +18,11 @@ import { BackupError } from "./errors.ts";
 
 export { BackupError, problemText, type BackupErrorCode } from "./errors.ts";
 
+/** The length of the `BACKUP_KEY` secret once decoded (AES-256). */
 export const KEY_BYTES = 32;
+/** The length of each backup's random nonce. */
 export const NONCE_BYTES = 12;
+/** The length of GCM's authentication tag at the end of the ciphertext. */
 export const TAG_BYTES = 16;
 /** The first four bytes of every encrypted backup: the format, version 2 (gzipped dump, the day authenticated). */
 export const MAGIC = "HBB2";
@@ -96,6 +99,7 @@ export async function encryptBackup(
 	return out;
 }
 
+/** The checks a restore can ask for on top of decryption. */
 export interface DecryptOptions {
 	/** The day the caller expects (from the file or object name). An authentic object for another day is `day_mismatch`. */
 	readonly expectedDay?: string;

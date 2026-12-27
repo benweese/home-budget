@@ -23,6 +23,7 @@ function fromHex(hex: string | null | undefined, length: number): Uint8Array<Arr
 	return Uint8Array.from({ length }, (_, i) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16));
 }
 
+/** What is needed to check that a request came from Discord. */
 export interface SignedRequest {
 	/** The `DISCORD_PUBLIC_KEY` secret. */
 	readonly publicKey: string | undefined;
@@ -36,6 +37,7 @@ export interface SignedRequest {
 	readonly now: Date;
 }
 
+/** Whether Discord signed this request within the allowed window. Never throws; anything wrong is false. */
 export async function verifyDiscordSignature(request: SignedRequest): Promise<boolean> {
 	try {
 		const key = fromHex(request.publicKey, PUBLIC_KEY_BYTES);

@@ -223,6 +223,7 @@ const unknownEnvelope = (
 	return !parts.every((p) => known.has(p.envelopeId));
 };
 
+/** The Lynx Ledger's snapshot and writes for anyone signed in; unlock, bulk fix and Plan a borrow are the Admin's. */
 export const ledgerRoutes = new Hono<AppEnv>()
 	.get("/snapshot/ledger", validate("query", emptyQuery), async (c) => {
 		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"), { withAdded: true });

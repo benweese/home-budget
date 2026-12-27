@@ -28,6 +28,7 @@ const recapQuery = z
 	})
 	.strict();
 
+/** The monthly recap's one read, masked for whoever asks (MR-410 to MR-416). */
 export const recapRoutes = new Hono<AppEnv>().get("/recap", validate("query", recapQuery), async (c) => {
 	const { month, owner } = c.req.valid("query");
 	const clock = c.get("clock");

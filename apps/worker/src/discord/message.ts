@@ -13,6 +13,7 @@ const PRIMARY = 1;
 const SECONDARY = 2;
 const SUCCESS = 3;
 
+/** One button under a message. */
 export interface DiscordButton {
 	readonly type: typeof BUTTON;
 	readonly style: number;
@@ -20,6 +21,7 @@ export interface DiscordButton {
 	readonly custom_id: string;
 }
 
+/** A row of buttons. */
 export interface DiscordRow {
 	readonly type: typeof ACTION_ROW;
 	readonly components: readonly DiscordButton[];
@@ -33,7 +35,9 @@ export interface DiscordMessage {
 
 /** `bobp:ok:bp_...` and `bobp:no:bp_...` (Discord allows 100 characters; these are 34). */
 export const BUTTON_ID = /^bobp:(ok|no):(bp_[A-Za-z0-9_-]{22})$/;
+/** The `custom_id` of a proposal's Confirm (or Undo) button. */
 export const confirmId = (id: string): string => `bobp:ok:${id}`;
+/** The `custom_id` of a proposal's Cancel button. */
 export const cancelId = (id: string): string => `bobp:no:${id}`;
 
 const button = (style: number, label: string, customId: string): DiscordButton => ({

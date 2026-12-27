@@ -47,6 +47,7 @@ import * as t from "../db/schema.ts";
 
 /** The most suggestions (groups of choices) one person is offered a household day. An Undo offer doesn't count. */
 export const PROPOSALS_PER_DAY = 20;
+/** Said when a person has had the day's limit of proposals. */
 export const PROPOSAL_LIMIT_WORDS =
 	"I've suggested a lot of changes today, so I'm not making more until tomorrow. You can still make any of them on its page.";
 
@@ -70,6 +71,7 @@ export async function proposalsOn(db: Db, askerId: string, day: string): Promise
 	return row.n;
 }
 
+/** The drafts to hold until the asker confirms or cancels them. */
 export interface HoldInput {
 	readonly askerId: string;
 	readonly channel: BobChannel;

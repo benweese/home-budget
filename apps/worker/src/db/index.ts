@@ -15,4 +15,5 @@ export function createDb(d1: D1Database) {
 	return drizzle(d1, { schema });
 }
 
+/** The database handle passed to every loader and writer. */
 export type Db = ReturnType<typeof createDb>;

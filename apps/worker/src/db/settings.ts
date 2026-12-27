@@ -138,6 +138,7 @@ export const SETTING_KEYS = {
 
 /** `reconcile_mode`: live writes, dry-run only reports, off never runs. */
 export const RECONCILE_MODES = ["live", "dry-run", "off"] as const;
+/** One of {@link RECONCILE_MODES}: the `reconcile_mode` Setting. */
 export type ReconcileMode = (typeof RECONCILE_MODES)[number];
 
 /** The household settings as the money rules need them, as of one day. */

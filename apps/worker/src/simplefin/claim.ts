@@ -11,6 +11,7 @@
 import type { SimplefinRefusalReason } from "@home-budget/core/wire";
 import { parseSetupToken, splitAccessUrl } from "./setup-token.ts";
 
+/** The access URL a setup token bought, or why the claim failed. */
 export type ClaimOutcome =
 	| { readonly ok: true; readonly accessUrl: string }
 	| {
@@ -21,6 +22,7 @@ export type ClaimOutcome =
 			>;
 	  };
 
+/** The network call, so tests can pass a fake. */
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 /** The longest answer read: an access URL is about 80 characters. */
@@ -59,6 +61,7 @@ async function boundedText(response: Response): Promise<string | undefined> {
 
 const realFetch: Fetch = (input, init) => fetch(input, init);
 
+/** Trades a pasted setup token for the access URL. A token works once. */
 export async function claimSetupToken(rawToken: string, send: Fetch = realFetch): Promise<ClaimOutcome> {
 	const token = parseSetupToken(rawToken);
 	if (!token.ok) return { ok: false, reason: token.reason };

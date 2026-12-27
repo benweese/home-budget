@@ -41,6 +41,7 @@ export interface BackupEnv {
 	readonly BACKUP_KEY?: string | undefined;
 }
 
+/** What a backup run did; `skipped` means the day already had its copy. */
 export type BackupOutcome =
 	| {
 			readonly status: "written";

@@ -45,6 +45,7 @@ import {
 } from "./setting-writes.ts";
 import { loadSettingsSnapshot } from "./settings-data.ts";
 
+/** The request behind a turn off, edit or remove in the Settings editor (Admin only). */
 export interface SettingActionContext {
 	readonly db: Db;
 	readonly viewer: Viewer;

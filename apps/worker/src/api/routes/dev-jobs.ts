@@ -30,6 +30,7 @@ export const devRoutesOff = defineMiddleware<AppEnv>(async (c, next) => {
 	await next();
 });
 
+/** Local only: runs one hourly tick at the `X-Now` moment (Admin only; a 404 unless `NOW_OVERRIDE=allowed`). */
 export const devJobRoutes = new Hono<AppEnv>().post(
 	"/dev/run-jobs",
 	// Also here, so the route is safe on its own wherever it is mounted.

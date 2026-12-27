@@ -35,6 +35,7 @@ export interface MergeRowWrite {
 	readonly removed: boolean;
 }
 
+/** A merge of aliases that core accepted (Admin only, MR-175), as {@link persistAliasMerge} saves it. */
 export interface MergeAliasWrite extends Common, Applies {
 	/** The row that keeps its words; it is one of `rows`. */
 	readonly keptId: string;

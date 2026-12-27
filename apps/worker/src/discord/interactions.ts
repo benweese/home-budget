@@ -40,6 +40,7 @@ export const interactionSchema = z.object({
 		.optional(),
 });
 
+/** A Discord interaction, cut to the fields the bot reads. */
 export type Interaction = z.infer<typeof interactionSchema>;
 
 /** Discord's interaction types and reply types (the numbers). */
@@ -53,6 +54,7 @@ const UPDATE_MESSAGE = 7;
 /** The message flag that shows a reply only to the person who asked. */
 const EPHEMERAL = 64;
 
+/** The reply Discord gets; it never allows a mention. */
 export interface InteractionResponse {
 	readonly type: number;
 	readonly data?: {
@@ -76,9 +78,13 @@ function message(text: string, ephemeral: boolean): InteractionResponse {
 	};
 }
 
+/** Said to a command from outside the household's server. */
 export const WRONG_SERVER = "This bot only works in the household's server.";
+/** Said to a command name the bot doesn't have. */
 export const UNKNOWN_COMMAND = "I don't know that command. Try /help.";
+/** Said when a slow command can't be answered because the app id or token is missing. */
 export const NOT_READY = "The bot isn't fully set up yet, so I can't answer that.";
+/** Said to an interaction that isn't a command or a button. */
 export const NOT_A_COMMAND = "I only answer slash commands. Try /help.";
 
 /**

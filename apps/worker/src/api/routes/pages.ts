@@ -2,7 +2,7 @@
  * What the two pages read and write, for anyone signed in (Member and Admin): the snapshots, and the few writes the
  * pages need (Add it, Add a charge, a Needs-a-note save, a move between envelopes). Every write re-checks with core on
  * fresh rows; the Worker persists only what core's plan says (`writes.ts`). Settings, Reconcile, recurring items,
- * aliases and the rest stay Admin-only stubs (`admin.ts`).
+ * aliases and the rest are Admin-only (`admin.ts`).
  */
 
 import {
@@ -111,6 +111,7 @@ export function safely<R extends { readonly kind: string }>(
 
 /** A write's body is a few fields: anything past 16 KB is refused before it is read (413, in the one error shape). */
 const BODY_LIMIT_BYTES = 16 * 1024;
+/** Refuses (413) a request body over the size any form here needs, before it is parsed. */
 export const smallBody = bodyLimit({
 	maxSize: BODY_LIMIT_BYTES,
 	onError: (c) => c.json(errorBody("payload_too_large", "That request is too large."), 413),
@@ -231,6 +232,7 @@ export async function undoEntryFor(
 	return refuse("changed", "This one changed while you were undoing it. Reload the page.");
 }
 
+/** The "Can I spend this?" and dashboard pages: their snapshots and writes, for anyone signed in. */
 export const pageRoutes = new Hono<AppEnv>()
 	.get("/snapshot/partner", validate("query", emptyQuery), async (c) => {
 		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"), { withAdded: true });

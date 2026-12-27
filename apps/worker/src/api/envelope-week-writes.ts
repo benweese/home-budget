@@ -16,6 +16,7 @@ import type { Clock, Viewer } from "./env.ts";
 import { atVersion, lineWritten, requestUnseen } from "./envelope-writes.ts";
 import { auditWhen } from "./item-writes.ts";
 
+/** A close or reopen of one weekly envelope's week that core accepted (Admin only, MR-184, MR-185). */
 export interface WeekChangeWrite {
 	readonly requestId: string;
 	/** What was asked, as `replayEnvelope` compares it. */

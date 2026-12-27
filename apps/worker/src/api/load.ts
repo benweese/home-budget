@@ -97,6 +97,10 @@ export interface LoadOptions {
 	readonly alsoEntryIds?: readonly string[];
 }
 
+/**
+ * Reads the household for one request. `entriesFrom` bounds how far back entries are read; `alsoEntryIds` adds
+ * older ones by id (90 at most).
+ */
 export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<Household> {
 	const since = options.entriesFrom;
 	const also = options.alsoEntryIds ?? [];

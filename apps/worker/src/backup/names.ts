@@ -13,9 +13,12 @@
 
 import { addDays, isIsoDate, weekday, type IsoDate } from "@home-budget/core";
 
+/** Whether a stored copy is the day's own or the week's extra one. */
 export type BackupKind = "daily" | "weekly";
 
+/** Where the daily copies live in the bucket. */
 export const DAILY_PREFIX = "backups/daily/";
+/** Where the weekly copies live in the bucket. */
 export const WEEKLY_PREFIX = "backups/weekly/";
 const EXTENSION = ".hbb";
 
@@ -26,6 +29,7 @@ export const KEEP_WEEKLY = 8;
 
 const prefixOf = (kind: BackupKind): string => (kind === "daily" ? DAILY_PREFIX : WEEKLY_PREFIX);
 
+/** The object name of one day's copy. */
 export function backupKey(kind: BackupKind, day: IsoDate): string {
 	return `${prefixOf(kind)}${day}${EXTENSION}`;
 }

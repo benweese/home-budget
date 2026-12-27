@@ -61,6 +61,7 @@ export interface RedactedDue {
 	readonly redacted: true;
 }
 
+/** A line of the morning brief's due list, with its name or (for a private one) without. */
 export type DueLine = OpenDue | RedactedDue;
 
 /** A forecast line that is "due": a recurring item not yet an entry, or a planned entry. Charges, pending lines and reserves are not. */

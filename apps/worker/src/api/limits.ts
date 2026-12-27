@@ -5,7 +5,9 @@
 
 import { isIsoDate } from "@home-budget/core";
 
+/** The earliest day the API answers for (inclusive). */
 export const FIRST_DAY = "2000-01-01";
+/** The latest day the API answers for (inclusive). */
 export const LAST_DAY = "2100-12-31";
 
 /** True for a real `YYYY-MM-DD` day from {@link FIRST_DAY} through {@link LAST_DAY}. */

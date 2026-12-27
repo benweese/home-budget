@@ -26,10 +26,13 @@ export type ButtonReply =
 	/** A line only the person who pressed sees; the message stays as it was. */
 	| { readonly kind: "private"; readonly text: string };
 
+/** Said for a button id the bot did not make. */
 export const BUTTON_UNKNOWN_WORDS = "I don't know that button. Ask me again.";
+/** Said when a press failed partway; pressing again is safe. */
 export const BUTTON_FAILED_WORDS =
 	"Something went wrong and I can't tell whether it saved. Press the button again: it never saves twice.";
 
+/** Carries out a Confirm, Cancel or Undo press for the person the Discord user maps to. */
 export async function respondToButton(
 	env: Bindings,
 	customId: string | undefined,

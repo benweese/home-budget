@@ -42,6 +42,10 @@ const byLabel = (a: { label: string; name: string }, b: { label: string; name: s
 	return x < y ? -1 : x > y ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 };
 
+/**
+ * The defined tag list: anyone signed in reads it for the pickers, the Tags page and its writes are the Admin's
+ * (MR-190 to MR-193).
+ */
 export const tagRoutes = new Hono<AppEnv>()
 	// What a picker reads: the tags on the list that aren't archived and whose word still means nothing else, without the admin's note.
 	// A word that an envelope, a fund, a person, `#none` or any private envelope (the viewer's or not) has since taken is left out

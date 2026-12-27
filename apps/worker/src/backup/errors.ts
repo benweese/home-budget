@@ -45,6 +45,7 @@ export function problemText(code: BackupErrorCode): string {
 	}
 }
 
+/** A backup or restore failure: a fixed code and sentence, never a key or data, so it is safe to log. */
 export class BackupError extends Error {
 	override readonly name = "BackupError";
 	readonly code: BackupErrorCode;

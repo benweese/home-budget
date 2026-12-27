@@ -93,6 +93,7 @@ const changed = (before: PlannedFields, after: PlannedFields) => ({
 	dayChanged: before.date !== after.date,
 });
 
+/** A new planned cost that core accepted; anyone signed in may add one (MR-430). */
 export interface NewPlannedWrite extends Common {
 	readonly fields: PlannedFields;
 }
@@ -125,6 +126,7 @@ export async function persistNewPlanned(db: Db, write: NewPlannedWrite): Promise
 	return Array.isArray(inserted) && inserted.length > 0 ? id : undefined;
 }
 
+/** A change to a planned cost (its adder or the Admin). */
 export interface EditPlannedWrite extends Common {
 	readonly id: string;
 	readonly before: PlannedFields;
@@ -166,6 +168,7 @@ export async function persistPlannedEdit(db: Db, write: EditPlannedWrite): Promi
 	return Array.isArray(done) && done.length > 0;
 }
 
+/** A planned cost to archive (its adder or the Admin). */
 export interface RemovePlannedWrite extends Common {
 	readonly id: string;
 	readonly before: PlannedFields;

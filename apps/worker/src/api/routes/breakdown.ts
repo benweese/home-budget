@@ -15,6 +15,10 @@ import { validate } from "../schemas.ts";
 import { ledgerSnapshotOf } from "../snapshots.ts";
 import { readInput } from "./pages.ts";
 
+/**
+ * One fund's or tag's spending lines, to send outside the household; read-only, anyone signed in (MR-510 to
+ * MR-513).
+ */
 export const breakdownRoutes = new Hono<AppEnv>().get(
 	"/breakdown",
 	validate("query", breakdownQuerySchema),

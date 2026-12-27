@@ -63,6 +63,7 @@ export async function replaySetting<S extends z.ZodType>(
 	return result.data;
 }
 
+/** A new effective-dated Settings row that core accepted (Admin only, MR-121). */
 export interface SettingWrite {
 	readonly key: string;
 	readonly day: string;

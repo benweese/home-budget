@@ -26,6 +26,7 @@ const pressOf = (c: Context<AppEnv>, requestId: string) => ({
 	requestId,
 });
 
+/** The College page: anyone signed in reads, the Admin writes (MR-560 to MR-566). */
 export const collegeRoutes = new Hono<AppEnv>()
 	// The page's data, checked on the way out against the wire schema the page parses.
 	.get("/college", async (c) => {

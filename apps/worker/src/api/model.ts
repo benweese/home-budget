@@ -239,6 +239,7 @@ export function forecastInput(
 	};
 }
 
+/** The cash-flow forecast from the household's rows, as of `today`. */
 export function householdForecast(household: Household, today: IsoDate): Forecast {
 	return buildForecast(forecastInput(household, today));
 }

@@ -9,6 +9,7 @@ import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { SendResult } from "../notify/discord.ts";
 
+/** The audit table name of the bill-email lines, which the hourly caps count. */
 export const BILL_EMAIL_TABLE = "bill_email";
 
 /** How many lines of ANY kind the handler writes in an hour: nothing a flood sends can fill the log. */
@@ -20,6 +21,7 @@ export const POSTS_PER_HOUR = 5;
 /** The outcomes that post to Discord (one post each, while under the cap). */
 const POSTING = ["set", "proposed", "check", "unread", "unmatched"] as const;
 
+/** What happened to one forwarded bill. */
 export type BillEmailOutcome =
 	"set" | "proposed" | "check" | "unread" | "unmatched" | "drop" | "duplicate" | "off" | "error";
 
@@ -29,6 +31,7 @@ export type BillEmailOutcome =
  */
 export type PostResult = SendResult | "capped";
 
+/** The ids and numbers a bill-email audit line may hold; never words from the email. */
 export interface AuditDetail {
 	readonly reason?: string;
 	readonly recurringId?: string;

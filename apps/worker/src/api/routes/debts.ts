@@ -23,6 +23,7 @@ import type { AppEnv } from "../env.ts";
 import { idParam, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
 
+/** The Debts page and the debt management plan: anyone signed in reads, the Admin writes. */
 export const debtRoutes = new Hono<AppEnv>()
 	// The page's data for this viewer, checked on the way out against the wire schema the page parses. `?extra=` is the cents a month
 	// to plan with on top of the payments (default 0).

@@ -178,12 +178,17 @@ async function change(
 	return wrote(await db.batch(statements));
 }
 
+/** Saves what a person checked and confirmed on a receipt. False when the receipt changed since `basis`. */
 export const persistCheck = (
 	db: Db,
 	write: Common & { readonly id: string; readonly basis: string },
 	request: ReceiptSaveRequest,
 ): Promise<boolean> => change(db, write, "update", valuesOf(request));
 
+/**
+ * Saves what the model read off a receipt's file, for a person to check. False when the receipt changed since
+ * `basis`.
+ */
 export const persistRead = (
 	db: Db,
 	write: Common & { readonly id: string; readonly basis: string },
@@ -198,6 +203,7 @@ export const persistRead = (
 		lines: JSON.stringify(reading.lines),
 	});
 
+/** Archives a receipt. False when it changed since `basis`. */
 export const persistRemove = (
 	db: Db,
 	write: Common & { readonly id: string; readonly basis: string },

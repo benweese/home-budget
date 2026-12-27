@@ -13,6 +13,7 @@ import { loadPlansSnapshot } from "../plans-data.ts";
 import { emptyQuery, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
 
+/** The Savings plans page's snapshot and its one write, for anyone signed in (MR-225, MR-226). */
 export const planRoutes = new Hono<AppEnv>()
 	// The page's data for this viewer. Checked on the way out against the wire schema the page parses.
 	.get("/plans", validate("query", emptyQuery), async (c) => {

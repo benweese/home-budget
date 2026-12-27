@@ -49,6 +49,7 @@ export const BACKUP_LATE_HOURS = 25;
 export const PULL_FAILED_AFTER_HOURS = 12;
 const JOB_RECORD_TABLE = "scheduled_job";
 
+/** The fixed word for one kind of health problem. */
 export type HealthCode =
 	| "needs-relogin"
 	| "pull-failed"
@@ -58,6 +59,7 @@ export type HealthCode =
 	| "backup-late"
 	| "backup-missing";
 
+/** One thing the health check found wrong. */
 export interface HealthProblem {
 	readonly code: HealthCode;
 	readonly message: string;
@@ -75,6 +77,7 @@ export class HealthError extends Error {
 	}
 }
 
+/** The rows the health check judges. */
 export interface HealthFacts {
 	readonly mode: ReconcileMode;
 	readonly now: Date;

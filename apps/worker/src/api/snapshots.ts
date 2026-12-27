@@ -41,6 +41,7 @@ import { familyLoanMovesOf, forecastInput } from "./model.ts";
 import { hiddenNameOf, isHiddenClosedPlan, privacyFor, type Privacy } from "./privacy.ts";
 import type { JobHealthRecord } from "./reconcile-data.ts";
 
+/** The loaded rows a page snapshot is built from. */
 export interface SnapshotInput {
 	readonly household: Household;
 	readonly clock: Clock;
@@ -167,6 +168,7 @@ export interface SnapshotOptions {
 	readonly whole?: boolean;
 }
 
+/** The "Can I spend this?" page's data, masked for the viewer; also what Bob and Discord read. */
 export function partnerSnapshotOf(input: SnapshotInput, options: SnapshotOptions = {}): PartnerSnapshot {
 	const { household, clock, viewer, settings } = input;
 	const privacy = options.masked === false ? OPEN : privacyFor(household, viewer);
@@ -243,6 +245,7 @@ function dashboardLayoutOf(input: SnapshotInput): StoredLayout {
 	}
 }
 
+/** The dashboard's data: {@link partnerSnapshotOf} plus the dashboard's own facts. */
 export function dashboardSnapshotOf(input: SnapshotInput, options: SnapshotOptions = {}): DashboardSnapshot {
 	const { household } = input;
 	const order = dashboardOrderOf(input);
