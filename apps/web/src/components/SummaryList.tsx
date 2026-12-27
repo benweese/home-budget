@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 
+/** One fact about a row, drawn by {@link SummaryList}. */
 export interface SummaryItem {
 	readonly term: string;
 	readonly value: ComponentChildren;

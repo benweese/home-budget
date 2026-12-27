@@ -1,12 +1,14 @@
 import { useId } from "preact/hooks";
 import { useLabelledBy } from "./StateScope.tsx";
 
+/** One "Jump to" link on a long page. */
 export interface SectionIndexItem {
 	/** The id of the section the link points at (the link's `href` is `#<id>`). */
 	readonly id: string;
 	readonly label: string;
 }
 
+/** The "Jump to" links of a long page (Help). */
 export interface SectionIndexProps {
 	/** The visible words above the links: "Jump to". */
 	readonly heading: string;

@@ -17,6 +17,7 @@ import {
 import { movementsSnapshot, type MovementsScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The Money movements page calls of the mock data source. */
 export interface MockMovements {
 	movementsSnapshot(): Promise<MovementsSnapshot>;
 	saveMovement(body: MovementSaveBody): Promise<MovementSaveResult>;
@@ -27,6 +28,7 @@ export interface MockMovements {
 
 const NOT_FOR_YOU = "Only the admin can use the Money movements page.";
 
+/** Builds the mock money-movement table for one viewer, seeded by the `?movements=` switch. */
 export function createMockMovements(
 	role: Role,
 	start: MovementsScenario | undefined,

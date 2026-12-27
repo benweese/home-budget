@@ -2,6 +2,7 @@ import { useId } from "preact/hooks";
 import { ERROR_SUMMARY_FROM, type FocusAttrs } from "./list-kit.ts";
 import { useLabelledBy } from "./StateScope.tsx";
 
+/** One mistake listed by {@link ErrorSummary}. */
 export interface ErrorSummaryItem {
 	/** Names the field (the page decides what a key means: it is handed back to `onPick`). */
 	readonly key: string;
@@ -11,6 +12,7 @@ export interface ErrorSummaryItem {
 	readonly message: string;
 }
 
+/** A form's mistakes gathered in one box, for when there are two or more. */
 export interface ErrorSummaryProps {
 	readonly items: readonly ErrorSummaryItem[];
 	/** A link was pressed: move focus to that field (the page's own way; the link's `href` is the fallback). */

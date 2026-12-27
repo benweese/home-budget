@@ -6,6 +6,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { LineNoteController } from "./line-note-controller.ts";
 
+/** The note a person keeps on one Ledger line. */
 export interface LineNoteProps {
 	readonly form: LineNoteForm;
 	/** What is in the box now. */
@@ -74,6 +75,7 @@ export interface LineNoteContextValue {
 	readonly formFor: (entryId: string) => LineNoteForm | undefined;
 }
 
+/** Hands the page's line notes to the edit form without passing them through every layer. */
 export const LineNoteContext = createContext<LineNoteContextValue | undefined>(undefined);
 
 /** The note group wired to the page; nothing when the line takes no note (someone else's Private line) or the page has no notes (a gallery part). */

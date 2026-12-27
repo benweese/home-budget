@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { addressFor } from "../route-match.ts";
 import { navigate } from "../router.ts";
 
+/** What an in-app link takes; use it instead of a bare `<a>` for any address inside the app. */
 export interface AppLinkProps {
 	/** A path inside the app, like "/dashboard", or a path with its own query, like "/what-if?raise=5". */
 	href: string;

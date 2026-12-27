@@ -612,6 +612,7 @@ function Ready({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	);
 }
 
+/** What the Reconcile page is drawn from. */
 export interface ReconcileViewProps {
 	readonly state: "loading" | "error" | "ready";
 	/** Why it couldn't load, in words. */

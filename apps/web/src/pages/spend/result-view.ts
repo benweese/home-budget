@@ -20,6 +20,7 @@ export type PullChoice =
 	| { readonly kind: "accepted"; readonly offer: PullOffer }
 	| { readonly kind: "declined" };
 
+/** What the answer card under Check shows right now. */
 export interface ResultView {
 	readonly tone: Tone;
 	readonly icon: AnswerIcon;
@@ -54,6 +55,7 @@ const toneOf = (answer: PartnerCheckAnswer): Tone => {
 	}
 };
 
+/** Picks what to show from core's answer and what the person chose about a pull offer. */
 export function resultView(answer: PartnerCheckAnswer, choice: PullChoice): ResultView {
 	const shared = { addProblems: answer.addProblems, warnings: answer.warnings, price: answer.price };
 	const noOffers = choice.kind === "open" && answer.pulls.length === 0;

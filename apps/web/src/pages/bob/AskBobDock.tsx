@@ -16,6 +16,7 @@ import { BobAnswerLink } from "./BobLink.tsx";
 import { Message, Words } from "./BobPage.tsx";
 import { DockContext } from "./dock-context.ts";
 
+/** What the docked Ask Bob box (under a page's heading) is drawn from. */
 export interface AskBobDockViewProps {
 	readonly chips: ChipsState;
 	/** Shows the fold of suggested questions open (for `/gallery`); left out, it is as the person last left it. */

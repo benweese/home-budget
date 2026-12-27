@@ -7,10 +7,12 @@
 import { RECEIPT_FILE_WORDS, RECEIPT_MAX_FILE_BYTES, type ReceiptFileType } from "@home-budget/core";
 import { RECEIPTS_WORDS as W } from "./receipts-words.ts";
 
+/** A file ready to send, or why it can't be. */
 export type Prepared =
 	| { readonly ok: true; readonly type: ReceiptFileType; readonly data: string }
 	| { readonly ok: false; readonly message: string };
 
+/** The longest side, in pixels, a photo is shrunk to before sending. */
 export const PHOTO_MAX_SIDE = 2000;
 /** The JPEG qualities to try, best first: the first one that fits the size limit is used. */
 const QUALITIES = [0.85, 0.7, 0.55, 0.4] as const;
@@ -63,6 +65,7 @@ async function preparePhoto(file: Blob): Promise<Prepared> {
 	}
 }
 
+/** Gets a picked photo or PDF ready to upload. */
 export async function prepareReceiptFile(file: File): Promise<Prepared> {
 	if (file.type === "application/pdf") {
 		if (file.size > RECEIPT_MAX_FILE_BYTES) return { ok: false, message: RECEIPT_FILE_WORDS.size };

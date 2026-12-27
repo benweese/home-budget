@@ -50,6 +50,7 @@ export interface FindUi {
 	readonly focus: FindFocus;
 }
 
+/** What the Find and fix panel calls. */
 export interface FindActions {
 	readonly setField: <K extends keyof SearchFormText>(field: K, value: SearchFormText[K]) => void;
 	readonly search: () => void;

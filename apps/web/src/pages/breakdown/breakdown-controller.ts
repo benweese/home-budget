@@ -17,11 +17,13 @@ import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import type { BreakdownPdf, BreakdownPdfInput, BreakdownPdfReceipt } from "./breakdown-pdf.ts";
 import { BREAKDOWN_PAGE_WORDS as W } from "./breakdown-words.ts";
 
+/** Where reading the report stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly page: BreakdownPage };
 
+/** What has been chosen and typed on the Spending breakdown. */
 export interface BreakdownForm {
 	/** "", "fund:<id>" or "tag:<word>". */
 	readonly pick: string;
@@ -44,6 +46,7 @@ export function attaches(receipt: BreakdownReceipt, form: Pick<BreakdownForm, "a
 	return receipt.file !== null && (form.attach[receipt.id] ?? !receipt.showsMore);
 }
 
+/** Whether a PDF of the current report has been made. */
 export type PdfState =
 	| { readonly kind: "none" }
 	| { readonly kind: "making" }
@@ -57,6 +60,7 @@ export type PdfState =
 	  }
 	| { readonly kind: "failed"; readonly message: string };
 
+/** The choices before anything is picked. */
 export const EMPTY_FORM: BreakdownForm = {
 	pick: "",
 	from: "",
@@ -75,6 +79,7 @@ export interface BreakdownBrowser {
 	share(file: File): Promise<void>;
 }
 
+/** The real browser behind {@link BreakdownBrowser}; loads the PDF library only when a PDF is made. */
 export const browser: BreakdownBrowser = {
 	make: async (input) => (await import("./breakdown-pdf.ts")).breakdownPdf(input),
 	createUrl: (file) => URL.createObjectURL(file),
@@ -91,6 +96,7 @@ export function rangeError(form: Pick<BreakdownForm, "from" | "to">): string | u
 	return isIsoDate(from) && isIsoDate(to) && compareDates(from, to) > 0 ? W.badRange : undefined;
 }
 
+/** Turns the choices into the report request, leaving out a day that isn't complete. */
 export function queryOf(form: BreakdownForm): BreakdownQuery {
 	const at = form.pick.indexOf(":");
 	const kind = form.pick.slice(0, at);
@@ -116,6 +122,7 @@ export function fileName(heading: string, day: string): string {
 	return `${words === "" ? "breakdown" : words}-${day}.pdf`;
 }
 
+/** The state and actions behind the Spending breakdown. */
 export function createBreakdownController(source: DataSource, host: BreakdownBrowser = browser) {
 	const state = signal<LoadState>({ kind: "loading" });
 	const form = signal<BreakdownForm>(EMPTY_FORM);

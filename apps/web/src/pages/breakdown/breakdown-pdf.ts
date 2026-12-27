@@ -28,6 +28,7 @@ import { BREAKDOWN_PAGE_WORDS } from "./breakdown-words.ts";
 
 const W = BREAKDOWN_PAGE_WORDS.pdf;
 
+/** Everything that goes into the PDF; nothing outside it is drawn. */
 export interface BreakdownPdfInput {
 	readonly title: string;
 	readonly periodText: string;
@@ -40,6 +41,7 @@ export interface BreakdownPdfInput {
 	readonly receipts?: readonly BreakdownPdfReceipt[];
 }
 
+/** A receipt to put after the report's lines. */
 export interface BreakdownPdfReceipt {
 	readonly lineId: string;
 	readonly name: string;
@@ -50,6 +52,7 @@ export interface BreakdownPdfReceipt {
 	readonly data: Uint8Array;
 }
 
+/** The made PDF, and which receipts had to be left out. */
 export interface BreakdownPdf {
 	readonly bytes: Uint8Array<ArrayBuffer>;
 	readonly pages: number;
@@ -193,6 +196,7 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
 	return rows;
 }
 
+/** Lays the report and its receipts out as a PDF, on the device. */
 export async function breakdownPdf(input: BreakdownPdfInput): Promise<BreakdownPdf> {
 	const doc = await PDFDocument.create();
 	const plain = await doc.embedFont(StandardFonts.Helvetica);

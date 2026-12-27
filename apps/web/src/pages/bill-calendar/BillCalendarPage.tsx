@@ -20,6 +20,7 @@ import {
 /** The page's width, in its own rems, from which the month is a table of seven columns; narrower it is a list of weeks. */
 export const TABLE_FROM_REM = 64;
 
+/** How the month is drawn: a seven-column table, or a list of weeks where that won't fit. */
 export type CalendarLayout = "table" | "agenda";
 
 /** A day's ending balance and where it stands: a mark and words for under the cushion and below zero, never colour alone. */
@@ -157,6 +158,7 @@ function Grid({ calendar }: { calendar: BillCalendar }) {
 	);
 }
 
+/** What one drawn month of the Bill calendar needs. */
 export interface BillCalendarViewProps {
 	readonly calendar: BillCalendar;
 	readonly layout: CalendarLayout;

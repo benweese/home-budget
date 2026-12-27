@@ -504,6 +504,7 @@ function ListCard({ view, ui, table }: { view: TagsPageView; ui: TagsUi; table: 
 	);
 }
 
+/** Everything the Tags page is drawn from, so any state can be shown without data. */
 export interface TagsViewProps {
 	readonly state: "loading" | "error" | "ready";
 	/** Why it couldn't load, in words. */

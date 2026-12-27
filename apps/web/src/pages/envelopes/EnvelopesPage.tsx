@@ -987,6 +987,7 @@ function WeeklyCard({ view, ui, table }: { view: EnvelopesPageView; ui: Envelope
 	);
 }
 
+/** Everything the Envelopes page is drawn from, so any state can be shown without data. */
 export interface EnvelopesViewProps {
 	readonly state: "loading" | "error" | "ready";
 	/** Why it couldn't load, in words. */

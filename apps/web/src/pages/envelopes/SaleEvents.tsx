@@ -193,6 +193,7 @@ function SaleEventForm({ ui }: { ui: SaleEventsUi }) {
 	);
 }
 
+/** What the Sale events section of the Envelopes page is drawn from. */
 export interface SaleEventsViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

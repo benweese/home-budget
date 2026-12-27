@@ -25,6 +25,7 @@ export interface CardDress {
 	readonly wrap?: (widget: DashboardWidget, body: ComponentChild) => ComponentChild;
 }
 
+/** The dashboard's cards in the person's saved layout: every view but the wide screen's editor. */
 export function ViewGrid({
 	layout,
 	mode,

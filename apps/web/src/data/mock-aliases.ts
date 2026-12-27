@@ -53,6 +53,7 @@ import {
 import { DataSourceError, type Role } from "./data-source.ts";
 import { mockCleanupProposal } from "./mock-alias-cleanup.ts";
 
+/** What the mock data source uses for the Aliases table, cleanup wizard and name suggestions. */
 export interface MockAliases {
 	/** The names the Ledger suggests from (both roles): the admin also gets each Match; a Member never gets an alias on the admin's private envelope. */
 	aliasNames(): Promise<AliasNames>;
@@ -85,6 +86,7 @@ const VIEWER_ID = "gomez";
 
 const NOT_FOR_YOU = "Only the admin can use the Aliases page.";
 
+/** Builds the mock alias store for one viewer, seeded by the `?aliases=` switch. */
 export function createMockAliases(
 	role: Role,
 	start: AliasesScenario | undefined,

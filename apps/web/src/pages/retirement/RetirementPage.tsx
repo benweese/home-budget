@@ -721,6 +721,7 @@ function FormView({
 	);
 }
 
+/** What the Retirement page is drawn from. */
 export interface RetirementViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

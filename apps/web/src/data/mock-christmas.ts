@@ -77,6 +77,7 @@ import {
 } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The Christmas page calls of the mock data source. */
 export interface MockChristmas {
 	christmas(year?: number): Promise<ChristmasData>;
 	saveChristmasGift(body: ChristmasSaveBody): Promise<ChristmasSaveResult>;
@@ -106,6 +107,7 @@ const USED = "That request id was already used for something else. Make a new re
 const NOT_FOR_YOU = "Only an Admin can close a Christmas year.";
 const BUYERS_NOT_FOR_YOU = "Only an Admin can change who buys Christmas gifts.";
 
+/** Builds the mock Christmas store, seeded by the `?christmas=` switch. */
 export function createMockChristmas(options: {
 	readonly role: Role;
 	readonly start: ChristmasScenario | undefined;

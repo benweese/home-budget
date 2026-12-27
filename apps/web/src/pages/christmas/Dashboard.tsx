@@ -199,6 +199,7 @@ function CloseSection({ view, ui }: { view: ChristmasPageView; ui: ChristmasUi }
 	);
 }
 
+/** The Christmas page's overview section: the season at a glance and its budget. */
 export function Dashboard({ view, ui }: { view: ChristmasPageView; ui: ChristmasUi }) {
 	const headingId = useId();
 	const heading = useLabelledBy(headingId);

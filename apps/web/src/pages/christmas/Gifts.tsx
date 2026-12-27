@@ -257,6 +257,7 @@ function AddPerson({ ui }: { ui: ChristmasUi }) {
 	);
 }
 
+/** The gifts grouped by who they are for. */
 export function Wishlist({ view, ui }: { view: ChristmasPageView; ui: ChristmasUi }) {
 	const headingId = useId();
 	const heading = useLabelledBy(headingId);
@@ -397,6 +398,7 @@ function ShopGroup({ group, ui }: { group: Group; ui: ChristmasUi }) {
 	);
 }
 
+/** The same gifts as a checklist for buying, wrapping and sending. */
 export function ShopAndWrap({ view, ui }: { view: ChristmasPageView; ui: ChristmasUi }) {
 	const headingId = useId();
 	const heading = useLabelledBy(headingId);

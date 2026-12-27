@@ -30,6 +30,7 @@ import type {
 } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
 
+/** The values `?mock=` accepts. */
 export const MOCK_SCENARIOS = [
 	"stale",
 	"empty",
@@ -50,8 +51,10 @@ export const MOCK_SCENARIOS = [
 	"red",
 	"clear",
 ] as const;
+/** One named state of the mock household, picked with `?mock=`. */
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
+/** What the mock data source can be told: who is looking, the clock and each page's starting state. */
 export interface MockOptions {
 	/** Which state the data is in; none = the ordinary Addams Thursday. */
 	readonly scenario?: MockScenario;
@@ -126,6 +129,7 @@ export interface MockOptions {
 
 /** The states "Report a problem" can start in on the mock (`?bugreport=...`). */
 export const MOCK_BUG_REPORT_STARTS = ["on", "off", "limit", "fail"] as const;
+/** A starting state of the mock "Report a problem". */
 export type MockBugReportStart = (typeof MOCK_BUG_REPORT_STARTS)[number];
 
 /** The histories the mock Insights widgets can start with (`?insights=...`). */
@@ -262,6 +266,7 @@ export const MOCK_MOVEMENTS_STARTS = [
 
 /** The states a mock SimpleFIN connection can start in. */
 export const MOCK_SIMPLEFIN_STARTS = ["connected", "nokey", "badkey", "unreadable"] as const;
+/** A starting state of the mock SimpleFIN connection. */
 export type MockSimplefinStart = (typeof MOCK_SIMPLEFIN_STARTS)[number];
 
 /**
@@ -270,6 +275,7 @@ export type MockSimplefinStart = (typeof MOCK_SIMPLEFIN_STARTS)[number];
  * setting has a value, as on a new database), `partial` has the bank and the paychecks but nothing else, `done` has everything.
  */
 export const MOCK_SETUP_STARTS = ["empty", "partial", "done"] as const;
+/** A starting household for the mock setup wizard. */
 export type MockSetupStart = (typeof MOCK_SETUP_STARTS)[number];
 
 const SETUP_DEFAULTS: Readonly<

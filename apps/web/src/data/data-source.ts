@@ -1,6 +1,6 @@
 /**
  * The one small interface the pages read and write through. The mock (`mock-data-source.ts`) implements it
- * now, over the Addams household with an in-memory store; the API implements the same interface once it exists,
+ * over the Addams household with an in-memory store, and the API source implements it against the Worker,
  * so no page ever knows which one it has. Money rules never live in a page: a page reads a {@link Snapshot} and
  * hands it to `@home-budget/core`'s view models (`partnerHome`, `partnerCheck`); a write comes back as the same
  * core result type the Worker's own re-check produces.
@@ -219,6 +219,7 @@ import type {
 
 import type { AvatarLooks } from "./avatar-look-types.ts";
 
+/** Which of the two kinds of user is signed in. The admin also gets the editors and settings. */
 export type Role = "admin" | "member";
 
 /**
@@ -266,7 +267,6 @@ export interface MoveEnvelopesRequest extends MoveRequest {
 	readonly requestId?: string;
 }
 
-/** One Reconcile button on one item (`itemId` is core's `reconcileItemId`), with the id of the press so a retry writes once. */
 /** One press of "Undo the last reconcile": the run the question named, and the id of the press (a retry reuses it). */
 export interface ReconcileUndoRequest {
 	readonly requestId: string;
@@ -279,6 +279,10 @@ export interface AuditHistoryQuery {
 	readonly skip: number;
 }
 
+/**
+ * One Reconcile button on one item (`itemId` is core's `reconcileItemId`), with the id of the press so a retry
+ * writes once.
+ */
 export interface ReconcileActionRequest {
 	readonly itemId: string;
 	readonly action: ReconcileAction;
@@ -423,12 +427,16 @@ export interface RecapAsk {
 	readonly ownerId?: string | undefined;
 }
 
+/**
+ * Everything the pages read and write. Get one from `getDataSource()`: the mock in dev, the demo and tests, the
+ * API in the real app.
+ */
 export interface DataSource {
 	session(): Promise<Session>;
 	/** Rejects with {@link DataSourceError} when the data can't be read. */
 	partnerSnapshot(): Promise<Snapshot>;
 	/**
-	 * Everything the admin's dashboard reads, as plain JSON (Partner's snapshot plus the dashboard's own facts). Rejects with
+	 * Everything the dashboard reads, as plain JSON (Partner's snapshot plus the dashboard's own facts). Rejects with
 	 * {@link DataSourceError} when the data can't be read. Both pages read one store: a charge added from either shows in both.
 	 */
 	dashboardSnapshot(): Promise<DashboardSnapshot>;

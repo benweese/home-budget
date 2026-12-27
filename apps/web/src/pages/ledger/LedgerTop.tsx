@@ -39,6 +39,7 @@ export function CheckingCard({ view }: { view: LedgerView }) {
 	);
 }
 
+/** The card of Ledger actions above the days. */
 export interface ActionsCardProps {
 	view: LedgerView;
 	/** Whether the "Add a transaction" form is on the page (the button says so with aria-expanded). */
@@ -52,6 +53,7 @@ export interface ActionsCardProps {
 	find?: FindButton | undefined;
 }
 
+/** The admin's button that opens Find and fix. */
 export interface FindButton {
 	readonly open: boolean;
 	readonly id: string;

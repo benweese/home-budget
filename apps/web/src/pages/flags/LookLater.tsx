@@ -14,6 +14,7 @@ export const LOOK_LATER_WORDS = {
 	stateOff: "Now: not marked.",
 } as const;
 
+/** The "Look at this later" control of one Ledger line. */
 export interface LookLaterProps {
 	/** Whether the line carries a mark now. */
 	readonly marked: boolean;

@@ -33,11 +33,13 @@ import { newRequestId } from "../spend/spend-controller.ts";
 import type { EntryFormState } from "./christmas-ui.ts";
 import { CHRISTMAS_WORDS as W } from "./christmas-words.ts";
 
+/** Where reading a season stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly data: ChristmasData };
 
+/** The message under each field of a Christmas form that has a mistake. */
 export type ChristmasFormErrors = Readonly<Partial<Record<ChristmasField, string>>>;
 
 /** The form open for a new gift, or for the one named in `input.id`, with what was typed and each field's mistake. */
@@ -46,7 +48,9 @@ export interface ChristmasForm {
 	readonly errors: ChristmasFormErrors;
 }
 
+/** The page's sections, in the order of their buttons. */
 export const CHRISTMAS_TABS = ["dashboard", "wishlist", "shop", "cards", "plans", "buyers"] as const;
+/** One section of the Christmas page. */
 export type ChristmasTab = (typeof CHRISTMAS_TABS)[number];
 
 /** The add-a-person form: what was typed and its mistake. */
@@ -123,6 +127,7 @@ function errorsLeft(
 
 const blankBudget = (): BudgetForm => ({ buyer: "", amountText: "" });
 
+/** The state and actions behind the Christmas page. */
 export function createChristmasController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	/** The year on screen: none = the next Christmas, which the first read names. */
@@ -920,4 +925,5 @@ export function createChristmasController(source: DataSource, makeRequestId: () 
 	};
 }
 
+/** What the Christmas page is wired to. */
 export type ChristmasController = ReturnType<typeof createChristmasController>;

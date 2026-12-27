@@ -9,6 +9,7 @@ import { getDataSource } from "./index.ts";
 
 const configured: unknown = import.meta.env.VITE_DATA_SOURCE;
 
+/** Who the demo login bar offers and who is in use now. */
 export async function demoState(): Promise<DemoState> {
 	if (configured === "api") throw new Error("The demo login is only on the mock build.");
 	const { demoLogins } = await import("./mock-data-source.ts");

@@ -117,6 +117,7 @@ function CardItem({ row, ui }: { row: ChristmasCardRowView; ui: ChristmasUi }) {
 	);
 }
 
+/** The Christmas cards list: who gets one and whether it has been sent. */
 export function Cards({ view, ui }: { view: ChristmasPageView; ui: ChristmasUi }) {
 	const headingId = useId();
 	const heading = useLabelledBy(headingId);
@@ -181,6 +182,7 @@ function PlanItem({
 	);
 }
 
+/** The December plans section. */
 export function Plans({ view, ui }: { view: ChristmasPageView; ui: ChristmasUi }) {
 	const headingId = useId();
 	const heading = useLabelledBy(headingId);

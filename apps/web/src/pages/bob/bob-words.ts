@@ -15,6 +15,7 @@ import {
 /** Within this many characters of the limit the field shows how many are left. */
 export const BOB_COUNTER_FROM = 50;
 
+/** The Ask Bob page's own words. */
 export const BOB_WORDS = {
 	title: "Ask Bob",
 	intro: "Bob explains your numbers. He never approves a purchase.",

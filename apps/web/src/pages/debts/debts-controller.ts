@@ -38,11 +38,13 @@ import {
 } from "./debts-form.ts";
 import { DEBTS_WORDS as W } from "./debts-words.ts";
 
+/** Where reading the debts stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly response: DebtsResponse };
 
+/** The message under each field of the debt form that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<DebtWriteField, string>>>;
 
 /** The form open for a new debt, or for the debt `id`, with what was typed. */
@@ -143,6 +145,7 @@ function isShown(
 	}
 }
 
+/** The state and actions behind the Debts page. */
 export function createDebtsController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const form = signal<DebtForm | undefined>(undefined);
@@ -817,4 +820,5 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 	};
 }
 
+/** What the Debts page is wired to. */
 export type DebtsController = ReturnType<typeof createDebtsController>;

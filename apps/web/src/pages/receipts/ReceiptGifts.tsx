@@ -137,6 +137,7 @@ function Ready({
 	);
 }
 
+/** The open gift-marking panel, if any, for one receipt. */
 export function ReceiptGiftsView({ ui, row }: { ui: ReceiptsUi; row: ReceiptRowView | undefined }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);

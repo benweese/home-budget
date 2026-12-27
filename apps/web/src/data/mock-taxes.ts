@@ -57,6 +57,7 @@ import {
 import { shiftDay, taxesSnapshot, type TaxesScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The Taxes page calls of the mock data source. */
 export interface MockTaxes {
 	taxes(taxYear?: number): Promise<TaxesResponse>;
 	startTaxYear(body: TaxYearCreateBody): Promise<TaxWriteResult>;
@@ -176,6 +177,7 @@ function startYears(snapshot: TaxesSnapshot, days: number): HeldYear[] {
 	return years;
 }
 
+/** Builds the mock tax years, seeded by the `?taxes=` switch. */
 export function createMockTaxes(options: {
 	readonly role: Role;
 	readonly start: TaxesScenario | undefined;

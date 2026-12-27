@@ -14,6 +14,7 @@ export function fallbackHelp(role: Role | undefined): PartnerHelp {
 	};
 }
 
+/** What the Help and Emergency pages know so far. */
 export interface HelpState {
 	/** Loading, error or ready for the admin's name and text link (not for the role). */
 	readonly status: "loading" | "error" | "ready";

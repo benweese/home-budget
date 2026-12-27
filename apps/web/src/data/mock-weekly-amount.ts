@@ -22,6 +22,7 @@ import { DataSourceError } from "./data-source.ts";
 export const WEEKLY_NOT_FOR_MEMBER = "Only an Admin can see or change weekly envelope amounts.";
 const USED = "That request id was already used for something else. Make a new request.";
 
+/** What Change amount borrows from the mock envelope editor. */
 export interface WeeklyAmountMock {
 	readonly isAdmin: boolean;
 	readonly today: IsoDate;
@@ -34,6 +35,7 @@ export interface WeeklyAmountMock {
 	readonly audit: string[];
 }
 
+/** Builds the mock of changing a weekly envelope's amount; admin only. */
 export function createMockWeeklyAmount(
 	mock: WeeklyAmountMock,
 ): (id: string, body: WeeklyAmountBody) => Promise<WeeklyAmountResult> {

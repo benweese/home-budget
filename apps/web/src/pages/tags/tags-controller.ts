@@ -26,6 +26,7 @@ import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { TAGS_WORDS as W } from "./tags-words.ts";
 
+/** Where reading the tag list stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -38,6 +39,7 @@ export type Editing =
 /** What is typed in the form. */
 export type TagFormValues = Omit<TagFormInput, "id" | "basis">;
 
+/** The message under each field of the tag form that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<TagFormField, string>>>;
 
 /** What the last press told the admin, in words (announced as a status). `lines` are extra sentences under the title. */
@@ -61,11 +63,13 @@ export interface FocusTarget {
 	readonly seq: number;
 }
 
+/** What the form holds when adding a new tag. */
 export const BLANK_FORM: TagFormValues = tagBlankForm();
 
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind the admin's Tags page. */
 export function createTagsController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal("");
@@ -475,4 +479,5 @@ export function createTagsController(source: DataSource, makeRequestId: () => st
 	};
 }
 
+/** What the Tags page is wired to. */
 export type TagsController = ReturnType<typeof createTagsController>;

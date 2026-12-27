@@ -33,6 +33,7 @@ import { newRequestId } from "../spend/spend-controller.ts";
 import { aliasesList, type AliasesList } from "./aliases-list.ts";
 import { ALIASES_WORDS as W } from "./aliases-words.ts";
 
+/** Where reading the alias table stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -51,6 +52,7 @@ export interface AliasFormValues {
 	readonly notes: string;
 }
 
+/** The message under each field of the alias form that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<AliasFormField, string>>>;
 
 /** What the last press told the admin, in words (announced as a status). `lines` are extra sentences under the title. */
@@ -104,6 +106,7 @@ export interface MergeFormValues {
 	readonly removeCovered: boolean;
 }
 
+/** The message under each field of the merge form that has a mistake. */
 export type MergeErrors = Readonly<Partial<Record<AliasMergeField, string>>>;
 
 /** "Also apply to N earlier entries?" for a merge, while it waits for an answer: the merge as asked and what the server said. */
@@ -118,6 +121,7 @@ export interface Tried {
 	readonly moneyIn: boolean;
 }
 
+/** What the form holds when adding a new alias. */
 export const BLANK_FORM: AliasFormValues = {
 	match: "",
 	merchant: "",
@@ -130,6 +134,7 @@ export const BLANK_FORM: AliasFormValues = {
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind the admin's Aliases page. */
 export function createAliasesController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal("");
@@ -1133,4 +1138,5 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 	};
 }
 
+/** What the Aliases page is wired to. */
 export type AliasesController = ReturnType<typeof createAliasesController>;

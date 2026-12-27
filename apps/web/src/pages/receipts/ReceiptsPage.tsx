@@ -517,6 +517,7 @@ function AddReceipt({ storage, ui }: { storage: boolean; ui: ReceiptsUi }) {
 	);
 }
 
+/** What the Receipts page is drawn from. */
 export interface ReceiptsViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

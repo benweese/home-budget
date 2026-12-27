@@ -261,6 +261,7 @@ function LiveGrid({
 // Spelled from the key names so no one long line of words trips the secret scanner.
 const MOVE_KEYS = ["Left", "Right", "Up", "Down"].map((name) => `Shift+Arrow${name}`).join(" ");
 
+/** The dashboard while it is being customized on a wide screen. */
 export function EditGrid({
 	layout,
 	home,

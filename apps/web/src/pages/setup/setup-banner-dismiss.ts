@@ -33,6 +33,7 @@ export const deviceDismissStore = (): DismissStore => ({
 /** Put away for exactly this list of missing things (`body` is the notice's line). */
 export const bannerDismissed = (store: DismissStore, body: string): boolean => store.read() === body;
 
+/** Hides the Finish setting up notice on this device until what it lists changes. */
 export const dismissBanner = (store: DismissStore, body: string): void => {
 	store.write(body);
 };

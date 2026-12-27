@@ -1,6 +1,7 @@
 import { MINUS, signedMoney, type MoneyPart } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 
+/** How to draw one amount, so money out and money in read the same everywhere. */
 export interface MoneyProps {
 	/** Signed whole cents: below zero is money out, above zero is money in, zero is neither (MR-160). */
 	readonly cents: number;

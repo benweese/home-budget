@@ -8,6 +8,7 @@ import type { CardRowView, CardsPage } from "@home-budget/core";
 import type { Show } from "./cards-controller.ts";
 import { CARDS_WORDS as W } from "./cards-words.ts";
 
+/** The card list after the "Show" choice is applied. */
 export interface CardsList {
 	readonly rows: readonly CardRowView[];
 	/** "2 cards." / "Showing 1 of 2." / "Showing 1 of 2 ended cards." */

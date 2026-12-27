@@ -22,6 +22,7 @@ export interface RecurringGroupView {
 	readonly rows: readonly RecurringRowView[];
 }
 
+/** The recurring list, grouped, after the "Show" choice is applied. */
 export interface RecurringList {
 	readonly groups: readonly RecurringGroupView[];
 	/** Core's filing of the whole table: each item's next day in words, by id. */

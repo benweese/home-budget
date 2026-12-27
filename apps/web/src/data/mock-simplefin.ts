@@ -23,12 +23,14 @@ import type { MockSimplefinStart } from "./mock-options.ts";
 
 const TOKEN_SHAPE = /^[A-Za-z0-9+/_-]{16,}={0,2}$/;
 
+/** The bank connection calls of the mock data source. */
 export interface MockSimplefin {
 	simplefinStatus(): Promise<SimplefinStatus>;
 	simplefinConnect(token: string): Promise<SimplefinConnectResult>;
 	simplefinDisconnect(): Promise<SimplefinDisconnectResult>;
 }
 
+/** Builds the pretend SimpleFIN connection, started as `?simplefin=` says. */
 export function createMockSimplefin(
 	role: Role,
 	start: MockSimplefinStart | undefined,

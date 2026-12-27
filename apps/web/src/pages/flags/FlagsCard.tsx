@@ -28,6 +28,7 @@ const answerLabel = (words: string, flag: Flag): string =>
 
 /** The visible words of the two answers. */
 export const FINE_WORDS = "It's fine";
+/** The button that puts a flag away for a week. */
 export const REMIND_WORDS = "Remind me in a week";
 /** The admin's third answer on a price that went up: the rule changes from the charge's day on (MR-256). */
 export const UPDATE_RULE_WORDS = "Yes, update the recurring amount";
@@ -37,9 +38,13 @@ export const NO_JUST_THIS_WORDS = "No, just this time";
 export const ASK_ADMIN_WORDS = "Ask the admin to update it";
 /** The admin's answers on a bill that probably ended (MR-390): it gets a last day, or it goes on. */
 export const ENDED_WORDS = "Yes, it ended";
+/** The admin's "no" to whether a bill has ended. */
 export const STILL_GOING_WORDS = "No, it's still going";
+/** Screen reader name of the "it ended" button, telling flags apart. */
 export const endedLabel = (flag: Flag): string => answerLabel(ENDED_WORDS, flag);
+/** Screen reader name of a Member's ask-the-admin button. */
 export const askAdminLabel = (flag: Flag): string => answerLabel(ASK_ADMIN_WORDS, flag);
+/** Screen reader name of the admin's update-the-amount button. */
 export const updateRuleLabel = (flag: Flag): string => answerLabel(UPDATE_RULE_WORDS, flag);
 
 /** The name of a flag's "It's fine" button for a screen reader: it starts with the visible words and tells two flags of one kind apart. */
@@ -210,6 +215,7 @@ export function UndoLine({ flags, id, text }: { flags: FlagsController; id: stri
 	);
 }
 
+/** What the inside of the Flags card is drawn from. */
 export interface FlagsBodyProps {
 	readonly load: FlagsLoad;
 	readonly flags: FlagsController;

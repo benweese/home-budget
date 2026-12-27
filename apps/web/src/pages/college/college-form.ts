@@ -20,6 +20,7 @@ import {
 	type IsoDate,
 } from "@home-budget/core";
 
+/** A kid's college savings as typed. */
 export interface CollegeKidFormInput {
 	readonly name: string;
 	/** "1" to "12", or "" for none picked. */
@@ -36,6 +37,7 @@ export interface CollegeKidFormInput {
 	readonly yearCostText: string;
 }
 
+/** The assumptions as typed. */
 export interface CollegeAssumptionsFormInput {
 	readonly growthText: string;
 	readonly increaseText: string;
@@ -43,7 +45,9 @@ export interface CollegeAssumptionsFormInput {
 	readonly twoYearText: string;
 }
 
+/** The message under each box of the kid form that has a mistake. */
 export type CollegeKidFormErrors = Readonly<Partial<Record<CollegeKidField, string>>>;
+/** The message under each box of the assumptions form that has a mistake. */
 export type CollegeAssumptionsFormErrors = Readonly<Partial<Record<CollegeAssumptionField, string>>>;
 
 /** The field each part of the form belongs to, so an edit clears its own mistake. */
@@ -59,6 +63,7 @@ export const KID_FIELD_OF = {
 	yearCostText: "yearCost",
 } as const satisfies Record<keyof CollegeKidFormInput, CollegeKidField>;
 
+/** Which of core's field names each assumptions box reports its mistake under. */
 export const ASSUMPTION_FIELD_OF = {
 	growthText: "growth",
 	increaseText: "increase",
@@ -66,6 +71,7 @@ export const ASSUMPTION_FIELD_OF = {
 	twoYearText: "twoYear",
 } as const satisfies Record<keyof CollegeAssumptionsFormInput, CollegeAssumptionField>;
 
+/** The form for adding a kid. */
 export const blankKidForm = (today: IsoDate): CollegeKidFormInput => ({
 	name: "",
 	birthMonth: "",
@@ -78,6 +84,7 @@ export const blankKidForm = (today: IsoDate): CollegeKidFormInput => ({
 	yearCostText: "",
 });
 
+/** The form filled in with a saved kid, for changing them. */
 export const kidFormOf = (kid: CollegeKid): CollegeKidFormInput => ({
 	name: kid.name,
 	birthMonth: String(kid.birthMonth),
@@ -111,10 +118,12 @@ export function workedStartYear(form: CollegeKidFormInput): number | undefined {
 	return year > 1900 && month >= 1 && month <= 12 ? collegeStartYear(year, month) : undefined;
 }
 
+/** A kid form that is ready to send, or its mistakes and which box to focus. */
 export type CollegeKidFormRead =
 	| { readonly ok: true; readonly kid: CollegeKidInput }
 	| { readonly ok: false; readonly errors: CollegeKidFormErrors; readonly first: CollegeKidField };
 
+/** Reads the typed kid form and checks it with core. */
 export function kidFormRead(form: CollegeKidFormInput, today: IsoDate): CollegeKidFormRead {
 	const typed: Partial<Record<CollegeKidField, string>> = {};
 	const amount = (field: CollegeKidField, text: string): number => {
@@ -150,6 +159,7 @@ export function kidFormRead(form: CollegeKidFormInput, today: IsoDate): CollegeK
 	return first === undefined ? { ok: true, kid } : { ok: false, errors, first };
 }
 
+/** The assumptions form filled in with the saved figures. */
 export const assumptionsFormOf = (assumptions: CollegeAssumptionsInput): CollegeAssumptionsFormInput => ({
 	growthText: centsInputText(assumptions.growthBp),
 	increaseText: centsInputText(assumptions.costIncreaseBp),
@@ -157,6 +167,7 @@ export const assumptionsFormOf = (assumptions: CollegeAssumptionsInput): College
 	twoYearText: centsInputText(assumptions.twoYearCents),
 });
 
+/** An assumptions form that is ready to send, or its mistakes. */
 export type CollegeAssumptionsFormRead =
 	| { readonly ok: true; readonly assumptions: CollegeAssumptionsInput }
 	| {
@@ -165,6 +176,7 @@ export type CollegeAssumptionsFormRead =
 			readonly first: CollegeAssumptionField;
 	  };
 
+/** Reads the typed assumptions and checks them with core. */
 export function assumptionsFormRead(form: CollegeAssumptionsFormInput): CollegeAssumptionsFormRead {
 	const typed: Partial<Record<CollegeAssumptionField, string>> = {};
 	const rate = (field: CollegeAssumptionField, text: string): number => {

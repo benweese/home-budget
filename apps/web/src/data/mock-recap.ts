@@ -15,6 +15,7 @@ import {
 import { recapInput, type RecapScenario } from "@home-budget/mocks";
 import { DataSourceError, type RecapAsk, type Role } from "./data-source.ts";
 
+/** Who is looking and when, for the mock Monthly recap. */
 export interface MockRecapParts {
 	/** Who is using the page: Gomez (admin) or Morticia (member). */
 	readonly role: Role;
@@ -28,6 +29,7 @@ export interface MockRecapParts {
 	readonly fail: () => Promise<never> | undefined;
 }
 
+/** The Monthly recap call of the mock data source. */
 export interface MockRecap {
 	getRecap(ask?: RecapAsk): Promise<RecapView>;
 }
@@ -35,6 +37,7 @@ export interface MockRecap {
 const refusal = (message: string): DataSourceError =>
 	new DataSourceError(message, { status: 400, code: "invalid_request" });
 
+/** Builds the mock recap from the Addams history. */
 export function createMockRecap(parts: MockRecapParts): MockRecap {
 	return {
 		getRecap: (ask) => {

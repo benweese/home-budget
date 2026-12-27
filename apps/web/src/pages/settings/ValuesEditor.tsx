@@ -501,6 +501,7 @@ function EditorCard({
 	);
 }
 
+/** What the settings editor is drawn from. */
 export interface ValuesViewProps {
 	readonly state: "loading" | "error" | "ready";
 	/** Why it couldn't load, in words. */

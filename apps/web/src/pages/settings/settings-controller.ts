@@ -9,6 +9,7 @@ import { batch, signal } from "@preact/signals";
 import type { SimplefinRefusalReason, SimplefinStatus } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 
+/** Where reading the bank connection's status stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -32,8 +33,11 @@ export interface FocusTarget {
 	readonly seq: number;
 }
 
+/** Said when the connection status can't be read. */
 export const UNREADABLE = "Can't load the SimpleFIN settings right now. Check the connection and try again.";
+/** Said when connecting or disconnecting got no answer. */
 export const UNREACHABLE = "Couldn't reach the server, so nothing changed. Try again.";
+/** Said when Connect is pressed with nothing pasted. */
 export const EMPTY_TOKEN = "Paste the setup token first.";
 
 /** After these the pasted token is spent (or may be): it is cleared so it can't be sent twice. The others keep it to try again. */
@@ -42,6 +46,7 @@ const SPENT: readonly SimplefinRefusalReason[] = ["already-used", "bad-answer", 
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind the SimpleFIN connection, on Settings and in setup. */
 export function createSettingsController(source: DataSource) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const token = signal("");
@@ -184,4 +189,5 @@ export function createSettingsController(source: DataSource) {
 	};
 }
 
+/** What the SimpleFIN connection controls are wired to. */
 export type SettingsController = ReturnType<typeof createSettingsController>;

@@ -28,8 +28,10 @@ import {
 import type { DataSource } from "../../data/data-source.ts";
 import { WHAT_IF_WORDS as W } from "./what-if-words.ts";
 
+/** The kinds of change What if can try. */
 export type FormKind =
 	"skip-bill" | "move-bill" | "raise" | "job-loss" | "income-stops" | "new-recurring" | "one-off";
+/** Every kind of change, as the picker offers them. */
 export const FORM_KINDS: readonly FormKind[] = [
 	"skip-bill",
 	"move-bill",
@@ -39,6 +41,7 @@ export const FORM_KINDS: readonly FormKind[] = [
 	"new-recurring",
 	"one-off",
 ];
+/** Narrows a picker's value to a {@link FormKind}. */
 export const isFormKind = (value: string): value is FormKind => FORM_KINDS.some((k) => k === value);
 
 /** What the form holds: every field as typed (a day as `YYYY-MM-DD` or ""). */
@@ -61,6 +64,7 @@ export interface Draft {
 	readonly on: string;
 }
 
+/** A field of the What if form, for its mistake and for focus. */
 export type FieldId =
 	| "kind"
 	| "bill"
@@ -74,6 +78,7 @@ export type FieldId =
 	| "first"
 	| "on";
 
+/** The message under each field that has a mistake. */
 export type Errors = Readonly<Partial<Record<FieldId, string>>>;
 
 /** The order a form's fields come in: the first one with a mistake gets focus. */
@@ -99,6 +104,7 @@ export interface FocusTarget {
 	readonly seq: number;
 }
 
+/** The facts What if works from once the snapshot is read. */
 export interface Ready {
 	readonly input: WhatIfInput;
 	readonly today: IsoDate;
@@ -112,6 +118,7 @@ export type CutsState =
 	| { readonly kind: "error" }
 	| { readonly kind: "ready"; readonly cuts: WhatIfCuts };
 
+/** Where reading the snapshot stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error" }
@@ -154,6 +161,7 @@ function fieldOf(kind: FormKind, problem: string): FieldId {
 	return kind === "raise" ? "raise-amount" : "amount";
 }
 
+/** The state and actions behind What if; nothing it does is saved. */
 export function createWhatIfController(source: DataSource) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const scenarios = signal<readonly WhatIfScenario[]>([]);
@@ -414,4 +422,5 @@ export function createWhatIfController(source: DataSource) {
 	};
 }
 
+/** What the What if page is wired to. */
 export type WhatIfController = ReturnType<typeof createWhatIfController>;

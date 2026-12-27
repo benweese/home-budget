@@ -37,6 +37,7 @@ import { DataSourceError, type DataSource, type Role } from "../../data/data-sou
 import { newRequestId } from "../spend/spend-controller.ts";
 import { ENVELOPES_WORDS as W } from "./envelopes-words.ts";
 
+/** Where reading the envelope list stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -45,14 +46,16 @@ export type LoadState =
 /** The form is open for a new envelope, or for the envelope `id`. */
 export type Editing = { readonly kind: "new" } | { readonly kind: "edit"; readonly id: string };
 
+/** The message under each field of the envelope form that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<EnvelopeFormField, string>>>;
 
+/** Which of a fund's money forms is open. */
+export type MoneyFormKind = FundMoneyKind | "correct" | "goal";
 /**
  * The "Money back from savings", "Give money back", "Correct what's left" or "Set a goal" form is open on the fund `id`. A correction
  * reuses the form's three fields: `amountText` is what the fund should have LEFT. A goal reuses two: `amountText` is the amount to
  * reach and `day` the day to reach it by ("" = none); its note is unused.
  */
-export type MoneyFormKind = FundMoneyKind | "correct" | "goal";
 export interface MoneyForm {
 	readonly id: string;
 	readonly kind: MoneyFormKind;
@@ -65,6 +68,7 @@ export interface MadeCorrection {
 	readonly correctionId: string;
 }
 
+/** The message under each field of a fund's money form that has a mistake. */
 export type MoneyErrors = Readonly<Partial<Record<FundMoneyField, string>>>;
 
 /** What the last press told the person, in words (announced as a status). `lines` are extra sentences under the title. */
@@ -910,4 +914,5 @@ export function createEnvelopesController(
 	};
 }
 
+/** What the Envelopes page is wired to. */
 export type EnvelopesController = ReturnType<typeof createEnvelopesController>;

@@ -63,6 +63,7 @@ export interface LedgerUi {
 		{ readonly entryId: string; readonly target: "day" | "open"; readonly seq: number } | undefined;
 }
 
+/** Everything a press on the Lynx Ledger can do. */
 export interface LedgerActions extends Omit<AddTransactionActions, "close"> {
 	readonly go: (date: IsoDate) => void;
 	readonly jumpDanger: () => void;
@@ -89,6 +90,7 @@ export interface LedgerActions extends Omit<AddTransactionActions, "close"> {
 	readonly reorder?: LedgerReorderActions | undefined;
 }
 
+/** How the Ledger opens and draws Find and fix. */
 export interface LedgerFindActions {
 	readonly toggle: () => void;
 	readonly panel: (close: () => void) => ComponentChildren;
@@ -113,12 +115,14 @@ export interface LedgerReorderActions {
 	};
 }
 
+/** Moving a transaction to another day without the edit form. */
 export interface LedgerMoveActions {
 	readonly drag: DragState;
 	readonly drop: (entryId: string, dayKey: IsoDate) => void;
 	readonly step: (entryId: string, step: -1 | 1) => void;
 }
 
+/** What the Lynx Ledger is drawn from, so any state can be shown without data. */
 export interface LedgerViewProps {
 	view: View;
 	form: LedgerAddForm;

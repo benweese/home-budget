@@ -37,6 +37,7 @@ import {
 import { demoMarks, flagsInput, people } from "@home-budget/mocks";
 import { DataSourceError } from "./data-source.ts";
 
+/** Who is looking and what the mock flags read from the rest of the mock. */
 export interface MockFlagsParts {
 	/** The signed-in person. */
 	readonly personId: string;
@@ -54,6 +55,7 @@ export interface MockFlagsParts {
 	readonly lineOf?: (entryId: string) => FlagEntry | undefined;
 }
 
+/** The warning-flag and "Look at this later" calls of the mock data source. */
 export interface MockFlags {
 	flagsSnapshot(): Promise<FlagsView>;
 	dismissFlag(flagId: string, requestId: string, snoozeUntil?: IsoDate): Promise<FlagWriteAnswer>;
@@ -64,6 +66,7 @@ export interface MockFlags {
 
 const USED = "That request id was already used. Make a new request.";
 
+/** Builds the mock flags over the Addams household's planted ones. */
 export function createMockFlags(parts: MockFlagsParts): MockFlags {
 	const base = flagsInput();
 	const baseLines = new Set(base.entries.map((entry) => entry.id));

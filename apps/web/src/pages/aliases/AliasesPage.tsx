@@ -1139,6 +1139,7 @@ function ListCard({
 	);
 }
 
+/** Everything the Aliases page is drawn from, so any state can be shown without data. */
 export interface AliasesViewProps {
 	readonly state: "loading" | "error" | "ready";
 	/** Why it couldn't load, in words. */

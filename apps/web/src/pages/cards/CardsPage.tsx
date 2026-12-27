@@ -686,6 +686,7 @@ function ListCard({
 	);
 }
 
+/** Everything the Cards page is drawn from, so any state can be shown without data. */
 export interface CardsViewProps {
 	readonly state: "loading" | "error" | "ready";
 	/** Why it couldn't load, in words. */

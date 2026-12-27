@@ -27,6 +27,7 @@ import {
 	type SetupNotice,
 } from "./setup-controller.ts";
 
+/** A person as the setup wizard lists them. */
 export interface SetupPerson {
 	readonly id: string;
 	readonly name: string;
@@ -41,6 +42,7 @@ export interface SetupFieldView {
 	readonly error: string | undefined;
 }
 
+/** One envelope's row on the weekly amounts step. */
 export interface WeeklyRowView {
 	readonly id: string;
 	readonly name: string;
@@ -59,6 +61,7 @@ export interface BankView {
 	readonly onRetry: () => void;
 }
 
+/** Everything one step of the setup wizard shows. */
 export interface SetupModel {
 	readonly step: SetupStepId;
 	readonly progress: SetupProgress;

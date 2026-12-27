@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "./Banner.tsx";
 import { Button } from "./Button.tsx";
 
+/** What a page shows while it reads its data, and when that read fails. */
 export interface LoadStatusProps {
 	state: "loading" | "error" | "ready";
 	/** What failed, e.g. "Couldn't load the page". */

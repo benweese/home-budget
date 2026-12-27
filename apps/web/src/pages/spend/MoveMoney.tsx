@@ -22,6 +22,7 @@ function NoticeBanner({ notice }: { notice: MoveNotice }) {
 	);
 }
 
+/** The form that moves money between envelopes on the spend page. */
 export interface MoveMoneyViewProps {
 	/** Core's data for the form: the envelopes to pick from and this week. */
 	readonly form: MoveForm;

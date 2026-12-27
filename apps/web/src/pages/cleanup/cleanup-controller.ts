@@ -30,11 +30,13 @@ import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { CLEANUP_WORDS as W } from "./cleanup-words.ts";
 
+/** Where reading the wizard's steps stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly snapshot: CleanupWizardSnapshot };
 
+/** Whether a bank name goes to a new place or one that already exists. */
 export type ChoiceKind = "new" | "existing";
 
 /** What is typed and picked on the step. */
@@ -46,6 +48,7 @@ export interface StepForm {
 	readonly apply: boolean;
 }
 
+/** The message under each field of the step that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<"choice" | "name" | "match", string>>>;
 type Field = "choice" | "name" | "match";
 
@@ -86,6 +89,7 @@ export interface Notice {
 	readonly lines: readonly string[];
 }
 
+/** Where asking Bob for name ideas stands. */
 export type BobState =
 	| { readonly kind: "idle" }
 	| { readonly kind: "running" }
@@ -106,6 +110,7 @@ const messageOf = (error: unknown, fallback: string): string =>
 
 const BLANK: StepForm = { kind: "new", name: "", existingId: "", match: "", apply: false };
 
+/** The state and actions behind the admin's Merchant cleanup wizard. */
 export function createCleanupController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const position = signal<WizardState>(WIZARD_START);
@@ -486,4 +491,5 @@ export function createCleanupController(source: DataSource, makeRequestId: () =>
 	};
 }
 
+/** What the Merchant cleanup page is wired to. */
 export type CleanupController = ReturnType<typeof createCleanupController>;
