@@ -33,7 +33,7 @@ export function Lines({ lines }: { lines: readonly string[] }) {
 }
 
 /** The Help page's words for one person. */
-export function HelpBody({ help }: { help: PartnerHelp; role: Role | undefined }) {
+export function HelpBody({ help }: { help: PartnerHelp }) {
 	const facts = factsOf(help, APP_NAME);
 	const words = helpWords(facts);
 	const links = linkWords();
@@ -126,13 +126,13 @@ export function HelpPage({
 	load: () => Promise<PartnerHelp>;
 	loadRole: () => Promise<Role>;
 }) {
-	const { status, retry, help, role } = useHelp(load, loadRole);
+	const { status, retry, help } = useHelp(load, loadRole);
 	const text = loadWords(ADMIN_FALLBACK_NAME);
 	return (
 		<div class="help">
 			<h1 class="page-title">{helpWords(factsOf(help, APP_NAME)).title}</h1>
 			<LoadStatus state={status} title={text.errorTitle} message={text.errorMessage} onRetry={retry} />
-			<HelpBody help={help} role={role} />
+			<HelpBody help={help} />
 		</div>
 	);
 }
