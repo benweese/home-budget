@@ -20,6 +20,7 @@ const TIMEOUT_MS = 55_000;
 /** The longest answer read: 60 days of a busy household's lines is far less than this. */
 const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
+/** The network call, so tests can pass a fake. */
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 /** One line from the bank. `posted` is the day the bank posted it, in the household's time zone; none while pending. */
@@ -33,6 +34,7 @@ export interface BankTransaction {
 	readonly pending: boolean;
 }
 
+/** One account as the bank reported it, with its transactions. */
 export interface BankAccount {
 	readonly id: string;
 	readonly name: string;
@@ -51,6 +53,7 @@ export interface BankError {
 	readonly accountId?: string;
 }
 
+/** Why a read of the bank failed. */
 export type BankFailure =
 	| "revoked" // 403: the saved access was turned off or is wrong
 	| "payment-required" // 402
@@ -60,6 +63,7 @@ export type BankFailure =
 	| "bridge-error" // any other status
 	| "bad-answer"; // not the data it should be
 
+/** The plain sentence shown for each failure. */
 export const BANK_FAILURE_WORDS: Readonly<Record<BankFailure, string>> = {
 	revoked: "SimpleFIN refused the saved access. Make a new setup token and connect again.",
 	"payment-required": "SimpleFIN says payment is required. Check the SimpleFIN Bridge subscription.",
@@ -70,6 +74,7 @@ export const BANK_FAILURE_WORDS: Readonly<Record<BankFailure, string>> = {
 	"bad-answer": "SimpleFIN sent something that isn't bank data.",
 };
 
+/** The bank's accounts, or a failure with no bank text in it. */
 export type BankFetch =
 	| {
 			readonly ok: true;

@@ -28,6 +28,7 @@ import { settingsOn } from "./views.ts";
 /** How many months before the month asked for the Worker reads. */
 export const RECAP_READ_MONTHS_BACK = 7;
 
+/** Which month and whose spending a recap is asked for. */
 export interface RecapAsk {
 	/** `YYYY-MM`; none = last month. */
 	readonly month?: string | undefined;

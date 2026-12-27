@@ -12,6 +12,7 @@ import { tagKey } from "./tags.ts";
 /** A buyer's id: one of the four built-in words, or one made when the buyer was added. It never changes. */
 export type ChristmasBuyer = string;
 
+/** One buyer on the list the admin keeps (MR-581). */
 export interface ChristmasBuyerInfo {
 	readonly id: ChristmasBuyer;
 	readonly name: string;
@@ -29,6 +30,7 @@ export const CHRISTMAS_BUILT_IN_BUYERS = [
 	{ id: "secret_santa", name: "Secret Santa" },
 ] as const;
 
+/** The starting buyers as a list, none removed. */
 export const builtInChristmasBuyers = (): ChristmasBuyerInfo[] =>
 	CHRISTMAS_BUILT_IN_BUYERS.map((b) => ({ id: b.id, name: b.name, archived: false }));
 
@@ -37,9 +39,12 @@ export const CHRISTMAS_BUYER_NAME_MAX = 30;
 /** The most buyers ever listed, removed ones counted (they can be restored). */
 export const CHRISTMAS_BUYERS_MAX = 30;
 
+/** Refuses a buyer change made from an out-of-date page. */
 export const CHRISTMAS_BUYER_STALE_WORDS =
 	"That buyer changed since you opened the page. Reload it and try again.";
+/** Refuses a change to a buyer that isn't listed. */
 export const CHRISTMAS_BUYER_GONE_WORDS = "That buyer isn't on the list any more.";
+/** Refuses a new buyer once the list is full. */
 export const CHRISTMAS_BUYERS_FULL_WORDS = `The list holds at most ${String(CHRISTMAS_BUYERS_MAX)} buyers, removed ones included. Restore one and rename it.`;
 
 /** What a buyer is called; "A buyer" for an id the list doesn't have. */
@@ -58,7 +63,9 @@ export const christmasBuyerTags = (buyers: readonly { readonly tag?: string }[])
 export const christmasBuyerBasis = (buyer: ChristmasBuyerInfo): string =>
 	JSON.stringify([buyer.name, buyer.tag ?? null, buyer.archived]);
 
+/** The buyer form's fields that can carry an error. */
 export type ChristmasBuyerField = "name" | "tag";
+/** One message per buyer form field that has a mistake. */
 export type ChristmasBuyerErrors = Readonly<Partial<Record<ChristmasBuyerField, string>>>;
 
 /** A buyer typed on the page. `id` and `basis` name the one to change (none = a new one). */
@@ -70,6 +77,7 @@ export interface ChristmasBuyerRequest {
 	readonly tag: string | null;
 }
 
+/** What saving a buyer will write. */
 export type ChristmasBuyerPlan =
 	| { readonly kind: "create"; readonly name: string; readonly tag: string | null }
 	| {
@@ -81,6 +89,7 @@ export type ChristmasBuyerPlan =
 	  }
 	| { readonly kind: "same"; readonly id: string };
 
+/** A buyer save that may be written, or why not. */
 export type ChristmasBuyerSaveCheck =
 	| { readonly ok: true; readonly plan: ChristmasBuyerPlan; readonly warnings: readonly string[] }
 	| {
@@ -171,6 +180,7 @@ export function christmasBuyerSaveCheck(
 	return { ok: true, plan: { kind: "create", name, tag }, warnings };
 }
 
+/** A request to remove or restore a buyer. */
 export interface ChristmasBuyerArchiveRequest {
 	readonly id: string;
 	readonly basis: string;
@@ -178,6 +188,7 @@ export interface ChristmasBuyerArchiveRequest {
 	readonly archived: boolean;
 }
 
+/** Whether a remove or restore may go ahead, and whether it changes anything. */
 export type ChristmasBuyerArchiveCheck =
 	| { readonly ok: true; readonly same: boolean }
 	| { readonly ok: false; readonly kind: "stale" | "gone"; readonly message: string };

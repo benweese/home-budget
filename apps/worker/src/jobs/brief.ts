@@ -34,6 +34,7 @@ export const BRIEF_LAST_HOUR = 12;
 /** The audit line that says a day's brief was posted. */
 export const briefRecordId = (date: string): string => `daily-brief@${date}`;
 
+/** What one tick did about the morning brief. */
 export type BriefOutcome =
 	/** No usable webhook: nothing was read or sent. */
 	| "off"

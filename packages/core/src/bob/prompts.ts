@@ -133,6 +133,7 @@ export function bobStripThinking(text: string): string {
 /** Why a tool pick was not taken. */
 export type BobToolCallProblem = "no-json" | "unknown-tool" | "not-allowed" | "bad-args" | "none";
 
+/** The model's tool pick after checking: a usable call, or why it was rejected. */
 export type BobToolCallResult =
 	| { readonly ok: true; readonly call: BobToolCall }
 	| { readonly ok: false; readonly reason: BobToolCallProblem; readonly tool?: BobToolName };

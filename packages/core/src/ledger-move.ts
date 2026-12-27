@@ -42,12 +42,14 @@ export function ledgerCanMove(entry: LedgerEntryView): boolean {
 	return !entry.virtual && !entry.lock && !entry.unlocked && !entry.withheld;
 }
 
+/** A drop or key press that puts a transaction on another day. */
 export interface LedgerMoveRequest {
 	readonly entryId: string;
 	/** `YYYY-MM-DD` text, checked here. */
 	readonly toDate: string;
 }
 
+/** The edit to send, nothing to do, or why it can't move. */
 export type LedgerMoveResult =
 	/** `request` is the edit to send: the entry as it is, on the new day. */
 	| { readonly ok: true; readonly plan: LedgerEditPlan; readonly request: LedgerEditRequest }

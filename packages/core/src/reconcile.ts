@@ -109,8 +109,8 @@ export interface ReconcileMatch<T extends RecordEntry> {
 /** The day a bank item counts on: when it posted, else (pending) today. */
 const bankDate = (item: BankItem, today: IsoDate): IsoDate => item.posted ?? today;
 
-/** A date as a whole-day number, so a gap is a subtraction instead of date parsing. */
 const EPOCH = parseIsoDate("1970-01-01");
+/** A date as a whole-day number, so a gap is a subtraction instead of date parsing. */
 export const dayNumber = (date: IsoDate): number => daysBetween(EPOCH, date);
 
 /**

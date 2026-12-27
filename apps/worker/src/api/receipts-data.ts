@@ -28,6 +28,7 @@ export function linesOf(text: string): readonly ReceiptLine[] {
 	}
 }
 
+/** A stored row as core's receipt; a bad date or unreadable lines read as none. */
 export const receiptOfRow = (row: ReceiptRow): Receipt => ({
 	id: row.id,
 	status: row.status,
@@ -43,6 +44,7 @@ export const receiptOfRow = (row: ReceiptRow): Receipt => ({
 	updatedAt: row.updatedAt,
 });
 
+/** The receipts and charges one viewer may be shown. */
 export interface ReceiptView {
 	/** The receipts this viewer may see; a charge that is gone reads as not attached. */
 	readonly receipts: readonly Receipt[];
@@ -50,6 +52,7 @@ export interface ReceiptView {
 	readonly charges: readonly ReceiptCharge[];
 }
 
+/** Reads receipts for one viewer, leaving out any tied to a charge they may not read (MR-505). */
 export async function loadReceiptView(db: Db, viewer: Viewer): Promise<ReceiptView> {
 	const [household, rows] = await Promise.all([
 		loadHousehold(db),

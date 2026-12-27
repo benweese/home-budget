@@ -56,6 +56,10 @@ function maskLiteral(note: string, tags: readonly string[]): string {
 	return result;
 }
 
+/**
+ * What one viewer may see of private envelopes and Private transactions; every answer that carries either goes
+ * through it.
+ */
 export interface Privacy {
 	/** True for a private envelope the viewer didn't create. */
 	readonly hides: (envelopeId: string) => boolean;

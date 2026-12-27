@@ -33,8 +33,10 @@ const opt = z.exactOptional;
 const day: z.ZodType<IsoDate> = z.string().refine(isIsoDate, { error: "Not a YYYY-MM-DD day." });
 const id = z.string().min(1).max(64);
 const requestId = z.string().min(1).max(54);
-/** The row's version the person saw; "" while there is no row yet. */
-/** An estimate's version is its row id, which holds a request id, so the two lengths go together. */
+/**
+ * The row's version the person saw; "" while there is no row yet. An estimate's version is its row id, which holds a
+ * request id, so the two lengths go together.
+ */
 const basis = z.string().max(64);
 const cents = z.number().int();
 /** A typed word: the length is a shape check only; the checks decide what is allowed. */
@@ -81,6 +83,7 @@ const assumptions: z.ZodType<RetirementAssumptions> = z.object({
 	ssLowPercent: z.number().int(),
 });
 
+/** Checks the snapshot the page works its figures from. */
 export const retirementSnapshotSchema: z.ZodType<RetirementSnapshot> = z.object({
 	today: day,
 	people: z.array(person),
@@ -98,12 +101,14 @@ export interface RetirementMeta {
 	readonly assumptions: string;
 }
 
+/** What `GET /api/retirement` answers; `canEdit` is true for the admin. */
 export interface RetirementResponse {
 	readonly snapshot: RetirementSnapshot;
 	readonly meta: RetirementMeta;
 	readonly canEdit: boolean;
 }
 
+/** Checks a {@link RetirementResponse}. */
 export const retirementResponseSchema: z.ZodType<RetirementResponse> = z.object({
 	snapshot: retirementSnapshotSchema,
 	meta: z.object({
@@ -115,6 +120,7 @@ export const retirementResponseSchema: z.ZodType<RetirementResponse> = z.object(
 	canEdit: z.boolean(),
 });
 
+/** Body of `PUT /api/retirement/people/:id` (admin). */
 export interface RetirementProfileBody {
 	readonly requestId: string;
 	readonly basis: string;
@@ -122,6 +128,7 @@ export interface RetirementProfileBody {
 	readonly targetAge: number;
 }
 
+/** Checks a {@link RetirementProfileBody}. */
 export const retirementProfileBodySchema: z.ZodType<RetirementProfileBody> = z.object({
 	requestId,
 	basis,
@@ -139,6 +146,7 @@ const accountDraft: z.ZodType<RetirementAccountInput> = z.object({
 
 const balanceDraft = z.object({ cents, asOf: day });
 
+/** Body of `POST /api/retirement/accounts` (admin). */
 export interface RetirementAccountCreateBody {
 	readonly requestId: string;
 	readonly personId: string;
@@ -147,6 +155,7 @@ export interface RetirementAccountCreateBody {
 	readonly balance?: { readonly cents: number; readonly asOf: IsoDate };
 }
 
+/** Checks a {@link RetirementAccountCreateBody}. */
 export const retirementAccountCreateBodySchema: z.ZodType<RetirementAccountCreateBody> = z.object({
 	requestId,
 	personId: id,
@@ -154,40 +163,47 @@ export const retirementAccountCreateBodySchema: z.ZodType<RetirementAccountCreat
 	balance: opt(balanceDraft),
 });
 
+/** Body of `PATCH /api/retirement/accounts/:id` (admin). */
 export interface RetirementAccountEditBody {
 	readonly requestId: string;
 	readonly basis: string;
 	readonly account: RetirementAccountInput;
 }
 
+/** Checks a {@link RetirementAccountEditBody}. */
 export const retirementAccountEditBodySchema: z.ZodType<RetirementAccountEditBody> = z.object({
 	requestId,
 	basis,
 	account: accountDraft,
 });
 
+/** Body of `POST /api/retirement/accounts/:id/archive` (admin). */
 export interface RetirementAccountRemoveBody {
 	readonly requestId: string;
 	readonly basis: string;
 }
 
+/** Checks a {@link RetirementAccountRemoveBody}. */
 export const retirementAccountRemoveBodySchema: z.ZodType<RetirementAccountRemoveBody> = z.object({
 	requestId,
 	basis,
 });
 
+/** Body of `POST /api/retirement/accounts/:id/balance` (admin). */
 export interface RetirementBalanceBody {
 	readonly requestId: string;
 	readonly cents: number;
 	readonly asOf: IsoDate;
 }
 
+/** Checks a {@link RetirementBalanceBody}. */
 export const retirementBalanceBodySchema: z.ZodType<RetirementBalanceBody> = z.object({
 	requestId,
 	cents,
 	asOf: day,
 });
 
+/** Body of `POST /api/retirement/estimates` (admin). */
 export interface RetirementEstimateBody extends SocialSecurityFigures {
 	readonly requestId: string;
 	readonly personId: string;
@@ -195,6 +211,7 @@ export interface RetirementEstimateBody extends SocialSecurityFigures {
 	readonly basis: string;
 }
 
+/** Checks a {@link RetirementEstimateBody}. */
 export const retirementEstimateBodySchema: z.ZodType<RetirementEstimateBody> = z.object({
 	requestId,
 	personId: id,
@@ -204,11 +221,13 @@ export const retirementEstimateBodySchema: z.ZodType<RetirementEstimateBody> = z
 	at70Cents: cents,
 });
 
+/** Body of `PUT /api/retirement/assumptions` (admin). */
 export interface RetirementAssumptionsBody extends RetirementAssumptions {
 	readonly requestId: string;
 	readonly basis: string;
 }
 
+/** Checks a {@link RetirementAssumptionsBody}. */
 export const retirementAssumptionsBodySchema: z.ZodType<RetirementAssumptionsBody> = z.object({
 	requestId,
 	basis,
@@ -218,6 +237,7 @@ export const retirementAssumptionsBodySchema: z.ZodType<RetirementAssumptionsBod
 	ssLowPercent: z.number().int(),
 });
 
+/** The answer to every retirement write; a refusal, a stale page and a missing row are not errors. */
 export type RetirementWriteResult =
 	| { readonly result: "saved"; readonly message: string }
 	| {
@@ -247,6 +267,7 @@ const field: z.ZodType<RetirementField> = z.enum([
 	"ssLow",
 ]);
 
+/** Checks a {@link RetirementWriteResult}. */
 export const retirementWriteResultSchema: z.ZodType<RetirementWriteResult> = z.discriminatedUnion("result", [
 	z.object({ result: z.literal("saved"), message: z.string() }),
 	z.object({

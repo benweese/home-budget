@@ -30,6 +30,7 @@ export interface MovementFields {
 	readonly personId: string | null;
 }
 
+/** A stored money movement in the shape the checks compare and the audit line keeps (absent values as null). */
 export const movementFieldsOf = (row: Omit<MovementRecord, "id">): MovementFields => ({
 	match: row.match,
 	moneyIn: row.moneyIn ?? null,
@@ -99,6 +100,7 @@ interface Common {
 	readonly answer: unknown;
 }
 
+/** A new money-movement rule that core accepted (Admin only, MR-122). */
 export interface NewMovementWrite extends Common {
 	readonly fields: MovementFields;
 }
@@ -124,6 +126,7 @@ export async function persistNewMovement(db: Db, write: NewMovementWrite): Promi
 	return id;
 }
 
+/** A changed money-movement rule (Admin only). */
 export interface ChangeMovementWrite extends Common {
 	readonly id: string;
 	readonly before: MovementFields;
@@ -161,6 +164,7 @@ export async function persistMovementChange(db: Db, write: ChangeMovementWrite):
 	return Array.isArray(changed) && changed.length > 0;
 }
 
+/** A money-movement rule to archive (Admin only). */
 export interface RemoveMovementWrite extends Common {
 	readonly id: string;
 }

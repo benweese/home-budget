@@ -95,6 +95,7 @@ export const auditFieldsOf = (fields: TagFields) => ({
 	note: fields.note,
 });
 
+/** A new defined tag that core accepted (Admin only, MR-190). */
 export interface NewTagWrite extends Common {
 	readonly fields: TagFields;
 }
@@ -126,6 +127,7 @@ export async function persistNewTag(db: Db, write: NewTagWrite): Promise<string 
 	return Array.isArray(inserted) && inserted.length > 0 ? id : undefined;
 }
 
+/** A change to a tag's label or note (Admin only); its name never changes. */
 export interface EditTagWrite extends Common {
 	readonly id: string;
 	readonly before: TagFields;
@@ -163,6 +165,7 @@ export async function persistTagEdit(db: Db, write: EditTagWrite): Promise<boole
 	return Array.isArray(changed) && changed.length > 0;
 }
 
+/** Archiving a tag, or restoring it (Admin only). */
 export interface ArchiveTagWrite extends Common {
 	readonly id: string;
 	readonly before: TagFields;

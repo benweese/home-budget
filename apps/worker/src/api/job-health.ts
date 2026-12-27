@@ -13,8 +13,10 @@ export const DATA_STALE_HOURS = 36;
 /** No good live run for this long: the job-health line warns (an Admin's dashboard). */
 export const JOB_LATE_HOURS = 26;
 
+/** How fresh the bank data is. A Member is only ever told ok, late or stale. */
 export type JobStatus = "ok" | "late" | "stale" | "needs-relogin" | "off";
 
+/** The facts {@link jobStatus} decides from. */
 export interface JobStatusInput {
 	readonly mode: ReconcileMode;
 	readonly needsRelogin: boolean;
@@ -28,6 +30,7 @@ export interface JobStatusInput {
 
 const HOUR_MS = 3_600_000;
 
+/** Decides the job-health line. Off and needs-relogin win over age; then stale, late and ok. */
 export function jobStatus(input: JobStatusInput): JobStatus {
 	if (input.mode === "off") return "off";
 	if (input.needsRelogin) return "needs-relogin";

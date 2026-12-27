@@ -13,6 +13,7 @@ import type {
 	FundMoneyInput,
 	WeekAction,
 } from "@home-budget/core";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
@@ -114,19 +115,6 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	gone: "caution",
 	problem: "bad",
 };
-
-/** What the status box says about the last press. The box exists before its words, so they are announced. */
-function NoticeBanner({ notice }: { notice: Notice }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="env-working">{notice.title}</p>;
-	return (
-		<Banner tone={tone} title={notice.title}>
-			{notice.lines.map((line) => (
-				<p key={line}>{line}</p>
-			))}
-		</Banner>
-	);
-}
 
 /** A heading at the level the editor sits at: beside or under the list (from 56rem) a level 3 under the list's level 2; covering the list (a phone) a level 2. */
 type EditorLevel = 2 | 3;
@@ -1062,7 +1050,9 @@ export function EnvelopesView({ state, message, view, layout, ui, focus, onRetry
 			{state === "ready" && view !== undefined && (
 				<>
 					<div tabIndex={-1} role="status" class="env-notice-box" data-env-focus="status">
-						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+						{ui.notice !== undefined && (
+							<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="env-working" />
+						)}
 					</div>
 					{ui.undoable !== undefined && ui.notice?.kind === "saved" && (
 						<div class="env-actions env-undo">

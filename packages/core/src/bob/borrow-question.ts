@@ -9,6 +9,7 @@ import { parseIsoDate, type IsoDate } from "../dates.ts";
 import { BOB_QUESTION_MAX } from "./types.ts";
 import { NOT_PLAIN, amountOf, dayOf } from "./spend-question.ts";
 
+/** The amount (cents) and day read from a "Can I borrow?" question. */
 export interface ParsedBorrowQuestion {
 	readonly cents: number;
 	/** The day it names, an ISO date, or "today" / "tomorrow"; none = today. */
@@ -38,6 +39,10 @@ const LEADS: readonly RegExp[] = [
 const FROM_POT =
 	/\b(?:from|out of|against|using) (?:the )?(?:mortgage )?(?:pot|trust|mortgage(?: pot| trust)?)\b/gi;
 
+/**
+ * Reads a "Can I borrow $X?" question without a model (MR-285); undefined unless the whole question fits, so it goes on
+ * to the usual path.
+ */
 export function parseBorrowQuestion(
 	question: string,
 	options: { readonly today?: IsoDate } = {},

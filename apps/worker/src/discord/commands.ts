@@ -16,6 +16,7 @@ import { say, type CommandInput, type CommandReply, type Handler } from "./reply
 
 export type { CommandInput, CommandReply };
 
+/** The first line of `/help`. */
 export const HELP_INTRO = "I'm Budget Bob. Here's what I can do in this server:";
 
 const help: Handler = () =>
@@ -27,7 +28,9 @@ const help: Handler = () =>
 		].join("\n"),
 	);
 
+/** Said to a `/bob` with no question. */
 export const EMPTY_QUESTION = "What would you like to ask? Try /bob and type your question.";
+/** Said to a `/bob` question over the length limit. */
 export const LONG_QUESTION = `That question is a bit long. Keep it under ${String(MAX_QUESTION_CHARS)} characters.`;
 
 const bob: Handler = ({ ask, options }) => {
@@ -38,7 +41,9 @@ const bob: Handler = ({ ask, options }) => {
 	return { kind: "later", work: () => ask(question) };
 };
 
+/** Said to a `/bug` with no words. */
 export const EMPTY_REPORT = `What went wrong? Try /bug and type it. ${BUG_REPORT_PRIVACY_NOTE}`;
+/** Said to a `/bug` over the length limit. */
 export const LONG_REPORT = `That report is a bit long. Keep it under ${String(BUG_REPORT_LIMITS.maxChars)} characters.`;
 
 const bug: Handler = ({ report, options }) => {

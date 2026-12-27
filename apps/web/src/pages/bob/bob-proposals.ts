@@ -99,5 +99,3 @@ export function createProposals(
 		},
 	};
 }
-
-export type Proposals = ReturnType<typeof createProposals>;

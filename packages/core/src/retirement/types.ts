@@ -3,18 +3,27 @@
 import type { IsoDate } from "../dates.ts";
 import type { SocialSecurityFigures } from "./math.ts";
 
+/** Account kinds; contribution limits are counted per kind (MR-547). */
 export const RETIREMENT_ACCOUNT_KINDS = ["workplace", "ira"] as const;
+/** Workplace plan or IRA. */
 export type RetirementAccountKind = (typeof RETIREMENT_ACCOUNT_KINDS)[number];
 
+/** How a balance can arrive. */
 export const RETIREMENT_BALANCE_SOURCES = ["manual", "bank"] as const;
+/** Typed in, or from the bank pull. */
 export type RetirementBalanceSource = (typeof RETIREMENT_BALANCE_SOURCES)[number];
 
+/** The youngest retirement age the slider and form take. */
 export const RETIREMENT_AGE_MIN = 55;
+/** The oldest retirement age the slider and form take. */
 export const RETIREMENT_AGE_MAX = 70;
+/** The target age until one is chosen. */
 export const RETIREMENT_DEFAULT_AGE = 65;
 /** The ages a birth month may give today. */
 export const RETIREMENT_PERSON_MIN_AGE = 16;
+/** The oldest a birth month may make someone. */
 export const RETIREMENT_PERSON_MAX_AGE = 100;
+/** Longest account name. */
 export const RETIREMENT_NAME_MAX = 60;
 /** The most accounts one person may have on the list. */
 export const RETIREMENT_ACCOUNTS_MAX = 20;
@@ -24,15 +33,20 @@ export const RETIREMENT_MAX_BALANCE_CENTS = 1_000_000_000;
 export const RETIREMENT_MAX_MONTHLY_CENTS = 1_000_000;
 /** $20,000.00 a month. */
 export const RETIREMENT_MAX_BENEFIT_CENTS = 2_000_000;
+/** The most yearly growth the assumptions take, in basis points. */
 export const RETIREMENT_MAX_GROWTH_BP = 1_200;
+/** The widest gap between the middle case and the low or high one, in basis points. */
 export const RETIREMENT_MAX_SPREAD_BP = 500;
+/** The least share of savings taken each year, in basis points. */
 export const RETIREMENT_MIN_WITHDRAWAL_BP = 100;
+/** The most share of savings taken each year, in basis points. */
 export const RETIREMENT_MAX_WITHDRAWAL_BP = 1_000;
 /** A balance older than this many days is asked for again. */
 export const RETIREMENT_STALE_DAYS = 35;
 /** The oldest day a balance may be dated. */
 export const RETIREMENT_FIRST_DAY = "2000-01-01";
 
+/** The household's projection settings. */
 export interface RetirementAssumptions {
 	/** Yearly growth after inflation. */
 	readonly growthBp: number;
@@ -44,6 +58,7 @@ export interface RetirementAssumptions {
 	readonly ssLowPercent: number;
 }
 
+/** Used until the household saves its own. */
 export const RETIREMENT_DEFAULT_ASSUMPTIONS: RetirementAssumptions = {
 	growthBp: 400,
 	spreadBp: 200,
@@ -51,6 +66,7 @@ export const RETIREMENT_DEFAULT_ASSUMPTIONS: RetirementAssumptions = {
 	ssLowPercent: 78,
 };
 
+/** What is held about a person for retirement. */
 export interface RetirementPerson {
 	readonly id: string;
 	readonly name: string;
@@ -59,12 +75,14 @@ export interface RetirementPerson {
 	readonly targetAge: number;
 }
 
+/** A dated balance. */
 export interface RetirementBalance {
 	readonly asOf: IsoDate;
 	readonly cents: number;
 	readonly source: RetirementBalanceSource;
 }
 
+/** One retirement account with its monthly contributions. */
 export interface RetirementAccount {
 	readonly id: string;
 	readonly personId: string;
@@ -80,6 +98,7 @@ export interface RetirementAccount {
 	readonly balance?: RetirementBalance | undefined;
 }
 
+/** A person's Social Security estimate and the year it was typed. */
 export interface RetirementEstimate extends SocialSecurityFigures {
 	readonly personId: string;
 	/** The calendar year the figures were typed in. */

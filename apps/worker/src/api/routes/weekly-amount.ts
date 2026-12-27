@@ -34,6 +34,7 @@ import { idParam, validate } from "../schemas.ts";
 import { persistWeeklyAmount } from "../weekly-amount-writes.ts";
 import { smallBody } from "./pages.ts";
 
+/** Changing a weekly envelope's amount from a week's first day (Admin only, MR-183). */
 export const weeklyAmountRoutes = new Hono<AppEnv>().put(
 	"/envelopes/:id/weekly-amounts",
 	requireAdmin("weeklyAmounts"),

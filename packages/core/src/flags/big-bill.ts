@@ -28,6 +28,7 @@ import {
 export const bigBillStage = (daysAway: number, limits: FlagLimits): 30 | 90 =>
 	daysAway <= limits.bigBill.nearDays ? 30 : 90;
 
+/** "medium" once inside the near stage, "low" before it (MR-380). */
 export const bigBillSeverity = (daysAway: number, limits: FlagLimits = FLAG_LIMITS): FlagSeverity =>
 	bigBillStage(daysAway, limits) === 30 ? "medium" : "low";
 
@@ -62,6 +63,7 @@ export const bigBillReason = (
 	return `${what} ${when}: ${todo}.`;
 };
 
+/** Flags yearly or rarer bills that are coming up, with what to set aside per paycheck (MR-380). */
 export function bigBillFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 	const rule = limits.bigBill;
 	const horizon = addDays(input.today, rule.farDays);

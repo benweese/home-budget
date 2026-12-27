@@ -160,6 +160,7 @@ const fieldsOfEnvelope = (household: Household, id: string): EnvelopeFields | un
 	};
 };
 
+/** The Envelopes page: either person makes, changes, closes and reopens envelopes; a fund's money is the Admin's. */
 export const envelopeEditorRoutes = new Hono<AppEnv>()
 	// The page's data for this viewer. Checked on the way out against the wire schema the page parses.
 	.get("/envelope-editor", validate("query", emptyQuery), async (c) => {

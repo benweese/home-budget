@@ -10,22 +10,32 @@ import { plainText } from "./christmas-text.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
 import { formatMoney } from "./format.ts";
 
+/** The kinds of college a kid's savings can aim at. */
 export const COLLEGE_GOALS = ["two_year", "four_year", "undecided"] as const;
+/** One college goal. */
 export type CollegeGoal = (typeof COLLEGE_GOALS)[number];
 
+/** Longest kid's name. */
 export const COLLEGE_NAME_MAX = 40;
+/** Most kids the list holds. */
 export const COLLEGE_MAX_KIDS = 12;
 /** A birth month further back than this is taken for a typing mistake. */
 export const COLLEGE_MAX_AGE_YEARS = 30;
 /** A typed start year must fall between these ages. */
 export const COLLEGE_START_MIN_AGE = 14;
+/** Oldest age at which a typed start year is accepted. */
 export const COLLEGE_START_MAX_AGE = 30;
 /** A balance's date may be at most this old when it is saved. */
 export const COLLEGE_AS_OF_MAX_YEARS = 5;
+/** Largest 529 balance accepted. */
 export const COLLEGE_MAX_BALANCE_CENTS = 1_000_000_000;
+/** Largest monthly deposit accepted. */
 export const COLLEGE_MAX_MONTHLY_CENTS = 10_000_000;
+/** Smallest yearly college cost accepted. */
 export const COLLEGE_MIN_COST_CENTS = 100;
+/** Largest yearly college cost accepted. */
 export const COLLEGE_MAX_COST_CENTS = 50_000_000;
+/** Highest yearly growth or cost increase accepted, in basis points. */
 export const COLLEGE_MAX_RATE_BP = 1500;
 /** The range is this far either side of the growth rate. */
 export const COLLEGE_SPREAD_BP = 200;
@@ -66,6 +76,7 @@ export const COLLEGE_DEFAULTS: CollegeAssumptions = {
 	twoYearPriceYear: COLLEGE_PRICE_YEAR,
 };
 
+/** One saved kid and their 529 (MR-560). */
 export interface CollegeKid {
 	readonly id: string;
 	readonly name: string;
@@ -85,6 +96,7 @@ export interface CollegeKid {
 	readonly yearCostPriceYear?: number;
 }
 
+/** A kid without the id: what a save writes. */
 export type CollegeKidFields = Omit<CollegeKid, "id">;
 
 /** MR-560: the fall college starts. */
@@ -121,6 +133,7 @@ export function collegeYearCostCents(priceCents: number, increaseBp: number, yea
 export const monthlyGrowthCents = (balanceCents: number, growthBp: number): number =>
 	share(balanceCents, growthBp, 120_000);
 
+/** The yearly growth rates of a range, in basis points (MR-563). */
 export interface CollegeRates {
 	readonly low: number;
 	readonly mid: number;
@@ -177,6 +190,7 @@ export function collegeAssumptionsPriced(
 	};
 }
 
+/** One school year's cost and how much of it the savings cover. */
 export interface CollegeDraw {
 	/** The fall the school year starts. */
 	readonly year: number;
@@ -185,6 +199,7 @@ export interface CollegeDraw {
 	readonly shortCents: number;
 }
 
+/** How the savings play out against a kid's college years at one growth rate. */
 export interface CollegeSimulation {
 	/** The balance on September 1 of the start year, before the first draw; absent when the balance was read after that. */
 	readonly savedAtStartCents?: number;
@@ -242,6 +257,7 @@ export function simulateCollege(
 	};
 }
 
+/** Whether a kid is still saving, in college, or done. */
 export type CollegePhase = "saving" | "in_college" | "finished";
 
 /** Where a kid stands today: saving until September 1 of the start year, finished from September 1 after the last year. */
@@ -287,6 +303,7 @@ export interface CollegeSpan {
 	readonly high: number;
 }
 
+/** Whether the savings cover college at every rate, at none, or depend on growth. */
 export type CollegeOutlook = "covered" | "short" | "depends";
 
 /** MR-563: from what is left short at each rate. More growth never leaves more short. */
@@ -299,6 +316,7 @@ export function collegeOutlook(short: CollegeSpan): CollegeOutlook {
 // Checks (MR-566): the page and the Worker refuse the same things in the same words.
 // ---------------------------------------------------------------------------
 
+/** The kid form's fields in order, so focus goes to the first mistake. */
 export const COLLEGE_KID_FIELD_ORDER = [
 	"name",
 	"birthMonth",
@@ -310,6 +328,7 @@ export const COLLEGE_KID_FIELD_ORDER = [
 	"monthly",
 	"yearCost",
 ] as const;
+/** A kid form field that can carry an error. */
 export type CollegeKidField = (typeof COLLEGE_KID_FIELD_ORDER)[number];
 
 /** A kid as typed, before the check. */
@@ -325,8 +344,10 @@ export interface CollegeKidInput {
 	readonly yearCostCents?: number;
 }
 
+/** One message per kid form field that has a mistake. */
 export type CollegeKidErrors = Readonly<Partial<Record<CollegeKidField, string>>>;
 
+/** A typed kid turned into the fields to save, or the errors by field. */
 export type CollegeKidCheck =
 	| { readonly ok: true; readonly kid: CollegeKidFields }
 	| { readonly ok: false; readonly errors: CollegeKidErrors; readonly first: CollegeKidField };
@@ -334,6 +355,7 @@ export type CollegeKidCheck =
 const within = (value: number, min: number, max: number): boolean =>
 	Number.isSafeInteger(value) && value >= min && value <= max;
 
+/** Checks a typed kid; the Worker runs it again before it saves. */
 export function collegeKidCheck(input: CollegeKidInput, today: IsoDate): CollegeKidCheck {
 	const errors: Partial<Record<CollegeKidField, string>> = {};
 	const name = plainText(input.name, COLLEGE_NAME_MAX, "Type a name.");
@@ -399,10 +421,14 @@ export function collegeKidCheck(input: CollegeKidInput, today: IsoDate): College
 	};
 }
 
+/** The assumption form's fields in order. */
 export const COLLEGE_ASSUMPTION_FIELD_ORDER = ["growth", "increase", "fourYear", "twoYear"] as const;
+/** An assumption form field that can carry an error. */
 export type CollegeAssumptionField = (typeof COLLEGE_ASSUMPTION_FIELD_ORDER)[number];
+/** One message per assumption field that has a mistake. */
 export type CollegeAssumptionErrors = Readonly<Partial<Record<CollegeAssumptionField, string>>>;
 
+/** Checked assumptions, or the errors by field. */
 export type CollegeAssumptionsCheck =
 	| { readonly ok: true; readonly assumptions: CollegeAssumptionsInput }
 	| {
@@ -411,6 +437,7 @@ export type CollegeAssumptionsCheck =
 			readonly first: CollegeAssumptionField;
 	  };
 
+/** Checks the typed growth rate, cost increase and yearly costs. */
 export function collegeAssumptionsCheck(input: CollegeAssumptionsInput): CollegeAssumptionsCheck {
 	const errors: Partial<Record<CollegeAssumptionField, string>> = {};
 	const rate = `Enter a yearly rate from 0% to ${String(COLLEGE_MAX_RATE_BP / 100)}%.`;

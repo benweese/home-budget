@@ -22,7 +22,7 @@ import type {
 	RecurringSaveBody,
 	RecurringSaveResult,
 } from "@home-budget/core/wire";
-import { recurringSnapshot, type RecurringScenario } from "@home-budget/mocks";
+import { recurringSnapshot, shiftDay, shiftSchedule, type RecurringScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
 /** The schedule with a last day, or (`null`) with none. */
@@ -52,8 +52,18 @@ export function createMockRecurring(
 	start: RecurringScenario | undefined,
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	fail: () => Promise<never> | undefined,
+	/** The public demo: the whole days it follows today by, and the items it lists instead. */
+	demo: { readonly days: number; readonly items?: readonly RecurringRecord[] } = { days: 0 },
 ): MockRecurring {
-	const seed = recurringSnapshot(start ?? "list");
+	const table = recurringSnapshot(start ?? "list");
+	// Weekly rules move with the household, as they do in the forecast; monthly and yearly ones stay on the calendar.
+	const seed = {
+		today: shiftDay(table.today, demo.days),
+		items: (demo.items ?? table.items).map((item) => ({
+			...item,
+			schedule: shiftSchedule(item.schedule, demo.days),
+		})),
+	};
 	let rows: readonly RecurringRecord[] = seed.items;
 	const archived: RecurringRecord[] = [];
 	/** Answers by request id, kept only for a press that wrote (a refusal, a stale page or a "gone" can be pressed again with the same id). */

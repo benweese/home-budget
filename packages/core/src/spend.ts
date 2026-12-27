@@ -28,6 +28,9 @@ export interface LowPoint {
 	readonly cents: number;
 }
 
+/**
+ * What the forecast says about a purchase: yes, ask (the mortgage pot can cover the dip), no or unknown (MR-061).
+ */
 export type CashFlowResult =
 	/** `lowest` is left out when nothing new leaves the forecast (an amount of 0). */
 	| { readonly status: "yes"; readonly horizon: IsoDate; readonly lowest?: LowPoint }
@@ -135,6 +138,7 @@ export function checkCashFlow(
 /** Which week the purchase falls in, compared with today. */
 export type EnvelopeWhen = "past" | "this" | "future";
 
+/** How a purchase sits in its envelope's period: room, over (with pulls), closed (MR-184), no amount, or past. */
 export type EnvelopeCheck =
 	/** A past week: no check, it's logged there. */
 	| { readonly status: "log"; readonly when: "past"; readonly envelopeId: string }
@@ -203,6 +207,7 @@ export function envelopeCovers(check: EnvelopeCheck, amountCents: number, pullCe
 	return Math.min(amountCents, Math.max(0, check.left) + pull);
 }
 
+/** The one answer to "Can I spend this?" (MR-062, MR-063). */
 export type SpendAnswer =
 	| { readonly answer: "yes"; readonly envelope?: EnvelopeCheck }
 	| { readonly answer: "no"; readonly cash: CashFlowResult }

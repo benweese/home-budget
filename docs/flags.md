@@ -20,7 +20,7 @@ list is MR-240 to MR-250, MR-280 to MR-282, MR-380 and MR-390 to MR-391 ([Money 
   More than 25 raised shows the highest 25 and "And N more." Below the flags it also lists the **reminders that are due or overdue**
   under "Reminders due" (MR-475): each says "Due today" or "Overdue by 2 days" in words, oldest first, at most five with the rest
   counted ("And 3 more in Reminders."), and an **Open Reminders** link. It only shows them: ticking off is on the Reminders page. With
-  none due the section is absent; with no flags but reminders due the card says "No flags to answer." instead of "Nothing looks off." The section follows the flags read: while that is loading or failed, it is not shown.
+  none due the section is absent; with no flags but reminders due the card says "No flags to answer." instead of "Nothing looks off." The section follows the flags read: while that is loading or failed, it is not shown. The admin also sees the January nudge to type in [Retirement](./retirement) Social Security estimates there.
 - **A Lynx Ledger line.** A flag that is about one charge (bigger than usual, a double charge, a new subscription) also sits
   under that line as "Flag: bigger than usual" (and so on). It is a native disclosure: open it for the reason and the two answers. The
   flags about a bill that is missing or an envelope are on the card only, because no single line is theirs. A line can carry more than one
@@ -163,8 +163,7 @@ dismiss buttons.
 - A **mark** is only for Ledger lines (not an envelope, a bill or a flag the rules raised), has no note of its own, and can't be
   put on past 90 at once (the flags read at most 90). The Edit form has to have the flags read to say which state a line is in; editing a line
   doesn't re-read them until the next visit.
-- **Bob, Discord and the morning brief don't read flags** (only the canary guard writes the audit line a flag is made from), so none of them mentions a mark; they compile and behave as before.
-
+- **The morning brief doesn't list flags.** Ask Bob does, in the app and in Discord (below).
 - **A reminder is always a week.** The route takes any last day within a year, but the app offers one length. There is no "pick a day".
 - A **yearly** subscription can't be seen: the look-back is 120 days, shorter than a year. The rule is written for it and is tested
   with a wider window.

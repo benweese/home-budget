@@ -13,6 +13,7 @@ z.config({ jitless: true });
 
 /** Why a press didn't start a pull. */
 export const PULL_NOW_REFUSALS = ["off", "busy", "not-connected"] as const;
+/** Why a "Pull now" press was turned down. */
 export type PullNowRefusal = (typeof PULL_NOW_REFUSALS)[number];
 
 /** The plain words for each refusal: what happened and what to do. Nothing was changed in any of them. */
@@ -31,6 +32,7 @@ export type PullNowResult =
 
 const text = z.string().min(1).max(500);
 
+/** What a "Pull now" press answers. */
 export const pullNowResultSchema: z.ZodType<PullNowResult> = z.union([
 	z.object({ kind: z.literal("done"), mode: z.enum(["live", "dry-run"]), message: text }),
 	z.object({ kind: z.literal("refused"), reason: z.enum(PULL_NOW_REFUSALS), message: text }),
@@ -52,6 +54,7 @@ export interface PullNowButton {
 	readonly unavailableReason?: string;
 }
 
+/** The button's label for the mode, and why it can't be pressed when pulls are off. */
 export function pullNowButton(mode: ReconcileMode): PullNowButton {
 	switch (mode) {
 		case "live":

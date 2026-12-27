@@ -35,6 +35,10 @@ import {
 import { partnerSnapshotOf } from "../snapshots.ts";
 import { readInput, smallBody } from "./pages.ts";
 
+/**
+ * The Planned costs page; anyone signed in, but changing or removing a row is its adder's or the Admin's (MR-430
+ * to MR-435).
+ */
 export const plannedCostRoutes = new Hono<AppEnv>()
 	// The page's data: Partner's snapshot (its forecast already holds the needs) and the list. Checked on the way out against the wire schema.
 	.get("/planned-costs", validate("query", emptyQuery), async (c) => {

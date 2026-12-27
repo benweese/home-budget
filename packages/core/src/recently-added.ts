@@ -39,6 +39,7 @@ export interface AddedFact {
 	readonly changedSince?: boolean;
 }
 
+/** One entry someone added lately, with whether it can be undone (MR-104). */
 export interface RecentRow {
 	readonly entryId: string;
 	readonly date: IsoDate;
@@ -67,6 +68,7 @@ export interface RecentRow {
 	readonly undoWords?: string;
 }
 
+/** Partner's "Recently added" list (MR-105). */
 export interface RecentlyAdded {
 	/** Newest first, at most {@link RECENT_ADDS_LIMIT}. Empty = nothing added lately. */
 	readonly rows: readonly RecentRow[];

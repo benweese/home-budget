@@ -1,5 +1,5 @@
 /**
- * Insights: the shapes `buildInsights` takes and gives (MR-185). Plain JSON throughout, so the Worker, the app, the demo and
+ * Insights: the shapes `buildInsights` takes and gives (MR-230). Plain JSON throughout, so the Worker, the app, the demo and
  * (later) Bob hold the same types. Every amount is whole cents; a spending figure is a positive size (the page draws it as
  * money out, MR-160).
  */
@@ -17,6 +17,7 @@ import type { MonthKey } from "./months.ts";
 export const INSIGHTS_DEFAULT_MONTHS = 6;
 /** The fewest and most months a caller may ask for (a number outside it is moved to the nearest). */
 export const INSIGHTS_MIN_MONTHS = 2;
+/** The furthest back Insights looks, in calendar months. */
 export const INSIGHTS_MAX_MONTHS = 12;
 /** Rows kept in "By store" before the rest are added up as "other stores". */
 export const INSIGHTS_STORE_ROWS = 12;
@@ -27,6 +28,7 @@ export const INSIGHTS_TOP_MONTHS = 3;
 
 /** The row for money that no envelope took (a `#none` part, or a charge with no envelope at all). */
 export const NO_ENVELOPE_ROW_ID = "no-envelope";
+/** The row for spending no envelope took. */
 export const NO_ENVELOPE_ROW_NAME = "No envelope";
 /** What every purchase the viewer may not read is called: the amount is counted, the name is not shown. */
 export const PRIVATE_STORE_NAME = "Private purchases";
@@ -62,6 +64,7 @@ export interface InsightsInput {
 	};
 }
 
+/** When and how far back Insights is read. */
 export interface InsightsOptions {
 	/** The moment the page is read at (the server's clock). */
 	readonly now: Date;
@@ -72,6 +75,7 @@ export interface InsightsOptions {
 /** Whether the month's history is whole, or started part-way through it. */
 export type MonthCoverage = "full" | "from-mid-month";
 
+/** One calendar month's spending. */
 export interface InsightsMonth {
 	readonly month: MonthKey;
 	/** "December 2026". */
@@ -89,6 +93,7 @@ export interface InsightsMonth {
 	readonly coverage: MonthCoverage;
 }
 
+/** How much there is to compare. */
 export type InsightsHistoryState =
 	/** Nothing has been spent in the months looked at. */
 	| "empty"
@@ -97,6 +102,7 @@ export type InsightsHistoryState =
 	/** Two or more months. */
 	| "ok";
 
+/** How far the record goes, so the page doesn't compare what isn't there. */
 export interface InsightsHistory {
 	readonly state: InsightsHistoryState;
 	/** The household's first day on record, when there is one. */
@@ -133,6 +139,7 @@ export interface InsightsCompare {
 	readonly rangeText: string;
 }
 
+/** What kind of row an envelope figure belongs to. */
 export type EnvelopeKindWord = "weekly" | "custom" | "fund" | "none";
 
 /** One envelope's spending this month against last month. */
@@ -180,6 +187,7 @@ export interface StoreRank {
 	readonly sharePercent: number;
 }
 
+/** Where the most went, this month and over three months. */
 export interface TopStores {
 	/** The top few by what was spent this month. */
 	readonly thisMonth: readonly StoreRank[];
@@ -217,11 +225,13 @@ export const HIGHLIGHT_KINDS = [
 	"history-short",
 	"history-empty",
 ] as const;
+/** Which rule made a highlight sentence. */
 export type HighlightKind = (typeof HIGHLIGHT_KINDS)[number];
 
 /** A fact a sentence was built from: a number (cents or a count or a percent), a name, or nothing. */
 export type HighlightFact = string | number | null;
 
+/** A plain sentence with the numbers behind it. */
 export interface Highlight {
 	readonly kind: HighlightKind;
 	/** A whole plain sentence; every figure in it is also in `facts`. */
@@ -229,6 +239,7 @@ export interface Highlight {
 	readonly facts: Readonly<Record<string, HighlightFact>>;
 }
 
+/** Everything the Insights page shows. */
 export interface InsightsView {
 	/** The household's today. */
 	readonly today: IsoDate;

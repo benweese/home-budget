@@ -32,6 +32,7 @@ import { readInput } from "../api/routes/pages.ts";
 import type { Db } from "../db/index.ts";
 import { holdDrafts, PROPOSAL_LIMIT_WORDS, PROPOSALS_PER_DAY, proposalsOn } from "./proposals.ts";
 
+/** Who is asking and who could confirm, for one question that might write something. */
 export interface ActContext {
 	readonly db: Db;
 	readonly clock: Clock;
@@ -44,6 +45,7 @@ export interface ActContext {
 
 const asViewer = (asker: BobAsker): Viewer => ({ id: asker.id, name: asker.name, role: asker.role });
 
+/** Builds that context from Bob's askers. */
 export const actContext = (
 	db: Db,
 	clock: Clock,
@@ -107,6 +109,7 @@ export const worthPicking = (ctx: ActContext, question: string): boolean =>
 	parseBobAct(question, ctx.clock.today) === undefined &&
 	bobLooksLikeAct(question);
 
+/** The outcome of letting the model pick a tool for a request the patterns missed. */
 export interface PickResult {
 	readonly answer: BobAnswer | undefined;
 	/** Model calls started (0 or 1), counted even when the call failed. */

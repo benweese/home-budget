@@ -103,6 +103,7 @@ const rowSchema: z.ZodType<LedgerSearchRow> = z.object({
 
 const choiceSchema: z.ZodType<SearchEnvelopeChoice> = z.object({ value: z.string(), label: z.string() });
 
+/** A page of Find and fix rows on the wire (MR-180). */
 export const ledgerSearchAnswerSchema: z.ZodType<LedgerSearchAnswer> = z.object({
 	rows: z.array(rowSchema),
 	total: z.number().int().min(0),
@@ -129,6 +130,7 @@ export const bulkFixBodySchema = z
 
 const count = z.number().int().min(0);
 
+/** What pressing Fix them answers. */
 export const bulkFixAnswerSchema: z.ZodType<BulkFixAnswer> = z.union([
 	z.object({
 		ok: z.literal(true),
@@ -157,6 +159,7 @@ export const bulkUndoBodySchema = z
 	.object({ requestId: requestIdSchema, batchId: z.string().min(1).max(128) })
 	.strict();
 
+/** What undoing a whole batch answers. */
 export const bulkUndoAnswerSchema: z.ZodType<BulkUndoAnswer> = z.union([
 	z.object({ kind: z.literal("undone"), undone: count, refused: count, message: z.string() }),
 	z.object({ kind: z.literal("refused"), message: z.string() }),

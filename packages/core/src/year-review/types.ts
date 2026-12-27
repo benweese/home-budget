@@ -25,6 +25,7 @@ export const HONESTY_MIN_MONTHS = 3;
 export const HONESTY_MIN_PERCENT = 60;
 /** The runway looks at this many weeks of spending (91 days) back from today. */
 export const RUNWAY_WEEKS = 13;
+/** The runway's window in days. */
 export const RUNWAY_DAYS = RUNWAY_WEEKS * 7;
 /** With fewer days of history than this the runway says there is not enough yet. */
 export const RUNWAY_MIN_DAYS = 7;
@@ -40,6 +41,7 @@ export const HOURLY_TOP_ENVELOPES = 5;
 export const WEEK_GROUP = 3;
 /** The household setting `hoursPerWeek` is a whole number from the first to the second. */
 export const HOURS_PER_WEEK_MIN = 1;
+/** The most hours a week the true hourly cost accepts. */
 export const HOURS_PER_WEEK_MAX = 80;
 /** The earliest year a review may be asked for. */
 export const YEAR_REVIEW_FIRST_YEAR = 2000;
@@ -65,6 +67,7 @@ export interface YearReviewInput extends InsightsInput {
 	readonly balances?: YearReviewBalances;
 }
 
+/** When the review is read, and which year. */
 export interface YearReviewOptions {
 	/** The moment the review is read at. */
 	readonly now: Date;
@@ -72,6 +75,7 @@ export interface YearReviewOptions {
 	readonly year?: number;
 }
 
+/** How much of the period there is history for. */
 export type YearHistoryState =
 	/** Nothing is on record in the period. */
 	| "empty"
@@ -79,6 +83,7 @@ export type YearHistoryState =
 	| "partial"
 	| "full";
 
+/** The calendar year being reviewed. */
 export interface YearPeriod {
 	readonly year: number;
 	readonly start: IsoDate;
@@ -90,6 +95,7 @@ export interface YearPeriod {
 	readonly label: string;
 }
 
+/** What part of the period the figures cover. */
 export interface YearHistory {
 	readonly state: YearHistoryState;
 	/** The household's first day on record, when there is one. */
@@ -104,6 +110,7 @@ export interface YearHistory {
 	readonly coverText: string;
 }
 
+/** Spending in one envelope. */
 export interface YearEnvelopeRow {
 	readonly id: string;
 	/** "Private" for another person's private envelope; "No envelope" for what no envelope took. */
@@ -116,6 +123,7 @@ export interface YearEnvelopeRow {
 	readonly sharePercent: number;
 }
 
+/** Spending at one store. */
 export interface YearMerchantRow {
 	readonly key: string;
 	readonly name: string;
@@ -124,6 +132,7 @@ export interface YearMerchantRow {
 	readonly sharePercent: number;
 }
 
+/** The top stores, with what couldn't be named counted apart. */
 export interface YearMerchants {
 	/** The biggest stores, at most {@link YEAR_TOP_MERCHANTS}, never one the viewer may not read. */
 	readonly rows: readonly YearMerchantRow[];
@@ -135,6 +144,7 @@ export interface YearMerchants {
 	readonly unnamedCount: number;
 }
 
+/** Money pulled from savings for one reason. */
 export interface YearSavingsReasonRow {
 	/** What people wrote, in the spelling first used; reasons that differ only in case or spacing are one row. */
 	readonly reason: string;
@@ -162,6 +172,7 @@ export interface YearSavingsReasons {
 	readonly sentence: string;
 }
 
+/** One fund's money over the period. */
 export interface YearFundRow {
 	readonly id: string;
 	readonly name: string;
@@ -178,6 +189,7 @@ export interface YearFundRow {
 	readonly netCents: number;
 }
 
+/** What the funds saved (MR-293). */
 export interface YearFunds {
 	readonly rows: readonly YearFundRow[];
 	readonly putInCents: number;
@@ -187,8 +199,10 @@ export interface YearFunds {
 	readonly sentence: string;
 }
 
+/** Whether an insight has figures, needs a setting or lacks history. */
 export type YearInsightState = "figures" | "needs-setting" | "not-enough-history";
 
+/** One envelope's cost in hours of work. */
 export interface HourlyEnvelope {
 	readonly id: string;
 	readonly name: string;
@@ -197,6 +211,7 @@ export interface HourlyEnvelope {
 	/** Hours of work it cost, in tenths of an hour. */
 	readonly hoursTenths: number;
 }
+/** Figures of the true hourly cost. */
 export interface TrueHourlyFigures {
 	readonly hoursPerWeek: number;
 	readonly daysCovered: number;
@@ -211,12 +226,14 @@ export interface TrueHourlyFigures {
 	readonly envelopes: readonly HourlyEnvelope[];
 }
 
+/** A store with enough small purchases to list. */
 export interface LeakStore {
 	readonly key: string;
 	readonly name: string;
 	readonly cents: number;
 	readonly count: number;
 }
+/** Figures of the leak finder. */
 export interface LeakFigures {
 	readonly maxCents: number;
 	readonly minCount: number;
@@ -234,16 +251,19 @@ export interface LeakFigures {
 	readonly perYearCents?: number;
 }
 
+/** A subscription's yearly cost. */
 export interface SubscriptionItem {
 	readonly id: string;
 	readonly name: string;
 	readonly yearCents: number;
 }
+/** Figures of the yearly subscription cost. */
 export interface SubscriptionFigures {
 	readonly items: readonly SubscriptionItem[];
 	readonly totalYearCents: number;
 }
 
+/** Figures of the runway. */
 export interface RunwayFigures {
 	/** Checking less what is held back, never under 0. */
 	readonly spendableCents: number;
@@ -255,7 +275,9 @@ export interface RunwayFigures {
 	readonly weeksTenths: number;
 }
 
+/** Whether paychecks rose enough to count as a raise. */
 export type DriftOutcome = "raise" | "no-raise";
+/** Figures of the paycheck drift. */
 export interface DriftFigures {
 	readonly outcome: DriftOutcome;
 	/** The whole months of each half, oldest first. */
@@ -275,6 +297,7 @@ export interface DriftFigures {
 	readonly spendSharePercent?: number;
 }
 
+/** An envelope that keeps running over. */
 export interface HonestyRow {
 	readonly id: string;
 	readonly name: string;
@@ -288,11 +311,13 @@ export interface HonestyRow {
 	readonly budgetMonthCents: number;
 	readonly sentence: string;
 }
+/** Figures of the envelope honesty check. */
 export interface HonestyFigures {
 	readonly wholeMonths: number;
 	readonly rows: readonly HonestyRow[];
 }
 
+/** A set of weeks taken together. */
 export interface WeekGroup {
 	/** The first days of the weeks, oldest first. */
 	readonly weekStarts: readonly IsoDate[];
@@ -302,6 +327,7 @@ export interface WeekGroup {
 	/** Purchases under {@link LEAK_MAX_CENTS}. */
 	readonly smallCount: number;
 }
+/** The envelope that differs most between cheap and costly weeks. */
 export interface WeekDifference {
 	readonly id: string;
 	readonly name: string;
@@ -309,6 +335,7 @@ export interface WeekDifference {
 	readonly cheapCents: number;
 	readonly costlyCents: number;
 }
+/** Figures of the best and worst weeks. */
 export interface WeeksFigures {
 	readonly weeksCounted: number;
 	readonly cheap: WeekGroup;
@@ -326,14 +353,22 @@ interface InsightBase<Id extends string, Figures> {
 	readonly figures?: Figures;
 }
 
+/** Spending in hours of work. */
 export type TrueHourlyInsight = InsightBase<"true-hourly-cost", TrueHourlyFigures>;
+/** Small purchases that add up. */
 export type LeakInsight = InsightBase<"leak-finder", LeakFigures>;
+/** Subscriptions over a year. */
 export type SubscriptionInsight = InsightBase<"annualized-subscriptions", SubscriptionFigures>;
+/** How long the money lasts. */
 export type RunwayInsight = InsightBase<"runway", RunwayFigures>;
+/** Where a raise went. */
 export type DriftInsight = InsightBase<"paycheck-drift", DriftFigures>;
+/** Budgets that are too small. */
 export type HonestyInsight = InsightBase<"envelope-honesty", HonestyFigures>;
+/** Cheapest against costliest weeks. */
 export type WeeksInsight = InsightBase<"best-and-worst-weeks", WeeksFigures>;
 
+/** Any of the seven, told apart by `id`. */
 export type YearInsight =
 	| TrueHourlyInsight
 	| LeakInsight
@@ -343,6 +378,7 @@ export type YearInsight =
 	| HonestyInsight
 	| WeeksInsight;
 
+/** The insights in the order they are shown. */
 export const YEAR_INSIGHT_IDS = [
 	"true-hourly-cost",
 	"leak-finder",
@@ -353,6 +389,7 @@ export const YEAR_INSIGHT_IDS = [
 	"best-and-worst-weeks",
 ] as const;
 
+/** The year in review page's view model. */
 export interface YearReviewView {
 	/** The household's today. */
 	readonly today: IsoDate;

@@ -43,6 +43,7 @@ export type ParsedScenario =
 	  }
 	| { readonly kind: "income-stops" };
 
+/** What a what-if question means, read without a model (MR-302, MR-303). */
 export type ParsedWhatIf =
 	| ParsedScenario
 	/** How long the money lasts. `withoutIncome`: asked with all income stopped. */
@@ -50,6 +51,7 @@ export type ParsedWhatIf =
 	/** What can be cut, with the change the question names (none: the next 90 days as they are). */
 	| { readonly kind: "cut"; readonly given?: ParsedScenario };
 
+/** Who the question may name, so a person in it can be matched. */
 export interface WhatIfQuestionOptions {
 	/** The household's people (their ids and names). */
 	readonly people: readonly WhatIfPerson[];

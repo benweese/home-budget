@@ -119,6 +119,7 @@ export interface FlagsView {
 	readonly emptyText: string;
 }
 
+/** What is said when no flag is raised. */
 export const FLAGS_EMPTY_TEXT = "Nothing looks off.";
 
 /** The rules whose flags only the admin is sent: they speak of savings. */

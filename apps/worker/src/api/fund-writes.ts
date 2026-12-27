@@ -24,6 +24,7 @@ import { auditWhen } from "./item-writes.ts";
 /** The entry a fund's money request makes: its own prefix, so it never meets an Add it entry or a seeded id. */
 export const fundEntryIdFor = (requestId: string): string => `fund-${requestId}`;
 
+/** Money back from savings, or a check back, on one fund (Admin only, MR-135). */
 export interface FundMoneyWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;
@@ -81,6 +82,7 @@ export async function persistFundMoney(db: Db, write: FundMoneyWrite): Promise<s
 /** The correction a request makes: its own prefix, so it never meets another id. */
 export const fundCorrectionIdFor = (requestId: string): string => `fcor-${requestId}`;
 
+/** A correction of what a fund has left (Admin only, MR-138), kept as a new dated line. */
 export interface FundCorrectionWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;
@@ -150,6 +152,7 @@ export async function countFundCorrections(db: Db, fundId: string): Promise<numb
 	return row?.n ?? 0;
 }
 
+/** The Undo of one fund correction (Admin only). */
 export interface FundCorrectionUndoWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;

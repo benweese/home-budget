@@ -5,6 +5,7 @@ const NOT_PLAIN_TEXT = /[\p{C}\p{Zl}\p{Zp}]/u;
 /** Spaces trimmed and runs of whitespace made one: the page does it and the Worker does it again. */
 export const tidyChristmasText = (text: string): string => text.trim().replace(/\s+/g, " ");
 
+/** Tidies typed words and checks them: the cleaned `text`, or the `problem` to show (`empty` is the words for a blank). */
 export function plainText(
 	text: string,
 	max: number,

@@ -64,6 +64,7 @@ export interface SubscriptionRise {
 	readonly since: IsoDate;
 }
 
+/** What subscriptions cost and which went up (MR-360). */
 export interface SubscriptionAudit {
 	readonly today: IsoDate;
 	/** The running subscriptions, the biggest month first, then by name. */
@@ -82,6 +83,7 @@ export interface SubscriptionAudit {
 	readonly risesSentence: string;
 }
 
+/** What the viewer may not see named. */
 export interface SubscriptionAuditOptions {
 	/** Items to name "A private subscription" (their amounts still count). */
 	readonly hiddenIds?: ReadonlySet<string>;

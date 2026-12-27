@@ -67,6 +67,7 @@ export interface AliasApplyEntry {
 	readonly handEdited: boolean;
 }
 
+/** What {@link aliasApplyPlan} reads to say which earlier entries a saved alias would change (MR-123). */
 export interface AliasApplyInput {
 	/** The table as saved, with the envelopes and people an alias may name, the movements and the bank words. */
 	readonly snapshot: Pick<AliasesSnapshot, "aliases" | "envelopes" | "people" | "movements" | "words">;
@@ -120,6 +121,10 @@ export interface AliasApplyHeld {
 	readonly envelopeClosed: number;
 }
 
+/**
+ * The question put to the admin before any earlier entry is changed (MR-123): what would change, what is left alone and
+ * why.
+ */
 export interface AliasApplyPlan {
 	/** What would change, newest first, at most the cap. */
 	readonly changes: readonly AliasApplyChange[];
@@ -219,6 +224,32 @@ function newestFirst(a: AliasApplyEntry, b: AliasApplyEntry): number {
 	return compareDates(b.date, a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
+type EnvelopeOutcome =
+	| { readonly kind: "same" }
+	/** A split, or an envelope a person chose: it stays. */
+	| { readonly kind: "handSet" }
+	/** The alias's envelope isn't open on the entry's day. */
+	| { readonly kind: "closed" }
+	| { readonly kind: "change"; readonly envelopeId: string | null; readonly current: string | undefined };
+
+/** What the alias's envelope would do to an entry. Only money out takes one. */
+function envelopeOutcome(
+	entry: AliasApplyEntry,
+	draft: AliasRow,
+	personSet: boolean,
+	envelopes: readonly Envelope[],
+): EnvelopeOutcome {
+	if (entry.amountCents >= 0) return { kind: "same" };
+	if (entry.parts.length > 1) return { kind: "handSet" };
+	const current = entry.parts.at(0)?.envelopeId;
+	if (draft.envelopeId === current) return { kind: "same" };
+	if (personSet) return { kind: "handSet" };
+	if (draft.envelopeId !== undefined && !envelopeCovers(envelopes, draft.envelopeId, entry.date)) {
+		return { kind: "closed" };
+	}
+	return { kind: "change", envelopeId: draft.envelopeId ?? null, current };
+}
+
 /**
  * Which earlier entries an alias would change once it is saved, and how. An entry is considered when the alias's words fit its
  * note after the edit; it changes when the alias is the one that wins it now (the same `matchLine` as everywhere) and
@@ -265,81 +296,56 @@ export function aliasApplyPlan(input: AliasApplyInput): AliasApplyPlan {
 
 	const held = { locked: 0, longer: 0, tie: 0, movement: 0, handSet: 0, envelopeClosed: 0 };
 	const changes: AliasApplyChange[] = [];
+	/** Why an entry the alias's words fit is left alone as a whole; undefined when its fields may change. */
+	const whyLeftAlone = (entry: AliasApplyEntry, text: string): keyof AliasApplyHeld | undefined => {
+		if (entry.movementKind !== undefined) return "movement";
+		const read = matchLine(text, entry.amountCents, table, snapshot.movements, words);
+		if (read.kind === "movement") return "movement";
+		if (read.tied !== undefined) return "tie";
+		// The words fit this alias (checked by the caller), yet another alias wins the line: a longer one.
+		if (!members.some((member) => member === read.alias)) return "longer";
+		const locked = isLocked({
+			date: entry.date,
+			amountCents: entry.amountCents,
+			status: entry.status,
+			source: "bank",
+			confirmed: entry.confirmed,
+		});
+		if (locked) return "locked";
+		// A note a person filled in is theirs: it is not the bank's words, so the alias doesn't name it.
+		if (entry.neededNote && entry.handEdited) return "handSet";
+		return undefined;
+	};
 	for (const entry of [...input.entries].sort(newestFirst)) {
 		if (compareDates(entry.date, today) > 0) continue;
 		const text = stripNoteTags(entry.note);
 		if (!members.some((member) => fits(member, text, entry.amountCents))) continue;
-		if (entry.movementKind !== undefined) {
-			held.movement += 1;
-			continue;
-		}
-		const read = matchLine(text, entry.amountCents, table, snapshot.movements, words);
-		if (read.kind === "movement") {
-			held.movement += 1;
-			continue;
-		}
-		if (read.tied !== undefined) {
-			held.tie += 1;
-			continue;
-		}
-		if (!members.some((member) => member === read.alias)) {
-			// The words fit this alias (checked above), yet another alias wins the line: a longer one.
-			held.longer += 1;
-			continue;
-		}
-		if (
-			isLocked({
-				date: entry.date,
-				amountCents: entry.amountCents,
-				status: entry.status,
-				source: "bank",
-				confirmed: entry.confirmed,
-			})
-		) {
-			held.locked += 1;
-			continue;
-		}
-		// A note a person filled in is theirs: it is not the bank's words, so the alias doesn't name it.
-		if (entry.neededNote && entry.handEdited) {
-			held.handSet += 1;
+		const reason = whyLeftAlone(entry, text);
+		if (reason !== undefined) {
+			// eslint-disable-next-line security/detect-object-injection -- `reason` is one of the counter names
+			held[reason] += 1;
 			continue;
 		}
 
-		const tagged = noteTags(entry.note).length > 0;
-		let kept = false;
-		let closed = false;
+		// A tag or a hand edit means a person chose the owner and envelope; the merchant still follows the alias.
+		const personSet = noteTags(entry.note).length > 0 || entry.handEdited;
+		const merchant = entry.merchant === draft.merchant ? undefined : draft.merchant;
+		const ownerDiffers = draft.owner !== undefined && entry.owner !== draft.owner;
+		const owner = ownerDiffers && !personSet ? draft.owner : undefined;
+		const envelope = envelopeOutcome(entry, draft, personSet, envelopes);
+		if ((ownerDiffers && personSet) || envelope.kind === "handSet") held.handSet += 1;
+		if (envelope.kind === "closed") held.envelopeClosed += 1;
+
 		const bits: string[] = [];
-		let merchant: string | undefined;
-		let owner: OwnerId | undefined;
-		let envelopeId: string | null | undefined;
-
-		if (entry.merchant !== draft.merchant) {
-			merchant = draft.merchant;
-			bits.push(`Merchant becomes ${draft.merchant}.`);
+		if (merchant !== undefined) bits.push(`Merchant becomes ${merchant}.`);
+		if (owner !== undefined) {
+			bits.push(`Owner becomes ${ownerLabel(owner)} (was ${ownerLabel(entry.owner)}).`);
 		}
-		if (draft.owner !== undefined && entry.owner !== draft.owner) {
-			if (tagged || entry.handEdited) kept = true;
-			else {
-				owner = draft.owner;
-				bits.push(`Owner becomes ${ownerLabel(draft.owner)} (was ${ownerLabel(entry.owner)}).`);
-			}
+		if (envelope.kind === "change") {
+			bits.push(
+				`Envelope becomes ${envelopeLabel(envelope.envelopeId)} (was ${envelopeLabel(envelope.current)}).`,
+			);
 		}
-		if (entry.amountCents < 0) {
-			const split = entry.parts.length > 1;
-			const current = entry.parts.length === 1 ? entry.parts.at(0)?.envelopeId : undefined;
-			if (split) kept = true;
-			else if (draft.envelopeId !== current) {
-				if (tagged || entry.handEdited) kept = true;
-				else if (draft.envelopeId !== undefined && !envelopeCovers(envelopes, draft.envelopeId, entry.date)) {
-					closed = true;
-				} else {
-					envelopeId = draft.envelopeId ?? null;
-					bits.push(`Envelope becomes ${envelopeLabel(envelopeId)} (was ${envelopeLabel(current)}).`);
-				}
-			}
-		}
-		if (kept) held.handSet += 1;
-		if (closed) held.envelopeClosed += 1;
 		if (bits.length === 0) continue;
 		const name = text === "" ? "An entry" : text;
 		changes.push({
@@ -347,7 +353,7 @@ export function aliasApplyPlan(input: AliasApplyInput): AliasApplyPlan {
 			date: entry.date,
 			amountCents: entry.amountCents,
 			...(merchant === undefined ? {} : { merchant }),
-			...(envelopeId === undefined ? {} : { envelopeId }),
+			...(envelope.kind === "change" ? { envelopeId: envelope.envelopeId } : {}),
 			...(owner === undefined ? {} : { owner }),
 			text: `${formatDay(entry.date)}: ${name}, ${signedMoney(entry.amountCents).text}. ${bits.join(" ")}`,
 		});

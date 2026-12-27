@@ -17,6 +17,7 @@ import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 
+/** What `GET /api/retirement` answers for this viewer; a Member is never sent an account's last 4. */
 export async function loadRetirementResponse(
 	db: Db,
 	clock: Clock,

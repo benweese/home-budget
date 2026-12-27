@@ -37,6 +37,7 @@ import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
+import { sha256 } from "./sha256.ts";
 
 const USED = "That request id was already used for something else. Make a new request.";
 const SAVED = "Saved.";
@@ -56,6 +57,7 @@ type Table =
 	| "retirement_estimates"
 	| "retirement_assumptions";
 
+/** The request behind a Retirement write (Admin only). */
 export interface RetirementWriter {
 	readonly db: Db;
 	readonly clock: Clock;
@@ -71,11 +73,6 @@ const refused = (errors: RetirementErrors, first: RetirementField): RetirementWr
 	errors: { ...errors },
 	first,
 });
-
-async function sha256(text: string): Promise<string> {
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** The first answer a request id got, or undefined when it has none yet. */
 async function replayOf(
@@ -173,6 +170,7 @@ async function liveAccount(db: Db, id: string) {
 const accountUnchanged = (id: string, basis: string): SQL =>
 	sql`EXISTS (SELECT 1 FROM retirement_accounts WHERE id = ${id} AND updated_at = ${basis} AND archived_at IS NULL)`;
 
+/** Saves a person's birth month and target age (Admin only). */
 export async function saveProfile(
 	w: RetirementWriter,
 	personId: string,
@@ -224,6 +222,7 @@ export async function saveProfile(
 	);
 }
 
+/** Adds a retirement account, with a first balance when one was typed (Admin only). */
 export async function addAccount(
 	w: RetirementWriter,
 	body: RetirementAccountCreateBody,
@@ -282,6 +281,7 @@ export async function addAccount(
 	);
 }
 
+/** Saves changes to an account; `stale` when it changed since the page read it (Admin only). */
 export async function editAccount(
 	w: RetirementWriter,
 	id: string,
@@ -323,6 +323,7 @@ export async function editAccount(
 	);
 }
 
+/** Archives an account (Admin only). */
 export async function removeAccount(
 	w: RetirementWriter,
 	id: string,
@@ -434,6 +435,7 @@ export async function saveEstimate(
 	);
 }
 
+/** Saves the household's retirement assumptions (Admin only). */
 export async function saveAssumptions(
 	w: RetirementWriter,
 	body: RetirementAssumptionsBody,

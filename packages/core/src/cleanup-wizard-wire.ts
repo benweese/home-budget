@@ -19,6 +19,7 @@ z.config({ jitless: true });
 
 const isoDateSchema: z.ZodType<IsoDate> = z.string().refine(isIsoDate, { error: "Not a YYYY-MM-DD day." });
 
+/** Checks what the cleanup wizard reads (MR-228). */
 export const cleanupWizardSnapshotSchema: z.ZodType<CleanupWizardSnapshot> = z.object({
 	groups: z.array(
 		z.object({

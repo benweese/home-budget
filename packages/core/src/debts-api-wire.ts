@@ -121,6 +121,7 @@ const payoffSummary: z.ZodType<PayoffSummary> = z.object({
 	snowball: payoffPlanSchema,
 });
 
+/** Checks the worded Debts page inside the API answer. */
 export const debtsPageSchema: z.ZodType<DebtsPage> = z.object({
 	empty: z.boolean(),
 	canEdit: z.boolean(),
@@ -143,6 +144,7 @@ export interface DebtMeta {
 	readonly recurringId: string | null;
 }
 
+/** Checks what a later write of one debt sends back. */
 export const debtMetaSchema: z.ZodType<DebtMeta> = z.object({
 	basis: z.string().min(1).max(40),
 	recurringId: id.nullable(),
@@ -156,11 +158,13 @@ export interface DebtPlanMeta {
 	readonly recurringId: string | null;
 }
 
+/** Checks what a later write of the plan sends back. */
 export const debtPlanMetaSchema: z.ZodType<DebtPlanMeta> = z.object({
 	basis: z.string().min(1).max(40),
 	recurringId: id.nullable(),
 });
 
+/** The answer to reading the Debts page. */
 export interface DebtsResponse {
 	readonly snapshot: DebtsSnapshot;
 	readonly page: DebtsPage;
@@ -170,6 +174,7 @@ export interface DebtsResponse {
 	readonly planMeta: DebtPlanMeta | null;
 }
 
+/** Checks the Debts page answer before it is used. */
 export const debtsResponseSchema: z.ZodType<DebtsResponse> = z.object({
 	snapshot: debtsSnapshotSchema,
 	page: debtsPageSchema,
@@ -192,6 +197,7 @@ export const debtsQuerySchema = z
 	})
 	.strict();
 
+/** A request to add a debt. */
 export interface DebtCreateBody {
 	readonly requestId: string;
 	readonly debt: DebtInput;
@@ -201,10 +207,12 @@ export interface DebtCreateBody {
 	readonly planId?: string | null | undefined;
 }
 
+/** Checks an add-a-debt request. */
 export const debtCreateBodySchema: z.ZodType<DebtCreateBody> = z
 	.object({ requestId, debt: debtInputSchema, recurringId: opt(id.nullable()), planId: opt(id.nullable()) })
 	.strict();
 
+/** A request to change a debt, naming the version the page read. */
 export interface DebtEditBody {
 	readonly requestId: string;
 	/** The debt's `meta.basis` as the page read it. */
@@ -216,6 +224,7 @@ export interface DebtEditBody {
 	readonly planId?: string | null | undefined;
 }
 
+/** Checks a change-a-debt request. */
 export const debtEditBodySchema: z.ZodType<DebtEditBody> = z
 	.object({
 		requestId,
@@ -226,11 +235,13 @@ export const debtEditBodySchema: z.ZodType<DebtEditBody> = z
 	})
 	.strict();
 
+/** A request to mark a debt paid off. */
 export interface DebtPaidOffBody {
 	readonly requestId: string;
 	readonly basis: string;
 }
 
+/** Checks a paid-off request. */
 export const debtPaidOffBodySchema: z.ZodType<DebtPaidOffBody> = z
 	.object({ requestId, basis: z.string().min(1).max(40) })
 	.strict();
@@ -238,6 +249,7 @@ export const debtPaidOffBodySchema: z.ZodType<DebtPaidOffBody> = z
 /** The form fields a refusal can name: core's {@link DebtField}, and `recurring` for the payment link. */
 export type DebtWriteField = DebtField | "recurring";
 
+/** What a debt write answers. A refusal, stale page or missing debt is an answer, not an HTTP error. */
 export type DebtWriteResult =
 	| {
 			readonly result: "saved";
@@ -254,6 +266,7 @@ export type DebtWriteResult =
 	  }
 	| { readonly result: "stale" | "gone"; readonly message: string };
 
+/** Checks the answer to a debt write. */
 export const debtWriteResultSchema: z.ZodType<DebtWriteResult> = z.union([
 	z.object({
 		result: z.literal("saved"),
@@ -301,8 +314,11 @@ export const debtWriteResultSchema: z.ZodType<DebtWriteResult> = z.union([
 	z.object({ result: z.enum(["stale", "gone"]), message: z.string() }),
 ]);
 
+/** Refuses a debt change made from an out-of-date page. */
 export const DEBT_STALE_WORDS = "This debt was changed since you opened it. Reload the page and try again.";
+/** Refuses a change to a debt that is no longer listed. */
 export const DEBT_GONE_WORDS = "That debt is not on the list any more.";
+/** Refuses a change to a debt already marked paid off. */
 export const DEBT_PAID_OFF_WORDS = "This debt is already marked paid off, so it can no longer be changed.";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -311,6 +327,7 @@ export const DEBT_PAID_OFF_WORDS = "This debt is already marked paid off, so it 
 
 const planName = z.string().max(2_000);
 
+/** A request to set up the debt management plan (MR-480). */
 export interface DebtPlanCreateBody {
 	readonly requestId: string;
 	readonly name: string;
@@ -320,6 +337,7 @@ export interface DebtPlanCreateBody {
 	readonly rolloverOrder?: PlanRolloverOrder | undefined;
 }
 
+/** Checks a set-up-the-plan request. */
 export const debtPlanCreateBodySchema: z.ZodType<DebtPlanCreateBody> = z
 	.object({
 		requestId,
@@ -329,6 +347,7 @@ export const debtPlanCreateBodySchema: z.ZodType<DebtPlanCreateBody> = z
 	})
 	.strict();
 
+/** A request to change the plan, naming the version the page read. */
 export interface DebtPlanEditBody {
 	readonly requestId: string;
 	/** The plan's `planMeta.basis` as the page read it. */
@@ -340,6 +359,7 @@ export interface DebtPlanEditBody {
 	readonly rolloverOrder?: PlanRolloverOrder | undefined;
 }
 
+/** Checks a change-the-plan request. */
 export const debtPlanEditBodySchema: z.ZodType<DebtPlanEditBody> = z
 	.object({
 		requestId,
@@ -350,11 +370,13 @@ export const debtPlanEditBodySchema: z.ZodType<DebtPlanEditBody> = z
 	})
 	.strict();
 
+/** A request to end the plan. */
 export interface DebtPlanEndBody {
 	readonly requestId: string;
 	readonly basis: string;
 }
 
+/** Checks an end-the-plan request. */
 export const debtPlanEndBodySchema: z.ZodType<DebtPlanEndBody> = z
 	.object({ requestId, basis: z.string().min(1).max(40) })
 	.strict();
@@ -362,6 +384,7 @@ export const debtPlanEndBodySchema: z.ZodType<DebtPlanEndBody> = z
 /** The fields a plan write's refusal can name. */
 export type DebtPlanWriteField = "name" | "recurring";
 
+/** What a plan write answers. */
 export type DebtPlanWriteResult =
 	| {
 			readonly result: "saved";
@@ -378,6 +401,7 @@ export type DebtPlanWriteResult =
 	  }
 	| { readonly result: "stale" | "gone"; readonly message: string };
 
+/** Checks the answer to a plan write. */
 export const debtPlanWriteResultSchema: z.ZodType<DebtPlanWriteResult> = z.union([
 	z.object({ result: z.literal("saved"), planId: id, message: z.string(), billEnded: opt(z.boolean()) }),
 	z.object({
@@ -389,12 +413,21 @@ export const debtPlanWriteResultSchema: z.ZodType<DebtPlanWriteResult> = z.union
 	z.object({ result: z.enum(["stale", "gone"]), message: z.string() }),
 ]);
 
+/** Refuses a plan change made from an out-of-date page. */
 export const DEBT_PLAN_STALE_WORDS =
 	"This plan was changed since you opened it. Reload the page and try again.";
+/**
+ * Said when the plan changed midway through ending it, after its bill was already ended, so the person knows to link a
+ * bill again.
+ */
 export const DEBT_PLAN_STALE_BILL_ENDED_WORDS =
 	"The plan changed while it was ending, so it is still active, but its bill has already ended. Reload the page, then link a bill again under Change the plan if the payments go on.";
+/** Refuses a change to a plan that no longer exists. */
 export const DEBT_PLAN_GONE_WORDS = "That plan is not there any more.";
+/** Refuses a change to an ended plan. */
 export const DEBT_PLAN_ENDED_WORDS = "This plan has ended, so it can no longer be changed.";
+/** Refuses a second plan while one is active. */
 export const DEBT_PLAN_TAKEN_WORDS =
 	"There is already a debt management plan. End it before setting up another.";
+/** Refuses ending a plan while a debt in it isn't paid off. */
 export const DEBT_PLAN_OPEN_WORDS = "To end the plan, mark every debt in it paid off first.";

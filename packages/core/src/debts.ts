@@ -11,6 +11,7 @@ import { daysBetween, isIsoDate, parseIsoDate, type IsoDate } from "./dates.ts";
 import { tagNameProblem, tidyTagName } from "./defined-tags.ts";
 import { formatMoney } from "./format.ts";
 
+/** The kinds of debt (MR-420); the kind decides which fields it may carry and whether extra money can target it. */
 export const DEBT_KINDS = [
 	"fixed_term",
 	"installment",
@@ -19,6 +20,7 @@ export const DEBT_KINDS = [
 	"managed_plan",
 	"informal",
 ] as const;
+/** One of {@link DEBT_KINDS}. */
 export type DebtKind = (typeof DEBT_KINDS)[number];
 
 /** The most a balance or a payment may be, in cents ($1,000,000.00). */
@@ -100,6 +102,7 @@ export function addMonthsClamped(date: IsoDate, months: number): IsoDate {
 // The check on one debt
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the debt form, so a mistake can be shown on it. */
 export type DebtField =
 	| "name"
 	| "kind"
@@ -148,6 +151,7 @@ export interface DebtDraft {
 	readonly tag?: string;
 }
 
+/** The checked debt ready to save, or what to fix. */
 export type DebtCheck =
 	| { readonly ok: true; readonly debt: DebtDraft }
 	| {
@@ -283,10 +287,13 @@ export function debtCheck(input: DebtInput): DebtCheck {
 
 /** A reminder starts this many days before a deadline, and again closer in. */
 export const PROMO_FIRST_REMINDER_DAYS = 60;
+/** At this many days or fewer before a promo deadline, the second reminder stage starts. */
 export const PROMO_SECOND_REMINDER_DAYS = 30;
 
+/** How close a promo deadline is: inside the first reminder, inside the second, or past. */
 export type PromoReminderStage = "sixty" | "thirty" | "past_due";
 
+/** A reminder that a promo purchase's deal is ending or has ended with money still owed. */
 export interface PromoReminder {
 	readonly debtId: string;
 	readonly name: string;

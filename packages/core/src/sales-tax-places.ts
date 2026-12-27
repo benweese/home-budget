@@ -20,6 +20,7 @@ export interface TaxPiece {
 	readonly rateBp: number;
 }
 
+/** A place's sales tax: its combined rate, how it is made and where that was checked (MR-182). */
 export interface TaxPlace {
 	/** Stable key, kept in the Settings row and on the wire: lower case letters and dashes. */
 	readonly id: string;
@@ -56,6 +57,7 @@ const NEBRASKA_STATE_BP = 550;
 const SOUTH_DAKOTA_STATE_BP = 420;
 const IOWA_STATE_BP = 600;
 
+/** The places the spend check can add sales tax for; the first is the default. */
 export const TAX_PLACES: readonly TaxPlace[] = [
 	{
 		id: "lincoln-ne",

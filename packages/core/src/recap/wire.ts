@@ -46,6 +46,7 @@ const storeRow = z.strictObject({
 	count,
 });
 
+/** What `GET /api/recap` answers. */
 export const recapViewSchema: z.ZodType<RecapView> = z.strictObject({
 	today: day,
 	timeZone: name,

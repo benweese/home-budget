@@ -1,6 +1,6 @@
 # Insights widgets
 
-"Where is the money going?" on the [dashboard](./dashboard), without opening anything. Insights is not a page: it is five
+"Where is the money going?" on the [dashboard](./dashboard), without opening anything. Insights is not a page: it is six
 widgets, each a card that can be added, hidden, moved and resized like any other (see [Editing the
 dashboard](./dashboard#editing-the-dashboard)). Admin and Member both have them; the Member's are made from what the
 Member is allowed to see.

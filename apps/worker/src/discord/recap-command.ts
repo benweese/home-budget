@@ -6,6 +6,7 @@
 import { loadRecapText } from "./recap.ts";
 import { say, type Handler } from "./reply.ts";
 
+/** The `/recap` command; a month or person that can't be read is answered privately. */
 export const recap: Handler = async ({ env, now, options }) => {
 	const month = options.get("month");
 	const who = options.get("who");

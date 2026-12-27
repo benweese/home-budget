@@ -6,12 +6,14 @@
 
 import { normalizeEnvelopeTag } from "@home-budget/core";
 
+/** An envelope `/spend` may match by name or tag. */
 export interface Choice {
 	readonly id: string;
 	readonly name: string;
 	readonly tag: string;
 }
 
+/** What the typed text matched: one envelope, none, or more than one. */
 export type Pick =
 	| { readonly kind: "found"; readonly choice: Choice }
 	| { readonly kind: "none" }

@@ -120,6 +120,7 @@ export interface ForecastPlannedCost {
 	readonly date: IsoDate;
 }
 
+/** Everything the 90-day forecast is built from. */
 export interface ForecastInput {
 	/** The first day of the forecast, in the household time zone. */
 	readonly today: IsoDate;
@@ -209,8 +210,10 @@ export interface PlannedCostLine {
 	readonly paycheck?: undefined;
 }
 
+/** One thing that moves a day's balance, told apart by `kind`. */
 export type ForecastLine = EntryLine | RecurringLine | ReserveLine | PlannedCostLine;
 
+/** What is special about a forecast day. */
 export interface DayFlags {
 	readonly today: boolean;
 	readonly payday: boolean;
@@ -220,6 +223,7 @@ export interface DayFlags {
 	readonly holiday?: string;
 }
 
+/** One day of the forecast: its end balance and what made it. */
 export interface ForecastDay {
 	readonly date: IsoDate;
 	/** The balance at the end of the day, in cents. */
@@ -231,6 +235,7 @@ export interface ForecastDay {
 	readonly lines: readonly ForecastLine[];
 }
 
+/** The next 90 days of checking, computed fresh and never stored. */
 export interface Forecast {
 	readonly today: IsoDate;
 	/** The last day: today + 89. */

@@ -81,7 +81,6 @@ function paychecks(ctx: YearContext): { readonly date: IsoDate; readonly cents: 
 			if (!inRange(entry.date, ctx.from, ctx.to)) return false;
 			if (entry.recurring !== undefined) return flagged.has(entry.recurring.itemId);
 			// Money in tagged to an envelope (a fund paid back, a reimbursement) is not pay.
-			// Money in tagged to an envelope (a fund paid back, a reimbursement) is not pay.
 			if (entry.amountCents < TAKE_HOME_MIN_CENTS || entry.parts.length > 0) return false;
 			if (facts.get(entry.id)?.movement === true) return false;
 			return (
@@ -110,6 +109,7 @@ function wholeMonths(ctx: YearContext): MonthKey[] {
 // 1. True hourly cost
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Spending in hours of work, from take-home pay and the hours-a-week setting (MR-294). */
 export function trueHourlyCost(ctx: YearContext): TrueHourlyInsight {
 	const id = "true-hourly-cost";
 	const hours = ctx.input.hoursPerWeek;
@@ -184,6 +184,7 @@ export function trueHourlyCost(ctx: YearContext): TrueHourlyInsight {
 // 2. Leak finder
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Stores with several small purchases that add up (MR-295). */
 export function leakFinder(ctx: YearContext): LeakInsight {
 	const id = "leak-finder";
 	if (ctx.history.state === "empty") {
@@ -248,6 +249,7 @@ export function leakFinder(ctx: YearContext): LeakInsight {
 // 3. Annualized subscriptions
 // ---------------------------------------------------------------------------------------------------------------
 
+/** What each running subscription costs in a year (MR-296). */
 export function annualizedSubscriptions(ctx: YearContext): SubscriptionInsight {
 	const id = "annualized-subscriptions";
 	const items: SubscriptionItem[] = ctx.input.recurring
@@ -273,6 +275,7 @@ export function annualizedSubscriptions(ctx: YearContext): SubscriptionInsight {
 // 4. Runway
 // ---------------------------------------------------------------------------------------------------------------
 
+/** How long the spendable money lasts if income stopped (MR-297). */
 export function runway(ctx: YearContext): RunwayInsight {
 	const id = "runway";
 	const balances = ctx.input.balances;
@@ -339,6 +342,7 @@ function shareWords(label: string, percent: number): string {
 	return `${String(percent)}% went to ${label}`;
 }
 
+/** Where a raise went, comparing the first whole months with the last (MR-298). */
 export function paycheckDrift(ctx: YearContext): DriftInsight {
 	const id = "paycheck-drift";
 	const months = wholeMonths(ctx);
@@ -521,6 +525,7 @@ function honestyRow(
 	};
 }
 
+/** Weekly envelopes that run over in most months, so the budget is too small (MR-299). */
 export function envelopeHonesty(ctx: YearContext): HonestyInsight {
 	const id = "envelope-honesty";
 	const weeks = periodWeeks(ctx);
@@ -558,6 +563,7 @@ export function envelopeHonesty(ctx: YearContext): HonestyInsight {
 // 7. Best and worst weeks
 // ---------------------------------------------------------------------------------------------------------------
 
+/** The cheapest and costliest whole weeks, and what differed (MR-300). */
 export function bestAndWorstWeeks(ctx: YearContext): WeeksInsight {
 	const id = "best-and-worst-weeks";
 	const weeks = periodWeeks(ctx).filter((w) => w.whole);
@@ -655,6 +661,7 @@ export function bestAndWorstWeeks(ctx: YearContext): WeeksInsight {
 	};
 }
 
+/** All seven, in {@link YEAR_INSIGHT_IDS} order. */
 export function allInsights(ctx: YearContext): YearInsight[] {
 	return [
 		trueHourlyCost(ctx),

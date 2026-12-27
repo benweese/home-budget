@@ -83,6 +83,7 @@ interface Common {
 	readonly answer: unknown;
 }
 
+/** A new reminder that core accepted; anyone signed in (MR-471). */
 export interface NewReminderWrite extends Common {
 	readonly fields: ReminderFields;
 }
@@ -115,6 +116,7 @@ export async function persistNewReminder(db: Db, write: NewReminderWrite): Promi
 	return Array.isArray(inserted) && inserted.length > 0 ? id : undefined;
 }
 
+/** A change to a reminder; moving its day makes Bob ping again (MR-474). */
 export interface EditReminderWrite extends Common {
 	readonly id: string;
 	readonly before: ReminderFields;
@@ -151,6 +153,7 @@ export async function persistReminderEdit(db: Db, write: EditReminderWrite): Pro
 	return Array.isArray(done) && done.length > 0;
 }
 
+/** Ticking a reminder off, or unticking it. */
 export interface DoneReminderWrite extends Common {
 	readonly id: string;
 	/** The state asked for. */
@@ -189,6 +192,7 @@ export async function persistReminderDone(db: Db, write: DoneReminderWrite): Pro
 	return Array.isArray(changed) && changed.length > 0;
 }
 
+/** A reminder to archive. */
 export interface RemoveReminderWrite extends Common {
 	readonly id: string;
 }

@@ -7,6 +7,7 @@
 import { daysBetween, type IsoDate } from "../dates.ts";
 import { RETIREMENT_MAX_BALANCE_CENTS } from "./types.ts";
 
+/** What the bank match reads of a retirement account. */
 export interface RetirementLinkRow {
 	readonly id: string;
 	readonly last4?: string;
@@ -14,6 +15,7 @@ export interface RetirementLinkRow {
 	readonly bankAccountId: string;
 }
 
+/** What the bank match reads of an account in a pull. */
 export interface BankBalanceFacts {
 	readonly id: string;
 	readonly name: string;
@@ -21,6 +23,7 @@ export interface BankBalanceFacts {
 	readonly balanceDate?: IsoDate;
 }
 
+/** A balance to save on a retirement account, taken from the bank. */
 export interface RetirementBankBalance {
 	readonly id: string;
 	readonly bankAccountId: string;
@@ -37,6 +40,7 @@ const endsWithLast4 = (name: string, last4: string): boolean =>
 		?.at(-1)
 		?.endsWith(last4) === true;
 
+/** Picks the balances a live pull fills in (MR-549); ambiguous or unusable matches are left out. */
 export function retirementBankBalances(input: {
 	readonly rows: readonly RetirementLinkRow[];
 	readonly accounts: readonly BankBalanceFacts[];

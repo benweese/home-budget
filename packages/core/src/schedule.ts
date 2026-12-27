@@ -36,6 +36,7 @@ export interface MonthlySchedule extends ScheduleBase {
 	readonly day: number | "last";
 }
 
+/** When something recurs: weekly on a weekday, or monthly or yearly on a day (MR-020). */
 export type Schedule = WeeklySchedule | MonthlySchedule;
 
 /** One time a schedule falls: the date it's scheduled for and the date it lands on after the shift. */

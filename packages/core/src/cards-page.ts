@@ -12,6 +12,7 @@
  * snapshot, request or answer.
  */
 
+import { compareText } from "./compare-text.ts";
 import { addDays, compareDates, isIsoDate, parseIsoDate, type IsoDate } from "./dates.ts";
 import { matchLine, type AliasRow, type BankLineWords, type MovementRow } from "./matching.ts";
 import { cardRowProblems, HOUSEHOLD, resolveOwner, type CardRow, type OwnerReason } from "./owners.ts";
@@ -21,6 +22,7 @@ export const CARD_MAX_NOTES = 200;
 
 /** The first and last day a card's row may name (the same calendar every page uses). */
 export const CARD_FIRST_DAY: IsoDate = parseIsoDate("2000-01-01");
+/** The latest day a card's row may name, and what an open-ended row is read as running to. */
 export const CARD_LAST_DAY: IsoDate = parseIsoDate("2100-12-31");
 
 /** One saved row. `id` is the row's own; the rest is a core {@link CardRow} plus the notes. */
@@ -63,11 +65,6 @@ function dayWords(date: IsoDate): string {
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
-/** Plain code-unit order: the same on every device, never the browser's locale. */
-function compareText(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
-}
-
 /** The text that says what a person last saw of a row: a save that finds the row different is stale. */
 export function cardBasis(card: CardRow & { readonly notes: string }): string {
 	return JSON.stringify([card.last4, card.owner, card.from ?? null, card.to ?? null, card.notes]);
@@ -75,6 +72,7 @@ export function cardBasis(card: CardRow & { readonly notes: string }): string {
 
 /** The words for a row that isn't there, and for one that changed (shared by the Worker and the mock). */
 export const CARD_GONE_WORDS = "That card is already gone. The list has been read again.";
+/** Refuses a write when the card row changed after the page read it. */
 export const CARD_STALE_WORDS =
 	"That card changed since you opened it, so nothing was saved. The list has been read again: look at it, then change it again.";
 
@@ -152,6 +150,7 @@ function problemsOf(
 // The list
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Where a card row's dates sit against today. */
 export type CardStatus = "in use" | "upcoming" | "ended";
 
 /** One row of the list, in words. */
@@ -173,6 +172,7 @@ export interface CardRowView {
 	readonly problems: readonly string[];
 }
 
+/** Everything the Cards page draws for one snapshot, filter and show-ended choice (MR-126). */
 export interface CardsPage {
 	readonly rows: readonly CardRowView[];
 	/** "3 cards." / "1 card." / "No cards yet." and, with a filter, "Showing 2 of 3." */
@@ -190,6 +190,7 @@ export interface CardsPage {
 	readonly ownerChoices: readonly CardChoice[];
 }
 
+/** How the card list is narrowed. */
 export interface CardsPageOptions {
 	/** Words from the card, owner or notes to narrow the list to. */
 	readonly filter?: string;
@@ -302,11 +303,13 @@ const firstDayOf = (cards: readonly CardRecord[], id: string): string =>
 // The form
 // ---------------------------------------------------------------------------------------------------------------
 
+/** The card form's fields that can carry an error. */
 export type CardFormField = "last4" | "owner" | "from" | "to" | "notes";
 
 /** The fields in the order the form shows them: the first with a mistake gets focus. */
 export const CARD_FIELD_ORDER: readonly CardFormField[] = ["last4", "owner", "from", "to", "notes"];
 
+/** One message per card form field that has a mistake. */
 export type CardErrors = Readonly<Partial<Record<CardFormField, string>>>;
 
 /** What was typed and picked. "" in the two days means "since always" / "still in use". `id` and `basis` are set when changing a row. */
@@ -360,6 +363,7 @@ export function cardFormOfRequest(request: CardSaveRequest): CardFormInput {
 	};
 }
 
+/** A checked card form: the save request with any warnings, or the errors by field. */
 export type CardFormCheck =
 	| { readonly ok: true; readonly request: CardSaveRequest; readonly warnings: readonly string[] }
 	| {
@@ -503,6 +507,7 @@ export type CardPlan =
 /** A row without its id. */
 export type CardRecordFields = CardRow & { readonly notes: string };
 
+/** What saving a card will write, or why it won't (bad values, a stale page or a missing row). */
 export type CardSaveCheck =
 	| { readonly ok: true; readonly plan: CardPlan; readonly warnings: readonly string[] }
 	| {
@@ -571,6 +576,7 @@ export interface CardEndRequest {
 	readonly on: IsoDate | null;
 }
 
+/** What ending (or reopening) a card will write, or why it won't. */
 export type CardEndCheck =
 	| {
 			readonly ok: true;
@@ -643,11 +649,13 @@ export interface CardRemoveRequest {
 	readonly basis: string;
 }
 
+/** Whether a card row may be removed, with what removing it means, or why not. */
 export type CardRemoveCheck =
 	| { readonly ok: true; readonly before: CardRecordFields; readonly warnings: readonly string[] }
 	| { readonly ok: false; readonly kind: "stale"; readonly message: string }
 	| { readonly ok: false; readonly kind: "gone"; readonly message: string };
 
+/** Checks a remove against the rows as they are now; the Worker runs it on its own rows. */
 export function cardRemoveCheck(snapshot: CardsSnapshot, request: CardRemoveRequest): CardRemoveCheck {
 	const current = snapshot.cards.find((c) => c.id === request.id);
 	if (current === undefined) return { ok: false, kind: "gone", message: CARD_GONE_WORDS };
@@ -675,6 +683,7 @@ export interface CardLookupInput {
 /** Which rule decided: one of the owner rules, or a money movement (which has no card owner at all). */
 export type CardLookupRule = OwnerReason["rule"] | "movement";
 
+/** Who a pasted bank line's card would give it to, read the way reconcile reads it. */
 export type CardLookupResult =
 	| { readonly kind: "empty"; readonly text: string }
 	| { readonly kind: "badDay"; readonly text: string }

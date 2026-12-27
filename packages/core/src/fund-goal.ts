@@ -38,8 +38,10 @@ export interface FundGoalFund {
 	readonly weeklyCents?: number | undefined;
 }
 
+/** Where a fund stands against its goal (MR-320). */
 export type FundGoalState = "none" | "done" | "no-date" | "passed" | "ahead" | "on-track" | "behind";
 
+/** A fund's goal progress with its words. */
 export interface FundGoalView {
 	readonly state: FundGoalState;
 	readonly targetCents: number;
@@ -184,6 +186,7 @@ export function fundGoal(fund: FundGoalFund, today: IsoDate): FundGoalView {
 // The form: an amount and a day
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the goal form. */
 export type FundGoalField = "target" | "date";
 
 /** What is typed: the amount to reach ("" = none) and the day ("" = none). Both blank clears the goal. */
@@ -202,6 +205,7 @@ export interface FundGoalRequest {
 	readonly goal: FundGoalTarget | null;
 }
 
+/** A goal ready to send, or what to fix. */
 export type FundGoalCheck =
 	| { readonly ok: true; readonly request: FundGoalRequest }
 	| {

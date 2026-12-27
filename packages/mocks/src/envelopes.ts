@@ -8,6 +8,9 @@
 
 import {
 	envelopeSummary,
+	type Envelope,
+	type EnvelopeEntry,
+	type EnvelopeMove,
 	envelopesSnapshotOf,
 	normalizeEnvelopeTag,
 	type EnvelopeFacts,
@@ -92,12 +95,22 @@ export const goalFundFacts = (): EnvelopeFacts[] => [
 	}),
 ];
 
+/** The envelopes and the lines drawn on them: what the numbers are worked out from. */
+export interface EnvelopeSource {
+	readonly envelopes: readonly Envelope[];
+	readonly entries: readonly EnvelopeEntry[];
+	readonly moves: readonly EnvelopeMove[];
+}
+
 /** The household's envelopes as facts, numbers from the envelope rules on the demo's entries and moves. */
-export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFacts[] {
-	const facts = envelopes.flatMap((envelope): EnvelopeFacts[] => {
+export function envelopeFacts(
+	scenario: EnvelopesScenario = "list",
+	source: EnvelopeSource = { envelopes, entries, moves },
+): EnvelopeFacts[] {
+	const facts = source.envelopes.flatMap((envelope): EnvelopeFacts[] => {
 		if ((scenario === "empty" || scenario === "unset") && !envelope.builtIn) return [];
 		const at: IsoDate = envelope.cadence.kind === "custom" ? envelope.cadence.start : demoToday;
-		const summary = envelopeSummary(envelope, at, demoToday, entries, moves, envelopes);
+		const summary = envelopeSummary(envelope, at, demoToday, source.entries, source.moves, source.envelopes);
 		if (summary === undefined) throw new RangeError(`No period for ${envelope.id}`);
 		const cadence = envelope.cadence;
 		return [
@@ -141,7 +154,8 @@ export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFac
 		);
 		return [...withGoal, reunionFacts(), ...goalFundFacts()];
 	}
-	return [...facts, reunionFacts()];
+	// A source with its own reunion envelope has already worked its numbers out.
+	return facts.some((f) => f.id === "reunion") ? facts : [...facts, reunionFacts()];
 }
 
 /** Words a note already gives a meaning: `none`, `private`, each person's own tag and the household's, and the tags' other spellings. */

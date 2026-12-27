@@ -48,8 +48,17 @@ import "./pages/bob/bob-dock.css";
 import "./pages/rule-offer/rule-offer.css";
 import { render } from "preact";
 import { App } from "./App.tsx";
+import { getDataSource } from "./data/index.ts";
+import { loadOtherPages } from "./lazy-page.tsx";
 import { removeLegacySidebarMemory } from "./legacy-storage.ts";
 
 removeLegacySidebarMemory();
 const root = document.getElementById("app");
 if (root) render(<App />, root);
+
+// The other pages, once the first one has what it needs (the demo's data is a file of its own), so they don't compete
+// with it on a slow link (`lazy-page.tsx`). A failure here says nothing: the page that needs them asks again and shows
+// the error itself.
+getDataSource()
+	.then(loadOtherPages)
+	.catch(() => undefined);

@@ -22,6 +22,7 @@
 
 /** Neurons per million tokens for `@cf/qwen/qwen3.8-27b`: price per million tokens / the price of one neuron. */
 export const NEURONS_PER_MILLION_INPUT_TOKENS = 40_909;
+/** What the model's output costs, in neurons per million tokens (see the file header). */
 export const NEURONS_PER_MILLION_OUTPUT_TOKENS = 290_909;
 
 /** The longest reply a call may make (`max_tokens`): a reasoning model spends tokens thinking before it answers. */
@@ -53,6 +54,7 @@ export const QUESTION_RESERVE_NEURONS = MODEL_CALLS_PER_QUESTION * WORST_CASE_CA
  * 2,000 x 0.2909 = 746 neurons, against 910 for a typed question. A batch typically costs about 2,600 tokens in and 600 out.
  */
 export const CLEANUP_MAX_OUTPUT_TOKENS = 2_000;
+/** Booked before an alias tidy-up call: its worst-case cost. */
 export const CLEANUP_RESERVE_NEURONS = neuronsForTokens(BOB_WORST_INPUT_TOKENS, CLEANUP_MAX_OUTPUT_TOKENS);
 
 /** The household's daily neuron cap when nothing overrides it: 80% of the 10,000 free neurons. */

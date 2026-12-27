@@ -19,6 +19,7 @@ import { fitToDiscord } from "./ask-bob.ts";
 export const discordReporterKey = (userId: string | undefined): string =>
 	userId !== undefined && DISCORD_USER_ID.test(userId) ? `discord-${userId}` : "discord";
 
+/** Files a `/bug` report as the Discord user and returns the one line to post. Never throws. */
 export async function reportFromDiscord(
 	env: Bindings,
 	text: string,

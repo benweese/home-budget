@@ -177,6 +177,7 @@ const weeks = z.strictObject({
 	),
 });
 
+/** Checks one insight of the review. */
 export const yearInsightSchema: z.ZodType<YearInsight> = z.discriminatedUnion("id", [
 	hourly,
 	leak,
@@ -187,6 +188,7 @@ export const yearInsightSchema: z.ZodType<YearInsight> = z.discriminatedUnion("i
 	weeks,
 ]);
 
+/** Checks the answer of `GET /api/year-review`, on the way out of the Worker and into the app. */
 export const yearReviewViewSchema: z.ZodType<YearReviewView> = z.strictObject({
 	today: day,
 	timeZone: name,

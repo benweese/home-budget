@@ -28,6 +28,7 @@ export interface WeeklyAmountBody {
 	readonly start: WeeklyStart;
 }
 
+/** Checks the body of `PUT /api/envelopes/:id/weekly-amounts` (admin only, MR-183). */
 export const weeklyAmountBodySchema: z.ZodType<WeeklyAmountBody> = z
 	.object({
 		requestId: z.string().min(1).max(100),
@@ -39,6 +40,7 @@ export const weeklyAmountBodySchema: z.ZodType<WeeklyAmountBody> = z
 
 const FIELDS = ["amount", "start"] as const satisfies readonly WeeklyAmountField[];
 
+/** What a weekly amount change answers; anything but `saved` wrote nothing. */
 export type WeeklyAmountResult =
 	/** Written. `from` is the first day the new amount is in force. */
 	| { readonly kind: "saved"; readonly from: IsoDate }
@@ -54,6 +56,7 @@ export type WeeklyAmountResult =
 	/** Not a weekly envelope, or archived. */
 	| { readonly kind: "blocked"; readonly message: string };
 
+/** Checks a {@link WeeklyAmountResult}. */
 export const weeklyAmountResultSchema: z.ZodType<WeeklyAmountResult> = z.union([
 	z.object({ kind: z.literal("saved"), from: isoDateSchema }),
 	z.object({

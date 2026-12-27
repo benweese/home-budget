@@ -17,6 +17,7 @@ export type WidgetSpan = 1 | 2 | 3 | 4 | 5;
  * which is how every layout saved before the five-column grid was made), so none of them changes meaning.
  */
 export const GRID_COLUMN_CHOICES = [3, 5] as const;
+/** How many columns a wide layout has. */
 export type GridColumns = (typeof GRID_COLUMN_CHOICES)[number];
 /** The columns of a layout saved without saying (before the five-column grid), and what the pure functions assume when not told. */
 export const LEGACY_COLUMNS: GridColumns = 3;
@@ -231,6 +232,7 @@ export const MOVABLE_WIDGETS = [
 	},
 ] as const satisfies readonly WidgetSpec[];
 
+/** A card a person can move, resize or hide. */
 export type MovableWidgetId = (typeof MOVABLE_WIDGETS)[number]["id"];
 
 const MOVABLE_IDS: readonly string[] = MOVABLE_WIDGETS.map((w) => w.id);
@@ -248,6 +250,7 @@ export const TILE_CHOICES = [
 
 /** The chart's choices: how many days it covers. */
 export const CHART_DAYS = [30, 60, 90] as const;
+/** One of the balance chart's day ranges. */
 export type ChartDays = (typeof CHART_DAYS)[number];
 
 /**
@@ -256,6 +259,7 @@ export type ChartDays = (typeof CHART_DAYS)[number];
  * every envelope: six months of that is a long scroll on a phone.
  */
 export const TREND_MONTHS = [3, 6, 12] as const;
+/** One of the month counts the "Last few months" card offers. */
 export type TrendMonths = (typeof TREND_MONTHS)[number];
 
 /** The months the card shows when nobody changed it: three on a phone, six on a wide screen. */

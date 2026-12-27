@@ -15,6 +15,7 @@ import { ApiError } from "../errors.ts";
 import { emptyQuery, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
 
+/** "Report a problem": whether it is set up, and filing one report; anyone signed in. */
 export const bugReportRoutes = new Hono<AppEnv>()
 	.get("/bug-report", validate("query", emptyQuery), (c) => c.json({ on: reportSetup(c.env) !== undefined }))
 

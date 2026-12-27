@@ -54,6 +54,7 @@ import {
 /** "Thu Dec 3": a day as the ledger writes it (the weekday and the date, no comma). */
 export const shortDay = (date: IsoDate): string => formatDay(date).replace(",", "");
 
+/** The visible word for each status. */
 export const STATUS_WORDS: Readonly<Record<EntryStatus, string>> = {
 	planned: "Planned",
 	charged: "Charged",
@@ -70,6 +71,7 @@ export const EMPTY_DAY_WORDS = "Nothing on this day.";
 /** ok = at or above the cushion; under = below the cushion, not below zero (amber); below = below zero (red). */
 export type LedgerTone = "ok" | "under" | "below";
 
+/** An end-of-day balance with its words and tone against the cushion. */
 export interface LedgerBalance {
 	readonly cents: number;
 	/** "$1,018.38", "−$136.32" (MR-160: below zero wears the minus, above has no sign). */
@@ -104,6 +106,7 @@ export function ledgerBalance(cents: number, cushionCents: number): LedgerBalanc
 // ---------------------------------------------------------------------------------------------------------------
 // Entries
 
+/** One line of a day column, already masked for the viewer (MR-113). */
 export interface LedgerEntryView {
 	/** The entry's id; a recurring occurrence no entry stands for yet has `recurring:<item>:<day>`. */
 	readonly id: string;
@@ -172,6 +175,7 @@ export interface LedgerEntryView {
 	readonly userNote?: string;
 }
 
+/** What every day column is worked from, built once per view. */
 export interface LedgerContext {
 	readonly snapshot: LedgerSnapshot;
 	readonly today: IsoDate;
@@ -186,6 +190,7 @@ export interface LedgerContext {
 	readonly tagWords: readonly TagWord[];
 }
 
+/** Computes the forecast and ranges that the columns share. */
 export function ledgerContext(
 	snapshot: LedgerSnapshot,
 	now: Date,
@@ -232,6 +237,7 @@ function envelopeWords(ctx: LedgerContext, entry: ForecastEntry): string | undef
 
 const signed = (cents: number): string => signedMoney(cents).text;
 
+/** Words a stored entry as a line of the column `key`, withholding what this viewer may not read. */
 export function entryView(
 	ctx: LedgerContext,
 	entry: ForecastEntry,
@@ -411,8 +417,10 @@ export const entryOf = (entry: ForecastEntry, facts: LedgerEntryFacts): Entry =>
 // ---------------------------------------------------------------------------------------------------------------
 // Day columns
 
+/** The kinds of tag a day column can wear. */
 export type LedgerTagKind = "today" | "locked" | "weekend" | "payday" | "holiday";
 
+/** A tag on a day column, in words. */
 export interface LedgerTag {
 	readonly kind: LedgerTagKind;
 	readonly text: string;
@@ -433,6 +441,7 @@ export interface LedgerSkippedView {
 	readonly words: string;
 }
 
+/** Everything one day column shows (MR-107 to MR-109, MR-111). */
 export interface LedgerDay {
 	/** The column's last day: a business day, or a closed day that has a column of its own. */
 	readonly key: IsoDate;
@@ -533,6 +542,7 @@ const listDays = (days: readonly IsoDate[]): string => {
 	return names.length === 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 };
 
+/** Builds the column that `key` closes, folded days included. */
 export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 	const { snapshot, today, forecast, range } = ctx;
 	const dates = columnDatesOf(key, range.rules);

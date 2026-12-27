@@ -27,6 +27,7 @@ export interface RetireItem {
 	readonly schedule: Schedule;
 }
 
+/** What is needed to find old set-aside items to end (MR-181). */
 export interface RetireInput {
 	readonly today: IsoDate;
 	/** The active (not archived) recurring items. */

@@ -37,11 +37,13 @@ export const MAX_SETTING_CENTS = 1_000_000_000;
 export const MAX_ROLL_CAP_DAYS = 30;
 /** The household's hours of work in a week (Year in review's true hourly cost): a whole number from the first to the second. */
 export const MIN_HOURS_PER_WEEK = HOURS_PER_WEEK_MIN;
+/** The most hours a week the setting takes. */
 export const MAX_HOURS_PER_WEEK = HOURS_PER_WEEK_MAX;
 /** How far ahead a change may start, in days. */
 export const MAX_SETTING_AHEAD_DAYS = 366;
 /** Longest short-text value, one word in a list, and most words in a list. */
 export const MAX_SETTING_TEXT = 80;
+/** The most words a list setting holds. */
 export const MAX_SETTING_WORDS = 100;
 /** Longest the tag-spelling JSON may be. */
 export const MAX_SETTING_JSON = 2000;
@@ -49,6 +51,7 @@ export const MAX_SETTING_JSON = 2000;
 /** Settings rows that are never shown or changed here (the SimpleFIN connection is sealed in one). */
 export const SEALED_SETTING_KEYS: readonly string[] = ["simplefin_access"];
 
+/** How a setting's value is typed, checked and shown. */
 export type SettingType =
 	| "cents"
 	| "count"
@@ -64,6 +67,7 @@ export type SettingType =
 	| "timezone"
 	| "tags";
 
+/** The sections of the Settings page. */
 export type SettingGroupId = "money" | "bank-jobs" | "people" | "words" | "bank-words" | "household";
 
 /** A choice in a dropdown: the stored value and the name shown. */
@@ -96,6 +100,7 @@ export interface SettingSpec {
 	readonly fallback?: string;
 }
 
+/** The sections in page order, with their headings. */
 export const SETTING_GROUPS: readonly {
 	readonly id: SettingGroupId;
 	readonly title: string;
@@ -664,6 +669,7 @@ export function settingInputText(s: SettingSpec, stored: string): string {
 
 const dayText = (day: IsoDate): string => `${formatDay(day)}, ${day.slice(0, 4)}`;
 
+/** One dated value in a key's history. */
 export interface SettingValueRow {
 	readonly fromText: string;
 	readonly valueText: string;
@@ -713,6 +719,7 @@ export interface SettingRowView {
 	readonly changeLabel: string;
 }
 
+/** A section of the page with its keys. */
 export interface SettingGroupView {
 	readonly id: SettingGroupId;
 	readonly title: string;
@@ -720,6 +727,7 @@ export interface SettingGroupView {
 	readonly rows: readonly SettingRowView[];
 }
 
+/** The admin's Settings page (MR-121), in words. */
 export interface SettingsPageView {
 	/** The keys changed most, first. */
 	readonly featured: readonly SettingRowView[];
@@ -813,6 +821,7 @@ export function settingsPage(snapshot: SettingsSnapshot): SettingsPageView {
 // The form
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the change form. */
 export type SettingFormField = "value" | "effectiveFrom";
 
 /** What is typed: the value as a person writes it, the day it starts, and the stamp the page was shown. */
@@ -837,6 +846,7 @@ export interface SettingConfirm {
 	readonly lines: readonly string[];
 }
 
+/** The checked change with what will be stored and said, or the mistakes. */
 export type SettingFormCheck =
 	| {
 			readonly ok: true;
@@ -863,8 +873,10 @@ export type SettingFormCheck =
 	/** The key isn't one this page changes (unknown or sealed). */
 	| { readonly ok: false; readonly kind: "unknown"; readonly message: string };
 
+/** Said when the key changed after the page read it. */
 export const SETTING_STALE_WORDS =
 	"This setting was changed by someone else since you opened it. The page has been read again: look at the new value, then change it if you still want to.";
+/** Said for a key the page doesn't change. */
 export const SETTING_UNKNOWN_WORDS = "That isn't a setting you can change here.";
 
 /** What the form starts with for a key: today, the stamp the page was shown, and the current value as it is typed. */
@@ -1148,8 +1160,10 @@ export function settingFormCheck(snapshot: SettingsSnapshot, input: SettingFormI
 // Turn off, edit and remove (rows that wait for a later day)
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Said when the waiting row is no longer there. */
 export const SETTING_GONE_WORDS =
 	"That change isn't there any more. The page has been read again: look at what is there now.";
+/** Said when the row's day has arrived: only a waiting row can be edited or removed. */
 export const SETTING_STARTED_WORDS =
 	"That change has already started, so it can't be edited or removed. Change the setting from today instead.";
 
@@ -1295,6 +1309,7 @@ export interface SettingRemoveInput {
 	readonly expected: string;
 }
 
+/** Whether a waiting row can be removed, with the question's words. */
 export type SettingRemoveCheck =
 	| {
 			readonly ok: true;

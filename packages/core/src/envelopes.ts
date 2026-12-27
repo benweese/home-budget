@@ -44,6 +44,7 @@ export interface FundCorrection {
 	readonly by: string;
 }
 
+/** An envelope as the money rules read it. */
 export interface Envelope {
 	readonly id: string;
 	readonly name: string;

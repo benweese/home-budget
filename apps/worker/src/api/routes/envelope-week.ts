@@ -97,6 +97,7 @@ async function changeWeek(
 		: { kind: again.kind, message: again.message };
 }
 
+/** Closing a weekly envelope for the week and reopening it (Admin only, MR-184, MR-185). */
 export const envelopeWeekRoutes = new Hono<AppEnv>()
 	.post(
 		"/envelopes/:id/close-week",

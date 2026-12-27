@@ -5,18 +5,21 @@
 
 import type { RetirementSnapshot } from "./types.ts";
 
+/** The yearly Social Security nudge (MR-548). */
 export interface RetirementReminder {
 	readonly title: string;
 	/** Who is missing one, and where to enter it. */
 	readonly text: string;
 }
 
+/** The nudge's heading. */
 export const RETIREMENT_REMINDER_TITLE = "Pull Social Security estimates from ssa.gov";
 
 /** "Gomez", "Gomez and Morticia", "A, B and C". */
 export const namesText = (names: readonly string[]): string =>
 	names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 
+/** The nudge, while someone with retirement data has no estimate from this year (MR-548); else none. */
 export function retirementReminder(snapshot: RetirementSnapshot): RetirementReminder | undefined {
 	const year = Number(snapshot.today.slice(0, 4));
 	const missing = snapshot.people.filter((person) => {

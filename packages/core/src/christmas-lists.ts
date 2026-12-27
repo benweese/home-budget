@@ -30,12 +30,18 @@ import type { ChristmasBuyer } from "./christmas-buyers.ts";
 import { plainText } from "./christmas-text.ts";
 import type { IsoDate } from "./dates.ts";
 
+/** Longest name on the Christmas card list. */
 export const CHRISTMAS_CARD_NAME_MAX = 80;
+/** Longest card address. */
 export const CHRISTMAS_ADDRESS_MAX = 200;
+/** Longest description of a December plan. */
 export const CHRISTMAS_WHAT_MAX = 120;
 
+/** Most people the list holds. */
 export const CHRISTMAS_MAX_PEOPLE = 100;
+/** Most Christmas cards the list holds. */
 export const CHRISTMAS_MAX_CARDS = 300;
+/** Most December plans the list holds. */
 export const CHRISTMAS_MAX_PLANS = 200;
 
 /** The fields in the order a form shows them: the first with a mistake gets focus. */
@@ -50,8 +56,10 @@ export const CHRISTMAS_ENTRY_FIELD_ORDER = [
 	"what",
 ] as const;
 
+/** The entry form fields that can carry an error. */
 export type ChristmasEntryField = (typeof CHRISTMAS_ENTRY_FIELD_ORDER)[number];
 
+/** One message per entry form field that has a mistake. */
 export type ChristmasEntryErrors = Readonly<Partial<Record<ChristmasEntryField, string>>>;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -77,6 +85,7 @@ export type ChristmasEntryForm =
 			readonly done: boolean;
 	  };
 
+/** The empty form for adding to a list. */
 export function christmasEntryBlank(list: ChristmasList): ChristmasEntryForm {
 	switch (list) {
 		case "person":
@@ -88,6 +97,7 @@ export function christmasEntryBlank(list: ChristmasList): ChristmasEntryForm {
 	}
 }
 
+/** A saved entry put back into the form for editing. */
 export function christmasEntryFormFor(entry: ChristmasEntry): ChristmasEntryForm {
 	switch (entry.list) {
 		case "person":
@@ -140,6 +150,7 @@ function required(
 	return read.text;
 }
 
+/** A typed entry turned into a good value, or the errors by field. */
 export type ChristmasEntryFormCheck =
 	| { readonly ok: true; readonly entry: ChristmasEntry }
 	| { readonly ok: false; readonly errors: ChristmasEntryErrors; readonly first: ChristmasEntryField };
@@ -185,6 +196,7 @@ export function christmasEntryFormCheck(form: ChristmasEntryForm): ChristmasEntr
 // ---------------------------------------------------------------------------------------------------------------
 // The checks the Worker runs on its own rows
 
+/** A save of one entry: `id` and `basis` are given when changing an existing one. */
 export interface ChristmasEntryRequest {
 	readonly id?: string;
 	readonly basis?: string;
@@ -192,6 +204,7 @@ export interface ChristmasEntryRequest {
 	readonly entry: ChristmasEntry;
 }
 
+/** A request to remove one entry. */
 export interface ChristmasEntryRemoveRequest {
 	readonly list: ChristmasList;
 	readonly id: string;
@@ -211,6 +224,7 @@ export interface ChristmasEntryRows {
 	readonly buyerIds: ReadonlySet<ChristmasBuyer>;
 }
 
+/** What saving an entry will write. */
 export type ChristmasEntryPlan =
 	| { readonly kind: "create"; readonly entry: ChristmasEntry; readonly sentYear: number | null }
 	| {
@@ -224,6 +238,7 @@ export type ChristmasEntryPlan =
 	  }
 	| { readonly kind: "same"; readonly id: string };
 
+/** An entry save that may be written, or why not. */
 export type ChristmasEntryCheck =
 	| { readonly ok: true; readonly plan: ChristmasEntryPlan }
 	| {
@@ -234,8 +249,11 @@ export type ChristmasEntryCheck =
 	  }
 	| { readonly ok: false; readonly kind: "gone" | "closed" | "stale" | "full"; readonly message: string };
 
+/** Refuses a person who is already on the list. */
 export const CHRISTMAS_LISTED_WORDS = "That person is already on the list.";
+/** Refuses removing a person who still has gifts. */
 export const CHRISTMAS_HAS_GIFTS_WORDS = "That person still has gifts. Remove them first.";
+/** Refuses a change to an entry that is no longer there. */
 export const CHRISTMAS_LIST_GONE_WORDS = "That isn't on the list any more.";
 
 const LIMITS: Readonly<Record<ChristmasList, number>> = {
@@ -244,9 +262,11 @@ const LIMITS: Readonly<Record<ChristmasList, number>> = {
 	plan: CHRISTMAS_MAX_PLANS,
 };
 
+/** Most entries a list holds. */
 // eslint-disable-next-line security/detect-object-injection -- `list` is one of CHRISTMAS_LISTS
 export const christmasEntryLimit = (list: ChristmasList): number => LIMITS[list];
 
+/** The refusal when a list is full. */
 export const christmasFullWords = (list: ChristmasList): string => {
 	// eslint-disable-next-line security/detect-object-injection -- `list` is one of CHRISTMAS_LISTS
 	const things = { person: "people", card: "cards", plan: "plans" }[list];
@@ -352,6 +372,7 @@ export function christmasEntrySaveCheck(
 	return { ok: true, plan: { kind: "create", entry, sentYear: sentYearOf(entry, null, rows.today) } };
 }
 
+/** Whether an entry may be removed, or why not. */
 export type ChristmasEntryRemoveCheck =
 	| { readonly ok: true; readonly before: ChristmasEntry; readonly sentYear: number | null }
 	| { readonly ok: false; readonly kind: "stale" | "gone" | "closed" | "refused"; readonly message: string };

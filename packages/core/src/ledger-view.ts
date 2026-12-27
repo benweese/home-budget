@@ -40,6 +40,7 @@ import type { LedgerSnapshot } from "./ledger.ts";
 // ---------------------------------------------------------------------------------------------------------------
 // Header
 
+/** Today's balance, the lowest day ahead and the freshness line (MR-108). */
 export interface LedgerHeader {
 	readonly label: string;
 	/** Today's end-of-day balance in the forecast (what the Sheet's cell shows). */
@@ -91,6 +92,7 @@ export interface LedgerDangerItem {
 	readonly announcement: string;
 }
 
+/** The jump list of days under the cushion (MR-110). */
 export interface LedgerDanger {
 	/** No day under the cushion: the button is hidden and `clearText` shows instead. */
 	readonly hidden: boolean;
@@ -201,6 +203,7 @@ function dangerOf(ctx: LedgerContext): LedgerDanger {
 // ---------------------------------------------------------------------------------------------------------------
 // The envelope strip
 
+/** The envelope strip above the columns (MR-112). */
 export interface LedgerEnvelopes {
 	/** "Envelopes this week". */
 	readonly heading: string;
@@ -238,6 +241,7 @@ function openTotal(ctx: LedgerContext, cards: readonly EnvelopeCard[]): number {
 // ---------------------------------------------------------------------------------------------------------------
 // Navigation
 
+/** A navigation button, with why when it can't be used. */
 export interface LedgerNavButton {
 	readonly label: string;
 	/** The day to focus when pressed. None when unavailable. */
@@ -247,6 +251,7 @@ export interface LedgerNavButton {
 	readonly reason?: string;
 }
 
+/** Moving between days, within the Ledger's limits (MR-107). */
 export interface LedgerNav {
 	/** "Fri Nov 27 to Thu Dec 3": the five columns on show. */
 	readonly rangeText: string;
@@ -305,6 +310,7 @@ function navOf(ctx: LedgerContext, focusKey: IsoDate): LedgerNav {
 // ---------------------------------------------------------------------------------------------------------------
 // The view
 
+/** Everything the Lynx Ledger page shows. */
 export interface LedgerView {
 	readonly today: IsoDate;
 	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };

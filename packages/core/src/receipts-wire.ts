@@ -36,6 +36,7 @@ const requestId = z.string().min(1).max(50);
 const receiptId = z.string().min(1).max(64);
 const fileType = z.enum(RECEIPT_FILE_TYPES);
 
+/** A receipt on the wire. */
 export const receiptSchema: z.ZodType<Receipt> = z.object({
 	id: receiptId,
 	status: z.enum(["review", "confirmed"]),
@@ -58,6 +59,7 @@ const chargeSchema: z.ZodType<ReceiptCharge> = z.object({
 	label: z.string(),
 });
 
+/** What the Receipts page reads. */
 export interface ReceiptsData {
 	readonly today: IsoDate;
 	readonly receipts: readonly Receipt[];
@@ -67,6 +69,7 @@ export interface ReceiptsData {
 	readonly storage: boolean;
 }
 
+/** {@link ReceiptsData} on the wire. */
 export const receiptsDataSchema: z.ZodType<ReceiptsData> = z.object({
 	today: isoDay,
 	receipts: z.array(receiptSchema),
@@ -84,15 +87,18 @@ export interface ReceiptUploadBody {
 /** Base64 of the biggest file (4 characters for each 3 bytes). */
 export const RECEIPT_MAX_BASE64 = Math.ceil(RECEIPT_MAX_FILE_BYTES / 3) * 4;
 
+/** Sends a photo or PDF, as base64. */
 export const receiptUploadBodySchema: z.ZodType<ReceiptUploadBody> = z.strictObject({
 	requestId,
 	type: fileType,
 	data: z.string().min(1).max(RECEIPT_MAX_BASE64),
 });
 
+/** Added, or why the file was refused. */
 export type ReceiptUploadResult =
 	{ readonly kind: "added"; readonly id: string } | { readonly kind: "refused"; readonly message: string };
 
+/** {@link ReceiptUploadResult} on the wire. */
 export const receiptUploadResultSchema: z.ZodType<ReceiptUploadResult> = z.union([
 	z.object({ kind: z.literal("added"), id: z.string() }),
 	z.object({ kind: z.literal("refused"), message: z.string() }),
@@ -102,15 +108,18 @@ export const receiptUploadResultSchema: z.ZodType<ReceiptUploadResult> = z.union
 export type ReceiptReadResult =
 	{ readonly kind: "read" } | { readonly kind: "unread" | "resting" | "gone"; readonly message: string };
 
+/** What asking the model to read a receipt answers. */
 export const receiptReadResultSchema: z.ZodType<ReceiptReadResult> = z.union([
 	z.object({ kind: z.literal("read") }),
 	z.object({ kind: z.enum(["unread", "resting", "gone"]), message: z.string() }),
 ]);
 
+/** A checked receipt to save, with the press's id. */
 export interface ReceiptSaveBody extends ReceiptSaveRequest {
 	readonly requestId: string;
 }
 
+/** {@link ReceiptSaveBody} on the wire. */
 export const receiptSaveBodySchema: z.ZodType<ReceiptSaveBody> = z.strictObject({
 	requestId,
 	id: z.exactOptional(receiptId),
@@ -125,26 +134,32 @@ export const receiptSaveBodySchema: z.ZodType<ReceiptSaveBody> = z.strictObject(
 	acceptGap: z.boolean(),
 });
 
+/** How a save went. */
 export type ReceiptSaveResult =
 	| { readonly kind: "saved"; readonly id: string }
 	| { readonly kind: "refused"; readonly errors: Readonly<Record<string, string>>; readonly first: string }
 	| { readonly kind: "stale" | "gone"; readonly message: string };
 
+/** {@link ReceiptSaveResult} on the wire. */
 export const receiptSaveResultSchema: z.ZodType<ReceiptSaveResult> = z.union([
 	z.object({ kind: z.literal("saved"), id: z.string() }),
 	z.object({ kind: z.literal("refused"), errors: z.record(z.string(), z.string()), first: z.string() }),
 	z.object({ kind: z.enum(["stale", "gone"]), message: z.string() }),
 ]);
 
+/** Removes a receipt. */
 export interface ReceiptRemoveBody {
 	readonly requestId: string;
 }
 
+/** {@link ReceiptRemoveBody} on the wire. */
 export const receiptRemoveBodySchema: z.ZodType<ReceiptRemoveBody> = z.strictObject({ requestId });
 
+/** How a removal went. */
 export type ReceiptRemoveResult =
 	{ readonly kind: "removed" } | { readonly kind: "gone"; readonly message: string };
 
+/** {@link ReceiptRemoveResult} on the wire. */
 export const receiptRemoveResultSchema: z.ZodType<ReceiptRemoveResult> = z.union([
 	z.object({ kind: z.literal("removed") }),
 	z.object({ kind: z.literal("gone"), message: z.string() }),
@@ -156,12 +171,15 @@ export interface ReceiptFile {
 	readonly data: string;
 }
 
+/** A kept photo or PDF on its way back to the page. */
 export const receiptFileSchema: z.ZodType<ReceiptFile> = z.object({ type: fileType, data: z.string() });
 
+/** Asks for a receipt to be read. */
 export interface ReceiptReadBody {
 	readonly requestId: string;
 }
 
+/** {@link ReceiptReadBody} on the wire. */
 export const receiptReadBodySchema: z.ZodType<ReceiptReadBody> = z.strictObject({ requestId });
 
 /* Marking gifts bought from a receipt (MR-507). */
@@ -201,15 +219,18 @@ const giftsDataSchema: z.ZodType<ReceiptGiftsData> = z.object({
 	used: z.record(z.string(), z.number().int().min(1)),
 });
 
+/** The mark-gifts form's data on the wire. */
 export const receiptGiftsResultSchema: z.ZodType<ReceiptGiftsResult> = z.union([
 	z.object({ kind: z.literal("ready"), data: giftsDataSchema }),
 	z.object({ kind: z.enum(["refused", "gone"]), message: z.string() }),
 ]);
 
+/** The gift picks with the press's id. */
 export interface ReceiptGiftsBody extends ReceiptGiftsRequest {
 	readonly requestId: string;
 }
 
+/** {@link ReceiptGiftsBody} on the wire. */
 export const receiptGiftsBodySchema: z.ZodType<ReceiptGiftsBody> = z.strictObject({
 	requestId,
 	basis: z.string().min(1).max(64),
@@ -226,10 +247,12 @@ export const receiptGiftsBodySchema: z.ZodType<ReceiptGiftsBody> = z.strictObjec
 		.max(RECEIPT_MAX_LINES),
 });
 
+/** How marking gifts went. */
 export type ReceiptGiftsSaveResult =
 	| { readonly kind: "marked"; readonly count: number }
 	| { readonly kind: "refused" | "stale" | "gone"; readonly message: string };
 
+/** {@link ReceiptGiftsSaveResult} on the wire. */
 export const receiptGiftsSaveResultSchema: z.ZodType<ReceiptGiftsSaveResult> = z.union([
 	z.object({ kind: z.literal("marked"), count: z.number().int().min(1) }),
 	z.object({ kind: z.enum(["refused", "stale", "gone"]), message: z.string() }),

@@ -8,6 +8,7 @@
 import { formatMoney, parseAmountText } from "./format.ts";
 import { MOVE_STALE, type MoveOption, type MoveRequest, type PartnerHome } from "./partner.ts";
 
+/** A field of the Move money form. */
 export type MoveFormField = "from" | "to" | "amount";
 
 /** What the person picked and typed. A blank id is "not picked yet". */
@@ -17,6 +18,7 @@ export interface MoveFormInput {
 	readonly amountText: string;
 }
 
+/** A move ready to send, or what to fix (MR-051). */
 export type MoveFormCheck =
 	| { readonly ok: true; readonly request: MoveRequest }
 	| {

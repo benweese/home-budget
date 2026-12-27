@@ -19,12 +19,14 @@ import type { Fetch } from "../simplefin/client.ts";
 /** How serious a notice is: only the mark in front of the line changes. */
 export type NoticeLevel = "ok" | "info" | "warn" | "error";
 
+/** A one-way message to the channel, in the app's own words. */
 export interface Notice {
 	readonly level: NoticeLevel;
 	/** Plain words, one or more lines. */
 	readonly text: string;
 }
 
+/** What happened to a post to the webhook. */
 export type SendResult =
 	/** Discord took it. */
 	| "sent"

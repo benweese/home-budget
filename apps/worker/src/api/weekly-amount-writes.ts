@@ -17,6 +17,7 @@ import type { Clock, Viewer } from "./env.ts";
 import { activeRow, atVersion, lineWritten, requestUnseen } from "./envelope-writes.ts";
 import { auditWhen } from "./item-writes.ts";
 
+/** A weekly amount change that core accepted (Admin only, MR-183). */
 export interface WeeklyAmountWrite {
 	readonly requestId: string;
 	/** What was asked, as `replayEnvelope` compares it. */

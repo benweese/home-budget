@@ -115,6 +115,7 @@ const batchAnswer = z.object({ undoIds: z.array(z.string()) });
 const nameOf = (snapshot: LedgerSnapshot, id: string): string =>
 	snapshot.ledger.entries.find((e) => e.id === id)?.note.trim() || "(no name)";
 
+/** One press of Fix them (Admin only, MR-180): the envelope to put the picked lines in. */
 export interface BulkInput {
 	readonly requestId: string;
 	readonly envelopeId: string;

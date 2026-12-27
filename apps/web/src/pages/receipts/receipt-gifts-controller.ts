@@ -185,5 +185,3 @@ export function createReceiptGiftsController(host: GiftsHost) {
 
 	return { panel, marking, open, retry, close, change, mark };
 }
-
-export type ReceiptGiftsController = ReturnType<typeof createReceiptGiftsController>;

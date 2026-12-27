@@ -648,6 +648,48 @@ h3 {
 	font-weight: 400;
 }
 
+/* ---------- what else it does ---------- */
+.hubs,
+.shots {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.hub {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+}
+.hub ul {
+	display: grid;
+	gap: var(--hb-space-2);
+	padding-inline-start: 1.2rem;
+	list-style: disc;
+}
+.shots {
+	margin-block: var(--hb-space-5) var(--hb-space-2);
+	justify-items: center;
+}
+.shots figure {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	max-width: 20rem;
+	text-align: center;
+}
+.shots img {
+	width: 100%;
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-card);
+}
+@media (min-width: 52rem) {
+	.hubs,
+	.shots {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
 /* ---------- principles ---------- */
 .grid4 {
 	display: grid;

@@ -35,6 +35,7 @@ import { withoutSkippedAdds } from "./reconcile-undo.ts";
 import { rollPlan, type RollState } from "./roll.ts";
 import { reconcilePlan, type ReconcileEntry } from "./writes.ts";
 
+/** The bank's lines and the record that one reconcile run reads. */
 export interface PullInput {
 	/** The checking account's lines from the bank, in the bank's order. */
 	readonly bankItems: readonly BankItem[];
@@ -128,6 +129,7 @@ export interface PullSkip {
 	readonly reason: string;
 }
 
+/** Every change a run asks for; the caller does the writing. */
 export interface PullResult {
 	readonly window: ReconcileWindow;
 	readonly counts: ReconcileCounts;
@@ -189,6 +191,7 @@ function pairedOwner(
 	return owner === HOUSEHOLD ? undefined : owner;
 }
 
+/** Runs the whole reconcile: names, matching, the write plan, roll forward and new entries' owners. */
 export function pullReconcile(input: PullInput): PullResult {
 	const window = windowOf(input);
 	const ctx: MatchContext = {

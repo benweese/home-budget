@@ -31,6 +31,7 @@ import {
 import { bobName } from "./facts.ts";
 import type { BobChannel } from "./types.ts";
 
+/** What {@link bobAct} needs to turn a question into proposals; the snapshots load only if the request reads them. */
 export interface BobActInput {
 	readonly question: string;
 	readonly now: Date;

@@ -31,6 +31,7 @@ export const SYSTEM_EMAIL_PERSON: Viewer = {
 	role: "admin",
 };
 
+/** Whether a forwarded bill changed the month's amount, and if not, why. */
 export interface OccurrenceResult {
 	/** True when the month's amount really changed; false when it was only recorded as a proposal. */
 	readonly applied: boolean;

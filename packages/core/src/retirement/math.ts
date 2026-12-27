@@ -76,6 +76,7 @@ export function projectBalanceCents(
 	return balance;
 }
 
+/** Yearly growth in basis points for the three scenarios. */
 export interface ScenarioRates {
 	readonly low: number;
 	readonly middle: number;
@@ -91,6 +92,7 @@ export const scenarioRatesBp = (growthBp: number, spreadBp: number): ScenarioRat
 
 /** The youngest and oldest ages Social Security can be claimed at. */
 export const SS_EARLIEST_AGE = 62;
+/** Claiming later than this adds nothing. */
 export const SS_LATEST_AGE = 70;
 const SS_FULL_AGE = 67;
 
@@ -98,6 +100,7 @@ const SS_FULL_AGE = 67;
 export const socialSecurityClaimAge = (retirementAge: number): number =>
 	Math.min(SS_LATEST_AGE, Math.max(SS_EARLIEST_AGE, retirementAge));
 
+/** The monthly benefit at three claim ages, as typed from the Social Security statement. */
 export interface SocialSecurityFigures {
 	readonly at62Cents: number;
 	readonly at67Cents: number;

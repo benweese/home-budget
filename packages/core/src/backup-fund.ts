@@ -26,8 +26,10 @@ export interface BackupFundFacts {
 	readonly fundsHeldCents: number;
 }
 
+/** Where the backup fund (MR-400) stands against the admin's target. */
 export type BackupFundState = "no-target" | "no-savings" | "building" | "reached";
 
+/** The backup fund worked out and worded (MR-400). */
 export interface BackupFundView {
 	readonly state: BackupFundState;
 	readonly targetCents: number;

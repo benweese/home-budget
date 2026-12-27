@@ -1,11 +1,11 @@
 # Savings plans
 
 A place to plan saving for something: "it costs this much; how long do I have, and what do I set aside that fits our budget?"
-It is at `/plans`, named **Savings plans** in **Goals** (on a phone, the third tab of the bottom bar), and both the admin and the member use it. The app works out
+It is at `/plans`, named **Savings plans** in **Goals** (on a phone, Goals is the third tab of the bottom bar), and both the admin and the member use it. The app works out
 the amounts; nobody has to do the arithmetic ([MR-220 to MR-226](./money-rules)).
 
-This is part 1: the math, the plans on envelopes and the page. Parts 2 and 3 (Bob proposes and the app writes, in the app and in
-Discord: [ADR 0030](./adr/0030-bob-proposes-the-app-writes), [Bob](./bob)) build on the seams named below and add no rules of their own.
+You can also ask [Bob](./bob), in the app or in Discord, to make a change: he proposes it and the app writes it once you confirm
+([ADR 0030](./adr/0030-bob-proposes-the-app-writes)).
 
 ## In plain words
 
@@ -40,7 +40,7 @@ Discord: [ADR 0030](./adr/0030-bob-proposes-the-app-writes), [Bob](./bob)) build
 - **Web:** `pages/plans/` (a controller with signals, a pure `PlansView`, `plans.css`). The mock source applies the same core
   checks as the Worker (`?plans=list|empty|lean` picks a scenario; `?mock=loading|error` as on every page).
 
-## The seams for Bob and Discord
+## The seams Bob and Discord use
 
 - **`PlanProposal`** (core): `create`, `edit`, `close`, `reopen`, `deposit`, `undeposit`. A proposal carries the numbers and
   words to write, never a computed amount a person has not seen.

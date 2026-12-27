@@ -12,6 +12,10 @@ import type { BobAnswer, BobAsker, BobRole, BobSnapshots, BobToolCall, BobToolNa
 /** What a chip does: read one tool's facts (`call`), or say fixed words (`say`; no household name or figure, only an example). */
 export type BobChipAction = { readonly call: BobToolCall } | { readonly say: string };
 
+/**
+ * One of Bob's suggested questions: the wordings that match it and the tool call or fixed answer behind it, so no model
+ * is needed.
+ */
 export type BobChip = {
 	readonly id: string;
 	/** The question as the chip shows it. */
@@ -30,6 +34,7 @@ export const bobChipTool = (chip: BobChip): BobToolName | undefined =>
  * patterns (`parseBobAct`, no model) into a few ways to save, which wait for Confirm. A test reads the example.
  */
 export const BOB_SAVINGS_EXAMPLE = "I want to buy a laptop for $400 by June 30";
+/** The savings chip's fixed answer. */
 export const BOB_SAVINGS_WORDS = [
 	"Tell me what you want to save for, what it costs and, if you have one, the day you want it by.",
 	`For example: ${BOB_SAVINGS_EXAMPLE}.`,
@@ -40,6 +45,7 @@ export const BOB_SAVINGS_WORDS = [
 /** Every chip is for both people today; a chip for a tool that is the admin's alone would say `["admin"]`. */
 const BOTH = ["admin", "member"] as const satisfies readonly BobRole[];
 
+/** The suggested questions Bob offers, in the order shown. */
 export const BOB_CHIPS: readonly BobChip[] = [
 	{
 		id: "checking-today",
@@ -446,8 +452,11 @@ export function bobChipFor(
 	);
 }
 
+/** Answers a chip id that isn't in the list. */
 export const BOB_NO_SUCH_CHIP = "I don't know that suggestion. Pick one from the list.";
+/** Answers a chip the asker's role may not use. */
 export const BOB_CHIP_NOT_FOR_YOU = "That suggestion isn't available to you.";
+/** Said when the figures can't be read, for chips and typed questions alike. */
 export const BOB_NO_NUMBERS_WORDS = "I can't read the numbers right now. Try again in a little while.";
 
 /**

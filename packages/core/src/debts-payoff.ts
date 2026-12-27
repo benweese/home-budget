@@ -33,8 +33,10 @@ import { formatMoney } from "./format.ts";
 /** The most months a plan runs; a plan not finished by then "never pays off". */
 export const PAYOFF_MAX_MONTHS = 600;
 
+/** How the pool above the minimums picks its target (MR-421): highest rate or smallest balance first. */
 export type PayoffStrategy = "avalanche" | "snowball";
 
+/** What one payoff plan is worked from. */
 export interface PayoffInput {
 	/** The day the balances are as of; month 1 is a month later. */
 	readonly today: IsoDate;
@@ -54,6 +56,7 @@ export type PlanRolloverOrder = "smallest_balance" | "highest_rate";
 /** Every rollover order, in the order the form lists them. */
 export const PLAN_ROLLOVER_ORDERS: readonly PlanRolloverOrder[] = ["smallest_balance", "highest_rate"];
 
+/** One debt's line in one month of a plan. */
 export interface PayoffPayment {
 	readonly debtId: string;
 	/** Interest added this month. */
@@ -64,6 +67,7 @@ export interface PayoffPayment {
 	readonly balanceCents: number;
 }
 
+/** One month of a plan, with each debt's line and the totals. */
 export interface PayoffStep {
 	/** 1 for the first month. */
 	readonly month: number;
@@ -76,6 +80,7 @@ export interface PayoffStep {
 	readonly balanceCents: number;
 }
 
+/** The month a debt reaches $0. */
 export interface PayoffClear {
 	readonly debtId: string;
 	readonly name: string;
@@ -83,6 +88,7 @@ export interface PayoffClear {
 	readonly date: IsoDate;
 }
 
+/** Something the plan can't do, in words: a missed promo deadline (MR-422), debts that never reach $0, or a debt nothing is paid to. */
 export type PayoffWarning =
 	| {
 			readonly kind: "deferred_interest";
@@ -96,6 +102,7 @@ export type PayoffWarning =
 	| { readonly kind: "never_pays_off"; readonly debtIds: readonly string[]; readonly text: string }
 	| { readonly kind: "no_payment"; readonly debtId: string; readonly text: string };
 
+/** A whole month-by-month payoff under one strategy (MR-421). */
 export interface PayoffPlan {
 	readonly strategy: PayoffStrategy;
 	/** "paid_off": every debt reaches $0 inside the cap. "never": one or more does not (see the warnings). "none": nothing to plan. */
@@ -116,6 +123,7 @@ export interface PayoffPlan {
 	readonly warnings: readonly PayoffWarning[];
 }
 
+/** The main (avalanche) plan with the snowball plan beside it, so the two can be compared. */
 export interface PayoffResult {
 	readonly plan: PayoffPlan;
 	readonly snowball: PayoffPlan;

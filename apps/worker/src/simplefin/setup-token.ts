@@ -66,6 +66,7 @@ function isFetchableAddress(url: URL): boolean {
 	);
 }
 
+/** The claim address inside a pasted setup token, or why it is refused. */
 export type TokenOutcome =
 	| { readonly ok: true; readonly claimUrl: string }
 	| { readonly ok: false; readonly reason: "bad-token" | "bad-host" };

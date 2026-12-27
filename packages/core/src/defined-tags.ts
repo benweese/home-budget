@@ -9,6 +9,7 @@
  * totals entries by defined tag for the Insights widgets.
  */
 
+import { compareText } from "./compare-text.ts";
 import { compareDates, type IsoDate } from "./dates.ts";
 import { NO_ENVELOPE_TAG, noteTags, tagKey } from "./tags.ts";
 
@@ -18,7 +19,9 @@ import { NO_ENVELOPE_TAG, noteTags, tagKey } from "./tags.ts";
 
 /** The longest name, label and note the list takes (the Worker enforces the same). */
 export const TAG_NAME_MAX = 30;
+/** The longest label a defined tag takes (MR-190). */
 export const TAG_LABEL_MAX = 40;
+/** The longest admin note on a defined tag (MR-190). */
 export const TAG_NOTE_MAX = 200;
 
 /** One row of the defined tag list. `name` is the lowercase slug a note writes after `#`; it never changes once saved. */
@@ -115,6 +118,7 @@ export function takenWordProblem(word: string, words: readonly TagWord[]): strin
  */
 export type NoteTagKind = "owner" | "none" | "envelope" | "fund" | "debt" | "defined" | "unknown";
 
+/** One `#word` of a note and what it means (MR-191). */
 export interface ResolvedNoteTag {
 	/** The tag as typed, with its `#` and any `:amount` ("#groceries:62"). */
 	readonly text: string;
@@ -216,6 +220,7 @@ export interface TagUsageRow {
 	readonly inCents: number;
 }
 
+/** How much the defined and unlisted tags were used over a range. */
 export interface TagUsage {
 	/** The defined tags that were used in the range, most entries first (then by name). A tag nothing carries is left out. */
 	readonly rows: readonly TagUsageRow[];
@@ -269,7 +274,6 @@ export function tagUsage(
 		}
 		if (!tagged) untaggedCount += 1;
 	}
-	const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 	return {
 		rows: [...byId.values()]
 			.map((r): TagUsageRow => ({
@@ -281,10 +285,10 @@ export function tagUsage(
 				outCents: r.out,
 				inCents: r.in,
 			}))
-			.sort((a, b) => b.count - a.count || byName(a.name, b.name)),
+			.sort((a, b) => b.count - a.count || compareText(a.name, b.name)),
 		unlisted: [...other]
 			.map(([name, r]) => ({ name, count: r.count, outCents: r.out, inCents: r.in }))
-			.sort((a, b) => b.count - a.count || byName(a.name, b.name)),
+			.sort((a, b) => b.count - a.count || compareText(a.name, b.name)),
 		untaggedCount,
 	};
 }

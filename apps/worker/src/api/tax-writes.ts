@@ -58,6 +58,7 @@ import {
 	taxItemOfRow,
 	taxYearIdFor,
 } from "./tax-data.ts";
+import { sha256 } from "./sha256.ts";
 
 const USED = "That request id was already used for something else. Make a new request.";
 const SAVED = "Saved.";
@@ -65,11 +66,6 @@ const TABLES = "('tax_years', 'tax_items')";
 
 type ItemRow = typeof t.taxItems.$inferSelect;
 type YearRow = typeof t.taxYears.$inferSelect;
-
-async function sha256(text: string): Promise<string> {
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** The first answer a request id got, or undefined when it has none yet. */
 async function replayOf(

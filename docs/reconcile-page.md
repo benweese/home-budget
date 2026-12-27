@@ -56,6 +56,7 @@ pull says "The latest bank pull failed." (or "The bank connection needs a new lo
    lower than the record."). A dry run that worked is a **warning** (it wrote nothing). A run that failed says
    "The latest bank pull failed." (or "The bank connection needs a new login.") with the saved reason under it, in the last run and
    in the history ("Why: SimpleFIN answered with an error (HTTP 503)."): the app's own sentence, never what the bank said.
+   Beside the mode, **Pull now** runs a bank pull straight away instead of waiting for the hourly one ([Pull now](./hourly-jobs#pull-now)).
 2. **Needs you.** The entries that have a button, from the lists in [MR-103](./money-rules): Didn't post and Drop this?. Each
    item shows what it is for, the day, the amount (money in has a plus), why it is here in words, how long it has waited, and who
    added it (a name with an avatar) when a person did. "N items need you." counts only these, so "Nothing needs you." is
@@ -67,8 +68,7 @@ pull says "The latest bank pull failed." (or "The bank connection needs a new lo
 3. **For your information.** Not at bank and Amount differs have no button, so they are listed in their own card, never counted
    in "Needs you". Amount differs shows the bank's amount and what it was. Every entry's age reads the same way everywhere:
    "Dated today.", "Dated 3 days ago." or "Dated in 3 days.".
-4. **History.** The newest 25 runs, dry runs marked "Dry run" in words and a dashed border. A filter (native radio buttons, "Show On a phone (under 40rem) the whole history is folded behind one closed button, "History: every run and bank pull", so the last run and Pull now lead the page; one press opens it.
-   runs") narrows it: All, Live, Dry runs, Failed runs, each with its count. "Show more" (a native button) adds 25 more runs; the
+4. **History.** The newest 25 runs, dry runs marked "Dry run" in words and a dashed border. On a phone (under 40rem) the whole history is folded behind one closed button, "History: every run and bank pull", so the last run and Pull now lead the page; one press opens it. A filter (native radio buttons, "Show runs") narrows it: All, Live, Dry runs, Failed runs, each with its count. "Show more" (a native button) adds 25 more runs; the
    status line says "Showing 25 of 60 runs." (of the runs under the filter) and focus stays on the button, which stays on the
    page and says "All runs are shown." when there are no more. The **Bank pulls** table (one line per account per pull, a real
    table with a caption and column and row headers) lists the pulls of the runs shown. The filter starts the list over at 25. The

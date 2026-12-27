@@ -192,6 +192,10 @@ const notBuilt = (): never => {
 	throw new ApiError(501, "not_implemented", "This isn't built yet.");
 };
 
+/**
+ * Settings, Reconcile, recurring items, aliases, cards, money movements, SimpleFIN and weekly amounts;
+ * `requireAdmin` guards them.
+ */
 export const adminRoutes = new Hono<AppEnv>()
 	.get("/settings", requireAdmin("settings"), validate("query", emptyQuery), async (c) => {
 		const today = c.get("clock").today;

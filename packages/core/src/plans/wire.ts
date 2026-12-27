@@ -36,6 +36,7 @@ const depositSchema = z.object({
 	by: z.string(),
 });
 
+/** A plan the viewer may read, on the wire. */
 export const planSchema = z.object({
 	id: z.string(),
 	name: z.string(),
@@ -53,6 +54,7 @@ export const planSchema = z.object({
 	deposits: z.array(depositSchema),
 });
 
+/** What the Savings plans page reads. */
 export const plansSnapshotSchema: z.ZodType<PlansSnapshot> = z.object({
 	today: isoDateSchema,
 	viewerId: z.string(),
@@ -74,6 +76,7 @@ const fieldsShape = {
 	note: z.string().max(PLAN_MAX_NOTE * slack),
 };
 
+/** A proposal on the wire; strict, so no unknown key slips through. */
 export const planProposalSchema: z.ZodType<PlanProposal> = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("create"), plan: z.object({ ...fieldsShape, holder }).strict() }).strict(),
 	z
@@ -120,6 +123,7 @@ export interface PlanWriteBody {
 	readonly proposal: PlanProposal;
 }
 
+/** The one write request for plans, with the press's id. */
 export const planWriteBodySchema: z.ZodType<PlanWriteBody> = z
 	.object({ requestId: z.string().min(1).max(54), proposal: planProposalSchema })
 	.strict();
@@ -137,6 +141,7 @@ const FIELDS = [
 	"day",
 ] as const satisfies readonly PlanField[];
 
+/** How a plan write went. */
 export type PlanWriteResult =
 	| { readonly result: "saved"; readonly planId: string; readonly message: string }
 	| {
@@ -147,6 +152,7 @@ export type PlanWriteResult =
 	  }
 	| { readonly result: "gone"; readonly message: string };
 
+/** {@link PlanWriteResult} on the wire. */
 export const planWriteResultSchema: z.ZodType<PlanWriteResult> = z.union([
 	z.object({ result: z.literal("saved"), planId: z.string(), message: z.string() }),
 	z.object({

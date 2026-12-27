@@ -26,11 +26,15 @@ import { clockFor, HOUSEHOLD_VIEWER } from "./household.ts";
 /** The recap's longest text: what a webhook post keeps (`sendText` cuts here); a slash reply fits it too. */
 export const RECAP_MAX_CHARS = MAX_NOTICE_CHARS;
 
+/** Said when the typed month can't be read. */
 export const RECAP_BAD_MONTH =
 	"I couldn't read that month. Try a month's name (november), a year and month (2026-11), or leave it out for last month.";
+/** Said for a month that hasn't started. */
 export const RECAP_FUTURE_MONTH = "That month hasn't started yet.";
+/** Said when the typed person matches no one; lists what can be typed. */
 export const RECAP_BAD_WHO = (typed: string, names: readonly string[]): string =>
 	`I couldn't find "${plain(typed.slice(0, 40))}". Try everyone, household${names.length === 0 ? "" : `, ${names.map(plain).join(", ")}`}.`;
+/** Said when the recap can't be loaded. */
 export const RECAP_UNREAD = "I couldn't read the recap just now. Try again in a bit.";
 
 /** What the recap says when there is nothing to set out. */
@@ -89,6 +93,7 @@ export function recapText(view: RecapView, max: number = RECAP_MAX_CHARS): strin
 	);
 }
 
+/** The recap's text and view, or the problem to tell the asker. */
 export type RecapAsk =
 	| { readonly kind: "ok"; readonly text: string; readonly view: RecapView }
 	| { readonly kind: "problem"; readonly text: string };

@@ -23,7 +23,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 - **Protocol (SimpleFIN's published `protocol.md`, read from its GitHub source):** confirmed: the token is Base64 of a URL; the claim is a POST to it; the answer is the access URL (`https://user:pass@host/simplefin`);
   403 = used or unknown (could mean the data is compromised, so tell the person to disable the token); only `https`; `GET <access url>/accounts` with HTTP Basic auth; verify certificates (the platform does).
   **Unconfirmed:** that the POST needs no body or `Content-Length: 0` (the docs' example is `curl -X POST`), whether credentials in the access URL are percent-encoded (the code decodes them either way),
-  how a real bridge behaves on a 4xx other than 403, and URL-safe or unpadded Base64 tokens (accepted anyway). Nothing here has talked to a real SimpleFIN server; the tests use a fake `fetch`.
+  how a real bridge behaves on a 4xx other than 403, and URL-safe or unpadded Base64 tokens (accepted anyway). The tests use a fake `fetch`, never a real SimpleFIN server.
 - **Tests:** `test/simplefin/` (sealed, setup-token, claim, source-rules; `keys.ts` has made-up keys), `test/api/simplefin.test.ts` (routes, with `vi.spyOn(globalThis, "fetch")`), `test/api/simplefin-source.test.ts` (the app's
   API source against the Worker), and the SimpleFIN block at the end of `test/api/masking.test.ts` (every GET route and write answer, three viewers, with and without the key, for the value, its ciphertext, the token and the keys).
 

@@ -9,6 +9,7 @@
 import type { AccountRole } from "@home-budget/core";
 import type { BankAccount } from "../simplefin/client.ts";
 
+/** What matching needs to know about one Accounts row. */
 export interface AccountRowFacts {
 	readonly id: string;
 	readonly role: AccountRole;
@@ -16,6 +17,7 @@ export interface AccountRowFacts {
 	readonly bankAccountId: string;
 }
 
+/** One Accounts row and the bank account found for it. */
 export interface AccountMatch {
 	readonly row: AccountRowFacts;
 	/** The bank's account for this row; none when the bank didn't return one. */
@@ -27,6 +29,7 @@ export interface AccountMatch {
 const claims = (row: AccountRowFacts, account: BankAccount): boolean =>
 	row.role === "checking" ? /\bchecking\b/i.test(account.name) : account.name.includes(row.last4);
 
+/** Pairs the household's accounts with the bank's: by stored id, else by name or last 4 when only one fits. */
 export function matchAccounts(
 	rows: readonly AccountRowFacts[],
 	accounts: readonly BankAccount[],

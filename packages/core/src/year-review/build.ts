@@ -16,6 +16,7 @@ import {
 	type YearReviewView,
 } from "./types.ts";
 
+/** Builds the year in review for the viewer's already-masked data (MR-291 to MR-300). */
 export function buildYearReview(input: YearReviewInput, options: YearReviewOptions): YearReviewView {
 	const ctx = yearContext(input, options);
 	const total = sumCents(ctx.lines);

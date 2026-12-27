@@ -449,6 +449,7 @@ export interface DashboardLayoutBody {
 	readonly entries: readonly StoredEntry[] | null;
 }
 
+/** Checks the body of `PUT /api/dashboard/layout`; unknown cards and sizes are refused. */
 export const dashboardLayoutBodySchema: z.ZodType<DashboardLayoutBody> = z
 	.object({ mode: z.enum(["wide", "phone"]), entries: layoutEntries.nullable() })
 	.strict();
@@ -460,6 +461,7 @@ export interface DashboardLayoutResult {
 	readonly entries: readonly StoredEntry[] | null;
 }
 
+/** Checks a {@link DashboardLayoutResult}. */
 export const dashboardLayoutResultSchema: z.ZodType<DashboardLayoutResult> = z.object({
 	kind: z.literal("saved"),
 	mode: z.enum(["wide", "phone"]),
@@ -563,10 +565,12 @@ export const moveBodySchema = z
 	.object({ fromEnvelopeId: id, toEnvelopeId: id, cents: requestCentsSchema, requestId: requestIdSchema })
 	.strict();
 
+/** Checks the app's note save request; over HTTP the entry id travels in the path (`noteBodySchema`). */
 export const saveNoteRequestSchema: z.ZodType<SaveNoteRequest> = z
 	.object({ entryId: id, amountCents: requestCentsSchema, text: z.string().max(500) })
 	.strict();
 
+/** Checks the app's envelope move request; the HTTP body adds a request id (`moveBodySchema`). */
 export const moveRequestSchema: z.ZodType<MoveRequest> = z
 	.object({ fromEnvelopeId: id, toEnvelopeId: id, cents: requestCentsSchema })
 	.strict();
@@ -657,6 +661,7 @@ const checkAnswer: z.ZodType<PartnerCheckAnswer> = z.object({
 
 const problemResult = z.object({ kind: z.literal("problem"), problems });
 
+/** An Add it answer without the entry id: the form the Worker stores and replays to a repeated request. */
 export const partnerAddResultSchema: z.ZodType<PartnerAddResult> = z.union([
 	z.object({ kind: z.literal("write"), plan: addPlan, message: text }),
 	z.object({ kind: z.literal("changed"), message: text, check: checkAnswer }),
@@ -672,22 +677,26 @@ export type PartnerAddAnswer =
 	| (Extract<PartnerAddResult, { kind: "write" }> & { readonly entryId?: string })
 	| Exclude<PartnerAddResult, { kind: "write" }>;
 
+/** Checks the Add it answer the app reads: {@link PartnerAddAnswer}. */
 export const partnerAddAnswerSchema: z.ZodType<PartnerAddAnswer> = z.union([
 	z.object({ kind: z.literal("write"), plan: addPlan, message: text, entryId: opt(id) }),
 	z.object({ kind: z.literal("changed"), message: text, check: checkAnswer }),
 	problemResult,
 ]);
 
+/** Checks what the dashboard's Add a charge gets back from `POST /api/entries`. */
 export const addChargeResultSchema: z.ZodType<AddChargeResult> = z.union([
 	z.object({ kind: z.literal("write"), plan: addPlan, message: text }),
 	problemResult,
 ]);
 
+/** Checks what `PATCH /api/entries/:id/note` answers. */
 export const saveNoteResultSchema: z.ZodType<SaveNoteResult> = z.union([
 	z.object({ kind: z.literal("saved"), entryId: id, note: text, message: text }),
 	problemResult,
 ]);
 
+/** Checks what `POST /api/envelope-moves` answers. */
 export const moveResultSchema: z.ZodType<MoveResult> = z.union([
 	z.object({ kind: z.literal("write"), move: envelopeMove, message: text }),
 	problemResult,
@@ -699,6 +708,7 @@ export const moveResultSchema: z.ZodType<MoveResult> = z.union([
 /** `POST /api/entries/:id/undo`: the entry is in the path; the request id makes a retry of one press write once. */
 export const undoBodySchema = z.object({ requestId: requestIdSchema }).strict();
 
+/** Checks an undo of something just added (MR-104). */
 export const undoResultSchema: z.ZodType<UndoResult> = z.union([
 	z.object({ kind: z.literal("undone"), entryId: id, movedBack: z.boolean(), message: text }),
 	z.object({ kind: z.literal("refused"), reason: z.enum(UNDO_REFUSALS), message: text }),
@@ -725,6 +735,7 @@ export type ReconcileActionResult =
 	  }
 	| { readonly kind: "refused"; readonly message: string };
 
+/** Checks what a Reconcile page button answers (`POST /api/reconcile/actions`, admin only). */
 export const reconcileActionResultSchema: z.ZodType<ReconcileActionResult> = z.union([
 	z.object({ kind: z.literal("done"), itemId: z.string(), action: reconcileActionSchema, message: text }),
 	z.object({ kind: z.literal("refused"), message: text }),
@@ -741,8 +752,10 @@ export const reconcileUndoBodySchema = z.object({ requestId: requestIdSchema, ru
 
 /** Why an undo wasn't done. `stale`: the run isn't the newest that wrote anything any more, or its lines changed under the press. */
 export const RECONCILE_UNDO_REFUSALS = ["nothing", "already", "stale"] as const;
+/** One of {@link RECONCILE_UNDO_REFUSALS}. */
 export type ReconcileUndoRefusal = (typeof RECONCILE_UNDO_REFUSALS)[number];
 
+/** What undoing the last reconcile answers (MR-370). */
 export type ReconcileUndoResult =
 	| {
 			readonly kind: "done";
@@ -753,6 +766,7 @@ export type ReconcileUndoResult =
 	  }
 	| { readonly kind: "refused"; readonly reason: ReconcileUndoRefusal; readonly message: string };
 
+/** Checks a {@link ReconcileUndoResult}. */
 export const reconcileUndoResultSchema: z.ZodType<ReconcileUndoResult> = z.union([
 	z.object({
 		kind: z.literal("done"),
@@ -767,6 +781,7 @@ export const reconcileUndoResultSchema: z.ZodType<ReconcileUndoResult> = z.union
 const count = z.number().int().nonnegative().max(1_000_000);
 const undoRun = z.object({ runId: id, startedAt: momentSchema, added: count, changed: count });
 
+/** Checks what the Reconcile page is told it can undo (MR-370). */
 export const undoOfferSchema: z.ZodType<UndoOffer> = z.union([
 	z.object({
 		kind: z.literal("none"),
@@ -790,6 +805,7 @@ export const auditHistoryQuerySchema = z.object({
 	skip: z.coerce.number().int().min(0).max(5000).default(0),
 });
 
+/** Checks a page of the change history (`GET /api/reconcile/history`, admin only, MR-371). */
 export const auditHistoryPageSchema: z.ZodType<AuditHistoryPage> = z.object({
 	lines: z.array(
 		z.object({
@@ -979,6 +995,7 @@ export type LedgerAddAnswer =
 	| (Extract<LedgerAddResult, { readonly ok: true }> & { readonly entryId: string })
 	| Extract<LedgerAddResult, { readonly ok: false }>;
 
+/** Checks what adding a Ledger transaction answers (MR-114). */
 export const ledgerAddAnswerSchema: z.ZodType<LedgerAddAnswer> = z.union([
 	z.object({ ok: z.literal(true), plan: ledgerAddPlan, entryId: id }),
 	z.object({ ok: z.literal(false), ...ledgerFieldProblems }),
@@ -1010,6 +1027,7 @@ export type LedgerEditAnswer =
 	| { readonly ok: true; readonly plan: LedgerEditPlan; readonly undoId: string }
 	| Extract<LedgerEditResult, { readonly ok: false }>;
 
+/** Checks what an edit or a Private change answers (MR-115, MR-116). */
 export const ledgerEditAnswerSchema: z.ZodType<LedgerEditAnswer> = z.union([
 	z.object({ ok: z.literal(true), plan: ledgerEditPlan, undoId: id }),
 	z.object({ ok: z.literal(false), kind: z.literal("fields"), ...ledgerFieldProblems }),
@@ -1028,6 +1046,7 @@ export type LedgerRemoveAnswer =
 	| { readonly ok: true; readonly plan: LedgerRemovePlan; readonly undoId: string }
 	| { readonly ok: false; readonly message: string };
 
+/** Checks what removing a transaction answers (MR-117). */
 export const ledgerRemoveAnswerSchema: z.ZodType<LedgerRemoveAnswer> = z.union([
 	z.object({ ok: z.literal(true), plan: ledgerRemovePlan, undoId: id }),
 	z.object({ ok: z.literal(false), message: text }),
@@ -1043,6 +1062,7 @@ const ledgerLockPlan: z.ZodType<LedgerLockPlan> = z.object({
 export type LedgerLockAnswer =
 	{ readonly ok: true; readonly plan: LedgerLockPlan } | { readonly ok: false; readonly message: string };
 
+/** Checks what unlock and lock again answer (admin only, MR-140). */
 export const ledgerLockAnswerSchema: z.ZodType<LedgerLockAnswer> = z.union([
 	z.object({ ok: z.literal(true), plan: ledgerLockPlan }),
 	z.object({ ok: z.literal(false), message: text }),
@@ -1053,6 +1073,7 @@ export type LedgerChangeUndoAnswer =
 	| { readonly kind: "undone"; readonly message: string }
 	| { readonly kind: "refused"; readonly message: string };
 
+/** Checks what undoing a Ledger change answers. */
 export const ledgerChangeUndoAnswerSchema: z.ZodType<LedgerChangeUndoAnswer> = z.union([
 	z.object({ kind: z.literal("undone"), message: text }),
 	z.object({ kind: z.literal("refused"), message: text }),
@@ -1074,6 +1095,7 @@ export type LedgerReorderAnswer =
 	| { readonly ok: false; readonly kind: "stale"; readonly message: string }
 	| { readonly ok: false; readonly kind: "refused"; readonly message: string };
 
+/** Checks what reordering a day's lines answers (MR-155). */
 export const ledgerReorderAnswerSchema: z.ZodType<LedgerReorderAnswer> = z.union([
 	z.object({ ok: z.literal(true), day: isoDateSchema, usual: z.boolean(), confirmation: text }),
 	z.object({ ok: z.literal(false), kind: z.literal("same") }),
@@ -1124,6 +1146,7 @@ export type OccurrenceAnswer =
 	  }
 	| { readonly ok: false; readonly kind: "gone" | "same"; readonly message: string };
 
+/** Checks what editing, skipping or restoring one planned date answers (MR-251, MR-252). */
 export const occurrenceAnswerSchema: z.ZodType<OccurrenceAnswer> = z.union([
 	z.object({ ok: z.literal(true), kind: z.enum(["edit", "skip", "restore"]), confirmation: text }),
 	z.object({

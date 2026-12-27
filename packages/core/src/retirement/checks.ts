@@ -24,6 +24,7 @@ import {
 	type RetirementAssumptions,
 } from "./types.ts";
 
+/** A field of any form on the Retirement page. */
 export type RetirementField =
 	| "birthMonth"
 	| "targetAge"
@@ -42,8 +43,10 @@ export type RetirementField =
 	| "withdrawal"
 	| "ssLow";
 
+/** Mistakes in words, by field. */
 export type RetirementErrors = Readonly<Partial<Record<RetirementField, string>>>;
 
+/** The checked value, or the mistakes and which field takes focus. */
 export type RetirementCheck<T> =
 	| { readonly ok: true; readonly value: T }
 	| { readonly ok: false; readonly errors: RetirementErrors; readonly first: RetirementField };
@@ -76,12 +79,14 @@ function answer<T>(errors: RetirementErrors, value: () => T): RetirementCheck<T>
 const isWholeIn = (value: number, from: number, to: number): boolean =>
 	Number.isSafeInteger(value) && value >= from && value <= to;
 
+/** A person's birth month and target age as entered. */
 export interface RetirementProfileInput {
 	/** `YYYY-MM`, or null for none. */
 	readonly birthMonth: string | null;
 	readonly targetAge: number;
 }
 
+/** Checks a birth month and target age; the age a birth month gives must be in range today. */
 export function retirementProfileCheck(
 	input: RetirementProfileInput,
 	today: IsoDate,
@@ -106,6 +111,7 @@ export function retirementProfileCheck(
 	return answer(errors, () => ({ birthMonth, targetAge }));
 }
 
+/** An account as typed. The monthly amounts are cents. */
 export interface RetirementAccountInput {
 	readonly name: string;
 	readonly kind: RetirementAccountKind;
@@ -120,6 +126,7 @@ const tidy = (text: string): string => text.trim().replace(/\s+/g, " ");
 
 const monthlyWords = `Enter an amount from $0.00 to ${formatMoney(RETIREMENT_MAX_MONTHLY_CENTS)} a month.`;
 
+/** Checks an account's form; an IRA takes no employer money. */
 export function retirementAccountCheck(
 	input: RetirementAccountInput,
 ): RetirementCheck<RetirementAccountInput> {
@@ -138,6 +145,7 @@ export function retirementAccountCheck(
 	return answer(errors, () => ({ ...input, name }));
 }
 
+/** Checks a typed balance and its day, which can't be in the future. */
 export function retirementBalanceCheck(
 	input: { readonly cents: number; readonly asOf: string },
 	today: IsoDate,
@@ -159,6 +167,7 @@ export function retirementBalanceCheck(
 
 const benefitWords = `Enter an amount from $0.00 to ${formatMoney(RETIREMENT_MAX_BENEFIT_CENTS)} a month.`;
 
+/** Checks the three Social Security estimates; a later claim age can't pay less (MR-543). */
 export function retirementEstimateCheck(
 	input: SocialSecurityFigures,
 ): RetirementCheck<SocialSecurityFigures> {
@@ -175,6 +184,7 @@ export function retirementEstimateCheck(
 	return answer(errors, () => ({ at62Cents, at67Cents, at70Cents }));
 }
 
+/** Checks the growth, spread, withdrawal and Social Security assumptions. */
 export function retirementAssumptionsCheck(
 	input: RetirementAssumptions,
 ): RetirementCheck<RetirementAssumptions> {

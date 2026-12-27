@@ -50,6 +50,7 @@ export const LEDGER_PLACE_WORDS = {
 export const ledgerCanPlace = (entry: LedgerEntryView): boolean =>
 	ledgerCanMove(entry) || ledgerCanReorder(entry);
 
+/** A day the "Move to a day" form can offer. */
 export interface LedgerPlaceDayChoice {
 	readonly key: IsoDate;
 	/** "Fri Dec 4". */
@@ -59,6 +60,7 @@ export interface LedgerPlaceDayChoice {
 	readonly reason?: string;
 }
 
+/** A place within the picked day. */
 export interface LedgerPlaceChoice {
 	/** The place as text ("1" is the top), the value of the select's option. */
 	readonly value: string;
@@ -66,6 +68,7 @@ export interface LedgerPlaceChoice {
 	readonly label: string;
 }
 
+/** The "Move to a day" form, the way to move a line without dragging. */
 export interface LedgerPlaceForm {
 	readonly entryId: string;
 	readonly name: string;
@@ -150,6 +153,7 @@ export function ledgerPlaceForm(
 	};
 }
 
+/** A day and a place in it to put a line. */
 export interface LedgerPlaceRequest {
 	readonly entryId: string;
 	/** A column's key as text, checked here. */
@@ -158,6 +162,7 @@ export interface LedgerPlaceRequest {
 	readonly position: number;
 }
 
+/** Whether it is a reorder, a move then a place, nothing, or a refusal. */
 export type LedgerPlaceResult =
 	/** The line stays on its day: `order` is the day's new order (save it as a reorder). */
 	| {

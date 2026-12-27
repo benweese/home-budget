@@ -25,6 +25,7 @@ import {
 import { daysBetween, type IsoDate } from "./dates.ts";
 import { formatMoney } from "./format.ts";
 
+/** The rows the Debts page is worked out from (MR-423). */
 export interface DebtsSnapshot {
 	readonly today: IsoDate;
 	readonly debts: readonly Debt[];
@@ -36,6 +37,7 @@ export interface DebtsSnapshot {
 	readonly plan?: DebtPlan | undefined;
 }
 
+/** The plain name of a debt kind and a line on how it is paid. */
 export interface DebtKindWords {
 	readonly label: string;
 	readonly help: string;
@@ -69,12 +71,14 @@ export const DEBT_KIND_WORDS: Readonly<Record<DebtKind, DebtKindWords>> = {
 /** Which fact a line is, so a page never matches on the words. */
 export type DebtFactId = "owed" | "payment" | "rate" | "last_payment" | "deadline" | "deferred_interest";
 
+/** One labelled fact about a debt. */
 export interface DebtFact {
 	readonly id: DebtFactId;
 	readonly term: string;
 	readonly text: string;
 }
 
+/** One debt as the page lists it. */
 export interface DebtRow {
 	readonly id: string;
 	readonly name: string;
@@ -152,12 +156,14 @@ export interface DebtPlanSection {
 	readonly endHint: string;
 }
 
+/** What all the active debts add up to. */
 export interface DebtTotals {
 	readonly balanceCents: number;
 	readonly minimumCents: number;
 	readonly text: string;
 }
 
+/** The promo deadline that comes first, so it isn't missed. */
 export interface NextPromo {
 	readonly debtId: string;
 	readonly name: string;
@@ -166,6 +172,7 @@ export interface NextPromo {
 	readonly text: string;
 }
 
+/** The payoff plan in words, with the snowball plan beside the highest-rate-first one (MR-421). */
 export interface PayoffSummary {
 	readonly state: "paid_off" | "never" | "none";
 	readonly headline: string;
@@ -175,6 +182,7 @@ export interface PayoffSummary {
 	readonly snowball: PayoffPlan;
 }
 
+/** Everything the Debts page draws; both people see it and only the admin edits (MR-424). */
 export interface DebtsPage {
 	readonly empty: boolean;
 	readonly canEdit: boolean;

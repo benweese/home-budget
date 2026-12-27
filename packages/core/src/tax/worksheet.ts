@@ -29,12 +29,14 @@ import {
 	type W2Values,
 } from "./forms.ts";
 
+/** Shown with the worksheet, because its section order is a guess (MR-451). */
 export const WORKSHEET_ORDER_NOTE =
 	"This list holds only what H&R Block can't read from a photo. The order of these sections is unverified: it is our best guess at H&R Block's screens and hasn't been checked against them yet.";
 
 /** Forms H&R Block reads from a photo: on the checklist and the entry screens, never worksheet rows. */
 export const PHOTO_FORM_KINDS: readonly TaxFormKind[] = ["w2", "1098", "1099-int", "1099-r", "5498"];
 
+/** What the worksheet says for a form with no saved numbers. */
 export const NOT_ENTERED_WORDS = "not entered yet";
 
 /** One line to type in: H&R Block's own label, and the value as printed on the form. */
@@ -84,6 +86,7 @@ export interface WorksheetTotal {
 	readonly copyText: string;
 }
 
+/** One H&R Block screen's worth of the worksheet. */
 export interface WorksheetSection {
 	readonly id: string;
 	readonly title: string;
@@ -94,6 +97,7 @@ export interface WorksheetSection {
 	readonly emptyText: string;
 }
 
+/** The numbers a photo can't carry, to copy into H&R Block (MR-451); admin only. */
 export interface Worksheet {
 	readonly note: string;
 	readonly enteredCount: number;

@@ -14,14 +14,14 @@ import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { auditWhen } from "./item-writes.ts";
+import { sha256 } from "./sha256.ts";
 
 /** The id a new row gets from the request that made it (so two copies of one press can only insert once). */
 export const receiptIdFor = (requestId: string): string => `receipt-${requestId}`;
 
 /** A short fingerprint of a request, so the audit log never holds what was in it. */
 export async function fingerprint(request: unknown): Promise<string> {
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(request)));
-	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+	return sha256(JSON.stringify(request));
 }
 
 const USED = "That request id was already used for something else. Make a new request.";
@@ -178,12 +178,17 @@ async function change(
 	return wrote(await db.batch(statements));
 }
 
+/** Saves what a person checked and confirmed on a receipt. False when the receipt changed since `basis`. */
 export const persistCheck = (
 	db: Db,
 	write: Common & { readonly id: string; readonly basis: string },
 	request: ReceiptSaveRequest,
 ): Promise<boolean> => change(db, write, "update", valuesOf(request));
 
+/**
+ * Saves what the model read off a receipt's file, for a person to check. False when the receipt changed since
+ * `basis`.
+ */
 export const persistRead = (
 	db: Db,
 	write: Common & { readonly id: string; readonly basis: string },
@@ -198,6 +203,7 @@ export const persistRead = (
 		lines: JSON.stringify(reading.lines),
 	});
 
+/** Archives a receipt. False when it changed since `basis`. */
 export const persistRemove = (
 	db: Db,
 	write: Common & { readonly id: string; readonly basis: string },

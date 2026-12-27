@@ -40,6 +40,7 @@ import { smallBody } from "./pages.ts";
 const noPerson = (): ApiError =>
 	new ApiError(403, "forbidden", "This login doesn't have access to the budget.");
 
+/** The Account page: each signed-in person reads and changes only their own profile and cards. */
 export const accountRoutes = new Hono<AppEnv>()
 	// The signed-in person's own details. Checked on the way out against the wire schema the page parses.
 	.get("/account", validate("query", emptyQuery), async (c) => {

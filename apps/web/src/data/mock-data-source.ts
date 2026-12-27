@@ -12,6 +12,7 @@ import {
 	withStoredMode,
 	dashboardAddCharge,
 	dateInZone,
+	envelopeSummary,
 	tagKey,
 	HOUSEHOLD,
 	ledgerAddCheck,
@@ -69,6 +70,7 @@ import {
 	type ReconcileActionPlan,
 	type ReconcileLists,
 	type ReconcileSnapshot,
+	type RecurringRecord,
 	type SaveNoteRequest,
 	type SaveNoteResult,
 	type SpendRequest,
@@ -108,6 +110,9 @@ import {
 	reconcileSnapshot,
 	followDays,
 	recurringSnapshot,
+	showcaseEnvelopeFacts,
+	showcaseLedgerSnapshot,
+	showcaseRecurringRecords,
 	shiftLedgerSnapshot,
 	shiftDashboardFacts,
 	shiftDay,
@@ -172,7 +177,11 @@ import { createMockRecap } from "./mock-recap.ts";
 import { createMockYearReview } from "./mock-year-review.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
-import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
+import {
+	createMockEnvelopeEditor,
+	type EnvelopeDrift,
+	type MockEnvelopeEditor,
+} from "./mock-envelope-editor.ts";
 import { createMockDebts, type MockDebts } from "./mock-debts.ts";
 import { createMockRetirement } from "./mock-retirement.ts";
 import { createMockTaxes, type MockTaxes } from "./mock-taxes.ts";
@@ -339,6 +348,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		options.followToday === undefined || scenario !== undefined || options.now !== undefined
 			? 0
 			: followDays(options.followToday);
+	// The public demo's filled household: the ordinary state only, like following today.
+	const showcase = options.showcase === true && scenario === undefined;
+	const filled = showcase ? ("list" as const) : undefined;
+	const recurringItems = (): readonly RecurringRecord[] =>
+		showcase && options.recurring === undefined
+			? showcaseRecurringRecords()
+			: recurringSnapshot(options.recurring ?? "list").items;
 	// "unlocked" is a Tuesday in the middle of the month; every other state is the demo Thursday.
 	const base = scenario === "unlocked" ? unlockedNow : demoNow;
 	const clock = options.now ?? (days === 0 ? base : new Date(shiftEpoch(base.getTime(), days)));
@@ -487,7 +503,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** Receipts (MR-502 to MR-506): none until `?receipts=list`. */
 	const receipts = createMockReceipts({
 		personId,
-		start: options.receipts,
+		start: options.receipts ?? filled,
 		clock,
 		days,
 		fail: () => (broken ? unreachable() : undefined),
@@ -496,7 +512,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** The free-form reminders (MR-471 to MR-474): a shared list, none until `?reminders=list`. */
 	const reminders = createMockReminders({
 		personId,
-		start: options.reminders,
+		start: options.reminders ?? filled,
 		clock,
 		days,
 		fail: () => (broken ? unreachable() : undefined),
@@ -506,7 +522,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const planned = createMockPlanned({
 		personId,
 		role,
-		start: options.planned,
+		start: options.planned ?? filled,
 		clock,
 		days,
 		snapshot: () => read(),
@@ -516,7 +532,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** The Christmas season (MR-491): gifts and budgets in memory, checked by core like the Worker does. */
 	const christmasMock = createMockChristmas({
 		role,
-		start: options.christmas,
+		start: options.christmas ?? filled,
+		// A list named in the address is shown whole.
+		showcase: showcase && options.christmas === undefined,
 		clock,
 		tagWords: () => {
 			const { tagVocabulary: words, ledger } = readLedger();
@@ -558,7 +576,11 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	let debtTags: () => readonly { readonly tag: string; readonly debtId: string }[] = () => [];
 
 	const readAll = (): Snapshot => {
-		const start = shiftPartnerSnapshot(partnerSnapshot(personId), days);
+		// The filled demo has one household: Partner's and the dashboard's pages read the Ledger's.
+		const start = shiftPartnerSnapshot(
+			showcase ? showcaseLedgerSnapshot(personId) : partnerSnapshot(personId),
+			days,
+		);
 		const scenic =
 			scenario === "stale"
 				? staleSnapshot(start)
@@ -587,10 +609,14 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			ledger: {
 				...scenic.ledger,
 				entries: [
-					...scenic.ledger.entries.map((e) => {
-						const note = notes.get(e.id);
-						return note === undefined ? e : { ...e, note };
-					}),
+					...scenic.ledger.entries
+						// What the Ledger's page changed or deleted (its ids are its own, so this is the filled demo only).
+						.filter((e) => !removedSeeds.has(e.id))
+						.map((e) => editedSeeds.get(e.id)?.entry ?? e)
+						.map((e) => {
+							const note = notes.get(e.id);
+							return note === undefined ? e : { ...e, note };
+						}),
 					...written.map((w) => w.entry),
 				],
 				moves: [...scenic.ledger.moves, ...writtenMoves],
@@ -652,7 +678,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 
 	/** The Addams ledger in this scenario, for the person using the source (their Private rows readable, the other's withheld). */
 	const ledgerStart = (): LedgerSnapshot => {
-		const start = shiftLedgerSnapshot(addamsLedgerSnapshot(personId), days);
+		const household = showcase ? showcaseLedgerSnapshot : addamsLedgerSnapshot;
+		const start = shiftLedgerSnapshot(household(personId), days);
 		switch (scenario) {
 			case "stale":
 				return { ...start, freshness: staleSnapshot(start).freshness };
@@ -694,7 +721,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		const start = ledgerStart();
 		const gone = (id: string): boolean => archived.has(id);
 		const mine = written.filter((w) => !gone(w.id));
-		const kept = (id: string): boolean => !removedSeeds.has(id);
+		const kept = (id: string): boolean => !removedSeeds.has(id) && !gone(id);
 		const withDebts = debtTags();
 		return redactLedgerFor(
 			{
@@ -704,7 +731,14 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				ledger: {
 					...start.ledger,
 					entries: [
-						...start.ledger.entries.filter((e) => kept(e.id)).map((e) => editedSeeds.get(e.id)?.entry ?? e),
+						...start.ledger.entries
+							.filter((e) => kept(e.id))
+							.map((e) => editedSeeds.get(e.id)?.entry ?? e)
+							// A note saved on Partner's page shows here too.
+							.map((e) => {
+								const note = notes.get(e.id);
+								return note === undefined ? e : { ...e, note };
+							}),
 						...mine.map((w) => w.entry),
 					],
 					moves: [...start.ledger.moves, ...writtenMoves],
@@ -721,13 +755,34 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		);
 	};
 
+	/**
+	 * How far each envelope's numbers have moved since the page loaded, from what was changed on any other page (the filled
+	 * demo's Envelopes page keeps its own rows, so this is how a charge or an Undo elsewhere reaches it).
+	 */
+	const envelopeDrift = (): ReadonlyMap<string, EnvelopeDrift> => {
+		const before = ledgerStart().ledger;
+		const after = readLedger().ledger;
+		const today = dateInZone(clock, reconcileStart.timeZone);
+		return new Map(
+			before.envelopes.flatMap((envelope): [string, EnvelopeDrift][] => {
+				const at = envelope.cadence.kind === "custom" ? envelope.cadence.start : today;
+				const was = envelopeSummary(envelope, at, today, before.entries, before.moves, before.envelopes);
+				const now = envelopeSummary(envelope, at, today, after.entries, after.moves, after.envelopes);
+				if (was === undefined || now === undefined) return [];
+				return [
+					[envelope.id, { spentCents: now.spent - was.spent, leftCents: (now.left ?? 0) - (was.left ?? 0) }],
+				];
+			}),
+		);
+	};
+
 	// The Lynx Ledger's own writes: the raw rows (never redacted), where an edit lands, and the Undo of each.
 	const writtenRow = (id: string): WrittenRow | undefined =>
 		written.find((w) => w.id === id && !archived.has(id));
 	const rawState = (id: string): LedgerEntryState | undefined => {
 		const row = writtenRow(id);
 		if (row !== undefined) return { entry: row.entry, facts: row.facts };
-		if (removedSeeds.has(id)) return undefined;
+		if (removedSeeds.has(id) || archived.has(id)) return undefined;
 		return editedSeeds.get(id) ?? ledgerEntryState(ledgerStart(), id);
 	};
 	let touched = 0;
@@ -899,7 +954,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		clock,
 		timeZone: reconcileStart.timeZone,
 		days,
-		recurringItems: () => recurringSnapshot(options.recurring ?? "list").items,
+		recurringItems,
 		// The Ledger as the mock shows it now, so a line typed in the Ledger with a debt's tag moves that debt (MR-485).
 		ledger: () => {
 			const snapshot = readLedger();
@@ -982,7 +1037,10 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		undoOne: undoLedgerChange,
 	});
 
-	const recurring = createMockRecurring(role, options.recurring, () => (broken ? unreachable() : undefined));
+	const recurring = createMockRecurring(role, options.recurring, () => (broken ? unreachable() : undefined), {
+		days,
+		...(showcase && options.recurring === undefined ? { items: showcaseRecurringRecords() } : {}),
+	});
 
 	const mock: MockDataSource = {
 		scenario,
@@ -1063,8 +1121,16 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				deleted.set(entryId, { entry: row.entry, fact: row.fact });
 				result = { kind: "undone", entryId, movedBack: false, message: LEDGER_UNDONE_MESSAGE };
 			} else if (verdict.ok) {
-				// The rule says yes only for a row somebody added through the app, and those are all in `written`.
-				result = { kind: "refused", reason: "not-found", message: UNDO_MESSAGES["not-found"] };
+				// Not written here, so one of the household's own lines that "Recently added" lists (the filled demo's).
+				const entry = snapshot.ledger.entries.find((e) => e.id === entryId);
+				const fact = snapshot.added?.find((a) => a.entryId === entryId);
+				if (entry === undefined || fact === undefined) {
+					result = { kind: "refused", reason: "not-found", message: UNDO_MESSAGES["not-found"] };
+				} else {
+					removedSeeds.add(entryId);
+					deleted.set(entryId, { entry, fact });
+					result = { kind: "undone", entryId, movedBack: false, message: LEDGER_UNDONE_MESSAGE };
+				}
 			} else {
 				result = { kind: "refused", reason: verdict.reason, message: verdict.message };
 			}
@@ -1495,6 +1561,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 					now: clock,
 					timeZone: reconcileStart.timeZone,
 					start: options.yearReview,
+					...(showcase ? { records: showcaseRecurringRecords() } : {}),
 					fail: () => (broken ? unreachable() : undefined),
 				}).getYearReview(),
 			// The Taxes page as this person reads it, with no worksheet: no box value is ever in Bob's hands.
@@ -1524,6 +1591,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			now: clock,
 			timeZone: reconcileStart.timeZone,
 			start: options.yearReview,
+			...(showcase ? { records: showcaseRecurringRecords() } : {}),
 			fail: () => (broken ? unreachable() : undefined),
 		}),
 		...createMockRecap({
@@ -1541,6 +1609,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			reconcileStart.timeZone,
 		),
 		...createMockEnvelopeEditor({
+			...(showcase && options.envelopes === undefined
+				? { facts: showcaseEnvelopeFacts(), drift: envelopeDrift }
+				: {}),
 			personId,
 			role,
 			start: options.envelopes,

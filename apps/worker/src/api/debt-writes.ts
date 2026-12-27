@@ -53,6 +53,7 @@ import { tagWordsOf } from "./tags-data.ts";
 import { auditWhen } from "./item-writes.ts";
 import { loadRecurringSnapshot } from "./recurring-data.ts";
 import { persistItemEnd, persistItemRemove } from "./recurring-writes.ts";
+import { sha256 } from "./sha256.ts";
 
 /** The id a new debt gets from the request that made it; its own prefix, so it never meets a seeded id. */
 export const debtIdFor = (requestId: string): string => `debt-${requestId}`;
@@ -70,11 +71,6 @@ const LINK_WORDS = {
 	/** For a lost race where the row can't say whether the item was removed or taken meanwhile. */
 	unusable: "That payment can't be used any more.",
 } as const;
-
-export async function sha256(text: string): Promise<string> {
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** The first answer a request id got, or undefined when it has none yet. */
 async function replayOf(

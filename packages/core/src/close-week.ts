@@ -15,12 +15,14 @@ export const CLOSE_WEEK_NOT_FOR_YOU = "Only the admin closes a weekly envelope f
 
 /** The two presses that find the page out of date: it is already in the state the press asks for. */
 export const ALREADY_CLOSED_FOR_WEEK = "It is already closed for this week. The list has been read again.";
+/** Refuses reopening an envelope that isn't closed for this week. */
 export const NOT_CLOSED_FOR_WEEK = "It isn't closed this week. The list has been read again.";
 
 /** Only a weekly envelope closes for a week; a custom or fund envelope is closed for good from its own row. */
 export const ONLY_WEEKLY_CLOSES_FOR_WEEK =
 	"Only a weekly envelope closes for a week. Close this one for good from its own row.";
 
+/** Whether a weekly envelope may be closed or reopened for the week, or why not. */
 export type WeekChangeCheck = { readonly ok: true } | { readonly ok: false; readonly message: string };
 
 /**

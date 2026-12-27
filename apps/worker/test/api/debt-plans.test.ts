@@ -11,7 +11,7 @@ import {
 	type DebtsResponse,
 	type DebtWriteResult,
 } from "@home-budget/core/wire";
-import { sha256 } from "../../src/api/debt-writes.ts";
+import { sha256 } from "../../src/api/sha256.ts";
 import { endPlan as endPlanWrite } from "../../src/api/debt-plan-writes.ts";
 import { createDb } from "../../src/db/index.ts";
 import { call, refused, seedApi, type Who } from "./helpers.ts";

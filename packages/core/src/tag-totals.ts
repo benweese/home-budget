@@ -23,6 +23,7 @@ export interface TagTotalsEntry extends TagUsageEntry {
 	readonly hidden: boolean;
 }
 
+/** One tag's lines this month. */
 export interface TagTotalRow {
 	readonly tagId: string;
 	/** The words people read ("Subscription"). */
@@ -34,6 +35,7 @@ export interface TagTotalRow {
 	readonly text: string;
 }
 
+/** The dashboard's Tag totals card (MR-276). */
 export interface TagTotalsView {
 	readonly state: "empty" | "ok";
 	/** "December 2026, so far". */
@@ -67,6 +69,7 @@ export function tagFiguresText(count: number, outCents: number, inCents: number)
 	return parts.join(", ");
 }
 
+/** Totals a range's entries by defined tag; lines the viewer may not read are counted under Private. */
 export function tagTotalsView(
 	entries: readonly TagTotalsEntry[],
 	defined: readonly PickerTag[],

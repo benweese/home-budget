@@ -38,7 +38,9 @@ import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
 import { ApiError } from "./errors.ts";
 
+/** A stored entry as the Ledger writes read and restore it. */
 export type EntryRow = typeof t.entries.$inferSelect;
+/** One stored envelope split of an entry. */
 export type PartRow = typeof t.entryParts.$inferSelect;
 
 /**
@@ -384,6 +386,7 @@ const undoPayload = z.object({
 // ---------------------------------------------------------------------------------------------------------------
 // Add
 
+/** A new transaction from the Lynx Ledger that core accepted, as {@link persistAdd} saves it. */
 export interface AddWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;
@@ -447,6 +450,7 @@ export const LEDGER_ADDED = "Added on the Lynx Ledger.";
 // ---------------------------------------------------------------------------------------------------------------
 // Edit, Private
 
+/** An edit, a Private change or a locked-line fix that core accepted, with what Undo needs to put the entry back. */
 export interface ChangeWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;
@@ -558,6 +562,7 @@ export async function persistChange(db: Db, w: ChangeWrite): Promise<boolean> {
 // ---------------------------------------------------------------------------------------------------------------
 // Unlock, lock again (MR-140)
 
+/** Unlocking or relocking one locked line (Admin only, MR-140). */
 export interface LockWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;
@@ -618,6 +623,7 @@ export async function persistLock(db: Db, w: LockWrite): Promise<boolean> {
 // ---------------------------------------------------------------------------------------------------------------
 // Remove
 
+/** A Ledger Remove, which really deletes the rows and keeps a short-lived copy for Undo. */
 export interface RemoveWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;
@@ -732,6 +738,7 @@ export async function persistUndoAdd(
 	return deleted.length > 0;
 }
 
+/** Whether an Undo went through, with the words to tell the person. */
 export type UndoOutcome =
 	| { readonly kind: "undone"; readonly message: string }
 	| { readonly kind: "refused"; readonly message: string };
@@ -851,6 +858,7 @@ function safeJson(text: string): unknown {
 // ---------------------------------------------------------------------------------------------------------------
 // Reorder (MR-155)
 
+/** A new order for one day's lines (MR-155); display only. */
 export interface ReorderWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;
@@ -928,6 +936,7 @@ export async function persistReorder(db: Db, w: ReorderWrite): Promise<boolean> 
 // ---------------------------------------------------------------------------------------------------------------
 // A person's note on a line (MR-270)
 
+/** A person's own note on any line, bank and locked lines included (MR-270). */
 export interface UserNoteWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;
@@ -943,6 +952,7 @@ export interface UserNoteWrite {
 
 // One planned date of a recurring item (MR-251 to MR-253)
 
+/** A skip, override or restore of one planned date of a recurring item (MR-251 to MR-253). */
 export interface OccurrenceWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;

@@ -118,6 +118,7 @@ export interface EnvelopeChargeFigure {
 	readonly flow?: "out" | "in";
 }
 
+/** Where the week switcher of a weekly envelope's charges can go (MR-150). */
 export interface EnvelopeChargesWeek {
 	/** Where to go: the first day of the week before / after this one; none when it can't be stepped to. */
 	readonly previous?: IsoDate;
@@ -128,6 +129,7 @@ export interface EnvelopeChargesWeek {
 	readonly current: IsoDate;
 }
 
+/** Everything an envelope's charge list shows for one period (MR-150). */
 export interface EnvelopeChargesReady {
 	readonly kind: "ready";
 	readonly envelopeId: string;
@@ -169,6 +171,7 @@ export interface EnvelopeChargesReady {
 	readonly summary: EnvelopeSummary;
 }
 
+/** An envelope's charge list, or "not found" for an unknown or archived envelope. */
 export type EnvelopeCharges = EnvelopeChargesReady | { readonly kind: "not-found" };
 
 /** What a missing or archived envelope says. */

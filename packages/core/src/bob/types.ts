@@ -14,6 +14,7 @@ import { YEAR_INSIGHT_IDS, type YearReviewView } from "../year-review/types.ts";
 
 /** Bob has the household's two roles and no others. */
 export const BOB_ROLES = ["admin", "member"] as const;
+/** Who is asking; decides which tools may run. */
 export type BobRole = (typeof BOB_ROLES)[number];
 
 /** Where a question came from. The answer is the same in both; the channel is for the Worker's own logs and limits. */
@@ -60,6 +61,7 @@ export interface BobFacts {
 	readonly facts: readonly BobFact[];
 }
 
+/** Every tool name; a pick that isn't one of these is rejected. */
 export const BOB_TOOL_NAMES = [
 	"can_i_spend",
 	"balances",
@@ -76,6 +78,7 @@ export const BOB_TOOL_NAMES = [
 	"year_review",
 	"taxes",
 ] as const;
+/** The name of one tool. */
 export type BobToolName = (typeof BOB_TOOL_NAMES)[number];
 
 /**
@@ -83,6 +86,7 @@ export type BobToolName = (typeof BOB_TOOL_NAMES)[number];
  * (MR-301). Every topic is answered with a sentence core already made.
  */
 export const BOB_YEAR_TOPICS = ["overview", "funds", ...YEAR_INSIGHT_IDS] as const;
+/** What a year-in-review call asks about. */
 export type BobYearTopic = (typeof BOB_YEAR_TOPICS)[number];
 
 /**
@@ -90,6 +94,7 @@ export type BobYearTopic = (typeof BOB_YEAR_TOPICS)[number];
  * ("result") or the reminders ("reminders"). Every topic is answered with a sentence the Taxes page already makes.
  */
 export const BOB_TAX_TOPICS = ["overview", "forms", "result", "reminders"] as const;
+/** What a taxes call asks about. */
 export type BobTaxTopic = (typeof BOB_TAX_TOPICS)[number];
 
 /**

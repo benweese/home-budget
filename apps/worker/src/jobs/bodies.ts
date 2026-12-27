@@ -46,6 +46,7 @@ export function startedRunning(job: DueJob): string {
  */
 export type JobBody = (job: DueJob, now: Date) => Promise<string | undefined>;
 
+/** Does nothing; what a tick runs when no real bodies are passed in (the local dev tick). */
 export const runStubBody: JobBody = () => Promise.resolve(undefined);
 
 /** The jobs whose body does real work in a given set of bodies. Stubs only say what they would do. */
@@ -58,6 +59,7 @@ export const NO_REAL_JOBS: ReadonlySet<JobKind> = new Set<JobKind>();
  */
 export const RETRY_AFTER_FAILURE: ReadonlySet<JobKind> = new Set<JobKind>(["backup"]);
 
+/** The job bodies of a tick, and which of them really do something. */
 export interface LiveBodies {
 	readonly run: JobBody;
 	/** The jobs `run` really does (the others are stubs). */

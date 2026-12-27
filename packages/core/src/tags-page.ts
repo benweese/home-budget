@@ -5,6 +5,7 @@
  * A tag's name is what a note writes after `#`, so it never changes once saved; the label and the note can.
  */
 
+import { compareText } from "./compare-text.ts";
 import {
 	TAG_LABEL_MAX,
 	TAG_NOTE_MAX,
@@ -32,19 +33,22 @@ export function tagBasis(tag: Pick<DefinedTag, "name" | "label" | "note" | "arch
 	return JSON.stringify([tag.name, tag.label, tag.note, tag.archived]);
 }
 
+/** Said when the row is no longer there. */
 export const TAG_GONE_WORDS = "That tag isn't there any more. The list has been read again.";
+/** Said when the row changed after the page read it. */
 export const TAG_STALE_WORDS =
 	"That tag changed since you opened it, so nothing was saved. The list has been read again: look at it, then change it again.";
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
-const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 // ---------------------------------------------------------------------------------------------------------------
 // The list
 // ---------------------------------------------------------------------------------------------------------------
 
+/** On the list, or archived. */
 export type TagStatus = "listed" | "archived";
 
+/** One row of the Tags page. */
 export interface TagRowView {
 	readonly id: string;
 	/** "#bill": what a note writes. */
@@ -69,6 +73,7 @@ export interface UnlistedView {
 	readonly addLabel: string;
 }
 
+/** The Show filter's choices. */
 export type TagsShow = "all" | "fixing" | "archived";
 
 /**
@@ -77,6 +82,7 @@ export type TagsShow = "all" | "fixing" | "archived";
  */
 export type TagsListKind = "rows" | "empty" | "no-match" | "none-fixing" | "none-archived" | "all-archived";
 
+/** The admin's Tags page (MR-193). */
 export interface TagsPage {
 	readonly rows: readonly TagRowView[];
 	readonly kind: TagsListKind;
@@ -90,6 +96,7 @@ export interface TagsPage {
 	readonly unlisted: readonly UnlistedView[];
 }
 
+/** Find words and the Show filter. */
 export interface TagsPageOptions {
 	readonly filter?: string;
 	readonly show?: TagsShow;
@@ -113,6 +120,7 @@ function problemsOf(tag: DefinedTag, words: readonly TagWord[]): string[] {
 	];
 }
 
+/** Builds the Tags page, sorted by label, with each row's problems. */
 export function tagsPage(snapshot: TagsSnapshot, options: TagsPageOptions = {}): TagsPage {
 	const show = options.show ?? "all";
 	const views = snapshot.tags
@@ -183,11 +191,13 @@ export function tagsPage(snapshot: TagsSnapshot, options: TagsPageOptions = {}):
 // The form
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the tag form. */
 export type TagFormField = "name" | "label" | "note";
 
 /** The fields in the order the form shows them: the first with a mistake gets focus. */
 export const TAG_FIELD_ORDER: readonly TagFormField[] = ["name", "label", "note"];
 
+/** The form's mistakes by field. */
 export type TagErrors = Readonly<Partial<Record<TagFormField, string>>>;
 
 /** What was typed. `id` and `basis` are set when changing a row. */
@@ -202,6 +212,7 @@ export interface TagFormInput {
 /** The write: the row's fields, tidied. `id` and `basis` name the row to change (none = a new row). */
 export type TagSaveRequest = TagFormInput;
 
+/** The Add form as it opens. */
 export const tagBlankForm = (): TagFormInput => ({ name: "", label: "", note: "" });
 
 /** The form filled from a saved row (the page adds `id` and `basis`). */
@@ -211,6 +222,7 @@ export const tagFormFor = (tag: DefinedTag): TagFormInput => ({
 	note: tag.note,
 });
 
+/** The request to send, or the mistakes. */
 export type TagFormCheck =
 	| { readonly ok: true; readonly request: TagSaveRequest }
 	| { readonly ok: false; readonly errors: TagErrors; readonly first: TagFormField };
@@ -308,6 +320,7 @@ export type TagPlan =
 	| { readonly kind: "edit"; readonly id: string; readonly before: TagFields; readonly fields: TagFields }
 	| { readonly kind: "same"; readonly id: string };
 
+/** What a save does, or why not; the Worker persists the plan. */
 export type TagSaveCheck =
 	| { readonly ok: true; readonly plan: TagPlan }
 	| { readonly ok: false; readonly kind: "refused"; readonly errors: TagErrors; readonly first: TagFormField }
@@ -342,11 +355,13 @@ export interface TagArchiveRequest {
 	readonly archived: boolean;
 }
 
+/** Whether an archive or restore may happen; `same` means nothing to write. */
 export type TagArchiveCheck =
 	| { readonly ok: true; readonly before: TagFields; readonly same: boolean }
 	| { readonly ok: false; readonly kind: "stale"; readonly message: string }
 	| { readonly ok: false; readonly kind: "gone"; readonly message: string };
 
+/** Decides an archive or restore: the row must still be as the page read it. */
 export function tagArchiveCheck(snapshot: TagsSnapshot, request: TagArchiveRequest): TagArchiveCheck {
 	const current = snapshot.tags.find((t) => t.id === request.id);
 	if (current === undefined) return { ok: false, kind: "gone", message: TAG_GONE_WORDS };

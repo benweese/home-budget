@@ -9,6 +9,7 @@ import {
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -67,18 +68,6 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	gone: "caution",
 	problem: "bad",
 };
-
-function NoticeBanner({ notice }: { notice: Notice }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="plans-working">{notice.title}</p>;
-	return (
-		<Banner tone={tone} title={notice.title}>
-			{notice.lines.map((line) => (
-				<p key={line}>{line}</p>
-			))}
-		</Banner>
-	);
-}
 
 /**
  * The bar: a box with a fill whose width is the percent saved, set through the CSSOM (the CSP allows no `style=""`). It is a picture
@@ -662,7 +651,9 @@ export function PlansView({ state, message, view, ui, focus, onRetry }: PlansVie
 			{state === "ready" && view !== undefined && (
 				<>
 					<div tabIndex={-1} role="status" class="plans-notice-box" data-plans-focus="status">
-						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+						{ui.notice !== undefined && (
+							<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="plans-working" />
+						)}
 					</div>
 					{ui.stale && (
 						<div class="plans-stale">

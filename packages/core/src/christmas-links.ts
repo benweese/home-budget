@@ -4,6 +4,7 @@
  */
 
 export const CHRISTMAS_LINKS_MAX = 10;
+/** Longest web link a gift may keep (MR-496). */
 export const CHRISTMAS_LINK_MAX = 1_000;
 
 const SPACES_OR_UNSAFE = /[\s\p{C}\p{Z}<>"`\\]/u;

@@ -1,5 +1,6 @@
 import type { TaxesPage as TaxesPageView, TaxItemRow, TaxReminder } from "@home-budget/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Chip } from "../../components/Chip.tsx";
@@ -54,18 +55,6 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	stale: "caution",
 	problem: "bad",
 };
-
-function NoticeBanner({ notice }: { notice: Notice }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="taxes-working">{notice.title}</p>;
-	return (
-		<Banner tone={tone} title={notice.title}>
-			{notice.lines.map((line) => (
-				<p key={line}>{line}</p>
-			))}
-		</Banner>
-	);
-}
 
 function ReminderCard({ reminder }: { reminder: TaxReminder }) {
 	const headingId = useId();
@@ -478,7 +467,9 @@ export function TaxesView({ state, message, view, ui, focus, onRetry }: TaxesVie
 			{state === "ready" && view !== undefined && (
 				<>
 					<div tabIndex={-1} role="status" class="taxes-notice-box" data-taxes-focus="status">
-						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+						{ui.notice !== undefined && (
+							<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="taxes-working" />
+						)}
 					</div>
 					{ui.stale && (
 						<div class="taxes-stale">

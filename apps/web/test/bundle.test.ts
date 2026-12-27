@@ -8,7 +8,7 @@ import { build, type Rollup } from "vite";
  */
 const root = path.resolve(import.meta.dirname, "..");
 
-async function bundleText(mode: string): Promise<string> {
+async function bundleFiles(mode: string): Promise<(Rollup.OutputChunk | Rollup.OutputAsset)[]> {
 	const output = await build({
 		root,
 		mode,
@@ -18,10 +18,14 @@ async function bundleText(mode: string): Promise<string> {
 	const results: Rollup.RolldownOutput[] = (Array.isArray(output) ? output : [output]).flatMap((o) =>
 		"output" in o ? [o] : [],
 	);
+	return results.flatMap((o) => o.output);
+}
+
+async function bundleText(mode: string): Promise<string> {
 	return (
-		results
+		(await bundleFiles(mode))
 			// The source maps carry the whole source text, comments included; what ships is the code.
-			.flatMap((o) => o.output.filter((file) => !file.fileName.endsWith(".map")))
+			.filter((file) => !file.fileName.endsWith(".map"))
 			.map((file) => (file.type === "chunk" ? file.code : typeof file.source === "string" ? file.source : ""))
 			.join("\n")
 	);
@@ -125,5 +129,22 @@ describe("only the public demo build follows today", () => {
 	it("the local build doesn't either", async () => {
 		process.env.VITE_FOLLOW_TODAY = "1";
 		expect((await bundleText("localdev")).includes(HANDS_OVER)).toBe(false);
+	}, 120_000);
+});
+
+/**
+ * The first script is what every visit waits for. The gallery and the pages a person doesn't see first are fetched
+ * after it (`lazy-page.tsx`), so one stray `import` of either into the shell would quietly put it all back.
+ */
+describe("the first script", () => {
+	it("holds Can I spend this?, and neither the gallery nor the other pages", async () => {
+		delete process.env.VITE_DATA_SOURCE;
+		const chunks = (await bundleFiles("production")).filter((file) => file.type === "chunk");
+		const entry = chunks.find((chunk) => chunk.isEntry);
+		expect(entry?.imports, "scripts fetched with it").toEqual([]);
+		const has = (name: string): boolean => entry?.moduleIds.some((id) => id.endsWith(`/${name}`)) ?? false;
+		expect(has("SpendPage.tsx"), "SpendPage").toBe(true);
+		for (const name of ["Gallery.tsx", "LedgerPage.tsx", "RetirementPage.tsx", "other-pages.ts"])
+			expect(has(name), name).toBe(false);
 	}, 120_000);
 });

@@ -6,57 +6,59 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
 import { LoadStatus } from "./components/LoadStatus.tsx";
+import { lazyPage } from "./lazy-page.tsx";
 import { getDataSource, MOCK_MODE } from "./data/index.ts";
 import { personOfSession } from "./data/signed-in.ts";
 import type { DataSource, Role } from "./data/data-source.ts";
-import { Gallery } from "./Gallery.tsx";
 import { galleryPartFrom } from "./gallery-parts.ts";
+import { LazyGallery } from "./lazy-gallery.tsx";
 import { EmergencyPage } from "./pages/help/EmergencyPage.tsx";
 import { HelpPage } from "./pages/help/HelpPage.tsx";
 import { loadHelp, loadRole } from "./pages/help/load.ts";
-import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
-import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
-import { CleanupPage } from "./pages/cleanup/CleanupPage.tsx";
-import { CardsPage } from "./pages/cards/CardsPage.tsx";
-import { TagsPage } from "./pages/tags/TagsPage.tsx";
-import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
-import { BobPage } from "./pages/bob/BobPage.tsx";
-import { BreakdownPage } from "./pages/breakdown/BreakdownPage.tsx";
-import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
-import { ReportPage } from "./pages/report/ReportPage.tsx";
-import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
-import { DebtsPage } from "./pages/debts/DebtsPage.tsx";
-import { CollegePage } from "./pages/college/CollegePage.tsx";
-import { RetirementPage } from "./pages/retirement/RetirementPage.tsx";
-import { TaxesPage } from "./pages/taxes/TaxesPage.tsx";
 import { DesktopOnly } from "./components/DesktopOnly.tsx";
-import { ChristmasPage } from "./pages/christmas/ChristmasPage.tsx";
-import { PlannedPage } from "./pages/planned/PlannedPage.tsx";
-import { ReceiptsPage } from "./pages/receipts/ReceiptsPage.tsx";
-import { RemindersPage } from "./pages/reminders/RemindersPage.tsx";
-import { PlansPage } from "./pages/plans/PlansPage.tsx";
-import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
-import { YearReviewPage } from "./pages/year-review/YearReviewPage.tsx";
-import { RecapPage } from "./pages/recap/RecapPage.tsx";
-import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
-import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
-import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
-import { LedgerSearchRoute } from "./pages/ledger/search/LedgerSearchRoute.tsx";
-import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
-import { AccountDetails } from "./pages/account/AccountDetails.tsx";
-import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { LogOutFallback } from "./pages/account/LogOutFallback.tsx";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { sessionChanged } from "./session-refresh.ts";
 import { navCounts } from "./nav-counts.ts";
 import { HubPage } from "./pages/hub/HubPage.tsx";
-import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
-import { SetupPage } from "./pages/setup/SetupPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
 import { cameFrom, navigate } from "./router.ts";
 import { accountLinks, hubLinks, type HubId, type Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
+
+const DashboardPage = lazyPage((p) => p.DashboardPage, "Dashboard");
+const AliasesPage = lazyPage((p) => p.AliasesPage, "Aliases");
+const CleanupPage = lazyPage((p) => p.CleanupPage, "Merchant cleanup");
+const CardsPage = lazyPage((p) => p.CardsPage, "Cards");
+const TagsPage = lazyPage((p) => p.TagsPage, "Tags");
+const RecurringPage = lazyPage((p) => p.RecurringPage, "Recurring items");
+const BobPage = lazyPage((p) => p.BobPage, "Ask Bob");
+const BreakdownPage = lazyPage((p) => p.BreakdownPage, "Spending breakdown");
+const EnvelopesPage = lazyPage((p) => p.EnvelopesPage, "Envelopes");
+const ReportPage = lazyPage((p) => p.ReportPage, "Report a problem");
+const BillCalendarPage = lazyPage((p) => p.BillCalendarPage, "Bill calendar");
+const DebtsPage = lazyPage((p) => p.DebtsPage, "Debts");
+const CollegePage = lazyPage((p) => p.CollegePage, "College");
+const RetirementPage = lazyPage((p) => p.RetirementPage, "Retirement");
+const TaxesPage = lazyPage((p) => p.TaxesPage, "Taxes");
+const ChristmasPage = lazyPage((p) => p.ChristmasPage, "Christmas");
+const PlannedPage = lazyPage((p) => p.PlannedPage, "Planned costs");
+const ReceiptsPage = lazyPage((p) => p.ReceiptsPage, "Receipts");
+const RemindersPage = lazyPage((p) => p.RemindersPage, "Reminders");
+const PlansPage = lazyPage((p) => p.PlansPage, "Savings plans");
+const WhatIfPage = lazyPage((p) => p.WhatIfPage, "What if");
+const YearReviewPage = lazyPage((p) => p.YearReviewPage, "Year in review");
+const RecapPage = lazyPage((p) => p.RecapPage, "Monthly recap");
+const EnvelopeChargesPage = lazyPage((p) => p.EnvelopeChargesPage, "Envelope");
+const MoneyMovementsPage = lazyPage((p) => p.MoneyMovementsPage, "Money movements");
+const LedgerPage = lazyPage((p) => p.LedgerPage, "The Lynx Ledger");
+const LedgerSearchRoute = lazyPage((p) => p.LedgerSearchRoute, "Search the Ledger");
+const ReconcilePage = lazyPage((p) => p.ReconcilePage, "Reconcile");
+const AccountDetails = lazyPage((p) => p.AccountDetails, "Your account");
+const AccountPage = lazyPage((p) => p.AccountPage, "Your account");
+const SettingsPage = lazyPage((p) => p.SettingsPage, "Settings");
+const SetupPage = lazyPage((p) => p.SetupPage, "Household setup");
 
 /** Where `/` sends each role: both to Partner's page; the admin reaches the dashboard from the Menu. */
 export const landingByRole: Readonly<Record<Role, string>> = {
@@ -1077,6 +1079,6 @@ export const routes: readonly Route[] = [
 		path: PATHS.gallery,
 		title: "Component gallery",
 		navExcluded: "A developer page: not for the household",
-		render: () => <Gallery part={galleryPartFrom(location.search)} />,
+		render: () => <LazyGallery part={galleryPartFrom(location.search)} />,
 	},
 ];

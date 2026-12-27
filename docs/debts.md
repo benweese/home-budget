@@ -137,7 +137,6 @@ buttons that add or change a debt.
   asks the server with the amount typed.
 - The form's list of payments to link comes from the Recurring items read (admin only), minus the ones another debt uses and any paycheck. If that read
   fails the form says so and leaves an existing link as it is.
-- Not here: the Help page has no index of pages, so Debts has no Help entry; the family loan is not in this list.
 
 ## The API (Worker)
 

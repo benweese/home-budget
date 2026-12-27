@@ -34,6 +34,7 @@ export const reminderSchema: z.ZodType<Reminder> = z.object({
 	createdBy: z.string().min(1).max(64),
 });
 
+/** Checks the answer of `GET /api/reminders` (both people). */
 export const remindersDataSchema: z.ZodType<RemindersData> = z.object({
 	today: isoDay,
 	reminders: z.array(reminderSchema),
@@ -44,6 +45,7 @@ export interface ReminderSaveBody extends ReminderSaveRequest {
 	readonly requestId: string;
 }
 
+/** Checks the body of `POST /api/reminders` (adds or changes one). */
 export const reminderSaveBodySchema: z.ZodType<ReminderSaveBody> = z.strictObject({
 	// A new row's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
 	requestId: z.string().min(1).max(50),
@@ -55,8 +57,10 @@ export const reminderSaveBodySchema: z.ZodType<ReminderSaveBody> = z.strictObjec
 
 const fieldSchema = z.enum(REMINDER_FIELD_ORDER as [ReminderField, ...ReminderField[]]);
 
+/** What a save did; `same` wrote nothing. */
 export type ReminderChange = "created" | "edited" | "same";
 
+/** A save's answer. A refusal, a stale page, a missing row and a full list are answers, not errors. */
 export type ReminderSaveResult =
 	| { readonly kind: "saved"; readonly id: string; readonly change: ReminderChange }
 	| {
@@ -66,6 +70,7 @@ export type ReminderSaveResult =
 	  }
 	| { readonly kind: "stale" | "gone" | "full"; readonly message: string };
 
+/** Checks a {@link ReminderSaveResult}. */
 export const reminderSaveResultSchema: z.ZodType<ReminderSaveResult> = z.union([
 	z.object({ kind: z.literal("saved"), id: z.string(), change: z.enum(["created", "edited", "same"]) }),
 	z.object({
@@ -82,31 +87,38 @@ export interface ReminderDoneBody {
 	readonly done: boolean;
 }
 
+/** Checks the body of `POST /api/reminders/:id/done`. */
 export const reminderDoneBodySchema: z.ZodType<ReminderDoneBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	done: z.boolean(),
 });
 
+/** What ticking a reminder off or back answers. */
 export type ReminderDoneResult =
 	| { readonly kind: "done"; readonly done: boolean; readonly changed: boolean }
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks a {@link ReminderDoneResult}. */
 export const reminderDoneResultSchema: z.ZodType<ReminderDoneResult> = z.union([
 	z.object({ kind: z.literal("done"), done: z.boolean(), changed: z.boolean() }),
 	z.object({ kind: z.literal("gone"), message: z.string() }),
 ]);
 
+/** Removing a reminder: the row is named in the path. */
 export interface ReminderRemoveBody {
 	readonly requestId: string;
 }
 
+/** Checks the body of `POST /api/reminders/:id/remove`. */
 export const reminderRemoveBodySchema: z.ZodType<ReminderRemoveBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 });
 
+/** What a remove answers. */
 export type ReminderRemoveResult =
 	{ readonly kind: "removed" } | { readonly kind: "gone"; readonly message: string };
 
+/** Checks a {@link ReminderRemoveResult}. */
 export const reminderRemoveResultSchema: z.ZodType<ReminderRemoveResult> = z.union([
 	z.object({ kind: z.literal("removed") }),
 	z.object({ kind: z.literal("gone"), message: z.string() }),

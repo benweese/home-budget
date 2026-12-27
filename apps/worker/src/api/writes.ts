@@ -22,6 +22,7 @@ import type { Household } from "./load.ts";
 
 /** The row ids a request id makes. Seed ids carry three digits and request ids at least eight characters, so they never meet. */
 export const entryIdFor = (requestId: string): string => `entry-${requestId}`;
+/** The id of an envelope move, made from the request id so a repeat only inserts once. */
 export const moveIdFor = (requestId: string): string => `move-${requestId}`;
 /** The move an accepted pull makes alongside its entry: its own namespace, so it can never meet `moveIdFor`. */
 export const pullMoveIdFor = (requestId: string): string => `pullmove-${requestId}`;
@@ -112,6 +113,7 @@ export function planProblems(household: Household, plan: AddPlan): string[] {
 	];
 }
 
+/** An entry to add, as core planned it (Add it or Add a charge). */
 export interface AddWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;
@@ -179,6 +181,7 @@ const sessionMove = (move: EnvelopeMove, viewer: Viewer, clock: Clock): Envelope
 	madeOn: clock.today,
 });
 
+/** A move of money between envelopes that core accepted. */
 export interface MoveWrite {
 	readonly requestId: string;
 	readonly viewer: Viewer;
@@ -207,6 +210,7 @@ export async function persistMove(db: Db, write: MoveWrite): Promise<void> {
 	]);
 }
 
+/** A new note on an entry, saved only while the entry still reads as it did when checked. */
 export interface NoteWrite {
 	readonly entryId: string;
 	readonly viewer: Viewer;

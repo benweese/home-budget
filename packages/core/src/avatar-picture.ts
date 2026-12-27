@@ -11,6 +11,7 @@
 /** The kinds of picture that are stored, and the word each has in the data address. */
 export const AVATAR_PICTURE_TYPES = ["jpeg", "png", "webp"] as const;
 
+/** One picture kind the app stores. */
 export type AvatarPictureType = (typeof AVATAR_PICTURE_TYPES)[number];
 
 /** The longest side of a stored picture, in pixels: the page makes 96, and a little room is allowed. */
@@ -22,6 +23,7 @@ export const AVATAR_PICTURE_MAX_BYTES = 10 * 1024;
 /** The largest file a person may pick to start from, before the page shrinks it. */
 export const AVATAR_SOURCE_MAX_BYTES = 10 * 1024 * 1024;
 
+/** The refusals for an uploaded picture; none repeats what was sent. */
 export const PICTURE_WORDS = {
 	notPicture: "That isn't a picture the app can use. Pick a JPEG, PNG or WebP picture.",
 	tooBig: "That picture is too big. Pick a smaller one.",

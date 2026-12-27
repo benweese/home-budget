@@ -54,6 +54,7 @@ function scheduleExplains(first: Charge, second: Charge, recurring: readonly Fla
 	return x !== undefined && y !== undefined && x !== y;
 }
 
+/** Flags likely double charges (MR-241). */
 export function doubleChargeFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 	const rule = limits.doubleCharge;
 	const charges = chargesOf(input.entries, input.envelopes, input.today).filter(

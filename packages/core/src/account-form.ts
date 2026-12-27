@@ -25,6 +25,7 @@ import { checkAvatarPicture } from "./avatar-picture.ts";
 export const ACCOUNT_NAME_MAX = 40;
 /** A phone number has 10 to 15 digits (an optional + at the start is not a digit). */
 export const PHONE_DIGITS_MIN = 10;
+/** Most digits a phone number may have; the Account page's error words quote it. */
 export const PHONE_DIGITS_MAX = 15;
 /** The most active cards one person keeps here. */
 export const ACCOUNT_CARDS_MAX = 8;
@@ -54,6 +55,7 @@ export interface AccountProfile {
 /** The four fields a person can get wrong on the page. */
 export type AccountField = "name" | "avatar" | "phone" | "card";
 
+/** What every check on the Account page answers: the cleaned value to save, or one sentence to show on the field. */
 export type AccountCheck<T> =
 	{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
 
@@ -67,6 +69,7 @@ const NOT_PLAIN_TEXT = /[\p{C}\p{Zl}\p{Zp}]/u;
 const nameKey = (name: string): string =>
 	name.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase("en-US");
 
+/** The Account page's refusals for a typed name; the Worker shows the same ones when it runs the check again. */
 export const NAME_WORDS = {
 	blank: "Enter your name.",
 	tooLong: `Use ${String(ACCOUNT_NAME_MAX)} characters or fewer.`,
@@ -91,6 +94,7 @@ export function accountNameCheck(typed: string, others: readonly string[]): Acco
 	return good(name);
 }
 
+/** The refusals for a typed phone number. */
 export const PHONE_WORDS = {
 	blank: "Type a new phone number.",
 	letters: "A phone number has digits only. Leave out letters and words like ext.",
@@ -116,6 +120,7 @@ export function phoneEndOf(stored: string | null): string | null {
 	return digits.length < 4 ? null : digits.slice(-4);
 }
 
+/** The refusals when adding a card's last four digits. */
 export const CARD_WORDS = {
 	shape: "Type the last four digits of the card: four digits, nothing else.",
 	taken: "That card is already on an account.",
@@ -168,6 +173,7 @@ export function avatarColourChoices(): readonly AvatarColourChoice[] {
 	return AVATAR_COLOURS.map((value) => ({ value, label: AVATAR_COLOUR_NAMES[value] }));
 }
 
+/** The refusals for a picked icon or colour that isn't one the app offers. */
 export const AVATAR_WORDS = {
 	unknown: "Pick one of the icons, or Initials.",
 	unknownColour: "Pick one of the colours.",

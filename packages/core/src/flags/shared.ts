@@ -1,5 +1,5 @@
 /**
- * What the five flag rules share: the stable id, the name a charge goes by, the charges the rules read, and the one place a
+ * What the flag rules share: the stable id, the name a charge goes by, the charges the rules read, and the one place a
  * {@link RawFlag} is put together (so the masked copy can never keep a name the full one has).
  */
 
@@ -208,6 +208,7 @@ export function median(values: readonly number[]): number {
 export const timesText = (tenths: number): string =>
 	tenths % 10 === 0 ? `${String(tenths / 10)}x` : `${(tenths / 10).toFixed(1)}x`;
 
+/** Money as the flag sentences say it. */
 export const money = (cents: number): string => formatMoney(cents);
 
 /** Plural by count: `plural(3, "day")` is "3 days". */

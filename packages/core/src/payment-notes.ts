@@ -13,6 +13,7 @@ export const NEEDS_NOTE_LOOKBACK_DAYS = 45;
 /** The longest note a person can save (characters). */
 export const NOTE_MAX_LENGTH = 100;
 
+/** A payment app whose bank lines don't say what they were for. */
 export type PaymentApp = "Venmo";
 
 /** Words that say nothing about what a payment was for. */
@@ -61,6 +62,7 @@ export interface PaymentCandidate {
 	readonly note: string;
 }
 
+/** A payment still waiting for a note. */
 export interface NeedsNoteRow {
 	readonly entryId: string;
 	readonly app: PaymentApp;

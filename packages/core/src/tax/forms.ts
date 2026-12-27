@@ -10,6 +10,7 @@
 import { formatMoney } from "../format.ts";
 import { einCheck, taxTextCheck, type TextCheck } from "./text.ts";
 
+/** The forms the app mirrors, in the order the page lists them (MR-444). */
 export const TAX_FORM_KINDS = [
 	"w2",
 	"1098",
@@ -20,6 +21,7 @@ export const TAX_FORM_KINDS = [
 	"nest-529",
 	"ne-vehicle-tax",
 ] as const;
+/** One of the mirrored forms. */
 export type TaxFormKind = (typeof TAX_FORM_KINDS)[number];
 
 /** The most one box may hold, in cents ($10,000,000.00). */
@@ -27,12 +29,14 @@ export const TAX_MAX_CENTS = 1_000_000_000;
 /** The most W-2 box 12 lines one form may carry. */
 export const W2_BOX12_MAX = 12;
 
+/** One box 12 line of a W-2. */
 export interface W2Box12 {
 	/** One or two capital letters, as printed (D, W, DD, AA). */
 	readonly code: string;
 	readonly cents: number;
 }
 
+/** The numbers copied from a W-2. */
 export interface W2Values {
 	readonly kind: "w2";
 	readonly employerName: string;
@@ -49,6 +53,7 @@ export interface W2Values {
 	readonly stateWithheldCents: number;
 }
 
+/** The numbers copied from a 1098. */
 export interface Form1098Values {
 	readonly kind: "1098";
 	readonly lenderName: string;
@@ -58,6 +63,7 @@ export interface Form1098Values {
 	readonly pointsCents: number;
 }
 
+/** The numbers copied from a 1099-INT. */
 export interface Form1099IntValues {
 	readonly kind: "1099-int";
 	readonly payerName: string;
@@ -65,6 +71,7 @@ export interface Form1099IntValues {
 	readonly federalWithheldCents: number;
 }
 
+/** The numbers copied from a 1099-R. */
 export interface Form1099RValues {
 	readonly kind: "1099-r";
 	readonly payerName: string;
@@ -75,6 +82,7 @@ export interface Form1099RValues {
 	readonly distributionCode: string;
 }
 
+/** The numbers copied from a 5498. */
 export interface Form5498Values {
 	readonly kind: "5498";
 	readonly trusteeName: string;
@@ -82,6 +90,7 @@ export interface Form5498Values {
 	readonly fairMarketValueCents: number;
 }
 
+/** A childcare provider's statement for the year. */
 export interface ChildcareValues {
 	readonly kind: "childcare";
 	readonly providerName: string;
@@ -92,6 +101,7 @@ export interface ChildcareValues {
 	readonly childLabel: string;
 }
 
+/** NEST 529 contributions for the year. */
 export interface Nest529Values {
 	readonly kind: "nest-529";
 	/** A label for the account owner ("Morticia"). */
@@ -99,6 +109,7 @@ export interface Nest529Values {
 	readonly amountCents: number;
 }
 
+/** The Nebraska motor vehicle tax and the part of it that is tax. */
 export interface NeVehicleTaxValues {
 	readonly kind: "ne-vehicle-tax";
 	/** What was paid in all, from the county notice. */
@@ -107,6 +118,7 @@ export interface NeVehicleTaxValues {
 	readonly taxPortionCents: number;
 }
 
+/** Any form's numbers, told apart by `kind`. */
 export type TaxValues =
 	| W2Values
 	| Form1098Values
@@ -141,6 +153,7 @@ export type TaxField =
 	| "totalPaid"
 	| "taxPortion";
 
+/** The checked values, or the mistakes and the first to fix. */
 export type TaxValuesCheck =
 	| { readonly ok: true; readonly values: TaxValues }
 	| {
@@ -157,6 +170,7 @@ export interface TaxFormWords {
 	readonly help: string;
 }
 
+/** Each form's name and help. */
 export const TAX_FORM_WORDS: Readonly<Record<TaxFormKind, TaxFormWords>> = {
 	w2: {
 		label: "W-2 wages",
@@ -205,6 +219,7 @@ export interface TaxFieldWords<V> {
 	readonly label: string;
 }
 
+/** A W-2's boxes as the entry form and worksheet label them. */
 export const W2_FIELDS: readonly TaxFieldWords<W2Values>[] = [
 	{ key: "employerName", box: "", label: "Employer name" },
 	{ key: "employerEin", box: "", label: "Employer ID number (EIN)" },
@@ -219,6 +234,7 @@ export const W2_FIELDS: readonly TaxFieldWords<W2Values>[] = [
 	{ key: "stateWithheldCents", box: "Box 17", label: "State income tax" },
 ];
 
+/** A 1098's fields, labelled. */
 export const FORM_1098_FIELDS: readonly TaxFieldWords<Form1098Values>[] = [
 	{ key: "lenderName", box: "", label: "Lender name" },
 	{ key: "interestCents", box: "Box 1", label: "Mortgage interest received" },
@@ -227,12 +243,14 @@ export const FORM_1098_FIELDS: readonly TaxFieldWords<Form1098Values>[] = [
 	{ key: "pointsCents", box: "Box 6", label: "Points paid on purchase" },
 ];
 
+/** A 1099-INT's fields, labelled. */
 export const FORM_1099_INT_FIELDS: readonly TaxFieldWords<Form1099IntValues>[] = [
 	{ key: "payerName", box: "", label: "Payer name" },
 	{ key: "interestCents", box: "Box 1", label: "Interest income" },
 	{ key: "federalWithheldCents", box: "Box 4", label: "Federal income tax withheld" },
 ];
 
+/** A 1099-R's fields, labelled. */
 export const FORM_1099_R_FIELDS: readonly TaxFieldWords<Form1099RValues>[] = [
 	{ key: "payerName", box: "", label: "Payer name" },
 	{ key: "grossCents", box: "Box 1", label: "Gross distribution" },
@@ -241,12 +259,14 @@ export const FORM_1099_R_FIELDS: readonly TaxFieldWords<Form1099RValues>[] = [
 	{ key: "distributionCode", box: "Box 7", label: "Distribution code" },
 ];
 
+/** A 5498's fields, labelled. */
 export const FORM_5498_FIELDS: readonly TaxFieldWords<Form5498Values>[] = [
 	{ key: "trusteeName", box: "", label: "Trustee name" },
 	{ key: "iraContributionsCents", box: "Box 1", label: "IRA contributions" },
 	{ key: "fairMarketValueCents", box: "Box 5", label: "Fair market value of account" },
 ];
 
+/** The childcare statement's fields, labelled. */
 export const CHILDCARE_FIELDS: readonly TaxFieldWords<ChildcareValues>[] = [
 	{ key: "providerName", box: "", label: "Provider name" },
 	{ key: "providerTaxId", box: "", label: "Provider tax ID" },
@@ -254,11 +274,13 @@ export const CHILDCARE_FIELDS: readonly TaxFieldWords<ChildcareValues>[] = [
 	{ key: "childLabel", box: "", label: "Child" },
 ];
 
+/** The NEST 529 fields, labelled. */
 export const NEST_529_FIELDS: readonly TaxFieldWords<Nest529Values>[] = [
 	{ key: "accountOwnerLabel", box: "", label: "Account owner" },
 	{ key: "amountCents", box: "", label: "Contributions" },
 ];
 
+/** The vehicle tax fields, labelled. */
 export const NE_VEHICLE_TAX_FIELDS: readonly TaxFieldWords<NeVehicleTaxValues>[] = [
 	{ key: "totalPaidCents", box: "", label: "Total paid" },
 	{ key: "taxPortionCents", box: "", label: "Portion that is tax" },

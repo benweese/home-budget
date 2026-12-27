@@ -45,7 +45,8 @@ import {
 	NO_ASSUMPTIONS_BASIS,
 	type CollegeKidRecord,
 } from "./college-data.ts";
-import { sha256, USED } from "./debt-writes.ts";
+import { USED } from "./debt-writes.ts";
+import { sha256 } from "./sha256.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { auditWhen } from "./item-writes.ts";
@@ -143,6 +144,10 @@ const columnsOf = (kid: CollegeKidFields) => ({
 	yearCostPriceYear: kid.yearCostPriceYear ?? null,
 });
 
+/**
+ * Adds a kid on the College page (Admin only): checked by core, saved once per request id, refused when the list
+ * is full.
+ */
 export async function addKid(press: Press, input: CollegeKidInput): Promise<CollegeKidResult> {
 	const { db, clock, viewer, requestId } = press;
 	const hash = await sha256(JSON.stringify(["add", input]));
@@ -243,6 +248,7 @@ async function kidAt(
 	return row.updatedAt === basis ? { row } : { problem: staleKid() };
 }
 
+/** Saves changes to a kid (Admin only). `basis` is the row's version the page read; a newer one answers `stale`. */
 export async function editKid(
 	press: Press,
 	kidId: string,

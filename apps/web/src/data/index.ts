@@ -18,7 +18,7 @@ const LOCAL_LOGIN: boolean = import.meta.env.VITE_LOCAL_LOGIN === "1";
 
 /**
  * True only in a `--mode publicdemo` build (set in `vite.config.ts`, which forces it off in every other mode): the demo
- * household moves forward by whole weeks so the public demo reads as this week. The default build, the tests and the checks
+ * household is the filled one and moves forward by whole weeks so the public demo reads as this week. The default build, the tests and the checks
  * keep the fixtures' own Thursday, so what they read never depends on the day they run.
  */
 const FOLLOW_TODAY: boolean = import.meta.env.VITE_FOLLOW_TODAY === "1";
@@ -32,7 +32,7 @@ async function makeDataSource(search: string): Promise<DataSource> {
 		const { createMockDataSource } = await import("./mock-data-source.ts");
 		return createMockDataSource({
 			...mockOptionsFromSearch(search, MOCK_MODE),
-			...(FOLLOW_TODAY ? { followToday: new Date() } : {}),
+			...(FOLLOW_TODAY ? { followToday: new Date(), showcase: true } : {}),
 		});
 	}
 	const { createApiDataSource } = await import("./api-data-source.ts");

@@ -21,6 +21,7 @@ export type MovementKind =
 	| "family loan payback"
 	| "allowance";
 
+/** The movement kinds, fixed in code; only the words that mean them are editable. */
 export const MOVEMENT_KINDS: readonly MovementKind[] = [
 	"mortgage borrow",
 	"mortgage payback",

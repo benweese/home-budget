@@ -44,6 +44,7 @@ const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/(?!\.{1,2}$)[A-Za-
 /** A fine-grained token or a classic one: letters, digits, `_` and `-`, a sensible length, no spaces. */
 const TOKEN = /^[A-Za-z0-9_-]{20,255}$/;
 
+/** The two secrets a problem report needs. */
 export interface ReportSetup {
 	readonly token: string;
 	readonly repo: string;
@@ -57,6 +58,7 @@ export function reportSetup(env: Bindings): ReportSetup | undefined {
 	return { token, repo };
 }
 
+/** Who is filing a report, from the app or from Discord. */
 export interface Reporter {
 	/** Who the limit counts: a person's id, or `discord-<user id>` (`discord` for a user nobody could read). */
 	readonly key: string;
@@ -66,6 +68,7 @@ export interface Reporter {
 	readonly source: BugReportSource;
 }
 
+/** How filing a report ended. */
 export type FileResult =
 	| { readonly kind: "logged"; readonly number: number }
 	| { readonly kind: "off" }
@@ -73,6 +76,7 @@ export type FileResult =
 	| { readonly kind: "limit" }
 	| { readonly kind: "failed" };
 
+/** What a test or a route swaps in when filing a report. */
 export interface FileDeps {
 	readonly fetch?: Fetch;
 	/** Keeps the Discord line alive after the answer (the route passes `waitUntil`); with none it is awaited. */

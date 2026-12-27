@@ -96,6 +96,7 @@ export const auditFieldsOf = (f: SaleEventFields) => ({
 	budgetCents: f.budgetCents,
 });
 
+/** A new sale event that core accepted (Admin only, MR-440). */
 export interface NewSaleEventWrite extends Common {
 	readonly fields: SaleEventFields;
 }
@@ -127,6 +128,7 @@ export async function persistNewSaleEvent(db: Db, write: NewSaleEventWrite): Pro
 	return Array.isArray(inserted) && inserted.length > 0 ? id : undefined;
 }
 
+/** A change to a sale event's name, days or budget (Admin only). */
 export interface EditSaleEventWrite extends Common {
 	readonly id: string;
 	readonly before: SaleEventFields;
