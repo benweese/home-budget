@@ -38,8 +38,11 @@ export const WIZARD_DAYS = 365;
 export const WIZARD_LINE_LIMIT = 3_000;
 /** The wire's limits for the words a step carries (`cleanup-wizard-wire.ts` uses the same numbers). */
 export const WIZARD_ID_MAX = 200;
+/** Longest bank words or name a wizard step carries. */
 export const WIZARD_TEXT_MAX = 400;
+/** Longest reason given for a name the wizard can't fix. */
 export const WIZARD_WHY_MAX = 1_000;
+/** Longest place name offered in the wizard's picker. */
 export const WIZARD_PLACE_MAX = 200;
 /** Most words the suggested bank words keep: enough to name a place, short enough to catch every spelling of it. */
 const MATCH_WORDS_MAX = 4;
@@ -55,6 +58,7 @@ export interface WizardLine {
 	readonly hidden: boolean;
 }
 
+/** One sample bank line shown so the admin can tell which place a name is. */
 export interface WizardExample {
 	readonly date: IsoDate;
 	readonly text: string;
@@ -332,6 +336,7 @@ export function wizardMerchantsAfter(
 // Walking the steps
 // ---------------------------------------------------------------------------------------------------------------
 
+/** What was decided on a step. */
 export type WizardMark = { readonly kind: "skipped" } | { readonly kind: "saved"; readonly as: string };
 
 /** Where the admin is: the step (`at === total` is the end) and what was decided. Kept in the page's memory only. */
@@ -340,8 +345,10 @@ export interface WizardState {
 	readonly marks: Readonly<Record<string, WizardMark>>;
 }
 
+/** The wizard at its first step with nothing decided. */
 export const WIZARD_START: WizardState = { at: 0, marks: {} };
 
+/** One thing the admin does to move through the steps. */
 export type WizardMove =
 	| { readonly kind: "back" }
 	| { readonly kind: "skip" }
@@ -393,6 +400,7 @@ export function wizardMove(
 	}
 }
 
+/** What the wizard shows now: a step, the finished summary, or nothing to do. */
 export interface WizardView {
 	readonly kind: "empty" | "step" | "done";
 	readonly total: number;
@@ -500,6 +508,7 @@ export function cleanupWizardView(snapshot: CleanupWizardSnapshot, state: Wizard
 export type WizardChoice =
 	{ readonly kind: "existing"; readonly aliasId: string } | { readonly kind: "new"; readonly name: string };
 
+/** The single alias write a step makes, or which choice to fix. */
 export type WizardPlan =
 	| {
 			readonly ok: true;

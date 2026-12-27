@@ -59,6 +59,7 @@ const varyMonthSchema: z.ZodType<VaryMonth> = z.object({
 	totalCents: centsOut,
 	count: z.number().int().min(0),
 });
+/** Checks one store's recent-amounts figures (MR-211) inside the Aliases snapshot. */
 export const varyingStoreSchema: z.ZodType<VaryingStore> = z.object({
 	aliasId: z.string(),
 	merchant: z.string(),
@@ -92,6 +93,7 @@ const bankLineWordsSchema: z.ZodType<BankLineWords> = z.object({
 
 const sampleLineSchema: z.ZodType<SampleLine> = z.object({ text: z.string(), amountCents: z.number().int() });
 
+/** Checks what the Aliases page reads before it draws anything (MR-118). */
 export const aliasesSnapshotSchema: z.ZodType<AliasesSnapshot> = z.object({
 	aliases: z.array(aliasRecordSchema),
 	envelopes: z.array(choiceSchema),
@@ -110,6 +112,7 @@ export interface AliasNames {
 	readonly names: readonly AliasName[];
 }
 
+/** Checks the type-ahead's name list (MR-201). */
 export const aliasNamesSchema: z.ZodType<AliasNames> = z.object({
 	names: z.array(z.object({ name: z.string(), match: opt(z.string()) })),
 });
@@ -129,6 +132,7 @@ export interface AliasSaveBody extends AliasSaveRequest {
 	readonly apply?: AliasApplyAsk;
 }
 
+/** Checks a save request's shape and size; `aliasFormCheck` words the real mistakes. */
 export const aliasSaveBodySchema: z.ZodType<AliasSaveBody> = z
 	.object({
 		// A new row's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
@@ -153,6 +157,7 @@ export interface AliasRemoveBody {
 	readonly requestId: string;
 }
 
+/** Checks a remove request. */
 export const aliasRemoveBodySchema: z.ZodType<AliasRemoveBody> = z
 	.object({ requestId: z.string().min(1).max(100) })
 	.strict();
@@ -174,6 +179,7 @@ export interface AliasApplied {
 	readonly words: string;
 }
 
+/** What a save answers. A refused or vanished row is an answer, not an HTTP error. */
 export type AliasSaveResult =
 	| { readonly kind: "saved"; readonly id: string; readonly applied?: AliasApplied }
 	| {
@@ -184,6 +190,7 @@ export type AliasSaveResult =
 	/** The row to change isn't there any more (removed, or never was). */
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks the answer to a save. */
 export const aliasSaveResultSchema: z.ZodType<AliasSaveResult> = z.union([
 	z.object({
 		kind: z.literal("saved"),
@@ -205,9 +212,11 @@ export const aliasSaveResultSchema: z.ZodType<AliasSaveResult> = z.union([
 	z.object({ kind: z.literal("gone"), message: z.string() }),
 ]);
 
+/** What a remove answers. */
 export type AliasRemoveResult =
 	{ readonly kind: "removed" } | { readonly kind: "gone"; readonly message: string };
 
+/** Checks the answer to a remove. */
 export const aliasRemoveResultSchema: z.ZodType<AliasRemoveResult> = z.union([
 	z.object({ kind: z.literal("removed") }),
 	z.object({ kind: z.literal("gone"), message: z.string() }),
@@ -225,6 +234,7 @@ export interface AliasApplyPreviewBody extends AliasSaveRequest {
 	readonly again?: boolean;
 }
 
+/** Checks the request for the "apply to earlier entries?" question (MR-123). */
 export const aliasApplyPreviewBodySchema: z.ZodType<AliasApplyPreviewBody> = z
 	.object({
 		id: opt(z.string().min(1).max(100)),
@@ -253,6 +263,7 @@ export interface AliasApplyPreview {
 	readonly capWords: string;
 }
 
+/** The question for the admin (MR-123), or why it can't be worked out. */
 export type AliasApplyPreviewResult =
 	| AliasApplyPreview
 	| {
@@ -262,6 +273,7 @@ export type AliasApplyPreviewResult =
 	  }
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks the answer to an apply preview. */
 export const aliasApplyPreviewResultSchema: z.ZodType<AliasApplyPreviewResult> = z.union([
 	z.object({
 		kind: z.literal("preview"),
@@ -311,6 +323,7 @@ const mergeRequestShape = {
 	removeCovered: z.boolean(),
 };
 
+/** Checks a merge request (MR-175), with the yes to earlier entries when given. */
 export const aliasMergeBodySchema: z.ZodType<AliasMergeBody> = z
 	.object({
 		...mergeRequestShape,
@@ -328,10 +341,12 @@ export interface AliasMergePreviewBody extends AliasMergeRequest {
 	readonly again?: boolean;
 }
 
+/** Checks the request to preview a merge; nothing is written. */
 export const aliasMergePreviewBodySchema: z.ZodType<AliasMergePreviewBody> = z
 	.object({ ...mergeRequestShape, again: opt(z.boolean()) })
 	.strict();
 
+/** What a merge write answers. */
 export type AliasMergeResult =
 	| {
 			readonly kind: "merged";
@@ -356,6 +371,7 @@ const mergeRefusedSchema = z.object({
 	first: z.enum(MERGE_FIELDS),
 });
 
+/** Checks the answer to a merge. */
 export const aliasMergeResultSchema: z.ZodType<AliasMergeResult> = z.union([
 	z.object({
 		kind: z.literal("merged"),
@@ -375,6 +391,7 @@ export const aliasMergeResultSchema: z.ZodType<AliasMergeResult> = z.union([
 	z.object({ kind: z.literal("gone"), message: z.string() }),
 ]);
 
+/** The "apply to earlier entries?" question for a merge, or why the merge can't be previewed. */
 export type AliasMergePreviewResult =
 	| AliasApplyPreview
 	| {
@@ -384,6 +401,7 @@ export type AliasMergePreviewResult =
 	  }
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks the answer to a merge preview. */
 export const aliasMergePreviewResultSchema: z.ZodType<AliasMergePreviewResult> = z.union([
 	z.object({
 		kind: z.literal("preview"),

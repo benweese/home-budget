@@ -5,6 +5,7 @@
 
 type PageRole = "admin" | "member";
 
+/** What the app knows about the session, which decides the words and whether Log out shows. */
 export interface AccountPageFacts {
 	/** The signed-in person's written name. */
 	readonly name: string;
@@ -15,11 +16,13 @@ export interface AccountPageFacts {
 	readonly demo: boolean;
 }
 
+/** One label and value on the account page. */
 export interface AccountPageRow {
 	readonly label: string;
 	readonly value: string;
 }
 
+/** Everything the account page draws, already worded. */
 export interface AccountPageView {
 	readonly title: string;
 	readonly rows: readonly AccountPageRow[];
@@ -40,6 +43,7 @@ const SWITCH_DEMO =
 	"This is the demo, so there is no login. Use the “Logged in as” button at the top to switch person.";
 const SWITCH_NONE = "Logging out isn't available in this setup.";
 
+/** Words the account page. Log out is offered only where there is a real sign-in to end, so never in the public demo. */
 export function accountPage(facts: AccountPageFacts): AccountPageView {
 	const words = ROLE_WORDS[facts.role];
 	const canLogOut = facts.signOut && !facts.demo;

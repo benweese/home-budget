@@ -75,6 +75,7 @@ export function billProposedLine(
 	return `${found}, but I couldn't set that month just now, so nothing was changed. Set it on the Lynx Ledger.`;
 }
 
+/** Posted when a forwarded bill email gives no readable amount (MR-340). */
 export const BILL_UNREAD_LINE =
 	"I couldn't read a bill amount from that email, so nothing was changed. Set it on the Lynx Ledger.";
 

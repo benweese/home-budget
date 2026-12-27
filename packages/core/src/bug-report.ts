@@ -196,12 +196,14 @@ export function scrubReportPage(page: string | undefined): string {
 /** What a report is refused for, in the words a person can act on. */
 export type BugReportProblem = "empty" | "nothing-left";
 
+/** The words shown for each reason a report is refused. */
 export const BUG_REPORT_PROBLEM_WORDS: Readonly<Record<BugReportProblem, string>> = {
 	empty: "Say what went wrong first.",
 	"nothing-left":
 		"Nothing was left once account numbers, amounts, links and emails were taken out. Say what went wrong in other words.",
 };
 
+/** A cleaned report that may be sent, or why it is refused. */
 export type BugReportCheck =
 	| { readonly ok: true; readonly text: string; readonly page: string }
 	| { readonly ok: false; readonly problem: BugReportProblem };
@@ -224,6 +226,7 @@ export function checkBugReport(input: {
 	return { ok: true, text, page: scrubReportPage(input.page) };
 }
 
+/** What the GitHub issue for a report is built from. */
 export interface BugIssueInput {
 	/** Already cleaned by {@link checkBugReport}. */
 	readonly text: string;
@@ -237,6 +240,7 @@ export interface BugIssueInput {
 	readonly at: string;
 }
 
+/** The GitHub issue to open for a report. */
 export interface BugIssue {
 	readonly title: string;
 	readonly body: string;

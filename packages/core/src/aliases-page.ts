@@ -29,8 +29,11 @@ import { varyingTableView, type VaryingStore, type VaryingTableView } from "./va
  * One alias may hold several spellings of its place's bank words, split by a bar (MR-200).
  */
 export const ALIAS_MAX_MATCH = 80;
+/** Longest whole Match, with every spelling and separator, the page and the Worker accept (MR-200). */
 export const ALIAS_MAX_MATCH_ALL = 400;
+/** Longest canonical merchant name the page and the Worker accept. */
 export const ALIAS_MAX_MERCHANT = 80;
+/** Longest alias notes the page and the Worker accept. */
 export const ALIAS_MAX_NOTES = 200;
 
 /** Most lines the "what it catches" list shows; the count says how many there were. */
@@ -104,6 +107,7 @@ export interface AliasRowView {
 	readonly sameNameIds: readonly string[];
 }
 
+/** Everything the Aliases page draws for one snapshot and filter (MR-118). */
 export interface AliasesPage {
 	readonly rows: readonly AliasRowView[];
 	/** "31 aliases." / "1 alias." / "No aliases yet." and, with a filter, "Showing 2 of 31." */
@@ -296,6 +300,7 @@ function compareText(a: string, b: string): number {
 // The form
 // ---------------------------------------------------------------------------------------------------------------
 
+/** The alias form's fields that can carry an error. */
 export type AliasFormField = "match" | "merchant" | "envelope" | "owner" | "notes";
 
 /** What the person picked and typed. "" in the two dropdowns is "none" / "not set". `id` is set when editing a row. */
@@ -338,6 +343,7 @@ export function aliasRowWrite(
 	};
 }
 
+/** A checked alias form: the save request with any warnings, or the errors by field. */
 export type AliasFormCheck =
 	| { readonly ok: true; readonly request: AliasSaveRequest; readonly warnings: readonly string[] }
 	| {
@@ -423,6 +429,7 @@ export function aliasTableWith(snapshot: AliasesSnapshot, row: AliasRecord): Ali
 /** The ids a new row may take: one the page never sends (the Worker makes the real id). */
 const DRAFT_ID = "draft";
 
+/** The form as a row would hold it (trimmed, blank choices left out), to check or try it before it is saved. */
 export function draftRecord(input: AliasFormInput): AliasRecord {
 	return {
 		id: input.id ?? DRAFT_ID,
@@ -537,6 +544,7 @@ export type CatchOutcome =
 	/** A money movement uses words that fit and wins. */
 	| "movement";
 
+/** One recent bank line the drafted words fit, with what it becomes now and after the save. */
 export interface CatchLine {
 	readonly text: string;
 	readonly amountText: string;
@@ -551,6 +559,7 @@ export interface CatchLine {
 	readonly todayText: string;
 }
 
+/** The "what it catches" preview for a drafted alias, so the admin sees its effect before saving. */
 export interface CatchReport {
 	/** The first CATCH_LIST_LIMIT lines the words fit, in the order the lines came. */
 	readonly lines: readonly CatchLine[];
@@ -651,12 +660,14 @@ export function aliasCatches(snapshot: AliasesSnapshot, input: AliasFormInput): 
 // Try a bank line
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A bank line typed into the "try a line" box. */
 export interface TryLineInput {
 	readonly text: string;
 	/** True when the line is money coming in (a refund, a deposit): only a money movement cares which way it goes. */
 	readonly moneyIn: boolean;
 }
 
+/** What a typed line would be read as today: an alias, a money movement, a tie, or nothing. */
 export type TryLineResult =
 	| { readonly kind: "empty"; readonly text: string }
 	| {

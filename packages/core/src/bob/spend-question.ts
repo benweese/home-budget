@@ -30,6 +30,7 @@ import { BOB_QUESTION_MAX, type BobAnswer, type BobToolCall } from "./types.ts";
 
 type SpendCall = Extract<BobToolCall, { tool: "can_i_spend" }>;
 
+/** A "Can I spend?" question read without a model (MR-182). */
 export interface ParsedSpendQuestion {
 	readonly call: SpendCall;
 	/**
@@ -39,6 +40,7 @@ export interface ParsedSpendQuestion {
 	readonly rest: string;
 }
 
+/** What the reader needs to know about the asker to read envelope names and dates. */
 export interface SpendQuestionOptions {
 	/** The names of the envelopes the asker may use, as they see them. */
 	readonly names?: readonly string[];
@@ -136,6 +138,10 @@ const LEADS: readonly RegExp[] = [
 /** A condition, a time span, a bill, a comparison, a second thing to look up: not a plain "can I spend this". */
 const NOT_PLAIN_TEXT =
 	"how|what|when|why|which|who|whether|if|unless|until|after|before|since|while|instead|rather|payday|paycheck|paychecks|bill|bills|mortgage|balance|monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|weeks|month|months|year|years|daily|weekly|monthly|yearly|per|each|every|yesterday|next|last|later|soon|percent|minute|minutes|hour|hours|day|days|times|than|more|less|total|only|also|then|tell|show|explain|list|give|two|three|four|five|six|seven|eight|nine|ten|twelve|dozen|couple|pair|pairs|few|several|both|apiece";
+/**
+ * Words and patterns that show a question asks more than a plain spend or borrow, so the model-free readers leave it
+ * alone.
+ */
 export const NOT_PLAIN = new RegExp(
 	`\\b(?:${NOT_PLAIN_TEXT})\\b|\\d\\s?%|\\d{1,2}:\\d{2}|\\b\\d{1,2}\\s?(?:am|pm)\\b|\\bw\\/|\\/(?:week|month|day|year|mo|wk)\\b`,
 	"i",

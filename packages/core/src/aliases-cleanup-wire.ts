@@ -17,10 +17,12 @@ export interface AliasCleanupBody {
 	readonly cursor?: string;
 }
 
+/** Checks a "Tidy up with Bob" request: only where the next batch starts (MR-212). */
 export const aliasCleanupBodySchema: z.ZodType<AliasCleanupBody> = z
 	.object({ cursor: opt(z.string().min(1).max(600)) })
 	.strict();
 
+/** Checks one proposed group on its way to the page, with the limits on how much it may name. */
 export const tidyGroupSchema: z.ZodType<TidyGroup> = z.object({
 	id: z.string().min(1).max(20),
 	keepId: opt(z.string().min(1).max(100)),
@@ -49,6 +51,7 @@ export type AliasCleanupResult =
 	| { readonly kind: "unavailable"; readonly text: string }
 	| { readonly kind: "junk"; readonly text: string };
 
+/** Checks the Worker's answer: a proposal, or why there is none (Bob resting, unavailable or unreadable). */
 export const aliasCleanupResultSchema: z.ZodType<AliasCleanupResult> = z.union([
 	z.object({
 		kind: z.literal("proposal"),
@@ -66,4 +69,5 @@ export const aliasCleanupResultSchema: z.ZodType<AliasCleanupResult> = z.union([
 /** The words for each way a batch can fail to give a proposal (the Worker and the mock say the same). */
 export const CLEANUP_UNAVAILABLE_WORDS =
 	"Bob's model isn't available right now, so there is nothing to propose. Nothing was changed. Try again later.";
+/** Shown when the model's reply can't be read as a proposal; nothing is applied from it. */
 export const CLEANUP_JUNK_WORDS = "Bob couldn't read his own answer: try again. Nothing was changed.";

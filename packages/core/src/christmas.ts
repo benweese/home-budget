@@ -37,9 +37,13 @@ import { plainText, tidyChristmasText } from "./christmas-text.ts";
 
 export { tidyChristmasText };
 
+/** Longest recipient name on a gift. */
 export const CHRISTMAS_RECIPIENT_MAX = 60;
+/** Longest gift description. */
 export const CHRISTMAS_ITEM_MAX = 120;
+/** Longest note on a gift. */
 export const CHRISTMAS_NOTE_MAX = 200;
+/** Longest store name on a gift. */
 export const CHRISTMAS_STORE_MAX = 60;
 /** The most one gift or one budget may be: $1,000,000.00. */
 export const CHRISTMAS_MAX_CENTS = 100_000_000;
@@ -47,8 +51,10 @@ export const CHRISTMAS_MAX_CENTS = 100_000_000;
 export const CHRISTMAS_MAX_GIFTS = 300;
 /** The years a season may have. */
 export const CHRISTMAS_FIRST_YEAR = 2020;
+/** The latest season a request may name. */
 export const CHRISTMAS_LAST_YEAR = 2100;
 
+/** Whether a value is a season year the app accepts. */
 export const isChristmasYear = (value: unknown): value is number =>
 	typeof value === "number" &&
 	Number.isInteger(value) &&
@@ -75,6 +81,7 @@ export const daysUntilChristmas = (today: IsoDate): number =>
 export const daysUntilChristmasAt = (now: Date, timeZone: string): number =>
 	daysUntilChristmas(dateInZone(now, timeZone));
 
+/** The countdown line. */
 export function daysUntilChristmasText(days: number): string {
 	if (days === 0) return "Christmas is today";
 	return days === 1 ? "1 day till Christmas" : `${String(days)} days till Christmas`;
@@ -111,11 +118,13 @@ export interface ChristmasGift {
 	readonly archived: boolean;
 }
 
+/** What one buyer is planned to spend in a season. */
 export interface ChristmasBudget {
 	readonly buyer: ChristmasBuyer;
 	readonly cents: number;
 }
 
+/** A fund a gift may name. */
 export interface ChristmasFund {
 	readonly id: string;
 	readonly name: string;
@@ -157,6 +166,7 @@ export function christmasDifference(gift: ChristmasGift): string | undefined {
 	return under < 0 ? `Over by ${formatMoney(-under)}` : `Under by ${formatMoney(under)}`;
 }
 
+/** A gift counts as bought once it has a purchase date. */
 export const isPurchased = (gift: ChristmasGift): boolean => gift.purchasedOn !== undefined;
 
 /** The gifts that count: not removed and not archived. */
@@ -166,6 +176,7 @@ export const activeGifts = (gifts: readonly ChristmasGift[]): ChristmasGift[] =>
 // ---------------------------------------------------------------------------------------------------------------
 // The form
 
+/** The gift form's fields that can carry an error. */
 export type ChristmasField =
 	| "recipient"
 	| "item"
@@ -198,6 +209,7 @@ export const CHRISTMAS_FIELD_ORDER = [
 	"sent",
 ] as const satisfies readonly ChristmasField[];
 
+/** One message per gift form field that has a mistake. */
 export type ChristmasErrors = Readonly<Partial<Record<ChristmasField, string>>>;
 
 /** What was typed. `id` and `basis` are set when changing a gift. */
@@ -244,6 +256,7 @@ export interface ChristmasSaveRequest {
 /** The fields a save changes, as the Worker stores and compares them. */
 export type ChristmasFields = Omit<ChristmasSaveRequest, "id" | "basis">;
 
+/** The empty form for a new gift. */
 export const christmasBlankForm = (): ChristmasFormInput => ({
 	recipient: "",
 	item: "",
@@ -260,6 +273,7 @@ export const christmasBlankForm = (): ChristmasFormInput => ({
 	note: "",
 });
 
+/** A stored gift as the fields a save compares, with `null` for what isn't set. */
 export const christmasFieldsOf = (gift: ChristmasGift): ChristmasFields => ({
 	year: gift.year,
 	recipient: gift.recipient,
@@ -279,6 +293,7 @@ export const christmasFieldsOf = (gift: ChristmasGift): ChristmasFields => ({
 /** What a page read: it changes when any field does, so a save from a page that is out of date is refused. */
 export const christmasBasis = (gift: ChristmasGift): string => fieldsKey(christmasFieldsOf(gift));
 
+/** A stored gift put back into the form, with the basis that lets a stale save be refused. */
 export const christmasFormFor = (gift: ChristmasGift): ChristmasFormInput => ({
 	id: gift.id,
 	basis: christmasBasis(gift),
@@ -297,6 +312,7 @@ export const christmasFormFor = (gift: ChristmasGift): ChristmasFormInput => ({
 	note: gift.note ?? "",
 });
 
+/** A typed gift turned into a request, or the errors by field. */
 export type ChristmasFormCheck =
 	| { readonly ok: true; readonly request: ChristmasSaveRequest }
 	| { readonly ok: false; readonly errors: ChristmasErrors; readonly first: ChristmasField };
@@ -419,13 +435,20 @@ export function christmasTickRequest(
 // ---------------------------------------------------------------------------------------------------------------
 // The checks the Worker runs on its own rows
 
+/** Refuses a gift change made from an out-of-date page. */
 export const CHRISTMAS_STALE_WORDS = "That gift changed since you opened the page. Reload it and try again.";
+/** Refuses a change to a gift that is no longer listed. */
 export const CHRISTMAS_GONE_WORDS = "That gift isn't on the list any more.";
+/** Refuses any change to a closed season. */
 export const CHRISTMAS_CLOSED_WORDS = "This year is closed, so its list can't be changed.";
+/** Refuses a new gift once the season is full. */
 export const CHRISTMAS_FULL_WORDS = `A year holds at most ${String(CHRISTMAS_MAX_GIFTS)} gifts. Remove one first.`;
+/** Refuses a buyer who isn't on the list. */
 export const CHRISTMAS_BUYER_WORDS = "That buyer isn't on the list. Pick another or leave it blank.";
+/** Refuses a fund that isn't offered. */
 export const CHRISTMAS_FUND_WORDS = "That fund isn't there. Pick another or leave it blank.";
 
+/** What saving a gift will write. */
 export type ChristmasPlan =
 	| { readonly kind: "create"; readonly fields: ChristmasFields }
 	| {
@@ -436,6 +459,7 @@ export type ChristmasPlan =
 	  }
 	| { readonly kind: "same"; readonly id: string };
 
+/** A gift save that may be written, or why not. */
 export type ChristmasSaveCheck =
 	| { readonly ok: true; readonly plan: ChristmasPlan }
 	| {
@@ -564,11 +588,13 @@ export function christmasSaveCheck(
 	return { ok: true, plan: { kind: "create", fields: tidy } };
 }
 
+/** A request to remove one gift, naming the version the page read. */
 export interface ChristmasRemoveRequest {
 	readonly id: string;
 	readonly basis: string;
 }
 
+/** Whether a gift may be removed, or why not. */
 export type ChristmasRemoveCheck =
 	| { readonly ok: true; readonly before: ChristmasFields }
 	| { readonly ok: false; readonly kind: "stale" | "gone" | "closed"; readonly message: string };
@@ -593,10 +619,12 @@ export function christmasRemoveCheck(
 // ---------------------------------------------------------------------------------------------------------------
 // Budgets
 
+/** Whether a budget may be saved, and whether it changes anything. */
 export type ChristmasBudgetCheck =
 	| { readonly ok: true; readonly same: boolean }
 	| { readonly ok: false; readonly kind: "refused" | "closed"; readonly message: string };
 
+/** A typed budget read as cents, or the problem to show. */
 export type BudgetText = { readonly cents: number } | { readonly problem: string };
 
 /** A budget as typed: $0.00 is allowed (nothing planned for that buyer), and a blank is not. */
@@ -627,6 +655,7 @@ export function christmasBudgetCheck(
 // ---------------------------------------------------------------------------------------------------------------
 // Closing a season
 
+/** What closing a season will archive, or why it can't close. */
 export type ChristmasCloseCheck =
 	| {
 			readonly ok: true;
@@ -658,8 +687,10 @@ export function christmasCloseCheck(season: ChristmasSeasonRows): ChristmasClose
 // ---------------------------------------------------------------------------------------------------------------
 // What the page shows
 
+/** Where a buyer's spending stands against their budget; "none" without a budget. */
 export type CategoryState = "none" | "under" | "on" | "over";
 
+/** One buyer's budget line on the page. */
 export interface CategoryRowView {
 	readonly buyer: ChristmasBuyer;
 	readonly label: string;
@@ -692,6 +723,7 @@ export interface ChartBar<K extends string = string> {
 	readonly percent: number;
 }
 
+/** The season's totals at the top of the page. */
 export interface ChristmasDashboardView {
 	/** Only for the Christmas that is next. */
 	readonly daysUntil?: number;
@@ -716,11 +748,13 @@ export interface ChristmasDashboardView {
 	readonly spending: readonly ChartBar[];
 }
 
+/** A gift's web link with the host to show for it. */
 export interface GiftLinkView {
 	readonly url: string;
 	readonly host: string;
 }
 
+/** One gift as the page lists it. */
 export interface GiftRowView {
 	readonly id: string;
 	readonly recipient: string;
@@ -749,11 +783,13 @@ export interface GiftRowView {
 	readonly form: ChristmasFormInput;
 }
 
+/** A person added by name, with what's needed to remove them. */
 export interface PersonRef {
 	readonly id: string;
 	readonly basis: string;
 }
 
+/** Everyone's gifts grouped by who they are for. */
 export interface RecipientGroupView {
 	readonly recipient: string;
 	readonly gifts: readonly GiftRowView[];
@@ -765,6 +801,7 @@ export interface RecipientGroupView {
 	readonly canRemovePerson: boolean;
 }
 
+/** One row of the Christmas card list. */
 export interface ChristmasCardRowView {
 	readonly id: string;
 	readonly name: string;
@@ -781,6 +818,7 @@ export interface ChristmasCardRowView {
 	readonly basis: string;
 }
 
+/** One December plan. */
 export interface ChristmasPlanRowView {
 	readonly id: string;
 	/** "6:00 PM"; none when no time was given. */
@@ -791,6 +829,7 @@ export interface ChristmasPlanRowView {
 	readonly basis: string;
 }
 
+/** The plans of one day in December. */
 export interface ChristmasPlanDayView {
 	readonly day: number;
 	/** "Sat, Dec 12". */
@@ -798,15 +837,18 @@ export interface ChristmasPlanDayView {
 	readonly items: readonly ChristmasPlanRowView[];
 }
 
+/** A buyer in the admin's buyer list, with the version used to change it. */
 export interface ChristmasBuyerRowView extends ChristmasBuyerInfo {
 	readonly basis: string;
 }
 
+/** One season in the year picker. */
 export interface ChristmasYearOption {
 	readonly year: number;
 	readonly label: string;
 }
 
+/** Everything the Christmas page draws for one season and viewer (MR-491). */
 export interface ChristmasPageView {
 	readonly year: number;
 	readonly yearOptions: readonly ChristmasYearOption[];
@@ -1000,6 +1042,7 @@ function plansOf(plans: readonly ChristmasPlanItem[], year: number): ChristmasPa
 	};
 }
 
+/** Shown while a season has no gifts. */
 export const CHRISTMAS_EMPTY_WORDS =
 	"Nothing under the tree yet. Add the first gift and the list will start to jingle.";
 

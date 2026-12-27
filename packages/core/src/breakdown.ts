@@ -25,6 +25,7 @@ import { textWithLineNote } from "./line-note.ts";
 import { RECEIPT_MATCH_CENTS, type Receipt, type ReceiptFileType } from "./receipts.ts";
 import { NO_ENVELOPE_TAG, noteTags, partCents, tagKey } from "./tags.ts";
 
+/** Names for report lines that have no words of their own, or whose words must stay private. */
 export const BREAKDOWN_WORDS = {
 	/** A line with no words of its own and no bank name. */
 	purchase: "Purchase",
@@ -36,9 +37,11 @@ export const BREAKDOWN_WORDS = {
 /** The longest tag a request may name (the Ledger search's own limit). */
 export const BREAKDOWN_TAG_MAX = 100;
 
+/** What a breakdown is about: one fund or one tag. */
 export type BreakdownPick =
 	{ readonly kind: "fund"; readonly id: string } | { readonly kind: "tag"; readonly tag: string };
 
+/** What was picked on the breakdown page and the period. */
 export interface BreakdownQuery {
 	readonly pick?: BreakdownPick;
 	/** The first and last day to include, both ends; left out, everything up to today. */
@@ -46,8 +49,10 @@ export interface BreakdownQuery {
 	readonly to?: IsoDate;
 }
 
+/** What a report line is: money spent, money back, returned or a fund correction. */
 export type BreakdownLineKind = "spent" | "back" | "returned" | "adjustment";
 
+/** One line of the report, holding only what may leave the household. */
 export interface BreakdownLine {
 	readonly id: string;
 	readonly date: IsoDate;
@@ -83,6 +88,7 @@ export interface BreakdownFigure {
 	readonly cents: number;
 }
 
+/** The report to hand to someone outside the household (MR-510 to MR-513). */
 export interface BreakdownReport {
 	/** The fund's name or the tag: what the page offers as the heading. */
 	readonly title: string;
@@ -97,6 +103,7 @@ export interface BreakdownReport {
 	readonly receipts: readonly BreakdownReceipt[];
 }
 
+/** The breakdown page: what can be picked, and the report for the pick. */
 export interface BreakdownPage {
 	readonly today: IsoDate;
 	readonly funds: readonly { readonly id: string; readonly name: string }[];

@@ -26,6 +26,7 @@ export const AVATAR_KEYS = [
 	"star",
 ] as const;
 
+/** The stored name of one built-in avatar icon. */
 export type AvatarKey = (typeof AVATAR_KEYS)[number];
 
 /** Whether a value is one of the built-in avatar keys. */
@@ -74,6 +75,7 @@ export const AVATAR_COLOURS = [
 	"silver",
 ] as const;
 
+/** The stored name of one avatar colour. */
 export type AvatarColour = (typeof AVATAR_COLOURS)[number];
 
 /** What each colour is called in words, for the picker (a colour is never the only way to tell a choice apart). */

@@ -94,6 +94,7 @@ const reportSchema: z.ZodType<BreakdownReport> = z.object({
 	receipts: z.array(receiptSchema),
 });
 
+/** Checks the breakdown page's answer, so only the fields meant to leave the household are read (MR-510 to MR-513). */
 export const breakdownPageSchema: z.ZodType<BreakdownPage> = z.object({
 	today: day,
 	funds: z.array(z.object({ id: z.string(), name: z.string() })),

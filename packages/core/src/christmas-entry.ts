@@ -2,10 +2,14 @@
 
 import type { ChristmasBuyer } from "./christmas-buyers.ts";
 
+/** The lists kept beside the gifts. */
 export const CHRISTMAS_LISTS = ["person", "card", "plan"] as const;
+/** One of the lists beside the gifts. */
 export type ChristmasList = (typeof CHRISTMAS_LISTS)[number];
 
+/** How a Christmas card can reach someone. */
 export const CHRISTMAS_DELIVERIES = ["email", "shipping"] as const;
+/** How one Christmas card is sent. */
 export type ChristmasDelivery = (typeof CHRISTMAS_DELIVERIES)[number];
 
 /** A person listed by name, whether or not they have a gift yet. */
@@ -59,8 +63,10 @@ export type ChristmasEntry =
 			readonly done: boolean;
 	  };
 
+/** The entry shape of one particular list. */
 export type ChristmasEntryOf<L extends ChristmasList> = Extract<ChristmasEntry, { readonly list: L }>;
 
+/** A saved card as an entry; it reads as sent only when it was sent for the `upcoming` season's year. */
 export const cardEntryOf = (card: ChristmasCard, upcoming: number): ChristmasEntryOf<"card"> => ({
 	list: "card",
 	name: card.name,
@@ -71,6 +77,7 @@ export const cardEntryOf = (card: ChristmasCard, upcoming: number): ChristmasEnt
 	sent: card.sentYear === upcoming,
 });
 
+/** A saved December plan as an entry. */
 export const planEntryOf = (plan: ChristmasPlanItem): ChristmasEntryOf<"plan"> => ({
 	list: "plan",
 	day: plan.day,

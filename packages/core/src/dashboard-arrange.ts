@@ -96,6 +96,7 @@ export type { ChartDays, GridColumns, MovableWidgetId, TrendMonths, WidgetShow, 
 
 /** Which of the two layouts: a wide screen (from 56rem) or a phone. A wide one is drawn at three or five columns (`GridColumns`). */
 export type DashboardMode = "wide" | "phone";
+/** Every screen size a layout is saved for. */
 export const DASHBOARD_MODES: readonly DashboardMode[] = ["wide", "phone"];
 
 const columnsOf = (mode: DashboardMode, columns: GridColumns): number => (mode === "wide" ? columns : 1);
@@ -527,6 +528,7 @@ export const spanWords = (span: WidgetSpan): string => `${String(span)} ${span =
 // ---------------------------------------------------------------------------------------------------------------
 // Editing
 
+/** The result of one layout change: the entries to save with words to announce, or why nothing changes. */
 export type LayoutEdit =
 	| { readonly ok: true; readonly entries: StoredEntry[]; readonly words: string }
 	| { readonly ok: false; readonly kind: "same" }

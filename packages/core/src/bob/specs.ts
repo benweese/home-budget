@@ -7,6 +7,7 @@ import { FLAG_RULES } from "../flags/types.ts";
 import { TAX_PLACES } from "../sales-tax-places.ts";
 import { BOB_TAX_TOPICS, BOB_YEAR_TOPICS, type BobNeed, type BobRole, type BobToolName } from "./types.ts";
 
+/** One tool: what the model is told about it, who may use it and what it reads. */
 export interface BobToolSpec {
 	readonly name: BobToolName;
 	/** One line for the model: what the tool tells. */
@@ -23,6 +24,7 @@ export interface BobToolSpec {
 /** Every tool is for both people today (the owner's rule: "let her have all the Bob questions"); a tool that must stay the admin's says `["admin"]`. */
 const BOTH = ["admin", "member"] as const satisfies readonly BobRole[];
 
+/** The catalog of every tool Bob can run. */
 export const BOB_TOOLS: readonly BobToolSpec[] = [
 	{
 		name: "can_i_spend",

@@ -140,6 +140,7 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 // ---------------------------------------------------------------------------------------------------------------
 // Layout
 
+/** Every card the dashboard knows. */
 export type DashboardWidgetId =
 	| "verdict"
 	| "job-health"
@@ -161,6 +162,7 @@ export type DashboardWidgetId =
 	| "week-ahead"
 	| "ask-bob";
 
+/** One card in a person's layout (MR-120), as the page should draw it. */
 export interface DashboardWidget {
 	readonly id: DashboardWidgetId;
 	/** False for a reserved spot: its place is kept, nothing is drawn or announced. */
@@ -234,7 +236,9 @@ export function dashboardLayout(
 // ---------------------------------------------------------------------------------------------------------------
 // Verdict
 
+/** How the verdict header reads; "neutral" means there isn't enough to judge. */
 export type VerdictTone = "good" | "tight" | "bad" | "neutral";
+/** The icon beside the verdict, so tone never rests on colour alone. */
 export type VerdictIcon = "check" | "alert" | "cross" | "question";
 
 /**
@@ -277,6 +281,7 @@ export function dashboardVerdict(
 	return { tone: "bad", headline: "Not okay", icon: "cross" };
 }
 
+/** The verdict header: how the forecast looks and why. */
 export interface DashboardVerdictView {
 	readonly tone: VerdictTone;
 	readonly headline: string;
@@ -316,8 +321,10 @@ function verdictOf(
 // ---------------------------------------------------------------------------------------------------------------
 // Tiles
 
+/** Which figure a top tile shows. */
 export type TileId = "checking" | "scariest" | "next-payday" | "mortgage";
 
+/** One of the top tiles, already worded. */
 export interface DashboardTile {
 	readonly id: TileId;
 	readonly label: string;
@@ -450,6 +457,7 @@ function tilesOf(numbers: DashboardNumbers, dimmed: boolean): DashboardTile[] {
 // ---------------------------------------------------------------------------------------------------------------
 // The balance chart
 
+/** One day of the balance chart. */
 export interface ChartPoint {
 	readonly date: IsoDate;
 	/** The balance at the end of the day. */
@@ -470,6 +478,7 @@ export interface ChartBand {
 	readonly to: IsoDate;
 }
 
+/** A payday marked on the balance chart. */
 export interface ChartPayday {
 	readonly index: number;
 	readonly date: IsoDate;
@@ -617,6 +626,7 @@ function chartOf(whole: Forecast, cushionCents: number, count?: number): Balance
 // ---------------------------------------------------------------------------------------------------------------
 // Job health
 
+/** Whether the bank pulls are healthy, in one line; a member gets a plainer one. */
 export interface JobHealthLine {
 	/** No warnings. */
 	readonly ok: boolean;
@@ -741,6 +751,7 @@ function jobHealthOf(
 // ---------------------------------------------------------------------------------------------------------------
 // Widgets: needs a note, Savings, Owed to family
 
+/** Counts payments that still need a note and says who can add it. */
 export interface NeedsNoteLine {
 	readonly count: number;
 	/** "2 Venmo payments need a note — Morticia can add them on their own page."; "" when none. */
@@ -761,6 +772,7 @@ function needsNoteOf(count: number, viewerIsAdmin: boolean, partnerName: string 
 	return { count, text: `${head}${tail}`, ...(partnerName === undefined ? {} : { partnerName }) };
 }
 
+/** The savings card, with the backup fund for the admin (MR-400). */
 export interface SavingsWidget {
 	readonly status: "ok" | "not set up";
 	readonly cents?: number;
@@ -772,6 +784,7 @@ export interface SavingsWidget {
 	readonly backup?: BackupFundView;
 }
 
+/** The family loan card (MR-137). */
 export interface OwedToFamilyWidget {
 	readonly status: "ok" | "not set up";
 	/**
@@ -865,6 +878,7 @@ export interface AddChargeForm {
 	readonly ownerName: string;
 }
 
+/** Everything the dashboard draws. */
 export interface DashboardHome {
 	readonly today: IsoDate;
 	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };
@@ -1007,6 +1021,7 @@ export function dashboardHome(
 // ---------------------------------------------------------------------------------------------------------------
 // Add a charge
 
+/** What "Add a charge" will write, or what to fix first. */
 export type AddChargeResult =
 	/** Write the plan: the entry, owned by the person adding it. */
 	| { readonly kind: "write"; readonly plan: AddPlan; readonly message: string }

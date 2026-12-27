@@ -27,6 +27,7 @@ export interface DebtPlan {
 	readonly billLinked: boolean;
 }
 
+/** A trimmed plan name that may be saved, or why not. */
 export type DebtPlanNameCheck =
 	{ readonly ok: true; readonly name: string } | { readonly ok: false; readonly error: string };
 
@@ -60,6 +61,7 @@ export function planBillWords(inPlan: boolean, hasOwnBill: boolean): string | un
 	return inPlan && hasOwnBill ? PLAN_OWN_BILL_WORDS : undefined;
 }
 
+/** One enrolled debt in the plan's payoff (MR-483). */
 export interface PlanDebtLine {
 	readonly debtId: string;
 	readonly name: string;
@@ -73,6 +75,7 @@ export interface PlanDebtLine {
 	readonly date?: IsoDate;
 }
 
+/** The debt management plan worked out as one monthly payment (MR-480 to MR-483). */
 export interface DebtPlanSummary {
 	/** "paid_off": every enrolled debt clears. "never": one or more does not. "none": no enrolled debt owes anything. */
 	readonly status: "paid_off" | "never" | "none";
