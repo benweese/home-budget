@@ -108,7 +108,7 @@ export interface LedgerRange {
 	readonly count: number;
 }
 
-/** The first and last columns the Ledger can show, and how many lie between (MR-107). */
+/** The first and last columns the Ledger can show, and how many there are, both included (MR-107). */
 export function ledgerRange(rules: ColumnRules): LedgerRange {
 	const { today } = rules;
 	const min = addDays(today, -LEDGER_BACK_DAYS);

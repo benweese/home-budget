@@ -604,7 +604,7 @@ export interface SpendRequest {
 	readonly placeId?: string;
 }
 
-/** The verdict of "Can I spend this?"; "pull" means choose an envelope to pull from first (MR-062). */
+/** The verdict of "Can I spend this?"; "pull" offers to cover the shortfall from another envelope, and declining is a yes (MR-062). */
 export type AnswerKind = "yes" | "ask" | "no" | "unknown" | "pull";
 
 /** What the answer card says besides its words (status is words + icon, never colour alone). */

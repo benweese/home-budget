@@ -1,5 +1,5 @@
 /**
- * What the five flag rules share: the stable id, the name a charge goes by, the charges the rules read, and the one place a
+ * What the flag rules share: the stable id, the name a charge goes by, the charges the rules read, and the one place a
  * {@link RawFlag} is put together (so the masked copy can never keep a name the full one has).
  */
 
