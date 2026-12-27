@@ -13,6 +13,7 @@ const VERSION = "v1";
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
+/** Bytes as base64, for the stored form of a sealed value. */
 export function toBase64(bytes: Uint8Array): string {
 	let binary = "";
 	for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -29,6 +30,7 @@ export function fromBase64(text: string): Uint8Array<ArrayBuffer> | undefined {
 	}
 }
 
+/** The usable `SETTINGS_KEY`, or whether it is missing or invalid. */
 export type KeyOutcome =
 	| { readonly ok: true; readonly key: CryptoKey }
 	| { readonly ok: false; readonly problem: "missing" | "invalid" };

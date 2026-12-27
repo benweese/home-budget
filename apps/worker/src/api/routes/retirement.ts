@@ -37,6 +37,7 @@ const writer = (c: Context<AppEnv>): RetirementWriter => ({
 	viewer: c.get("viewer"),
 });
 
+/** The Retirement page: anyone signed in reads, the Admin writes (MR-540 to MR-550). */
 export const retirementRoutes = new Hono<AppEnv>()
 	.get("/retirement", async (c) => {
 		const response = await loadRetirementResponse(c.get("db"), c.get("clock"), c.get("viewer"));

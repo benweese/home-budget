@@ -57,6 +57,7 @@ function modeIn(rows: Parameters<typeof settingOn>[0], day: IsoDate): "live" | "
 	return RECONCILE_MODES.find((m) => m === value) ?? "off";
 }
 
+/** What "Pull now" needs from the Worker, and the network call a test replaces. */
 export interface PullNowDeps {
 	readonly settingsKey: string | undefined;
 	readonly send?: Fetch;

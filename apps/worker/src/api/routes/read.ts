@@ -45,6 +45,7 @@ import {
 /** The days /api/entries covers when the request names none: a month back to a month ahead. */
 export const DEFAULT_ENTRY_WINDOW_DAYS = 30;
 
+/** The plain reads (who am I, people, entries, envelopes, forecast, balances and so on), masked for whoever asks. */
 export const readRoutes = new Hono<AppEnv>()
 	.get("/me", validate("query", emptyQuery), (c) => {
 		const viewer = c.get("viewer");

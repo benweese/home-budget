@@ -36,6 +36,7 @@ export async function receiptGiftSeason(db: Db, year: number): Promise<ReceiptGi
 	};
 }
 
+/** The gifts a person marked bought from one receipt, as core accepted them (MR-507). */
 export interface ReceiptGiftsWrite {
 	readonly requestId: string;
 	/** A hash of what was asked, as `replayChristmas` compares it. */

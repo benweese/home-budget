@@ -16,7 +16,9 @@ import { auditLog } from "../db/schema.ts";
 
 /** The audit line's action and table name for a catch; the flags read them back by these. */
 export const CANARY_ACTION = "canary_block";
+/** The audit table name a canary catch is filed under; the Flags card reads it back. */
 export const CANARY_TABLE = "bob";
+/** The audit record id of a canary catch. */
 export const CANARY_RECORD = "canary";
 
 /** A model call that was stopped because the messages held a canary token. The text says nothing of them. */

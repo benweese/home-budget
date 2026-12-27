@@ -38,6 +38,7 @@ export const ALERT_LAST_HOUR = 21;
 /** The audit line for the `n`th post about the dip on `date` (n starts at 1). */
 export const lowBalanceRecordId = (date: string, n: number): string => `low-balance@${date}@${String(n)}`;
 
+/** What one tick did about the low-balance alert. */
 export type LowBalanceOutcome =
 	/** No usable webhook: nothing was read or sent. */
 	| "off"

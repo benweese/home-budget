@@ -9,6 +9,7 @@ import { loadSettingsKey, openText } from "./sealed.ts";
 import { splitAccessUrl, type AccessParts } from "./setup-token.ts";
 import { loadSealed, SIMPLEFIN_KEY } from "./store.ts";
 
+/** The opened bank access, or why there is none. */
 export type AccessOutcome =
 	| { readonly ok: true; readonly access: AccessParts }
 	| { readonly ok: false; readonly reason: "not-connected" | "key-missing" | "key-invalid" | "unreadable" };

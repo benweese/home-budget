@@ -87,6 +87,7 @@ export const lineWritten = (id: string, requestId: string, at: string) =>
 export const requestUnseen = (requestId: string) =>
 	sql`NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'envelopes' AND json_extract(after, '$.requestId') = ${requestId})`;
 
+/** SQL condition: the envelope is still there and not archived, so a write to it may go ahead. */
 export const activeRow = (id: string) =>
 	sql`EXISTS (SELECT 1 FROM envelopes WHERE id = ${id} AND archived_at IS NULL)`;
 
@@ -104,6 +105,7 @@ interface Common {
 	readonly answer: unknown;
 }
 
+/** A new custom or fund envelope that core accepted (Envelopes page, either person, MR-132). */
 export interface NewEnvelopeWrite extends Common {
 	readonly fields: EnvelopeFields;
 	readonly tag: string;
@@ -151,6 +153,7 @@ interface Change {
 	readonly after: object;
 }
 
+/** A change to an envelope (edit, close, reopen or fund goal), refused when its history moved past `version`. */
 export interface ChangeEnvelopeWrite extends Common {
 	readonly id: string;
 	/** The `version` the person was looking at. */

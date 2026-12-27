@@ -68,6 +68,7 @@ const SUBJECT_CHARS = 300;
 /** How far back a bill's last posted amount is looked for. */
 const LOOKBACK_DAYS = 400;
 
+/** What a test swaps in for the email handler's clock, network and writer. */
 export interface HandlerDeps {
 	readonly now?: () => Date;
 	readonly send?: Fetch;

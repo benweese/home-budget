@@ -143,6 +143,10 @@ const columnsOf = (kid: CollegeKidFields) => ({
 	yearCostPriceYear: kid.yearCostPriceYear ?? null,
 });
 
+/**
+ * Adds a kid on the College page (Admin only): checked by core, saved once per request id, refused when the list
+ * is full.
+ */
 export async function addKid(press: Press, input: CollegeKidInput): Promise<CollegeKidResult> {
 	const { db, clock, viewer, requestId } = press;
 	const hash = await sha256(JSON.stringify(["add", input]));
@@ -243,6 +247,7 @@ async function kidAt(
 	return row.updatedAt === basis ? { row } : { problem: staleKid() };
 }
 
+/** Saves changes to a kid (Admin only). `basis` is the row's version the page read; a newer one answers `stale`. */
 export async function editKid(
 	press: Press,
 	kidId: string,

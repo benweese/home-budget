@@ -11,8 +11,11 @@ import { MAX_REPLY_CHARS, fitToDiscord } from "./ask-bob.ts";
 /** Money as plain text, one rule for the whole app (MR-160): out is "−$12.34", in is "$12.34", zero is "$0.00". */
 export const money = (cents: number): string => signedMoney(cents).text;
 
+/** Said when the typed amount can't be read. */
 export const BAD_AMOUNT = "Enter an amount in dollars and cents, like 12.50.";
+/** Said when the typed amount is zero. */
 export const ZERO_AMOUNT = "Enter an amount greater than zero, like 12.50.";
+/** Said when the typed amount is over the app's ceiling. */
 export const TOO_BIG_AMOUNT = `That's more than ${money(MAX_REQUEST_CENTS)}. Check the amount.`;
 
 /**
@@ -30,6 +33,7 @@ function commasBetweenThousands(text: string): boolean {
 	);
 }
 
+/** The typed amount in cents, or why it can't be used. */
 export type DollarsResult = { readonly cents: number } | { readonly problem: string };
 
 /**

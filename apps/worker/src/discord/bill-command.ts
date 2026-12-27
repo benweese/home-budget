@@ -22,13 +22,17 @@ import { clockFor } from "./household.ts";
 import { discordPerson } from "./people.ts";
 import { say, type Handler } from "./reply.ts";
 
+/** Said when `/bill` could not save. */
 export const BILL_FAILED = "I couldn't set that just now, so nothing changed. Try again in a bit.";
+/** Added to a `/bill` reply to say how to take it back. */
 export const BILL_UNDO_HINT = "To undo it, open the Lynx Ledger and press Put it back on that date.";
+/** Said when the typed amount is what the date already says. */
 export const BILL_SAME = "That is what is planned already, so nothing changed.";
 
 const dollarsText = (cents: number): string =>
 	`${String(Math.floor(cents / 100))}.${String(cents % 100).padStart(2, "0")}`;
 
+/** The `/bill` command: sets one planned date's amount, for a Discord user mapped to a person (MR-258). */
 export const bill: Handler = async ({ env, now, options, userId }) => {
 	const typed = options.get("name");
 	const amount = parseDollars(options.get("amount"));

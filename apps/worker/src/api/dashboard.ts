@@ -30,17 +30,20 @@ import type { JobHealthView } from "./reconcile-data.ts";
 
 /** The layouts: named for the role they were made for. */
 export const LAYOUTS = ["admin", "member"] as const satisfies readonly Role[];
+/** Which role's set of dashboard widgets to build. */
 export type Layout = (typeof LAYOUTS)[number];
 
 /** How the cash-flow verdict reads: the lowest forecast balance against the cushion and zero. */
 export type VerdictStatus = "ok" | "tight" | "overdrawn";
 
+/** What every widget carries besides its data. */
 export interface WidgetBase {
 	readonly title: string;
 	/** A phone shows it; a desktop shows every widget. */
 	readonly onMobile: boolean;
 }
 
+/** One card of the dashboard, told apart by `id`, with its data already cut down to what the viewer may see. */
 export type Widget =
 	| (WidgetBase & {
 			readonly id: "verdict";
@@ -88,6 +91,7 @@ export type Widget =
 			readonly data: { readonly available: false; readonly adminName: string | null };
 	  });
 
+/** The answer of `GET /api/dashboard`. */
 export interface DashboardResponse {
 	/** The layout the widgets are for. */
 	readonly layout: Layout;
@@ -100,6 +104,7 @@ export interface DashboardResponse {
 /** Days "Coming up" looks ahead (after today). */
 export const COMING_UP_DAYS = 7;
 
+/** The loaded rows and worked-out facts the widgets are built from. */
 export interface DashboardInput {
 	readonly household: Household;
 	readonly clock: Clock;
@@ -124,6 +129,7 @@ export function verdictOf(
 	return { status, lowestCents: lowest.cents, lowestOn: lowest.date, cushionCents };
 }
 
+/** Builds the widgets of one layout. The layout picks which cards; the viewer decides what their data may show. */
 export function dashboardResponse(layout: Layout, input: DashboardInput): DashboardResponse {
 	const { household, clock, viewer, settings, forecast, jobHealth } = input;
 	const forecastView = forecastResponse(

@@ -22,6 +22,7 @@ import { parseWebhook, sendText } from "../notify/discord.ts";
 import type { Fetch } from "../simplefin/client.ts";
 import { inAlertWindow } from "./low-balance.ts";
 
+/** What one tick did about due reminders. */
 export type ReminderPingOutcome =
 	/** No usable webhook: nothing was read or sent. */
 	| "off"

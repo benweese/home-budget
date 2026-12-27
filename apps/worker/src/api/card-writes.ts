@@ -122,6 +122,7 @@ const columnsOf = (f: CardRecordFields) => ({
 	notes: f.notes,
 });
 
+/** A new card row that core accepted (Cards page, Admin only, MR-126). */
 export interface NewCardWrite extends Common {
 	readonly fields: CardRecordFields;
 }
@@ -155,6 +156,7 @@ export async function persistNewCard(db: Db, write: NewCardWrite): Promise<strin
 	return Array.isArray(inserted) && inserted.length > 0 ? id : undefined;
 }
 
+/** A change to a card row in place, guarded on the row still matching `before` (Admin only). */
 export interface EditCardWrite extends Common {
 	readonly id: string;
 	readonly before: CardRecordFields;
@@ -190,6 +192,7 @@ export async function persistCardEdit(db: Db, write: EditCardWrite): Promise<boo
 	return Array.isArray(changed) && changed.length > 0;
 }
 
+/** Setting or clearing a card's last day (Admin only). */
 export interface EndCardWrite extends Common {
 	readonly id: string;
 	readonly before: CardRecordFields;
@@ -226,6 +229,7 @@ export async function persistCardEnd(db: Db, write: EndCardWrite): Promise<boole
 	return Array.isArray(ended) && ended.length > 0;
 }
 
+/** A card row to archive (Admin only). */
 export interface RemoveCardWrite extends Common {
 	readonly id: string;
 	readonly before: CardRecordFields;

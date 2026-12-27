@@ -57,6 +57,7 @@ export function senderAllowed(from: string, allowlist: readonly string[]): boole
 	return address !== "" && allowlist.includes(address);
 }
 
+/** What the `Authentication-Results` header says about the sender. */
 export type AuthVerdict =
 	/** The header says a check passed and none failed. */
 	| "pass"

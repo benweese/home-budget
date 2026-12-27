@@ -26,6 +26,10 @@ export const aliasIdFor = (requestId: string): string => `alias-req-${requestId}
 /** What the alias's audit line keeps about an apply, so a repeat of the answer can be worked out from the log. */
 const applyNoteSchema = z.object({ apply: z.object({ expected: z.number(), rest: z.number() }) });
 
+/**
+ * The audit line's record of an "apply to earlier entries" answer; nothing for a plain save. {@link appliedFor}
+ * reads it back.
+ */
 export const applyNote = (
 	apply: AliasApplyWrite | undefined,
 ): { apply?: { expected: number; rest: number } } =>
@@ -41,6 +45,7 @@ export interface AliasFields {
 	readonly notes: string;
 }
 
+/** A stored alias in the shape the checks compare and the audit line keeps (absent values as null). */
 export const fieldsOf = (row: Omit<AliasRecord, "id">): AliasFields => ({
 	match: row.match,
 	merchant: row.merchant,
@@ -98,9 +103,11 @@ export const lineWritten = (id: string, requestId: string, at: string) =>
 export const requestUnseen = (requestId: string) =>
 	sql`NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'aliases' AND json_extract(after, '$.requestId') = ${requestId})`;
 
+/** SQL condition: the alias is still there and not archived, so a write to it may go ahead. */
 export const activeRow = (id: string) =>
 	sql`EXISTS (SELECT 1 FROM aliases WHERE id = ${id} AND archived_at IS NULL)`;
 
+/** What every write on the Aliases page carries. */
 export interface Common {
 	readonly requestId: string;
 	/** What was asked, as `replayAlias` compares it. */
@@ -138,10 +145,12 @@ export interface AliasApplyWrite {
 	readonly entries: readonly EntryApply[];
 }
 
+/** For a write that may also apply the alias to earlier entries; left out when the admin said No. */
 export interface Applies {
 	readonly apply?: AliasApplyWrite;
 }
 
+/** A new alias that core accepted, as {@link persistNewAlias} saves it (Admin only). */
 export interface NewAliasWrite extends Common, Applies {
 	readonly fields: AliasFields;
 }
@@ -288,6 +297,7 @@ export async function persistNewAlias(db: Db, write: NewAliasWrite): Promise<str
 	return id;
 }
 
+/** A changed alias that core accepted, as {@link persistAliasChange} saves it (Admin only). */
 export interface ChangeAliasWrite extends Common, Applies {
 	readonly id: string;
 	readonly before: AliasFields;
@@ -324,6 +334,7 @@ export async function persistAliasChange(db: Db, write: ChangeAliasWrite): Promi
 	return Array.isArray(changed) && changed.length > 0;
 }
 
+/** A removal of an alias, which archives it (Admin only). */
 export interface RemoveAliasWrite extends Common {
 	readonly id: string;
 }

@@ -111,6 +111,7 @@ const columnsOf = (f: RecurringFields) => ({
 	...scheduleColumns(f.schedule),
 });
 
+/** A new recurring item that core accepted (Admin only, MR-124). */
 export interface NewItemWrite extends Common {
 	readonly fields: RecurringFields;
 }
@@ -136,6 +137,7 @@ export async function persistNewItem(db: Db, write: NewItemWrite): Promise<strin
 	return id;
 }
 
+/** A change to a recurring item in place (Admin only). */
 export interface EditItemWrite extends Common {
 	readonly id: string;
 	readonly before: RecurringFields;
@@ -171,6 +173,7 @@ export async function persistItemEdit(db: Db, write: EditItemWrite): Promise<boo
 	return Array.isArray(changed) && changed.length > 0;
 }
 
+/** A new rule for an item (Admin only): the old row ends on `endOn` and a new row starts. */
 export interface ChangeRuleWrite extends Common {
 	readonly id: string;
 	readonly before: RecurringFields;
@@ -233,6 +236,7 @@ export async function persistRuleChange(db: Db, write: ChangeRuleWrite): Promise
 	return Array.isArray(ended) && ended.length > 0;
 }
 
+/** Setting or clearing a recurring item's last day (Admin only). */
 export interface EndItemWrite extends Common {
 	readonly id: string;
 	readonly before: RecurringFields;
@@ -269,6 +273,7 @@ export async function persistItemEnd(db: Db, write: EndItemWrite): Promise<boole
 	return Array.isArray(ended) && ended.length > 0;
 }
 
+/** A recurring item to archive (Admin only). */
 export interface RemoveItemWrite extends Common {
 	readonly id: string;
 	readonly before: RecurringFields;

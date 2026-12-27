@@ -33,6 +33,7 @@ export const ADMIN_ACTIONS = {
 		"start a tax year, set it aside, bring it back or delete it, type its result, or add, change, move, fill in or remove a tax form",
 } as const;
 
+/** One of the things only an Admin may do; `requireAdmin` takes it to guard a route. */
 export type AdminAction = keyof typeof ADMIN_ACTIONS;
 
 const LABELS = new Map<string, string>(Object.entries(ADMIN_ACTIONS));
@@ -72,6 +73,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 	};
 }
 
+/** An HTTP method a route in {@link API_ROUTES} is registered with. */
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 interface PublicRoute {
@@ -97,6 +99,7 @@ interface AdminRoute {
 	readonly stub?: true;
 }
 
+/** One row of {@link API_ROUTES}: open to anyone, to any signed-in person, or to the Admin only. */
 export type RouteAccess = PublicRoute | AnyRoute | AdminRoute;
 
 /** Every route under `/api`, with who may call it. Paths are Hono's (`:id` for a parameter). */
@@ -224,7 +227,6 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "PATCH", path: "/api/college/kids/:id", access: "admin", action: "college" },
 	{ method: "POST", path: "/api/college/kids/:id/remove", access: "admin", action: "college" },
 	{ method: "PUT", path: "/api/college/assumptions", access: "admin", action: "college" },
-	// The Taxes page (MR-446 to MR-456): everyone signed in reads the household's tax years, forms and numbers; every write is the admin's.
 	// The Retirement page (MR-540 to MR-550): everyone signed in reads it; every write is the admin's.
 	{ method: "GET", path: "/api/retirement", access: "any" },
 	{ method: "PUT", path: "/api/retirement/people/:id", access: "admin", action: "retirement" },
@@ -234,6 +236,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/retirement/accounts/:id/balance", access: "admin", action: "retirement" },
 	{ method: "POST", path: "/api/retirement/estimates", access: "admin", action: "retirement" },
 	{ method: "PUT", path: "/api/retirement/assumptions", access: "admin", action: "retirement" },
+	// The Taxes page (MR-446 to MR-456): everyone signed in reads the tax years and forms (only the admin gets the numbers); every write is the admin's.
 	{ method: "GET", path: "/api/taxes", access: "any" },
 	{ method: "POST", path: "/api/taxes/years", access: "admin", action: "taxes" },
 	{ method: "PATCH", path: "/api/taxes/years", access: "admin", action: "taxes" },

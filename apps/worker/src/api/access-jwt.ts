@@ -72,6 +72,7 @@ export function clearKeyCache(): void {
 	keySources.clear();
 }
 
+/** The two Access settings a token is checked against, plus the key source and clock a test may replace. */
 export interface VerifyOptions {
 	/** Already checked with `parseTeamDomain`. */
 	readonly teamDomain: string;

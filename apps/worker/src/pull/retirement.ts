@@ -12,6 +12,7 @@ import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { BankAccount } from "../simplefin/client.ts";
 
+/** Saves the bank's balances for retirement accounts after a live pull (MR-549). */
 export async function pullRetirementBalances(
 	db: Db,
 	input: {

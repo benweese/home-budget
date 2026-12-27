@@ -135,6 +135,7 @@ export function scheduleFromRow(row: Row<typeof recurring>): Schedule {
 	return { ...common, unit: row.unit, day: row.dayOfMonth };
 }
 
+/** A recurring item as the row to insert. */
 export function recurringRow(item: RecurringItem, createdAt: string): Insert<typeof recurring> {
 	return {
 		id: item.id,
@@ -148,6 +149,7 @@ export function recurringRow(item: RecurringItem, createdAt: string): Insert<typ
 	};
 }
 
+/** A stored recurring item as core reads it. */
 export function recurringFromRow(row: Row<typeof recurring>): RecurringItem {
 	return {
 		id: row.id,
@@ -163,6 +165,7 @@ export function recurringFromRow(row: Row<typeof recurring>): RecurringItem {
 // ---------------------------------------------------------------------------------------------------------------
 // Envelopes, their weekly amounts and moves
 
+/** An envelope and its weekly amounts as the rows to insert. */
 export interface EnvelopeRows {
 	readonly envelope: Insert<typeof envelopes>;
 	readonly amounts: Insert<typeof envelopeWeeklyAmounts>[];
@@ -291,6 +294,7 @@ export function envelopeFromRows(
 	};
 }
 
+/** An envelope move as the row to insert. */
 export function moveRow(
 	move: EnvelopeMove,
 	id: string,
@@ -310,6 +314,7 @@ export function moveRow(
 	};
 }
 
+/** A stored envelope move as core reads it. */
 export function moveFromRow(row: Row<typeof envelopeMoves>): EnvelopeMove {
 	return {
 		periodStart: date(row.periodStart),
@@ -360,11 +365,13 @@ export interface StoredEntry extends Entry {
 	readonly archivedAt?: string;
 }
 
+/** An entry and its envelope splits as the rows to insert. */
 export interface EntryRows {
 	readonly entry: Insert<typeof entries>;
 	readonly parts: Insert<typeof entryParts>[];
 }
 
+/** An entry as its rows, for a write or a seed. */
 export function entryRows(stored: StoredEntry): EntryRows {
 	return {
 		entry: {
@@ -403,6 +410,7 @@ export function entryRows(stored: StoredEntry): EntryRows {
 	};
 }
 
+/** A stored entry with its splits, checked as it is read (a corrupt row throws). */
 export function entryFromRows(
 	row: Row<typeof entries>,
 	partRows: readonly Row<typeof entryParts>[],
@@ -462,6 +470,7 @@ export function rollStateRow(entryId: string, state: RollState): Insert<typeof r
 	return { entryId, origin: state.origin ?? null, vanishedOn: state.vanishedOn ?? null };
 }
 
+/** The stored roll-forward memory of one entry. */
 export function rollStateFromRow(row: Row<typeof rollState>): RollState {
 	return {
 		...(row.origin === null ? {} : { origin: date(row.origin) }),
@@ -472,6 +481,7 @@ export function rollStateFromRow(row: Row<typeof rollState>): RollState {
 // ---------------------------------------------------------------------------------------------------------------
 // The matching tables: aliases, money movements, cards, accounts
 
+/** An alias as the row to insert. */
 export function aliasRow(
 	alias: AliasRow,
 	id: string,
@@ -501,6 +511,7 @@ export function aliasFromRow(row: Row<typeof aliases>): AliasRow {
 	};
 }
 
+/** A money-movement rule as the row to insert. */
 export function movementRow(
 	movement: MovementRow,
 	id: string,
@@ -518,6 +529,7 @@ export function movementRow(
 	};
 }
 
+/** A stored money-movement rule as core reads it. */
 export function movementFromRow(row: Row<typeof moneyMovements>): MovementRow {
 	return {
 		match: row.match,
@@ -527,6 +539,7 @@ export function movementFromRow(row: Row<typeof moneyMovements>): MovementRow {
 	};
 }
 
+/** A card as the row to insert. */
 export function cardRow(
 	card: CardRow,
 	id: string,
@@ -556,10 +569,12 @@ export function tagRow(tag: DefinedTag, createdAt: string): Insert<typeof tags> 
 	};
 }
 
+/** A stored defined tag as core reads it. */
 export function tagFromRow(row: Row<typeof tags>): DefinedTag {
 	return { id: row.id, name: row.name, label: row.label, note: row.note, archived: row.archivedAt !== null };
 }
 
+/** A stored card as core reads it. */
 export function cardFromRow(row: Row<typeof cards>): CardRow {
 	return {
 		last4: row.last4,
@@ -569,6 +584,7 @@ export function cardFromRow(row: Row<typeof cards>): CardRow {
 	};
 }
 
+/** An account as the row to insert. */
 export function accountRow(
 	account: AccountRow,
 	id: string,

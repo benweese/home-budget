@@ -29,10 +29,12 @@ const open = async (db: Db): Promise<ReminderRow[]> =>
 		.where(isNull(t.reminders.archivedAt))
 		.orderBy(asc(t.reminders.dueOn), asc(t.reminders.id));
 
+/** The household's reminders that aren't removed, for the page and the save checks. */
 export async function remindersOf(db: Db): Promise<Reminder[]> {
 	return (await open(db)).map(reminderFromRow);
 }
 
+/** The same rows plus whether each was already pinged, for the Discord reminder job. */
 export async function pingCandidatesOf(db: Db): Promise<PingCandidate[]> {
 	return (await open(db)).map(pingCandidateFromRow);
 }

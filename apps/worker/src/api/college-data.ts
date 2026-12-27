@@ -11,7 +11,9 @@ import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 
+/** A `college_kids` row as stored. */
 export type CollegeKidRecord = typeof t.collegeKids.$inferSelect;
+/** The `college_assumptions` row as stored. */
 export type CollegeAssumptionsRecord = typeof t.collegeAssumptions.$inferSelect;
 
 /** The id of the one assumptions row. */
@@ -27,9 +29,11 @@ export const loadKidRows = (db: Db): Promise<CollegeKidRecord[]> =>
 		.where(isNull(t.collegeKids.archivedAt))
 		.orderBy(asc(t.collegeKids.createdAt), asc(t.collegeKids.id));
 
+/** The household's saved assumptions; undefined while none were saved. */
 export const loadAssumptionsRow = (db: Db): Promise<CollegeAssumptionsRecord | undefined> =>
 	db.select().from(t.collegeAssumptions).where(eq(t.collegeAssumptions.id, ASSUMPTIONS_ID)).get();
 
+/** A stored row as the kid core's College sums read. */
 export const kidOfRow = (row: CollegeKidRecord): CollegeKid => ({
 	id: row.id,
 	name: row.name,
@@ -44,6 +48,7 @@ export const kidOfRow = (row: CollegeKidRecord): CollegeKid => ({
 	...(row.yearCostPriceYear === null ? {} : { yearCostPriceYear: row.yearCostPriceYear }),
 });
 
+/** The assumptions core works with: the saved row, or core's defaults while there is none. */
 export const assumptionsOfRow = (row: CollegeAssumptionsRecord | undefined): CollegeAssumptions =>
 	row === undefined
 		? COLLEGE_DEFAULTS

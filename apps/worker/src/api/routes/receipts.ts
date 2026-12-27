@@ -114,6 +114,7 @@ function bytesOf(data: string): Uint8Array | undefined {
 	return bytes;
 }
 
+/** The Receipts page: upload, read, check, remove and fetch a receipt, and tick gifts from it; anyone signed in. */
 export const receiptRoutes = new Hono<AppEnv>()
 	.get("/receipts", validate("query", emptyQuery), async (c) => {
 		const view = await loadReceiptView(c.get("db"), c.get("viewer"));

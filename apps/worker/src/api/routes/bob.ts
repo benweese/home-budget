@@ -23,6 +23,7 @@ import { smallBody } from "./pages.ts";
 
 const proposalParam = z.object({ id: bobProposalIdSchema });
 
+/** Asking Bob, his suggested questions, and confirming or cancelling what he proposed; anyone signed in. */
 export const bobRoutes = new Hono<AppEnv>()
 	// The suggested questions for the asker's role, so the page and the demo offer the same list (core's `bobChipsFor`).
 	.get("/bob/chips", validate("query", emptyQuery), (c) =>

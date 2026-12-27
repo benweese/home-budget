@@ -30,6 +30,7 @@ export const RECAP_DAY = 1;
 /** The audit line that says a month's recap was posted (the month it recaps). */
 export const recapRecordId = (month: string): string => `monthly-recap@${month}`;
 
+/** What one tick did about the monthly recap. */
 export type RecapOutcome =
 	/** No usable webhook: nothing was read or sent. */
 	| "off"

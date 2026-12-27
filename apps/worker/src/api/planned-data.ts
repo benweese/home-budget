@@ -6,6 +6,7 @@ import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { plannedCostFromRow } from "./load.ts";
 
+/** The planned costs that aren't removed, for a save or remove check. */
 export async function plannedCostsOf(db: Db): Promise<PlannedCost[]> {
 	const rows = await db
 		.select()

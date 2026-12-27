@@ -44,6 +44,7 @@ const ID_CHUNK = 90;
 /** The audit action each entry an undo touched gets. The history leaves these out: the undo has its own line. */
 export const UNDO_ENTRY_ACTION = "reconcile-undo";
 
+/** What the Reconcile page can offer to undo, and which runs already were (MR-370). */
 export interface LoadedUndo {
 	readonly plan: UndoPlan;
 	/** The runs that were undone, by run id (for the history's "Undone <when>."). */

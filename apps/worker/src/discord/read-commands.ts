@@ -27,7 +27,9 @@ import { dashboardView, envelopesView, partnerView } from "./household.ts";
 import { pickEnvelope, type Choice } from "./pick.ts";
 import { say, type Handler } from "./reply.ts";
 
+/** Said when the numbers can't be loaded. */
 export const COULDNT_READ = "I couldn't read the numbers just now. Try again in a bit.";
+/** Said before the bank has reported checking. */
 export const NO_BALANCE = "The bank hasn't reported the checking balance yet, so I can't answer that.";
 
 /** Turns anything that goes wrong while reading the numbers into one private line (nothing is logged, nothing leaks). */
@@ -45,6 +47,7 @@ const guarded =
 // ---------------------------------------------------------------------------------------------------------------
 // /balance
 
+/** The `/balance` command. */
 export const balance: Handler = guarded(async ({ env, now }) => {
 	const snapshot = await dashboardView(env, now);
 	const home = dashboardHome(snapshot, now);
@@ -66,7 +69,9 @@ export const balance: Handler = guarded(async ({ env, now }) => {
 // ---------------------------------------------------------------------------------------------------------------
 // /spend
 
+/** Reminds the reader that `/spend` writes nothing. */
 export const CHECK_ONLY = "This only checks. Nothing was added.";
+/** Points a move between envelopes to the app, since Discord can't make one. */
 export const MOVE_IN_APP = "I can't move money here. Do that in the app.";
 
 /** The line the verdict goes on: core's headline and the reason sentence, as the Partner page words them. */
@@ -74,6 +79,7 @@ function verdictLine(answer: PartnerCheckAnswer): string {
 	return `**${answer.headline}.** ${answer.reason}`;
 }
 
+/** The `/spend` command: core's "Can I spend this?" answer, on the Member's view. */
 export const spend: Handler = guarded(async ({ env, now, options }) => {
 	const amount = parseDollars(options.get("amount"));
 	if ("problem" in amount) return say(amount.problem, true);
@@ -138,6 +144,7 @@ export const spend: Handler = guarded(async ({ env, now, options }) => {
 // ---------------------------------------------------------------------------------------------------------------
 // /envelopes
 
+/** One envelope as a list line, shared by `/envelopes` and the morning brief. */
 export function envelopeLine(card: EnvelopeCard): string {
 	const notes = [
 		...(card.status === "over" ? ["over its amount"] : []),
@@ -148,6 +155,7 @@ export function envelopeLine(card: EnvelopeCard): string {
 	return `• ${plain(card.name)}: ${card.big} (${notes.join(", ")})`;
 }
 
+/** The `/envelopes` command. */
 export const envelopes: Handler = guarded(async ({ env, now }) => {
 	const home = partnerHome(await partnerView(env, now), now);
 	const cards = [...home.envelopes.cards, ...home.envelopes.more];
@@ -165,11 +173,13 @@ export const envelopes: Handler = guarded(async ({ env, now }) => {
 // ---------------------------------------------------------------------------------------------------------------
 // /funds
 
+/** Said by `/funds` when there is no fund. */
 export const NO_FUNDS = "There are no funds right now.";
 
 /** The parts of a fund's row the reply says, in the Envelopes page's own words. */
 const FUND_FACTS = ["Started with", "Left", "Owed to checking", "Checking is ahead by"];
 
+/** One fund as a list line, shared by `/funds` and the morning brief. */
 export function fundLine(row: EnvelopeRowView): string {
 	const facts = row.facts
 		.filter((f) => FUND_FACTS.includes(f.term))
@@ -187,6 +197,7 @@ export function fundGoalLine(row: EnvelopeRowView): string {
 		: `${fundLine(row)} Goal: ${[goal.short, goal.pace].filter((t) => t !== "").join(" ")}`;
 }
 
+/** The `/funds` command. */
 export const funds: Handler = guarded(async ({ env, now }) => {
 	const page = envelopesPage(await envelopesView(env, now), "member");
 	// A fund is never private, and another person's private envelope's row carries no "Fund" chip (its kind is hidden).

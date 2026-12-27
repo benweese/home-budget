@@ -13,6 +13,7 @@ import { createThrottle, sendNotice } from "../notify/discord.ts";
 import { API_ROUTES } from "./access.ts";
 import { realNow } from "./clock.ts";
 
+/** The stable words a program can branch on in an error answer. */
 export type ErrorCode =
 	| "invalid_request"
 	| "invalid_now"
@@ -39,6 +40,7 @@ export interface Issue {
 	readonly message: string;
 }
 
+/** The one JSON shape of every API error. */
 export interface ErrorBody {
 	readonly error: {
 		readonly code: ErrorCode;
@@ -47,6 +49,7 @@ export interface ErrorBody {
 	};
 }
 
+/** Builds that shape, for places that answer without throwing an {@link ApiError}. */
 export function errorBody(code: ErrorCode, message: string, issues?: readonly Issue[]): ErrorBody {
 	return { error: { code, message, ...(issues === undefined ? {} : { issues }) } };
 }
