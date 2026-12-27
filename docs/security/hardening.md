@@ -83,7 +83,7 @@ same-origin`, `Origin-Agent-Cluster: ?1`, `X-DNS-Prefetch-Control: off`, `X-Down
 
 ### Rate limits
 
-New in this change (`src/api/rate-limit.ts`, `test/api/rate-limit.test.ts`). Per signed-in person, counted from what the app
+Per signed-in person (`src/api/rate-limit.ts`, `test/api/rate-limit.test.ts`), counted from what the app
 already stores (no new table, no binding; one new index, `audit_log(actor_id, at)`, migration 0036, so the count reads only
 that person's lines; `rate-limit.test.ts` checks with `EXPLAIN QUERY PLAN` that the query uses it):
 
@@ -121,15 +121,15 @@ None is a plain variable, in a config file, in a log, in an answer or in the rep
 per-binding notes in `src/api/env.ts`, a generated-config test, gitleaks and push protection). Worker secrets:
 `SETTINGS_KEY` (encrypts the SimpleFIN access URL), `BACKUP_KEY` (encrypts the nightly backup), `DISCORD_PUBLIC_KEY` (verifies
 the Discord signature; it can't sign), `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, `DISCORD_WEBHOOK_URL` (job notices; whoever has
-it can post to that channel) and `CANARY_TOKENS` (tripwire strings Bob refuses to send to the model), `BUG_REPORT_TOKEN` (a GitHub token with Issues: Read and write on one repository; whoever has it can file issues there) and `BUG_REPORT_REPO` (`<owner>/<repo>`, where reports go; checked against a strict pattern before use). The non-secret
+it can post to that channel) and `CANARY_TOKENS` (tripwire strings Bob refuses to send to the model), `BUG_REPORT_TOKEN` (a GitHub token with Issues: Read and write on one repository; whoever has it can file issues there) and `BUG_REPORT_REPO` (`<owner>/<repo>`, where reports go; checked against a strict pattern before use) and `BILL_EMAIL_ALLOWLIST` (who may forward a bill by email). The non-secret
 variables are `TEAM_DOMAIN`, `POLICY_AUD`, `BOB_DAILY_NEURON_CAP` and, locally only, `AUTH_MODE` and `NOW_OVERRIDE`. A
 feature that adds a secret adds it to `Bindings` with the same comment and to this list.
 
 ### Input
 
 - Routes validate their query, params and body with Zod schemas (`validate` in `src/api/schemas.ts`), and the body schemas are
-  strict; owner and `created_by` come from the session, never the body. A body over 16 KB is a 413 before it is read (64 KB for the one bulk
-  fix), a Bob question is at most 500 characters, and days are limited to 2000-01-01 through 2100-12-31.
+  strict; owner and `created_by` come from the session, never the body. A body over 16 KB is a 413 before it is read (64 KB for the bulk
+  fix, a Christmas gift and a receipt's fields; more for the two receipt routes that carry a file or its lines), a Bob question is at most 500 characters, and days are limited to 2000-01-01 through 2100-12-31.
 - Money is integer cents everywhere; SQL goes through Drizzle or bound parameters.
 - A pasted SimpleFIN setup token is checked as an address before anything is fetched (https, no credentials, no port, a public-looking
   name, redirects never followed): the threat model's SSRF section.

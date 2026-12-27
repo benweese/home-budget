@@ -48,8 +48,6 @@ of dump and bytes stored.
 
 ### How big it gets
 
-- **Measured:** the fictional demo household (17 tables, 92 rows, as seeded in the tests) is about 25 KB of dump and
-  about 3.5 KB stored.
 - **Unmeasured:** a real household's size. Nobody has run this against real data. Read it off the first real night's line
   in the audit log (`bytes of dump`, `bytes stored`) and write it here.
 - **It only grows.** `audit_log` and `pull_log` are append-only and are never trimmed, so the dump grows every day. At
@@ -69,7 +67,8 @@ short:
 1. Create the bucket, Standard storage: `npx wrangler r2 bucket create <bucket> --storage-class Standard`.
 2. Make the key: `openssl rand -base64 32`. It prints 44 characters ending in `=`. **Put it in your password
    manager now**, before the next step (see [key custody](#key-custody)).
-3. Give it to the Worker **before the first deploy**: `npx wrangler secret put BACKUP_KEY -c wrangler.generated.jsonc`,
+3. Give it to the Worker **before the first deploy**: `npx wrangler secret put BACKUP_KEY -c wrangler.generated.jsonc`
+   (for the real app, `-c wrangler.prod.generated.jsonc`: see [the Worker's secrets](./deploy#the-worker-s-secrets)),
    and paste it when asked. Whether `wrangler secret put` works for a Worker that hasn't been deployed yet is
    **unconfirmed** (the documentation search found nothing either way). If it refuses, deploy first and run the same
    command straight away.
@@ -180,7 +179,7 @@ matches the date in the file name (expected day <day>)`, with the day you picked
    npx wrangler d1 execute DB --remote -c restore-drill.generated.jsonc --file scripts/backup-counts.sql
    ```
 
-   ✅ Every table's `row_count` equals the number you wrote down in step 3, all 17 of them (**unconfirmed**: that a real D1
+   ✅ Every table's `row_count` equals the number you wrote down in step 3 (**unconfirmed**: that a real D1
    prints every statement's result for a file; if it doesn't, run each count with `--command "SELECT count(*) FROM <table>"`).
    ❌ Any difference means the drill failed: don't delete anything yet and tell the person who maintains the backup.
 
@@ -203,7 +202,7 @@ matches the date in the file name (expected day <day>)`, with the day you picked
 ### The same drill on your own computer (checked)
 
 Steps 2 to 7 also work against the local simulation, with no Cloudflare account. This is how the drill was checked, on the
-fictional household (all 17 tables matched). From `apps/worker`, with `BACKUP_KEY` in a git-ignored `.dev.vars` file:
+fictional household (every table matched). From `apps/worker`, with `BACKUP_KEY` in a git-ignored `.dev.vars` file:
 
 1. Reset the local database (it has the fictional household):
 
@@ -238,7 +237,7 @@ backups would go together. So once a month, on the 1st:
 2. Store it somewhere that isn't Cloudflare (an external disk, or another cloud storage account), **not in the same
    place as the key**. Keep at least the last three months.
 3. While you are there, look at the bucket: ✅ the newest daily file is dated today or yesterday. A bucket that stopped
-   filling is the one failure no alert reports (an alert needs something to fail).
+   filling because the trigger stopped is a failure no alert reports (an alert needs something to fail).
 
 ## Alerts
 
@@ -338,7 +337,7 @@ A failed night shows up as an Issue (above) and as a line in the audit log.
    (`--remote` means the real one): it changes nothing, so keep it exactly as written and don't swap in another statement:
 
    ```sh
-   npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
+   npx wrangler d1 execute DB --remote -c wrangler.prod.generated.jsonc \
      --command "SELECT record_id, at, after FROM audit_log WHERE table_name = 'scheduled_job' AND record_id LIKE 'failed@%' ORDER BY id DESC LIMIT 5"
    ```
 
@@ -374,14 +373,16 @@ household's data and delete it after.
   counts file against the code.
 - **Checked locally, once:** the drill above against the local simulation.
 - **Not checked:** anything against a real Cloudflare account (R2 write and conditional write, the real D1 file load, the
-  Issues automation, the billing alert) or a real Discord channel (the webhook post is tested against a fake network), that the hourly trigger fires, and a real household's size.
+  Issues automation, the billing alert) or a real Discord channel (the webhook post is tested against a fake network), and a
+  real household's size.
 
 ## Known gaps
 
-- **Nothing tells you if the backup silently doesn't run.** The Issues alert needs something to fail. If the Cron Trigger
-  is removed, the Worker is deleted, or the dispatcher stops picking the job, no job fails and nothing is sent. The
-  job-health check that would notice is still a stub. Until it is real, **the monthly check** (look at the bucket for a
-  file dated today or yesterday, below) is the only detection.
+- **Nothing tells you if the backup silently doesn't run because the hourly trigger stopped.** The Issues alert needs
+  something to fail. The daily [job-health check](./hourly-jobs#the-job-health-check) raises a late or missing backup, but
+  it runs on the same trigger: if that is removed or the Worker is deleted, nothing is sent. What notices is an uptime
+  monitor on `GET /api/health?check=pull` (once a pull is overdue) and **the monthly check** (look at the bucket for a file
+  dated today or yesterday, above).
 - The restore drill has not been run on a real account; the billing and Issues alerts are set by hand and checked by
   nothing here; the monthly off-site copy is manual.
 - `audit_log` and `pull_log` grow without limit, and so does the dump (see [how big it gets](#how-big-it-gets)).

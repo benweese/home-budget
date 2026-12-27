@@ -157,7 +157,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
   never a field of any answer. `GET /api/settings` is the Admin's own Settings page and does list the row. A value that
   isn't a phone number gives no link and a warning for the Admin); `tag_aliases` (JSON `{ "<tag>": ["<other spelling>"] }`;
   `withTagAliases` adds the spellings to the tag vocabulary beside their tag, an unreadable list means none plus a warning,
-  a spelling that clashes or a tag nothing uses is skipped with a warning; no editor yet); the Escrow (the Admin's dashboard line warns "The mortgage amount isn't filled in" while it is missing). The
+  a spelling that clashes or a tag nothing uses is skipped with a warning; edited in the Settings editor); the Escrow (the Admin's dashboard line warns "The mortgage amount isn't filled in" while it is missing). The
   Admin's warnings (`DashboardSnapshot.settingsProblems`, from `settings.settingsProblems` and the alias check) never reach a Member.
   Known limit: the Admin's "already a tag" warning can reveal that a typed spelling equals someone's private tag (accepted:
   only the Admin edits Settings, and the warning names no envelope). A Member's vocabulary never gets it: the spellings are applied

@@ -4,21 +4,17 @@ One Cron Trigger fires every hour (UTC). It runs a small dispatcher that looks a
 starts whichever jobs are due. That is one of the five free-plan triggers, and clock changes are handled in one place,
 with tests.
 
-::: warning Built and tested, never seen firing on a real account
-The dispatcher and its record are built and tested. The **backup** body is real (it writes an encrypted copy of the
-database to R2: see the [runbook](./ops-runbook)). So is the **bank pull** (below): it has only talked to a fake bank in
-tests, never to a real SimpleFIN. So is the **job-health check** (below): it reads only and fails loudly. The Cron Trigger, one hourly cron `0 * * * *` (UTC), is in the
-generated config for both the demo and production, so a deploy starts it; it is not in the local `wrangler.jsonc`
-(`wrangler dev --test-scheduled` fires it by hand). It has not been seen firing on a real account.
-:::
+The trigger is one cron, `0 * * * *` (UTC), in the generated config for both the demo and production, so a deploy starts
+it. The local `wrangler.jsonc` has none (`wrangler dev --test-scheduled` fires it by hand). All three jobs below do real
+work when the trigger runs them.
 
 ## The jobs
 
-| Job          | When (household local time)                                | What it will do                      |
-| ------------ | ---------------------------------------------------------- | ------------------------------------ |
-| `pull`       | 1 to 4 hours a day, from Settings (default 03, 09, 15, 21) | Pull the bank, then reconcile (real) |
-| `job-health` | once a day (default 06)                                    | Check the job-health line            |
-| `backup`     | once a day (default 04)                                    | Write the nightly backup (real)      |
+| Job          | When (household local time)                                | What it does              |
+| ------------ | ---------------------------------------------------------- | ------------------------- |
+| `pull`       | 1 to 4 hours a day, from Settings (default 03, 09, 15, 21) | Pull the bank, reconcile  |
+| `job-health` | once a day (default 06)                                    | Check the job-health line |
+| `backup`     | once a day (default 04)                                    | Write the nightly backup  |
 
 The defaults put the backup after the first pull (so it holds the newest data) and the health check after both. The admin changes the hours (and the reconcile mode) in the [Settings editor](./settings-page); a change is a new row from today or a later day, so a day already run keeps the hours it ran with.
 
@@ -42,6 +38,8 @@ The defaults put the backup after the first pull (so it holds the newest data) a
    account and the job-health row (last good pull) only.
 5. Any failure is saved as a run (OK / Error / Needs login) and thrown, so the job is recorded as failed and Cloudflare's
    error list shows it. Not being connected yet is not a failure: the pull says so and does nothing.
+6. After a live pull is saved, the bank's balance is written to each [retirement account](./retirement) it matches
+   (`pull/retirement.ts`). If that step fails, the pull still counts and its line says the balances weren't updated.
 
 ### Pull now
 
@@ -178,7 +176,7 @@ dispatcher's table (no hour in Settings, no `JobKind`): it is a slot of its own,
   `pull-overdue@<slot>` is: written only after Discord took the post. No line = it goes again at the next tick (so a Discord
   outage, or a bank that hasn't reported checking, retries each hour until noon). No migration (the audit log takes any record id) and
   no Setting: it is on whenever `DISCORD_WEBHOOK_URL` is set, and without it the tick does not even read for it.
-- **Runs last:** after the jobs and the tick's own notice, **even when a job failed** (a bad backup shouldn't cost the household its
+- **Runs after** the jobs and the tick's own notice, **even when a job failed** (a bad backup shouldn't cost the household its
   morning message). A failure is still thrown, every time, right after the brief: the brief never throws, so it can't swallow
   it, and it only waits for one Discord post (5 seconds at most). It never changes what the tick did.
 - **Known limits:** two ticks at the very same moment could both post it (the line is written after, by design, like the overdue
@@ -186,6 +184,13 @@ dispatcher's table (no hour in Settings, no `JobKind`): it is a slot of its own,
   after Discord answered), the next tick that morning posts the brief a second time. And when the brief can't be made (the bank
   hasn't reported yet, a database that won't answer) nothing says so: it is tried again each hour until noon, then that day has none.
 - It does not touch `lastRuns`: `daily-brief@…` is not a job's `<job>@<slot>` line. The health check's "first job line" can be any line in the table, as before.
+
+## Also on the tick
+
+- **The monthly recap** (`jobs/recap.ts`): on the 1st, one Discord message about last month, from 08:00 household time,
+  given up at noon. The audit line `monthly-recap@<month>` stops a second one ([Monthly recap](./recap#in-discord)).
+- **The mortgage set-aside change-over** (`jobs/mortgage-changeover.ts`, MR-181): once the Escrow split is in force, it
+  ends the old set-aside recurring items, with a `system` audit line each. Nothing is deleted.
 
 ## The reminders ping
 
@@ -236,9 +241,7 @@ only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere els
   `head` says "done" and its write never replaces an object), so a failure leaves the slot free and each later hourly
   tick in the catch-up window (6 hours after the slot's hour) tries again. Each failed try leaves its own
   `failed@backup@<slot>@<time>` line and fails its invocation, so one bad night can raise up to seven alerts. Two ticks
-  at once may both run it; one claim line lands. Past the window the night is lost. The stubs, and the real pull when it
-  lands, still claim first and are not retried (a bank pull is not something to repeat blindly: that rule is settled
-  with it).
+  at once may both run it; one claim line lands. Past the window the night is lost.
 - **The pull claims its slot first and is not retried** (settled: a bank pull is not repeated blindly). A failed slot waits for the next
   one, up to six hours later.
 - **A pull is one batch of statements** (entries, audit lines, log lines). D1 counts those toward a Worker's limit on database queries;
@@ -246,7 +249,6 @@ only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere els
 - **The health check only alerts while the Worker runs.** If the trigger is removed or the Worker is deleted, nothing runs
   to notice: the check can't see its own absence. The outside nets are Cloudflare's own Workers alerting on the trigger and an
   uptime monitor on `GET /api/health?check=pull` (see "The missed-run check").
-- **No email or text.** The alert is a failed invocation (Workers Issues, and `failed@job-health@<slot>` in the audit log).
-  Something that messages the owner directly is not built.
+- **No email or text.** The alert is a failed invocation (Workers Issues, and `failed@job-health@<slot>` in the audit log),
+  plus the tick's Discord message when `DISCORD_WEBHOOK_URL` is set.
 - The catch-up window counts wall-clock hours, so across a clock change it can be an hour off in either direction.
-- The Settings page doesn't list the three new keys until it reads them; until then they are set as plain Settings rows.

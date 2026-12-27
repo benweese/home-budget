@@ -14,8 +14,8 @@ The rules are MR-340 in [Money rules](./money-rules#forwarded-bills); the safety
    sender, or a message whose `Authentication-Results` header (when there is one) says SPF, DKIM or DMARC failed, is **dropped
    without a reply** (one line in the audit log; nothing else). Cloudflare itself already turns away mail that fails the sender
    domain's DMARC policy before it reaches the Worker; that is the extent of its checking, so the Worker does not rely on it.
-   **The allowlist alone can be forged**: what keeps a forged bill small is the checks in step 3 to 5, and today nothing is
-   ever written (see the note below).
+   **The allowlist alone can be forged**: what keeps a forged bill small is the checks in steps 3 to 5: it can only set one
+   month of one bill, within the limits below, and that is easy to undo.
 3. Bob reads the message. It looks only for a figure right after "amount due", "total due", "balance due", "amount owed",
    "payment of" or "autopay of", and for a date after "due", "pay by" or "will be drawn on". "Save $10" and "$5 off" are never
    read, and neither is a credit (`-$50.00`, `($50.00)`, `$50.00 CR`). If two different amounts or two dates turn up, it reads nothing for that part: it never guesses. A slash date is read the US way, month first (`02/05/2027` is February 5); one that can't be a date (`13/03/2026`, `02/30/2026`) reads as no date.
@@ -42,13 +42,13 @@ mail than that in an hour is ignored until the hour has passed.
 
 ## What deploying does by itself
 
-Deploying this change does **nothing visible**. The Worker gains an `email` handler, but no mail reaches it until a routing rule
-sends an address to the Worker, and the handler reads nothing until the `BILL_EMAIL_ALLOWLIST` secret exists. There is no migration, no new binding and no change to the Worker's config or the deploy workflow: an `email()` export needs no
-`wrangler` setting, and a deploy leaves secrets and routing rules alone.
+Deploying the Worker does **nothing visible** for this: it has an `email` handler, but no mail reaches it until a routing
+rule sends an address to the Worker, and the handler reads nothing until the `BILL_EMAIL_ALLOWLIST` secret exists. It needs
+no binding or config setting, and a deploy leaves secrets and routing rules alone.
 
 Once both exist, for each email the Worker: checks the sender against the allowlist (otherwise drops it silently), reads the
-amount and date, finds the one recurring bill, and posts one line to Discord ("Found ...", "Check this bill ...", or "couldn't
-read it"). A normal bill then sets that one month (see "How it writes" above).
+amount and date, finds the one recurring bill, sets that one month for a normal bill (see "How it writes" above), and posts
+one line to Discord ("Set ...", "Check this bill: ..." or why it could not).
 
 ## Setup, click by click (once)
 
@@ -70,7 +70,8 @@ Cloudflare account.
 rules create`, see `npx wrangler email routing --help`.)
 5. **Say who may send bills.** The `BILL_EMAIL_ALLOWLIST` secret is the household's addresses, comma-separated, for example
    `gomez@example.com,morticia@example.com` (real addresses only here, never in a file). Either run in `apps/worker`:
-   `npx wrangler secret put BILL_EMAIL_ALLOWLIST -c wrangler.generated.jsonc`, paste the list, press Enter; or in the
+   `npx wrangler secret put BILL_EMAIL_ALLOWLIST -c wrangler.prod.generated.jsonc`
+   ([the real app's config](./deploy#the-worker-s-secrets)), paste the list, press Enter; or in the
    dashboard open **Workers & Pages** > `home-budget` > **Settings** > **Variables and Secrets** > **Add**, Type **Secret**,
    Variable name `BILL_EMAIL_ALLOWLIST`, paste the list, **Deploy** (**unverified** path). It must be a secret, not a variable.
 6. **Verify.** In **Email Routing** the address shows as active. Forward a bill (below).
@@ -79,8 +80,8 @@ rules create`, see `npx wrangler email routing --help`.)
 
 1. From an address on the allowlist, forward a real bill email (the whole message, not as an attachment) to `bills@<your-domain>`.
 2. Within a minute, the Discord channel (the one `DISCORD_WEBHOOK_URL` posts to) gets one line.
-3. Expect "Found `<bill>` for `<month>` ... nothing was changed" for a normal bill, "Check this bill: ..." for a big change or a
-   missing/far date, or one line saying it could not read it or tell which bill. Any of these means it works.
+3. Expect "Set `<bill>` for `<month>` to ..." for a normal bill (that month's amount changes), "Check this bill: ..." for a
+   big change or a missing or far-off date, or one line saying why it could not. Any of these means it works.
 4. Mail from an address that is not on the allowlist gets **no reply and no Discord line** (on purpose; one audit line only).
 5. Nothing shows in Discord if `DISCORD_WEBHOOK_URL` is not set; the audit log still records it.
 
@@ -119,8 +120,8 @@ Due Dec 15, 2026'
 ```
 
 The `From:` header must be the same address as `from=`. **(unverified here:** the endpoint and request shape follow the example in
-the changelog entry above; the dedicated local-development page was not reachable from this session and this command was not run
-in this change. The automated tests are what cover the handler.) Nothing is sent to Discord unless a webhook is set.
+the changelog entry above; the dedicated local-development page was not reachable from this session and this command has not been run
+here. The automated tests are what cover the handler.) Nothing is sent to Discord unless a webhook is set.
 
 ## Troubleshooting
 
