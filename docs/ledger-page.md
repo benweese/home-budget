@@ -11,6 +11,8 @@ leaves it (see "What the server keeps" below).
 
 ## From the top
 
+Under the heading is the [Ask Bob](./bob) box.
+
 1. **An amber notice, only when the numbers may be old.** "Numbers may be out of date." The numbers below show the last
    ones we have.
 2. **Checking today.** Where checking is expected to end today, with a word for it ("Above the cushion", "Under the
@@ -38,7 +40,7 @@ at a width measured in text sizes, not pixels, so a person with large text gets 
 Each transaction says its amount by the one money rule (MR-160: out is red with a minus, "−$19.50"; in is green with no sign, "$3,100.00"; a screen reader hears "Money out" or "Money in"),
 its status as a word and a shape (Planned, Charged, Pending, Posted), a lock on a Posted transaction the bank has
 confirmed, a clock on a Pending one, and tags such as its **kind** (Bill, Subscription, Income, Money in, Transfer or Other: MR-195), its envelope, who it belongs to, "From the bank", "Recurring",
-"Private" and "Needs a note" (a recurring item's Planned row shows its usual owner too, MR-186). The kind comes from the recurring item a line was made from; with no such item, a money movement reads Transfer and money in typed by hand reads Money in, and anything else has no kind (the app never guesses "Bill"). Nothing about it is stored. Each transaction is a button: pressing it opens it for editing (see Edit, make Private and remove).
+"Private" and "Needs a note" (a recurring item's Planned row shows its usual owner too, MR-186). The kind comes from the recurring item a line was made from; with no such item, a money movement reads Transfer and money in typed by hand reads Money in, and anything else has no kind (the app never guesses "Bill"). Nothing about it is stored. Each transaction is a button: pressing it opens it for editing (see Edit, make Private and remove). A tag from the [tag list](./tags) in a line's note shows under it as a link to Search for that tag.
 
 A **locked day** (every transaction Posted and confirmed by the bank) takes nothing new and has no Add button; it says why.
 
@@ -138,7 +140,7 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   the line's note (up to 200 characters, an empty box keeps none) and it changes nothing about the money. The Year in review will read these later.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.
-- **Remove this transaction** (Planned and Charged only; Pending and Posted say why there is no button) asks first:
+- **Remove this transaction** (Planned, Charged and Pending; a Posted one says why there is no button) asks first:
   "Remove Lurch Hardware, -$32.10?" It leaves the balance, and it is deleted for good. **Keep it** changes nothing and puts
   focus back on Remove.
 - **Undo** sits in the box after a save or a remove and puts back exactly what was there. It works only until that entry is
@@ -348,8 +350,8 @@ this date. The recurring item and every other date stay as they are.").
   else, the admin included, gets "Private transaction" in place of the description from every read that shows entries: the
   ledger, Partner's page, the dashboard, the lists and the forecast. Amounts, days, statuses and envelopes stay. Only the
   person who ticked it can untick it, edit it, remove it or undo its add.
-- **Remove is a real delete.** The row and its envelope parts are deleted; the database only allows that for a Planned or
-  Charged transaction the bank has not confirmed (every other table and row still refuses a delete).
+- **Remove is a real delete.** The row and its envelope parts are deleted; the database only allows that for a Planned, Charged
+  or Pending transaction the bank has not confirmed (every other table and row still refuses a delete).
 - **Undo is a short-lived copy.** An edit, a Private change or a Remove keeps the transaction as it was for 30 minutes, for the
   person who made the change only, and it is gone once it is used or something else writes to the transaction. After 30
   minutes the next change on the ledger wipes it, so a removed transaction leaves nothing behind but the fixed words in the

@@ -11,6 +11,8 @@ through. Expect the answers' wording, the button names and the messages to chang
 
 ## From the top
 
+Under the heading is the [Ask Bob](./bob) box.
+
 1. **An amber notice, only when the numbers may be old:** "Numbers may be out of date" and "The cards below show the last
    numbers we have." See [When the numbers are old](#when-the-numbers-are-old).
 2. **The "Updated" line:** the time of the last good bank pull on record, such as "Updated today, 9:02 AM" or "Not updated yet".
@@ -151,7 +153,7 @@ record is. Wait for the numbers to catch up, or ask the admin. [Help](./help-and
 ## What the admin sees differently
 
 The same page. The admin never gets a Text link or a Copy message (there is no one to
-ask), and no Needs a note list. Check, Add it, Undo and Move money work the same, and the admin can undo anyone's entry.
+ask), and no Needs a note list. A **Finish setting up** note shows to the admin while the [household setup](./setup-wizard) is missing paydays or weekly amounts. Check, Add it, Undo and Move money work the same, and the admin can undo anyone's entry.
 
 ## Accessibility
 

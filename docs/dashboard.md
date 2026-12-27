@@ -10,6 +10,8 @@ other pages read. The page decides nothing: it only shows the answer, in words a
 
 ## From the top
 
+Under the heading is the [Ask Bob](./bob) box.
+
 1. **An amber notice, only when the numbers may be old.** It says "Numbers may be out of date." and "The numbers below show
    the last ones we have." The tiles are dimmed while it shows.
 2. **The "Updated" line.** When the app last read the bank, such as "Updated today, 9:02 AM" or "Not updated yet".
@@ -22,11 +24,11 @@ other pages read. The page decides nothing: it only shows the answer, in words a
 6. **Savings** and **Owed to family** (two outlined cards side by side on a wide screen), then **the balance chart** and
    **Envelopes this week**, each its own outlined card.
 7. **Add a charge,** a card that stops at 40rem wide.
-8. **Highlights** (both people's pages start with it): a few plain sentences about where the money went. It is one of five
-   [Insights widgets](./insights); the other four start off and are added from **Hidden cards**.
+8. **Highlights** (both people's pages start with it): a few plain sentences about where the money went. It is one of six
+   [Insights widgets](./insights); the other five start off and are added from **Hidden cards**.
 9. **Help and Emergency links** at the very end.
 
-On a phone every part is there except **Owed to family**, which needs a wider screen, and everything runs in one column.
+On a phone everything runs in one column, and **Owed to family** starts hidden.
 The look is the Lynx Ledger's: dark outlined cards with a one-step lighter tile inside At a glance (two by two on a
 phone, four across from 56rem). The verdict keeps its coloured bar, its words and its icon.
 
@@ -88,7 +90,7 @@ amount) isn't in Settings, the tile says so.
   connected. With a **Backup fund target** in Settings (MR-400) the admin's card adds a progress line, "Backup fund: $8,150.00 of
   $10,000.00 (81%). $1,850.00 to go.", with a bar and a status chip (Building or Reached): savings less what the open funds hold,
   against the target. It is the admin's alone, and it moves no money.
-- **Owed to family** starts from the family loan debt's balance (Debts page, MR-137), then entries the Money movements table reads as a family loan in or payback add and take off (MR-137). The card says "Owed to &lt;name&gt;" with that debt's name (the Addams household's is "Uncle Fester") and "Owed to family" when no debt is marked as the family loan. While the household owes, it is red with a minus ("−$13,000.00", MR-160). When more has been paid back than was owed it is not a debt: it is green, with no sign, and reads "&lt;name&gt; owes the household" ("Family owes the household" with no name). At exactly zero it is neutral. Desktop width only.
+- **Owed to family** starts from the family loan debt's balance (Debts page, MR-137), then entries the Money movements table reads as a family loan in or payback add and take off (MR-137). The card says "Owed to &lt;name&gt;" with that debt's name (the Addams household's is "Uncle Fester") and "Owed to family" when no debt is marked as the family loan. While the household owes, it is red with a minus ("−$13,000.00", MR-160). When more has been paid back than was owed it is not a debt: it is green, with no sign, and reads "&lt;name&gt; owes the household" ("Family owes the household" with no name). At exactly zero it is neutral. It starts hidden on a phone.
 - **Envelopes this week** is the same set of cards Partner's page shows: what each weekly envelope has left this week. On a phone the cards start closed: a button named "Envelopes this week" shows "Open $X", the total the envelopes still hold back, and opens them. On a wide screen (60rem and up) there is no button and the cards are always shown, in a row. Each card is a dark card with a thin outline; on a phone they stack one per row.
 
 ## The balance chart

@@ -106,7 +106,7 @@ Income); otherwise it has none.
   links it to an item). It doesn't yet: a bank line with no recurring item has no kind until it is made from one, apart from money in
   (Income) and a money movement (Transfer).
 - The Money movements page's own notes are about a rule, not a transaction, so they have no picker.
-- Tag totals and chips read each line's note only. A person's own note on a line (a separate PR) is not read by them until that lands.
+- Chips read the line's own note only: a tag in a person's note on the line adds no chip (Search and Tag totals do read it).
 - A chip searches the word as the note spells it, so another spelling of the same tag is not found by it.
 - Notes that already say a word are not rewritten when a tag is added, archived or restored: the list changes how a word is read, never
   the note.

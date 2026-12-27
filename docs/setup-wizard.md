@@ -2,7 +2,7 @@
 
 A guided first run for a new household: who is in it, the bank, paydays, envelopes and the few settings the app needs. It is
 **admin only** (`/setup`) and fits a phone. It is a row on the Account page (the Manage list), and a **Finish setting up** note on
-Can I spend this? and the dashboard shows to the admin while a payday or every weekly amount is missing (its **Not now** button puts it away until the tab is closed). Anyone else who opens it sees
+Can I spend this? and the dashboard shows to the admin while a payday or every weekly amount is missing (its **Not now** button puts it away on that device until something different is missing). Anyone else who opens it sees
 "This page is for the admin" and none of the data.
 
 The wizard is a front end only. It writes through the pages' own routes, so every rule those pages check still applies, and it
@@ -63,8 +63,8 @@ on the Settings page.
 The **Finish setting up** note counts only paydays and weekly amounts, and it reads only those two lists (a failure of one never
 hides the other, and the bank and settings are never read for it). One weekly amount is enough for the note, so a household that
 leaves one weekly envelope blank on purpose is not nagged; the Envelopes step still wants every one. The bank is optional, so it
-never nags. **Not now** hides the note for the rest of the tab, not for good: a household that really has no paycheck to enter
-sees it again next time, because the spend check is only as good as those two things.
+never nags. **Not now** is remembered on that device against what was missing: the note comes back when something different
+is missing.
 
 ## Things it does not do
 

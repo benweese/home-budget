@@ -303,6 +303,9 @@ developer.apple.com, the Android page from its HTML, MDN through the MDN documen
 
 ### The menu (answers the question "do we need categories?")
 
+The app's menu differs from R1 to R4 below: see [ADR 0033](./adr/0033-phone-bottom-tab-bar) (the phone tab bar) and
+[ADR 0052](./adr/0052-hub-menu) (the hubs).
+
 - **R1. Yes, group, but only one level.** The admin has about eleven destinations (Dashboard, Can I spend this?, the
   Ledger, Envelopes, Reconcile, Aliases, Cards, Recurring, Money movements, Settings, Account). That is past the 5 to 7
   that guides suggest and past the 5 of a tab bar, but far from mega-menu size. A flat list of 11 is too long; a

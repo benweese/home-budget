@@ -2,7 +2,7 @@
 
 The admin's way to change the household's settings: the cushion, the escrow target, the reconcile mode, the hours the jobs run,
 the admin's phone number and the rest. Until now they could only be changed with `wrangler d1 execute`. It is **admin only**
-and is the **Settings** page (`/settings`); the SimpleFIN connection is in its Bank section. Anyone else who opens the page sees
+and is the **Settings** page (`/settings`), a row on the Account page under "Settings and help"; the SimpleFIN connection is in its Bank section. Anyone else who opens the page sees
 "This page is for the admin" and none of the data.
 
 It reads one thing, the Settings snapshot (`GET /api/settings/snapshot`), and core's view models word it
@@ -25,7 +25,7 @@ history and is never touched.
 
 1. **Sections that open.** The page is a short **list of sections**, each a native button with its name and a one-line sum-up
    ("Cushion: $500.00, Escrow: $1,500.00 and 4 more"; Bank leads with "Bank connection: Connected"). In this order: **Money**
-   (cushion, escrow, owed to family, the backup fund target (MR-400), the Add it limit, the sales tax place), **Bank** (the SimpleFIN connection, a line that points to
+   (cushion, escrow, the backup fund target (MR-400), the Add it limit, the sales tax place), **Bank** (the SimpleFIN connection, a line that points to
    the reconcile mode, the bank pull hours), **Jobs** (health-check hour, backup hour, roll cap), **People** (the admin's phone
    number, the admin's and the member's Discord user id, the virtual card owner), **Words the app looks for** (the mortgage, paycheck and tag words, then the bank's own wording
    under a warning that changing it changes how every bank line is read), **Household** (the time zone, the hours worked in a week, and any setting that has no
@@ -37,7 +37,7 @@ history and is never touched.
    beside it (the first is open, the one open is marked and `aria-current`); there is no Back, and choosing another section closes
    a form open in the first. Nothing is saved between visits: it starts on the list.
 3. **Find a setting.** One labelled field above the list of sections (a phone's section page has none: Back returns to it). It looks
-   at the name, what the setting does, its value now and what the app does while it has none, and says "Showing n of 26". Sections
+   at the name, what the setting does, its value now and what the app does while it has none, and says "Showing n of 25". Sections
    with nothing to show leave the list and a section's sum-up names only what matched. It never hides a required setting with no
    value or the row a form is open on. Nothing matching shows "No setting matches that" with a Clear button (focus goes back to the
    field).
@@ -74,8 +74,7 @@ history and is never touched.
 - **A blank is refused in a save.** A key is never left with no value by accident. To have none, an optional key uses **Turn
   off**.
 - **Turn off** adds a new row from today or a later day whose value is blank. Every reader of an optional key reads a blank as
-  "none": the Add it limit means no limit, the phone has no Text link, the tag spellings are none, an hour is its default, and the
-  family-loan lender name goes back to "family". It is refused for a required key, for a key with no value from that day,
+  "none": the Add it limit means no limit, the phone has no Text link, the tag spellings are none, and an hour is its default. It is refused for a required key, for a key with no value from that day,
   and for a key already off from that day.
 - **Edit and remove** are only for a row strictly after today, and only while the key is as the page showed it (an edit counts as a
   change). An edit keeps the row's day and is checked like a save, including the question before going live; the same value is
