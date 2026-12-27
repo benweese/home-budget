@@ -6,7 +6,7 @@
 // The scanner reads source text, so it is a guard rail and not a proof; its blind spots are listed at the bottom.
 //
 // What it scans (the test's `realSources`): the Worker's source (`apps/worker/src`), the Worker's own scripts and the repo's
-// `scripts/` (the history import). Not scanned, on purpose:
+// `scripts/`. Not scanned, on purpose:
 // - `packages/core`: pure money rules; it takes plain values and has no database access to write with.
 // - `apps/web`: the browser front end; it reaches the data only through the API.
 // - `apps/worker/migrations`: the schema history, applied by a person with wrangler; a migration is the one place a table

@@ -38,7 +38,6 @@ export default defineConfig({
 					{ text: "Money rules", link: "/money-rules" },
 					{ text: "Data model and roles", link: "/data-model" },
 					{ text: "Help and Emergency", link: "/help-and-emergency" },
-					{ text: "Importing the history", link: "/import" },
 					{ text: "Hourly jobs", link: "/hourly-jobs" },
 					{ text: "Tasks agents could not land", link: "/IMPOSSIBLE" },
 					{ text: "Zones: what an agent may do where", link: "/ZONES" },

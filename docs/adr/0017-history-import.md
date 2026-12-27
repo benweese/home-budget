@@ -1,5 +1,7 @@
 # 0017. History import: a local one-time tool, replaced by archiving
 
+> **Removed, December 2026.** The one load is done, so the tool this records was deleted. The last version is in git history.
+
 - **Status:** Accepted
 - **Date:** 2026-12-01
 
