@@ -21,6 +21,7 @@ import {
 	parseIsoDate,
 	redactLedgerFor,
 	type DashboardSnapshot,
+	type Envelope,
 	type ForecastEntry,
 	type ForecastRecurring,
 	type RecurringItemKind,
@@ -74,7 +75,10 @@ export const ledgerRecurring: readonly ForecastRecurring[] = [
 	monthly("family-payback", "Paying back the family", 30_000, 27, "transfer"),
 ];
 
-interface Row {
+/** One line of the ledger household, as it is written down here. */
+export interface Row {
+	/** A fixed id, for a row something else points at (a receipt); others are numbered by their place. */
+	readonly id?: string;
 	readonly date: string;
 	readonly cents: number;
 	readonly note: string;
@@ -97,7 +101,7 @@ interface Row {
 }
 
 /** A bank row, Posted and confirmed. */
-const bankPosted = (date: string, cents: number, note: string, rest: Partial<Row> = {}): Row => ({
+export const bankPosted = (date: string, cents: number, note: string, rest: Partial<Row> = {}): Row => ({
 	date,
 	cents,
 	note,
@@ -288,7 +292,7 @@ const rowEntries = (rows: readonly Row[]): { entries: ForecastEntry[]; facts: Le
 	const entries: ForecastEntry[] = [];
 	const facts: LedgerEntryFacts[] = [];
 	rows.forEach((row, i) => {
-		const id = `led-${String(i + 1).padStart(3, "0")}`;
+		const id = row.id ?? `led-${String(i + 1).padStart(3, "0")}`;
 		const envelope = row.envelope;
 		entries.push({
 			id,
@@ -316,18 +320,30 @@ const rowEntries = (rows: readonly Row[]): { entries: ForecastEntry[]; facts: Le
 	return { entries, facts };
 };
 
+/** What the public demo adds to the ledger household (`showcase.ts`). Every row goes on the end, so no id moves. */
+export interface LedgerExtras {
+	readonly openingCents: number;
+	readonly rows: readonly Row[];
+	readonly envelopes: readonly Envelope[];
+}
+
+const NO_EXTRAS: LedgerExtras = { openingCents: 0, rows: [], envelopes: [] };
+
 /** The ledger Gomez (or Morticia, as `viewerId`) reads at `demoNow`, redacted for that person. */
-export function ledgerSnapshot(viewerId: "gomez" | "morticia" = "gomez"): LedgerSnapshot {
+export function ledgerSnapshot(
+	viewerId: "gomez" | "morticia" = "gomez",
+	extras: LedgerExtras = NO_EXTRAS,
+): LedgerSnapshot {
 	const base: DashboardSnapshot = withDashboardFacts(partnerSnapshot(viewerId));
-	const { entries, facts } = rowEntries([...history, ...ahead]);
+	const { entries, facts } = rowEntries([...history, ...ahead, ...extras.rows]);
 	const unredacted: LedgerSnapshot = {
 		...base,
 		viewerId,
 		ledger: {
-			openingCents: ledgerOpeningCents,
+			openingCents: ledgerOpeningCents + extras.openingCents,
 			entries,
 			recurring: ledgerRecurring,
-			envelopes,
+			envelopes: [...envelopes, ...extras.envelopes],
 			moves: [],
 		},
 		entryFacts: facts,

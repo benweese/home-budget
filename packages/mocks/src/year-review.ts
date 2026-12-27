@@ -11,6 +11,7 @@ import {
 	monthStart,
 	type ForecastRecurring,
 	type IsoDate,
+	type RecurringRecord,
 	type YearReviewInput,
 } from "@home-budget/core";
 import { settings } from "./addams.ts";
@@ -28,8 +29,10 @@ export type YearReviewScenario = "full" | "partial" | "one-month" | "empty" | "n
 export const yearReviewBalances = { checkingCents: 640_000, heldBackCents: 85_000 } as const;
 
 /** The recurring items as the year in review reads them (the same table the Recurring page shows). */
-export function yearReviewRecurring(): ForecastRecurring[] {
-	return recurringRecords().map((item) => ({
+export function yearReviewRecurring(
+	records: readonly RecurringRecord[] = recurringRecords(),
+): ForecastRecurring[] {
+	return records.map((item) => ({
 		id: item.id,
 		name: item.name,
 		amountCents: item.amountCents,
@@ -44,6 +47,7 @@ export function yearReviewInput(
 	today: IsoDate,
 	scenario: YearReviewScenario = "full",
 	viewerId: "gomez" | "morticia" = "gomez",
+	records: readonly RecurringRecord[] = recurringRecords(),
 ): YearReviewInput {
 	const wide = scenario === "full" || scenario === "no-hours";
 	// Fifteen months back from this one: the period (this year) and the 13 weeks before it are both on record.
@@ -54,7 +58,7 @@ export function yearReviewInput(
 		viewerId,
 		first,
 	);
-	const dividends = yearReviewRecurring().find((item) => item.name === "Gomez's dividends")?.id;
+	const dividends = yearReviewRecurring(records).find((item) => item.name === "Gomez's dividends")?.id;
 	return {
 		...base,
 		// A paycheck is money in from a recurring item the Recurring page flags as one: the dividends here.
@@ -63,7 +67,7 @@ export function yearReviewInput(
 				? { ...entry, recurring: { itemId: dividends, scheduled: entry.date } }
 				: entry,
 		),
-		recurring: scenario === "empty" ? [] : yearReviewRecurring(),
+		recurring: scenario === "empty" ? [] : yearReviewRecurring(records),
 		...(scenario === "no-hours" ? {} : { hoursPerWeek: settings.hoursPerWeek }),
 		balances: yearReviewBalances,
 	};

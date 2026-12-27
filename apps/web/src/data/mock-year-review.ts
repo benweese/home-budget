@@ -4,7 +4,13 @@
  * runs, so the demo shows the real words and numbers, with no model and no network.
  */
 
-import { buildYearReview, dateInZone, YEAR_REVIEW_FIRST_YEAR, type YearReviewView } from "@home-budget/core";
+import {
+	buildYearReview,
+	dateInZone,
+	YEAR_REVIEW_FIRST_YEAR,
+	type RecurringRecord,
+	type YearReviewView,
+} from "@home-budget/core";
 import { yearReviewInput, type YearReviewScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
@@ -17,6 +23,8 @@ export interface MockYearReviewParts {
 	readonly timeZone: string;
 	/** How much history there is; none is fifteen months with the hours a week set. */
 	readonly start?: YearReviewScenario | undefined;
+	/** The public demo's recurring items (the ones its Recurring page lists). */
+	readonly records?: readonly RecurringRecord[];
 	/** The mock's own failure switch (`?mock=error` rejects everything, `?mock=loading` never answers). */
 	readonly fail: () => Promise<never> | undefined;
 }
@@ -48,6 +56,7 @@ export function createMockYearReview(parts: MockYearReviewParts): MockYearReview
 				today,
 				parts.start ?? "full",
 				parts.role === "admin" ? "gomez" : "morticia",
+				parts.records,
 			);
 			return Promise.resolve(
 				buildYearReview(input, { now: parts.now, ...(year === undefined ? {} : { year }) }),

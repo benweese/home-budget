@@ -492,6 +492,9 @@ day and the browser does the arithmetic, so the demo reads as this week without 
   they keep the fixtures' own dates.
 - The default build (`npm run app:build`), the tests, the accessibility check and the browser tests never follow today, so
   they read the same dates on every day they run. A test says so: only `--mode publicdemo` hands the real moment to the demo.
+- The same build also shows a fuller household (`packages/mocks/src/showcase.ts`): every money page reads the Lynx Ledger's
+  lines, so they agree (what you change on the Envelopes page itself stays on that page), and the Christmas, Planned costs, Reminders and Receipts pages start with something in them. More than
+  three months before Christmas, the Christmas page shows early ideas for the next one and keeps the last one to read.
 - Each week's numbers differ a little (the month's rules fall on different days), and a visit that spans midnight keeps the day
   it opened on until the page is reloaded. Money in the demo is made up either way.
 
