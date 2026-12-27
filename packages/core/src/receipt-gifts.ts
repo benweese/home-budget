@@ -26,6 +26,7 @@ const SUGGESTIONS = 3;
 const WORD_MIN = 3;
 const PREFIX_MIN = 4;
 
+/** Why marking gifts from a receipt is refused (MR-507). */
 export const RECEIPT_GIFT_WORDS = {
 	unchecked: "Check and save this receipt first.",
 	nothing: "This receipt has no day or nothing paid on it, so no gift can be marked from it.",
@@ -87,6 +88,7 @@ export interface ReceiptGiftSeason {
 	readonly receiptOf: ReadonlyMap<string, ReceiptGiftSource>;
 }
 
+/** A receipt item that can be marked as a gift. */
 export interface ReceiptGiftLine {
 	/** Its place on the receipt. */
 	readonly index: number;
@@ -98,6 +100,7 @@ export interface ReceiptGiftLine {
 	readonly suggested: readonly string[];
 }
 
+/** A gift an item may be. */
 export interface ReceiptGiftChoice {
 	readonly id: string;
 	readonly label: string;
@@ -107,6 +110,7 @@ export interface ReceiptGiftChoice {
 	readonly basis: string;
 }
 
+/** What the mark-gifts form is built from. */
 export interface ReceiptGiftsData {
 	readonly receiptId: string;
 	/** The receipt's last change. */
@@ -126,6 +130,7 @@ export interface ReceiptGiftsData {
 	readonly used: Readonly<Record<string, number>>;
 }
 
+/** The form's data, or why there is none. */
 export type ReceiptGiftsView =
 	| { readonly kind: "ready"; readonly data: ReceiptGiftsData }
 	| { readonly kind: "refused"; readonly message: string };
@@ -292,6 +297,7 @@ export const receiptGiftPicks = (data: ReceiptGiftsData): ReceiptGiftPickInput[]
 		price: line.paidCents > 0 ? centsInputText(line.paidCents) : "",
 	}));
 
+/** One item said to be one gift, at a price. */
 export interface ReceiptGiftPick {
 	readonly line: number;
 	readonly giftId: string;
@@ -299,6 +305,7 @@ export interface ReceiptGiftPick {
 	readonly cents: number;
 }
 
+/** All the picks of one press, written together or not at all. */
 export interface ReceiptGiftsRequest {
 	/** The receipt as the page read it. */
 	readonly basis: string;
@@ -308,6 +315,7 @@ export interface ReceiptGiftsRequest {
 /** `line-2-gift` or `line-2-price`, by the line's place on the receipt. */
 export type ReceiptGiftErrors = Readonly<Record<string, string>>;
 
+/** Picks ready to send, or what to fix. */
 export type ReceiptGiftsFormCheck =
 	| { readonly ok: true; readonly request: ReceiptGiftsRequest }
 	| { readonly ok: false; readonly errors: ReceiptGiftErrors; readonly first: string };
@@ -315,6 +323,7 @@ export type ReceiptGiftsFormCheck =
 const inRange = (cents: number): boolean =>
 	Number.isSafeInteger(cents) && cents > 0 && cents <= CHRISTMAS_MAX_CENTS;
 
+/** Checks the picks before they are sent; `first` is the field to focus. */
 export function receiptGiftsFormCheck(
 	data: ReceiptGiftsData,
 	inputs: readonly ReceiptGiftPickInput[],
@@ -344,6 +353,7 @@ export function receiptGiftsFormCheck(
 	return { ok: true, request: { basis: data.basis, picks } };
 }
 
+/** A gift before and after being marked bought. */
 export interface ReceiptGiftChange {
 	readonly id: string;
 	readonly before: ChristmasFields;
@@ -353,6 +363,7 @@ export interface ReceiptGiftChange {
 	readonly lineUsed: number;
 }
 
+/** The gift changes to write, or why none are. */
 export type ReceiptGiftsCheck =
 	| { readonly ok: true; readonly changes: readonly ReceiptGiftChange[] }
 	| { readonly ok: false; readonly kind: "refused" | "stale"; readonly message: string };

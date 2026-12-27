@@ -41,6 +41,7 @@ const sumCents = z.number().int();
 const apr = z.number().int().min(0).max(DEBT_MAX_APR_BP);
 const kind = z.enum(DEBT_KINDS);
 
+/** One debt as sent and received (MR-420); bounds only, `debtCheck` decides which fields a kind may carry. */
 export const debtSchema: z.ZodType<Debt> = z.object({
 	id,
 	name: z.string().min(1).max(DEBT_NAME_MAX),
@@ -86,6 +87,7 @@ export const debtInputSchema: z.ZodType<DebtInput> = z
 	})
 	.strict();
 
+/** What the Debts page reads. */
 export const debtsSnapshotSchema: z.ZodType<DebtsSnapshot> = z.object({
 	today: day,
 	debts: z.array(debtSchema),
@@ -94,6 +96,7 @@ export const debtsSnapshotSchema: z.ZodType<DebtsSnapshot> = z.object({
 	plan: opt(debtPlanSchema),
 });
 
+/** A promo deadline reminder on the wire. */
 export const promoReminderSchema: z.ZodType<PromoReminder> = z.object({
 	debtId: id,
 	name: z.string(),
@@ -141,6 +144,7 @@ const payoffWarning: z.ZodType<PayoffWarning> = z.union([
 	z.object({ kind: z.literal("no_payment"), debtId: id, text: z.string() }),
 ]);
 
+/** One payoff plan on the wire (MR-421). */
 export const payoffPlanSchema: z.ZodType<PayoffPlan> = z.object({
 	strategy: z.enum(["avalanche", "snowball"]),
 	status: z.enum(["paid_off", "never", "none"]),
@@ -154,6 +158,7 @@ export const payoffPlanSchema: z.ZodType<PayoffPlan> = z.object({
 	warnings: z.array(payoffWarning),
 });
 
+/** Both payoff plans and the interest saved, as the page receives them. */
 export const payoffResultSchema: z.ZodType<PayoffResult> = z.object({
 	plan: payoffPlanSchema,
 	snowball: payoffPlanSchema,

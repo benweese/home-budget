@@ -25,6 +25,7 @@ import {
 	type PlanPeriod,
 } from "./types.ts";
 
+/** A field of a plan that can be refused. */
 export type PlanField =
 	"name" | "cost" | "saved" | "date" | "amount" | "period" | "holder" | "private" | "note" | "day";
 
@@ -45,6 +46,7 @@ export interface PlanFields {
 /** What can change on a plan that exists: everything except where the money is kept. */
 export type PlanChanges = Partial<Omit<PlanFields, "holder">>;
 
+/** A change to a plan that someone is asked to confirm (MR-225). */
 export type PlanProposal =
 	| { readonly kind: "create"; readonly plan: PlanFields }
 	| { readonly kind: "edit"; readonly planId: string; readonly changes: PlanChanges }
@@ -66,6 +68,7 @@ export type PlanWrite =
 	| { readonly op: "deposit"; readonly planId: string; readonly deposit: PlanDeposit }
 	| { readonly op: "undeposit"; readonly planId: string; readonly depositId: string };
 
+/** The row writes for a proposal, or why it is refused. */
 export type PlanCheck =
 	| {
 			readonly ok: true;
@@ -84,7 +87,9 @@ export type PlanCheck =
 			readonly first?: PlanField;
 	  };
 
+/** Said for a plan that doesn't exist, or that this person may not see. */
 export const PLAN_GONE_WORDS = "That plan isn't there any more.";
+/** Refuses a private plan kept in savings. */
 export const PRIVATE_SAVINGS_WORDS =
 	"A plan kept in savings can't be private: only a plan kept in checking can.";
 
@@ -417,6 +422,7 @@ export interface PlanFormInput {
 	readonly note: string;
 }
 
+/** The empty form for a new plan. */
 export const blankPlanForm = (): PlanFormInput => ({
 	name: "",
 	costText: "",
@@ -429,6 +435,7 @@ export const blankPlanForm = (): PlanFormInput => ({
 	note: "",
 });
 
+/** The plan's fields read from the form, or what to fix. */
 export type PlanFormCheck =
 	| { readonly ok: true; readonly fields: PlanFields }
 	| {

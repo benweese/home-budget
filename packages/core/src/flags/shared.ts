@@ -208,6 +208,7 @@ export function median(values: readonly number[]): number {
 export const timesText = (tenths: number): string =>
 	tenths % 10 === 0 ? `${String(tenths / 10)}x` : `${(tenths / 10).toFixed(1)}x`;
 
+/** Money as the flag sentences say it. */
 export const money = (cents: number): string => formatMoney(cents);
 
 /** Plural by count: `plural(3, "day")` is "3 days". */

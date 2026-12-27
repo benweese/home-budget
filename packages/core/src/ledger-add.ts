@@ -23,8 +23,10 @@ import { ledgerColumn, ledgerContext, shortDay, STATUS_WORDS } from "./ledger-co
 import { clampToRange, columnKeyOf } from "./ledger-days.ts";
 import type { LedgerSnapshot } from "./ledger.ts";
 
+/** Whether a transaction takes money out or brings it in. */
 export type LedgerDirection = "out" | "in";
 
+/** One choice of direction on the add form, with its hints. */
 export interface LedgerDirectionOption {
 	readonly value: LedgerDirection;
 	/** "Charge (money out)" / "Income (money in)". */
@@ -35,6 +37,7 @@ export interface LedgerDirectionOption {
 	readonly envelopeEnabled: boolean;
 }
 
+/** What the Ledger's add form shows (MR-114). */
 export interface LedgerAddForm {
 	/** "Add a transaction". */
 	readonly title: string;
@@ -77,6 +80,7 @@ export interface LedgerNewEntry extends NewEntry {
 	readonly privateBy?: string;
 }
 
+/** The entry to write and the words around it. */
 export interface LedgerAddPlan {
 	readonly entry: LedgerNewEntry;
 	/** In words, for a confirm step. */
@@ -85,6 +89,7 @@ export interface LedgerAddPlan {
 	readonly confirmation: string;
 }
 
+/** A checked add, or the problems to show on their fields. */
 export type LedgerAddResult =
 	| { readonly ok: true; readonly plan: LedgerAddPlan }
 	| {
@@ -181,6 +186,7 @@ export interface LedgerFieldsRequest {
 	readonly envelopeOnDay?: boolean;
 }
 
+/** The field checks alone, shared by add and edit so they can't drift. */
 export type LedgerFieldsResult =
 	| { readonly ok: true; readonly plan: AddPlan }
 	| { readonly ok: false; readonly problems: readonly AddProblem[] };

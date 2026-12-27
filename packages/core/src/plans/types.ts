@@ -14,7 +14,9 @@ export type PlanHolder = "checking" | "savings";
 
 /** The longest plan name and note, and the biggest cost or deposit the app takes, in cents. */
 export const PLAN_MAX_NAME = 60;
+/** The longest note on a plan or a set-aside. */
 export const PLAN_MAX_NOTE = 200;
+/** The largest amount a plan takes, in cents. */
 export const PLAN_MAX_CENTS = 100_000_000;
 /** The longest a plan may run from today, in days (two years): a longer wait is not a plan. */
 export const PLAN_MAX_DAYS = 730;

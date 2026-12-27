@@ -24,11 +24,14 @@ import type { WeeklyLater } from "./weekly-amount.ts";
 
 /** Longest name, tag and total the page takes (the Worker enforces the same). */
 export const ENVELOPE_MAX_NAME = 60;
+/** The longest tag an envelope takes. */
 export const ENVELOPE_MAX_TAG = 24;
+/** The largest total an envelope takes, in cents. */
 export const ENVELOPE_MAX_CENTS = 100_000_000;
 
 /** The kinds a person may pick. */
 export const EDITOR_KINDS = ["budget", "fund"] as const;
+/** A kind of envelope the form can make. */
 export type EditorKind = (typeof EDITOR_KINDS)[number];
 
 /**
@@ -253,6 +256,7 @@ const outFact = (term: string, cents: number): EnvelopeFact => factOf(term, [{ c
 /** Who is looking. Both change custom and fund envelopes (MR-132); the viewer decides the words about what stays locked. */
 export type EnvelopeViewer = "admin" | "member";
 
+/** One envelope's row on the page, with what this viewer may do to it (MR-132). */
 export interface EnvelopeRowView {
 	readonly id: string;
 	/** The name, or for another person's private envelope "<person> made a private envelope". */
@@ -291,6 +295,7 @@ export interface EnvelopeRowView {
 	readonly weekAction?: WeekAction;
 }
 
+/** The Envelopes page in words: open, closed and weekly envelopes (MR-130). */
 export interface EnvelopesPage {
 	/** Custom and fund envelopes that are open, by their first day. */
 	readonly open: readonly EnvelopeRowView[];
@@ -328,10 +333,12 @@ export const weekActionOf = (e: EnvelopeRecord, viewer: EnvelopeViewer): WeekAct
 /** A weekly envelope is never closed for good, renamed or archived here. */
 export const isEnvelopeLocked = (e: EnvelopeRecord): boolean => e.builtIn || e.cadence === "weekly";
 
+/** Why a weekly envelope has no rename or close button. */
 export const WEEKLY_LOCKED =
 	"The weekly envelopes can't be renamed or closed for good. Only the admin can close one for the week or change its amount.";
 /** Why a member has no Change amount button on a weekly row (MR-183). */
 export const WEEKLY_NOT_FOR_YOU = "Only the admin changes a weekly amount.";
+/** Why Reopen is refused for a used-up envelope (MR-133). */
 export const NOTHING_LEFT_TO_REOPEN = "It has nothing left. Raise the total first, then reopen it.";
 /** Why a closed envelope can't be reopened once its closing week has passed (MR-136). */
 export const ARCHIVED_WORDS =
@@ -574,6 +581,7 @@ export function envelopesPage(snapshot: EnvelopesSnapshot, viewer: EnvelopeViewe
 // The form
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the envelope form, so a mistake can be shown on it. */
 export type EnvelopeFormField = "name" | "tag" | "kind" | "start" | "end" | "amount" | "private";
 
 /** What is typed and picked. `id` is set when editing an envelope. The days are text from a date field ("" = none yet). */
@@ -600,6 +608,7 @@ export interface EnvelopeSaveRequest {
 	readonly private: boolean;
 }
 
+/** A form that is ready to send (with warnings that don't block), or what to fix. */
 export type EnvelopeFormCheck =
 	| { readonly ok: true; readonly request: EnvelopeSaveRequest; readonly warnings: readonly string[] }
 	| {

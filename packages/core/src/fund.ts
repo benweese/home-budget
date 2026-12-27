@@ -23,6 +23,7 @@ export const FUND_MAX_NOTE = 80;
 /** The note a deposit or a check back gets when none is typed. */
 export const FUND_DEFAULT_NOTE = { deposit: "Back from savings", return: "Fund check back" } as const;
 
+/** Paying checking back from savings, or giving fund money back (MR-135). */
 export type FundMoneyKind = "deposit" | "return";
 
 /** What a fund's row shows: its four parts, what is left and what savings owes checking, as cents. */
@@ -86,6 +87,7 @@ export const fundCorrectionAmount = (cents: number): string =>
 // The two forms: put money in, give money back
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the two fund money forms. */
 export type FundMoneyField = "amount" | "day" | "note";
 
 /** What is typed. The day is text from a date field ("" = none yet). */
@@ -104,6 +106,7 @@ export interface FundMoneyRequest {
 	readonly note: string;
 }
 
+/** A fund money form ready to send, or what to fix. */
 export type FundMoneyCheck =
 	| { readonly ok: true; readonly request: FundMoneyRequest }
 	| {
@@ -192,6 +195,7 @@ export const fundEntryAmount = (request: Pick<FundMoneyRequest, "kind" | "cents"
 // The correction form: type what the fund should have left (MR-138)
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the fund correction form (MR-138). */
 export type FundCorrectionField = "left" | "day" | "note";
 
 /** What is typed: what the fund should have left, the day the correction counts from ("" = none yet), and an optional note. */
@@ -223,6 +227,7 @@ export interface FundCorrectionRequest {
 	readonly note: string;
 }
 
+/** A correction ready to send, or what to fix. */
 export type FundCorrectionCheck =
 	| { readonly ok: true; readonly request: FundCorrectionRequest }
 	| {

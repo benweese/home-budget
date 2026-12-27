@@ -48,6 +48,7 @@ export interface RecapInput extends InsightsInput {
 	readonly people: readonly RecapPerson[];
 }
 
+/** Which month and whose spending to recap. */
 export interface RecapOptions {
 	/** The moment the recap is read at (the server's clock). */
 	readonly now: Date;
@@ -60,6 +61,7 @@ export interface RecapOptions {
 /** `no-history`: the month is before the household's first entry. `nothing-spent`: history, but no spending that month. */
 export type RecapState = "no-history" | "nothing-spent" | "ok";
 
+/** Whether there is enough history for an average. */
 export type RecapCompareState = "ok" | "not-enough-history";
 
 /** The month set against the average of the months before it. */
@@ -142,6 +144,7 @@ export interface RecapOwnerRow {
 	readonly sharePercent: number;
 }
 
+/** The sentences a recap can say. */
 export const RECAP_SENTENCE_KINDS = [
 	"total",
 	"envelope-up",
@@ -152,11 +155,13 @@ export const RECAP_SENTENCE_KINDS = [
 	"history-none",
 	"nothing-spent",
 ] as const;
+/** One of {@link RECAP_SENTENCE_KINDS}. */
 export type RecapSentenceKind = (typeof RECAP_SENTENCE_KINDS)[number];
 
 /** A fact a sentence was built from: a number (cents, a count or a percent), a name, or nothing. */
 export type RecapFact = string | number | null;
 
+/** A plain sentence with the numbers behind it. */
 export interface RecapSentence {
 	readonly kind: RecapSentenceKind;
 	/** A whole plain sentence; every figure in it is also in `facts`. */
@@ -183,6 +188,7 @@ export interface RecapChoice {
 	readonly current: boolean;
 }
 
+/** Everything the monthly recap shows. */
 export interface RecapView {
 	/** The household's today. */
 	readonly today: IsoDate;

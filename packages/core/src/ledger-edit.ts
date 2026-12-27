@@ -66,12 +66,19 @@ import { noteTags, readNoteTags, stripNoteTags } from "./tags.ts";
 // ---------------------------------------------------------------------------------------------------------------
 // Words
 
+/** The edit dialog's heading. */
 export const EDIT_TITLE = "Edit transaction";
+/** Save button for an open transaction. */
 export const EDIT_SAVE = "Save changes";
+/** Save button for a locked line, where only a little can change. */
 export const EDIT_SAVE_LOCKED = "Save";
+/** Closes the dialog. */
 export const EDIT_CLOSE = "Close";
+/** Starts removing a transaction (MR-117). */
 export const REMOVE_LABEL = "Remove this transaction";
+/** Confirms the removal. */
 export const REMOVE_YES = "Yes, remove it";
+/** Backs out of the removal. */
 export const REMOVE_NO = "Keep it";
 /** Under the buttons of a Posted entry, which has no Remove. */
 export const REMOVE_NOT_OFFERED =
@@ -87,11 +94,15 @@ const ADMIN_FIX_NOTE_WORDS =
 	"You can still fix its note here and press Save: that changes no balance, day or lock.";
 /** The admin's unlock button, and the question it asks first (MR-140). */
 export const UNLOCK_LABEL = "Unlock this line";
+/** Asked before the admin unlocks a line (MR-140). */
 export const UNLOCK_QUESTION = "Unlock this line?";
+/** Confirms the unlock. */
 export const UNLOCK_YES = "Yes, unlock it";
+/** Backs out of the unlock. */
 export const UNLOCK_NO = "Keep it locked";
 /** The button that puts the lock back on an unlocked line. */
 export const RELOCK_LABEL = "Lock it again";
+/** Shown beside "Lock it again" so unsaved changes aren't lost by surprise. */
 export const RELOCK_HINT =
 	"Locking drops anything you haven't saved, so save your changes first. The next bank check locks it again only if it still sees this line, so an older one stays open until you lock it here.";
 /** What a Member (or anyone not the admin) is told when they try to unlock or lock again. */
@@ -99,8 +110,10 @@ export const onlyAdminWords = (adminName: string): string => `Only ${adminName} 
 /** An unlocked line keeps the bank's amount and day, so the next bank check still finds it. */
 export const UNLOCKED_AMOUNT_HINT =
 	"The bank's amount stays while this line is matched. To change it, set the status to Charged first.";
+/** Why an unlocked line's day can't change. */
 export const UNLOCKED_DAY_HINT =
 	"The bank's day stays while this line is matched. To change it, set the status to Charged first.";
+/** What changing an unlocked line's status does. */
 export const UNLOCKED_STATUS_HINT =
 	"Leave it Posted to keep it the bank's line. Set it to Charged to change its amount or day: the bank then matches it again.";
 /** The reason a day change on an unlocked line is refused (it sits on its field). */
@@ -112,6 +125,7 @@ export const STATUS_HINT =
 	"You can set Planned, Charged or Pending by hand. Only the bank's check moves a line to Posted, and it locks once the bank confirms it.";
 /** Added for a Pending entry the bank brought in. */
 export const PENDING_BANK_HINT = " If it drops off the bank's feed, the bank moves it back to Charged.";
+/** Why a posted bank line's amount is read-only. */
 export const BANK_AMOUNT_HINT = "The bank sets this amount.";
 /** Under the amount of a bank line that hasn't posted: it can be changed for now. */
 export const BANK_UNPOSTED_AMOUNT_HINT =
@@ -119,14 +133,22 @@ export const BANK_UNPOSTED_AMOUNT_HINT =
 /** Added to the Remove question: what the bank does next with a line it sent, or one marked Pending by hand. */
 export const REMOVE_BANK_WORDS =
 	" The bank's pending line isn't added again. If the bank posts it, it shows up then.";
+/** Added to the remove question for a Pending line that did not come from the bank. */
 export const REMOVE_PENDING_WORDS = " If the bank posts it, it shows up then.";
+/** Added to the remove question for a bank line that posted and was then taken back by hand: the bank adds it again. */
 export const REMOVE_POSTED_AGAIN_WORDS =
 	" The bank has already posted it, so the next bank check adds it again.";
+/** Why a split line's amount and envelope are read-only. */
 export const SPLIT_HINT = "This one is split across envelopes, which isn't changed on this page.";
+/** Reassures that editing a recurring item's line leaves the item alone. */
 export const RECURRING_NOTE_HINT = "Changes this one entry only, not the recurring item.";
+/** Asks what a bare payment was for. */
 export const NEEDS_NOTE_HINT = 'Add a few words about what it was, like "Venmo - dinner".';
+/** Shown when a locked line's note stays open to correct. */
 export const FIX_NOTE_HINT = "You can still fix the note if you got it wrong.";
+/** Said when the transaction has gone since the page was read. */
 export const NOT_THERE = "That transaction isn't there any more. Reload the page.";
+/** Refuses a note that still doesn't say what a payment was. */
 export const STILL_NEEDS_NOTE =
 	'That still doesn\'t say what it was. Add a few words, like "Venmo - dinner".';
 
@@ -183,6 +205,7 @@ export const canRemoveStatus = (status: EntryStatus): boolean => status !== "pos
 // ---------------------------------------------------------------------------------------------------------------
 // The form
 
+/** How much of a transaction is open to this viewer (MR-115, MR-116). */
 export type LedgerEditMode = "open" | "locked" | "withheld";
 
 /**
@@ -208,6 +231,7 @@ export interface LedgerEditFact {
 	readonly value: string;
 }
 
+/** The edit form's fields as they start. */
 export interface LedgerEditValues {
 	/** "12.50": whole dollars and cents, no sign. */
 	readonly amountText: string;
@@ -219,6 +243,7 @@ export interface LedgerEditValues {
 	readonly private: boolean;
 }
 
+/** What the edit dialog shows: fields or read-only facts, and which actions are offered. */
 export interface LedgerEditForm {
 	readonly entryId: string;
 	readonly mode: LedgerEditMode;
@@ -715,6 +740,7 @@ export const ENVELOPE_LOCKED = "The envelope can't change on this locked transac
 /** What the Private save says when the envelope isn't one the person can pick. */
 export const ENVELOPE_NOT_AVAILABLE = "That envelope isn't available. Pick one from the list.";
 
+/** The write for an edit, with its confirmation and Undo words. */
 export interface LedgerEditPlan {
 	readonly write: LedgerEntryWrite;
 	/** After the write: "Saved. Gloom Coffee, -$6.40, Charged. Moved to Fri Dec 4." */
@@ -725,6 +751,7 @@ export interface LedgerEditPlan {
 	readonly undoName: string;
 }
 
+/** A checked edit, or field problems, or a refusal of the whole edit. */
 export type LedgerEditResult =
 	| { readonly ok: true; readonly plan: LedgerEditPlan }
 	| {
@@ -1121,6 +1148,7 @@ export function lockedEnvelopeFix(snapshot: LedgerSnapshot, entryId: string, now
 // ---------------------------------------------------------------------------------------------------------------
 // Remove
 
+/** The removal to carry out, with its words. */
 export interface LedgerRemovePlan {
 	readonly entryId: string;
 	/** "Removed. Gloom Coffee is out of the balance. It is deleted for good." */
@@ -1131,6 +1159,7 @@ export interface LedgerRemovePlan {
 	readonly undone: string;
 }
 
+/** A removal to carry out, or why not. */
 export type LedgerRemoveResult =
 	{ readonly ok: true; readonly plan: LedgerRemovePlan } | { readonly ok: false; readonly message: string };
 
@@ -1163,6 +1192,7 @@ export function ledgerRemoveCheck(snapshot: LedgerSnapshot, entryId: string): Le
 // ---------------------------------------------------------------------------------------------------------------
 // Unlock and lock again (MR-140)
 
+/** An admin's unlock or lock-again (MR-140). */
 export interface LedgerLockPlan {
 	readonly kind: "unlock" | "relock";
 	/** The whole entry as it is after: only `confirmed` and `unlocked` differ from what is stored, nothing else is touched. */
@@ -1171,11 +1201,13 @@ export interface LedgerLockPlan {
 	readonly confirmation: string;
 }
 
+/** A lock change to write, or why not. */
 export type LedgerLockResult =
 	{ readonly ok: true; readonly plan: LedgerLockPlan } | { readonly ok: false; readonly message: string };
 
 /** What an unlock says when the line isn't locked: it never was, or it is open already. */
 export const NOT_LOCKED = "That line isn't locked, so there is nothing to unlock.";
+/** Refuses a second unlock. */
 export const ALREADY_UNLOCKED = "That line is already unlocked.";
 /** What a lock again says when the line isn't one the admin unlocked. */
 export const NOT_UNLOCKED = "That line isn't unlocked, so there is nothing to lock again.";

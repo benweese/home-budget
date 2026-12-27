@@ -8,6 +8,7 @@
 import type { IsoDate } from "../dates.ts";
 import { savedOf, type Plan, type PlanningFacts, type PlansSnapshot } from "./types.ts";
 
+/** Every plan in the household and who is looking. */
 export interface PlansSnapshotInput {
 	readonly today: IsoDate;
 	readonly viewerId: string;
@@ -22,6 +23,7 @@ export interface PlansSnapshotInput {
 export const plansVisibleTo = (plans: readonly Plan[], viewerId: string): Plan[] =>
 	plans.filter((p) => !p.private || p.ownerId === viewerId);
 
+/** Cuts the household's plans down to what one viewer may see (MR-225). */
 export function plansSnapshotFor(input: PlansSnapshotInput): PlansSnapshot {
 	const { today, viewerId, plans } = input;
 	const open = plans.filter((p) => p.closedOn === null);

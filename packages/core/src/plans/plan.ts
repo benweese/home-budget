@@ -21,7 +21,9 @@ export const COMFORT_PERCENT = 50;
 /** The shares of what is free the standard options aim at: faster, steady, gentler. */
 export const OPTION_PERCENTS = [100, COMFORT_PERCENT, 25] as const;
 
+/** Whether an option's set-aside fits in what is free (MR-223). */
 export type PlanFit = "comfortable" | "tight" | "none";
+/** Which option this is: by the target date, or one of the paces. */
 export type PlanOptionKey = "date" | "faster" | "steady" | "gentler" | "gentlest";
 
 /** Whole cents divided and rounded up (both positive). */
@@ -115,6 +117,7 @@ export function fitWords(
 		: `Tight. It takes most of what is free, ${left} would be left each ${unit}.`;
 }
 
+/** One way to save for the item: how much, how often and when it is done. */
 export interface PlanOption {
 	readonly key: PlanOptionKey;
 	readonly label: string;
@@ -142,8 +145,10 @@ export interface PlanOption {
 	readonly meetsDate?: boolean;
 }
 
+/** Already saved, options to pick, nothing fits, or no paydays to save on. */
 export type PlanChoicesState = "done" | "options" | "nothing-fits" | "no-slots";
 
+/** The answer to "how do I save for this?" (MR-222). */
 export interface PlanChoices {
 	readonly state: PlanChoicesState;
 	readonly period: PlanPeriod;
@@ -164,6 +169,7 @@ export interface PlanChoices {
 	readonly needMoreCents?: number;
 }
 
+/** What the options are worked from. */
 export interface PlanSavingsInput {
 	readonly today: IsoDate;
 	readonly costCents: number;

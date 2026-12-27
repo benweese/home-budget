@@ -13,6 +13,7 @@ import { setAsideDays } from "./slots.ts";
 import { PLAN_MAX_DAYS, savedOf, type Plan, type PlanningFacts } from "./types.ts";
 import { addDays } from "../dates.ts";
 
+/** Where a plan stands against its schedule (MR-224). */
 export type PlanStatus = "waiting" | "on-track" | "ahead" | "behind" | "done" | "closed";
 
 /** The plan worked out again from what is saved. */
@@ -29,6 +30,7 @@ export interface PlanRecalc {
 	readonly keepAmount: { readonly finishOn: IsoDate; readonly count: number } | null;
 }
 
+/** A plan checked against what was set aside. */
 export interface PlanReview {
 	readonly status: PlanStatus;
 	readonly savedCents: number;

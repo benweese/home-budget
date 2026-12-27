@@ -53,6 +53,7 @@ export const LEDGER_REORDER_SHORTCUTS = "Shift+ArrowUp Shift+ArrowDown";
 // ---------------------------------------------------------------------------------------------------------------
 // The move (what a press or a drop does to the order)
 
+/** What a press or drop does to a day's order (MR-155). */
 export type LedgerOrderMove =
 	/** `order` is the new order of the day's lines that have a row; `words` is what the live region says. */
 	| {
@@ -192,6 +193,7 @@ export const ledgerCanReorder = (entry: LedgerEntryView): boolean => !entry.virt
 // ---------------------------------------------------------------------------------------------------------------
 // The check (what the app and the server run before a write)
 
+/** A day's new order, with the order it was made from so a stale one is refused. */
 export interface LedgerReorderRequest {
 	/** The day's column key. */
 	readonly day: string;
@@ -201,6 +203,7 @@ export interface LedgerReorderRequest {
 	readonly order?: readonly string[] | undefined;
 }
 
+/** The sort places to write. */
 export interface LedgerReorderPlan {
 	readonly day: IsoDate;
 	/** One place for each line that has a row, to write; `null` clears it (the usual order). Every line of `expected` is here. */
@@ -211,6 +214,7 @@ export interface LedgerReorderPlan {
 	readonly confirmation: string;
 }
 
+/** A plan to write, nothing to do, or why not. */
 export type LedgerReorderResult =
 	| { readonly ok: true; readonly plan: LedgerReorderPlan }
 	/** The day already is in that order: nothing to write. */

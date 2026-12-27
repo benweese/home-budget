@@ -92,6 +92,7 @@ export function formatMoment(at: {
 	return `${day}, ${formatTime(at.hour, at.minute)}`;
 }
 
+/** A typed amount read into cents, or the words for why it can't be. */
 export type AmountText = { readonly cents: number } | { readonly problem: string };
 
 /**
@@ -123,6 +124,7 @@ export function centsInputText(cents: number): string {
 	return `${String(whole)}.${String(cents - whole * 100).padStart(2, "0")}`;
 }
 
+/** A typed yearly rate read into basis points (none when blank), or the words for why it can't be. */
 export type RateText = { readonly basisPoints: number | undefined } | { readonly problem: string };
 
 /** A yearly rate as typed ("24.99", "5%", "0"): whole basis points, or a problem. Blank is no rate. Never a float. */

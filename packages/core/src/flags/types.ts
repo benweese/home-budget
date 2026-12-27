@@ -26,10 +26,12 @@ export const FLAG_RULES = [
 	"big-bill",
 	"probably-ended",
 ] as const;
+/** Which rule raised a flag. */
 export type FlagRule = (typeof FLAG_RULES)[number];
 
 /** How much a flag matters. Words and an icon carry it, never colour alone. No push logic lives in core. */
 export const FLAG_SEVERITIES = ["low", "medium", "high"] as const;
+/** How much a flag wants attention. */
 export type FlagSeverity = (typeof FLAG_SEVERITIES)[number];
 
 /** How a severity reads on screen: words, never a colour alone. */

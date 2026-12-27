@@ -57,11 +57,13 @@ export interface OwnerInputs {
 	readonly bankLine?: BankLineFacts;
 }
 
+/** The settings the owner rules read. */
 export interface OwnerSettings {
 	/** Who owns virtual-card charges. */
 	readonly virtualCardOwner: OwnerId;
 }
 
+/** Who an entry belongs to and which rule said so (MR-040). */
 export interface OwnerResult {
 	readonly owner: OwnerId;
 	readonly reason: OwnerReason;

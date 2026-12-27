@@ -15,6 +15,7 @@ import { daysBetween, momentInZone, type IsoDate, type Weekday, weekday } from "
 /** A live run is stale at this age or older. */
 export const STALE_AFTER_HOURS = 36;
 
+/** The `reconcile_mode` Setting: write for real, only report, or don't run. */
 export type ReconcileMode = "live" | "dry-run" | "off";
 
 /** What the Worker knows about the last bank pulls. Times are epoch milliseconds, so this is plain JSON. */
@@ -61,6 +62,7 @@ export function memberFreshness(
 	return { trouble, ...(facts.lastLiveOkAt === undefined ? {} : { lastLiveOkAt: facts.lastLiveOkAt }) };
 }
 
+/** One reason the numbers count as out of date. */
 export type StaleReason =
 	| "bank trouble"
 	| "reconcile off"
@@ -80,6 +82,7 @@ export interface UpdatedAt {
 	readonly daysAgo: number;
 }
 
+/** Whether the numbers can be trusted right now, and as of when. */
 export interface Freshness {
 	readonly stale: boolean;
 	/** Why, for tests and the admin's side. Partner's page never shows these. */

@@ -16,6 +16,7 @@ import { formatDay } from "../format.ts";
 import { flagId, money, rawFlag } from "./shared.ts";
 import type { FlagLimits, FlagSeverity, FlagsInput, RawFlag } from "./types.ts";
 
+/** How serious a spending pace is, from how far over the envelope it is heading (MR-244). */
 export const paceSeverity = (overPercent: number, limits: FlagLimits): FlagSeverity =>
 	overPercent >= limits.envelopePace.highPercent ? "high" : "medium";
 
@@ -39,6 +40,7 @@ export const plannedReason = (
 ): string =>
 	`${name ?? "A private envelope"} has ${money(left)} left, and ${money(planned)} is already planned through ${formatDay(periodEnd)}.`;
 
+/** Flags envelopes likely to run out before their period ends (MR-244). */
 export function envelopePaceFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 	return input.envelopes.flatMap((envelope) => flagsForEnvelope(envelope, input, limits));
 }

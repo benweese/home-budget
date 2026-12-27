@@ -15,6 +15,7 @@ export type EntrySource = "typed" | "bank";
 /** Who moves an entry to a new status: a person by hand, or the bank (through reconcile). */
 export type StatusChangeBy = "hand" | "bank";
 
+/** The part of a transaction the money rules read: status, lock and bank facts. */
 export interface Entry {
 	readonly date: IsoDate;
 	/** Integer cents: negative = money out, positive = money in. */

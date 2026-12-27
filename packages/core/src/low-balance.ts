@@ -26,11 +26,13 @@ export const LOW_BALANCE_LOOK_AHEAD_DAYS = 5;
 
 /** The shortest and the longest look-ahead a caller may ask for. */
 export const LOW_BALANCE_MIN_LOOK_AHEAD_DAYS = 1;
+/** The furthest ahead a caller may ask the warning to look. */
 export const LOW_BALANCE_MAX_LOOK_AHEAD_DAYS = 14;
 
 /** How much lower (in cents) the same dip must end before it is worth a second ping: $50.00. */
 export const LOW_BALANCE_WORSEN_CENTS = 5000;
 
+/** The cushion to warn at and how far ahead to look. */
 export interface LowBalanceOptions {
 	/** The balance to stay at or above, in whole cents, 0 or more. */
 	readonly cushionCents: number;
@@ -46,6 +48,7 @@ export interface LowBalanceCause {
 	readonly name?: string;
 }
 
+/** The first day ahead that ends under the cushion, and what caused it (MR-350). */
 export interface LowBalanceDip {
 	/** The first day in the window whose ending balance is under the cushion; also the dip's key. */
 	readonly date: IsoDate;
@@ -61,8 +64,10 @@ export interface LowBalanceDip {
 	readonly causes: readonly LowBalanceCause[];
 }
 
+/** Why nothing can be said about the days ahead. */
 export type LowBalanceUnknownReason = "stale" | "no-data";
 
+/** All clear, unknown, or a dip. */
 export type LowBalanceResult =
 	/** No day in the window ends under the cushion. */
 	| { readonly kind: "clear" }

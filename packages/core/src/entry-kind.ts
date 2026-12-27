@@ -7,14 +7,17 @@
 
 import type { RecurringItemKind } from "./recurring-page.ts";
 
+/** The stable id of a transaction's kind (MR-195). */
 export type EntryKindId = "bill" | "subscription" | "income" | "money-in" | "transfer" | "other";
 
+/** A transaction's kind with the words shown for it. */
 export interface EntryKind {
 	readonly id: EntryKindId;
 	/** What the chip says. */
 	readonly label: string;
 }
 
+/** Every kind a Ledger line can show (MR-195). */
 export const ENTRY_KINDS = {
 	bill: { id: "bill", label: "Bill" },
 	subscription: { id: "subscription", label: "Subscription" },

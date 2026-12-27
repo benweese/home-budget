@@ -43,6 +43,7 @@ export interface MissedPull {
 	readonly dueAt: Date;
 }
 
+/** What is needed to tell whether a pull is late (MR-170). */
 export interface PullOverdueInput {
 	readonly now: Date;
 	/** The household time zone (IANA name, from Settings). */
@@ -57,6 +58,7 @@ export interface PullOverdueInput {
 	readonly graceMinutes?: number;
 }
 
+/** On time, or the pull slots missed. */
 export type PullOverdue =
 	| { readonly overdue: false }
 	| {

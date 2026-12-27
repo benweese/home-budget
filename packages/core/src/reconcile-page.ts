@@ -39,6 +39,7 @@ import { stripNoteTags } from "./tags.ts";
 // ---------------------------------------------------------------------------------------------------------------
 // The snapshot
 
+/** How a bank run ended. */
 export type RunOutcome = "ok" | "error" | "needs-relogin";
 
 /** One reconcile run, as the history keeps it. */
@@ -97,6 +98,7 @@ export interface ReconcilePageEntry {
 	readonly createdBy: string | null;
 }
 
+/** Who added an item's entry. */
 export interface ReconcilePerson {
 	readonly id: string;
 	readonly name: string;
@@ -127,9 +129,12 @@ export interface ReconcileSnapshot {
 // ---------------------------------------------------------------------------------------------------------------
 // The run filter
 
+/** The history filter's choices. */
 export const RUN_FILTERS = ["all", "live", "dry-run", "failed"] as const;
+/** One of {@link RUN_FILTERS}. */
 export type RunFilter = (typeof RUN_FILTERS)[number];
 
+/** The filter's visible words. */
 export function runFilterLabel(filter: RunFilter): string {
 	switch (filter) {
 		case "all":
@@ -182,9 +187,13 @@ export function modeWords(mode: ReconcileMode): string {
 	}
 }
 
+/** What a failed run is said to have done. */
 export const FAILED_PULL_WORDS = "The latest bank pull failed.";
+/** What a run that needs a new bank login says. */
 export const RELOGIN_WORDS = "The bank connection needs a new login.";
+/** The empty state before the first run. */
 export const NO_RUNS_WORDS = "No bank run has happened yet. When one does, it shows here.";
+/** Said when no item has a button waiting. */
 export const NOTHING_NEEDS_YOU = "Nothing needs you.";
 /** The heading over the entries that have no button: they are for reading, and are never counted as needing the admin. */
 export const INFO_HEADING = "For your information";
@@ -254,6 +263,7 @@ const signedText = (cents: number): string => signedMoney(cents).text;
 // ---------------------------------------------------------------------------------------------------------------
 // The view model
 
+/** A button on an item. */
 export interface ActionView {
 	readonly action: ReconcileAction;
 	/** The button's visible words: "Still coming". */
@@ -264,6 +274,7 @@ export interface ActionView {
 	readonly confirm: boolean;
 }
 
+/** One reconcile item in words. */
 export interface ItemView {
 	/** `reconcileItemId(kind, entryId)`, the id the buttons send. */
 	readonly id: string;
@@ -292,6 +303,7 @@ export interface ItemView {
 	readonly actions: readonly ActionView[];
 }
 
+/** Items of one kind under a heading. */
 export interface ItemGroup {
 	readonly kind: ReconcileItemKind;
 	readonly heading: string;
@@ -299,6 +311,7 @@ export interface ItemGroup {
 	readonly items: readonly ItemView[];
 }
 
+/** The latest run at a glance. */
 export interface LastRunView {
 	readonly id: string;
 	/** "today, 3:00 AM". */
@@ -316,6 +329,7 @@ export interface LastRunView {
 	readonly balanceText: string;
 }
 
+/** One run in the history. */
 export interface RunRow {
 	readonly id: string;
 	readonly whenText: string;
@@ -332,6 +346,7 @@ export interface RunRow {
 	readonly undoneText: string | null;
 }
 
+/** One account's bank pull within a run. */
 export interface PullRow {
 	readonly id: string;
 	readonly runId: string;
@@ -344,6 +359,7 @@ export interface PullRow {
 	readonly bankUpdatedText: string;
 }
 
+/** The admin's Reconcile page (MR-106). */
 export interface ReconcilePageView {
 	/** The "Undo the last reconcile" card: nothing to undo, ready (with its confirm step), or done (MR-370). */
 	readonly undo: UndoView;

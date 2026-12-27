@@ -79,6 +79,7 @@ const takenSchema: z.ZodType<TakenTag> = z.object({
 	word: opt(z.literal(true)),
 });
 
+/** What the Envelopes page reads. */
 export const envelopesSnapshotSchema: z.ZodType<EnvelopesSnapshot> = z.object({
 	today: isoDateSchema,
 	envelopes: z.array(recordSchema),
@@ -92,6 +93,7 @@ export interface EnvelopeSaveBody extends EnvelopeSaveRequest {
 	readonly version?: number;
 }
 
+/** The request that makes or edits an envelope. */
 export const envelopeSaveBodySchema: z.ZodType<EnvelopeSaveBody> = z
 	.object({
 		// A new envelope's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
@@ -117,6 +119,7 @@ export interface EnvelopeChangeBody {
 	readonly version: number;
 }
 
+/** The request that closes or reopens an envelope (MR-133). */
 export const envelopeChangeBodySchema: z.ZodType<EnvelopeChangeBody> = z
 	.object({ requestId: z.string().min(1).max(100), version: z.number().int().min(0) })
 	.strict();
@@ -130,6 +133,7 @@ export interface WeekChangeBody extends EnvelopeChangeBody {
 	readonly weekStart: IsoDate;
 }
 
+/** The admin's request to close or reopen a weekly envelope for one week (MR-184). */
 export const weekChangeBodySchema: z.ZodType<WeekChangeBody> = z
 	.object({
 		requestId: z.string().min(1).max(100),
@@ -148,6 +152,7 @@ const FIELDS = [
 	"private",
 ] as const satisfies readonly EnvelopeFormField[];
 
+/** How a save of an envelope went. */
 export type EnvelopeSaveResult =
 	| { readonly kind: "saved"; readonly id: string }
 	| {
@@ -162,6 +167,7 @@ export type EnvelopeSaveResult =
 	/** Not for this person to change (a weekly envelope, or another person's private one). */
 	| { readonly kind: "blocked"; readonly message: string };
 
+/** {@link EnvelopeSaveResult} on the wire. */
 export const envelopeSaveResultSchema: z.ZodType<EnvelopeSaveResult> = z.union([
 	z.object({ kind: z.literal("saved"), id: z.string() }),
 	z.object({
@@ -174,6 +180,7 @@ export const envelopeSaveResultSchema: z.ZodType<EnvelopeSaveResult> = z.union([
 	z.object({ kind: z.literal("blocked"), message: z.string() }),
 ]);
 
+/** How a close or reopen went. */
 export type EnvelopeChangeResult =
 	| { readonly kind: "closed" }
 	| { readonly kind: "reopened" }
@@ -181,6 +188,7 @@ export type EnvelopeChangeResult =
 	| { readonly kind: "stale"; readonly message: string }
 	| { readonly kind: "blocked"; readonly message: string };
 
+/** {@link EnvelopeChangeResult} on the wire. */
 export const envelopeChangeResultSchema: z.ZodType<EnvelopeChangeResult> = z.union([
 	z.object({ kind: z.literal("closed") }),
 	z.object({ kind: z.literal("reopened") }),
@@ -191,6 +199,7 @@ export const envelopeChangeResultSchema: z.ZodType<EnvelopeChangeResult> = z.uni
 
 /** The words shared by the Worker and the mock. */
 export const ENVELOPE_GONE_WORDS = "That envelope is already gone. The list has been read again.";
+/** What a save made from an out-of-date page is told. */
 export const ENVELOPE_STALE_WORDS =
 	"That envelope changed since you opened it. The list has been read again.";
 
@@ -217,6 +226,7 @@ export interface FundMoneyBody {
 	readonly note: string;
 }
 
+/** The admin's request to record money back from savings, or fund money given back (MR-135). */
 export const fundMoneyBodySchema: z.ZodType<FundMoneyBody> = z
 	.object({
 		// The entry's id is made from this one (a prefix is added), and an id is at most 64 characters long.
@@ -233,6 +243,7 @@ export const fundMoneyBodySchema: z.ZodType<FundMoneyBody> = z
 
 const MONEY_FIELDS = ["amount", "day", "note"] as const satisfies readonly FundMoneyField[];
 
+/** How a fund money request went. */
 export type FundMoneyResult =
 	| { readonly kind: "recorded"; readonly entryId: string }
 	| {
@@ -243,6 +254,7 @@ export type FundMoneyResult =
 	| { readonly kind: "gone"; readonly message: string }
 	| { readonly kind: "blocked"; readonly message: string };
 
+/** {@link FundMoneyResult} on the wire. */
 export const fundMoneyResultSchema: z.ZodType<FundMoneyResult> = z.union([
 	z.object({ kind: z.literal("recorded"), entryId: z.string() }),
 	z.object({
@@ -272,6 +284,7 @@ export interface FundCorrectionBody {
 	readonly note: string;
 }
 
+/** The admin's request to set what a fund should have left (MR-138). */
 export const fundCorrectionBodySchema: z.ZodType<FundCorrectionBody> = z
 	.object({
 		requestId: z.string().min(8).max(50),
@@ -285,6 +298,7 @@ export const fundCorrectionBodySchema: z.ZodType<FundCorrectionBody> = z
 
 const CORRECTION_FIELDS = ["left", "day", "note"] as const satisfies readonly FundCorrectionField[];
 
+/** How a fund correction went. */
 export type FundCorrectionResult =
 	| {
 			readonly kind: "recorded";
@@ -300,6 +314,7 @@ export type FundCorrectionResult =
 	| { readonly kind: "gone"; readonly message: string }
 	| { readonly kind: "blocked"; readonly message: string };
 
+/** {@link FundCorrectionResult} on the wire. */
 export const fundCorrectionResultSchema: z.ZodType<FundCorrectionResult> = z.union([
 	z.object({ kind: z.literal("recorded"), correctionId: z.string(), message: z.string() }),
 	z.object({
@@ -316,15 +331,18 @@ export interface FundCorrectionUndoBody {
 	readonly requestId: string;
 }
 
+/** The admin's request to undo a fund correction (MR-138). */
 export const fundCorrectionUndoBodySchema: z.ZodType<FundCorrectionUndoBody> = z
 	.object({ requestId: z.string().min(8).max(50) })
 	.strict();
 
+/** How undoing a correction went. */
 export type FundCorrectionUndoResult =
 	| { readonly kind: "undone"; readonly message: string }
 	| { readonly kind: "gone"; readonly message: string }
 	| { readonly kind: "blocked"; readonly message: string };
 
+/** {@link FundCorrectionUndoResult} on the wire. */
 export const fundCorrectionUndoResultSchema: z.ZodType<FundCorrectionUndoResult> = z.union([
 	z.object({ kind: z.literal("undone"), message: z.string() }),
 	z.object({ kind: z.literal("gone"), message: z.string() }),
@@ -348,6 +366,7 @@ export interface FundGoalBody {
 	readonly goal: FundGoalTarget | null;
 }
 
+/** Sets, changes or (with `goal: null`) clears a fund's goal (MR-320). */
 export const fundGoalBodySchema: z.ZodType<FundGoalBody> = z
 	.object({
 		requestId: z.string().min(8).max(50),
@@ -366,6 +385,7 @@ export const fundGoalBodySchema: z.ZodType<FundGoalBody> = z
 
 const GOAL_FIELDS = ["target", "date"] as const satisfies readonly FundGoalField[];
 
+/** How saving a fund's goal went. */
 export type FundGoalResult =
 	| { readonly kind: "saved"; readonly message: string }
 	| {
@@ -376,6 +396,7 @@ export type FundGoalResult =
 	| { readonly kind: "gone"; readonly message: string }
 	| { readonly kind: "blocked"; readonly message: string };
 
+/** {@link FundGoalResult} on the wire. */
 export const fundGoalResultSchema: z.ZodType<FundGoalResult> = z.union([
 	z.object({ kind: z.literal("saved"), message: z.string() }),
 	z.object({

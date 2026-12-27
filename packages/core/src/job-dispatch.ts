@@ -32,6 +32,7 @@ import type { ReconcileMode } from "./freshness.ts";
 
 /** Every job the dispatcher knows, in the order they are returned. */
 export const JOB_KINDS = ["pull", "job-health", "backup"] as const;
+/** A job the hourly tick can run. */
 export type JobKind = (typeof JOB_KINDS)[number];
 
 /** The bank pulls never exceed this many a day (the plan: four pulls a day, permanently). */
@@ -76,10 +77,12 @@ interface DueBase {
 	readonly caughtUp: boolean;
 }
 
+/** One job to run now; a pull also says whether it is a dry run. */
 export type DueJob =
 	| (DueBase & { readonly job: "pull"; readonly mode: PullMode })
 	| (DueBase & { readonly job: "job-health" | "backup" });
 
+/** What the dispatcher needs to decide what is due. */
 export interface DueJobsInput {
 	/** The moment of the tick. */
 	readonly now: Date;
@@ -91,6 +94,7 @@ export interface DueJobsInput {
 	readonly lastRuns: LastRuns;
 }
 
+/** The jobs due at this tick, with the household's day and hour they were judged by. */
 export interface DueJobs {
 	/** The household's local day and hour at `now`. */
 	readonly date: IsoDate;
