@@ -6,6 +6,7 @@
  * the lines and today come in, the rows, the words and the checks go out. The Worker runs the same checks on its own rows.
  */
 
+import { compareText } from "./compare-text.ts";
 import { compareDates, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import {
 	labelKey,
@@ -141,7 +142,6 @@ export const SALE_EVENT_WORDS = {
 } as const;
 
 const lines = (n: number): string => `${String(n)} ${n === 1 ? "line" : "lines"}`;
-const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const datesText = (e: Pick<SaleEvent, "start" | "end">): string => {
 	const first = e.start.slice(0, 4);

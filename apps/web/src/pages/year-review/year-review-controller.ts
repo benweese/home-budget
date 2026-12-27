@@ -59,5 +59,3 @@ export function createYearReviewController(source: DataSource) {
 		retry: (): Promise<void> => load(asked.value),
 	};
 }
-
-export type YearReviewController = ReturnType<typeof createYearReviewController>;

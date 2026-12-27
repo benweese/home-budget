@@ -10,6 +10,7 @@
  * row in place. Nothing is deleted: removing an item archives it.
  */
 
+import { compareText } from "./compare-text.ts";
 import {
 	addDays,
 	compareDates,
@@ -629,11 +630,6 @@ export function recurringPage(
 function entriesNote(n: number, already: boolean): string {
 	const subject = plural(n, "entry dated today or later is", "entries dated today or later are");
 	return `${subject} ${already ? "already " : ""}tied to this item. ${n === 1 ? "It stays where it is." : "They stay where they are."}`;
-}
-
-/** Plain code-unit order: the same on every device, never the browser's locale. */
-function compareText(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

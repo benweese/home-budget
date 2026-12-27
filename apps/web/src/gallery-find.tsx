@@ -11,7 +11,6 @@ import {
 	bulkFixSummary,
 	EMPTY_SEARCH_FORM,
 	parseIsoDate,
-	searchAmount,
 	tallyBulk,
 	type BulkFixDone,
 	type LedgerSearchRow,
@@ -163,9 +162,6 @@ export function findDone(fixed: number, stale: number): BulkFixDone {
 		})),
 	};
 }
-
-/** An amount's words, for a test to look for ("−$42.18"). */
-export const findAmountText = (cents: number): string => searchAmount(cents).text;
 
 const view = (ui: FindUi): ComponentChildren => <FindFixView ui={ui} actions={FIND_NO_ACTIONS} />;
 

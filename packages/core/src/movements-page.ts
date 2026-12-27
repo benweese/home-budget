@@ -9,6 +9,7 @@
  * The page only asks them, with the table as it is and as it would be after a save.
  */
 
+import { compareText } from "./compare-text.ts";
 import {
 	aliasSpellingKeys,
 	matchLine,
@@ -76,11 +77,6 @@ export const NO_MONEY_OUT_LABEL = "Not used for money out";
 export const NO_PERSON_LABEL = "Pick a person";
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
-
-/** Plain code-unit order: the same on every device, never the browser's locale. */
-function compareText(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
-}
 
 const matchKey = (match: string): string => matchWords(match).join(" ");
 

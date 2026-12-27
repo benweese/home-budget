@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { settingSpec, type SettingRowView, type SettingsPageView } from "@home-budget/core";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { ListCounts, NoMatch } from "../../components/ListStates.tsx";
@@ -38,19 +39,6 @@ const NOTICE_TONE: Readonly<Record<NonNullable<ValuesUi["notice"]>["kind"], Bann
 	unknown: "caution",
 	problem: "bad",
 };
-
-/** What the status box says about the last press. The box exists before its words, so they are announced. */
-function NoticeBanner({ notice }: { notice: NonNullable<ValuesUi["notice"]> }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="sv-working">{notice.title}</p>;
-	return (
-		<Banner tone={tone} title={notice.title}>
-			{notice.lines.map((line) => (
-				<p key={line}>{line}</p>
-			))}
-		</Banner>
-	);
-}
 
 /** The words the search looks for in the bank connection and in disconnecting, which are not settings rows. */
 const CONNECTION_WORDS = "simplefin bank connection connect disconnect setup token";
@@ -440,7 +428,9 @@ function EditorCard({
 			<h2 id={titleId}>{W.heading}</h2>
 			{showList && <p class="sv-muted">{W.intro}</p>}
 			<div tabIndex={-1} role="status" class="sv-notice-box" data-sv-focus="status">
-				{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+				{ui.notice !== undefined && (
+					<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="sv-working" />
+				)}
 			</div>
 			{ui.stale && (
 				<Banner tone="caution" title={W.staleTitle}>

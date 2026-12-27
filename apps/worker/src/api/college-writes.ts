@@ -45,7 +45,8 @@ import {
 	NO_ASSUMPTIONS_BASIS,
 	type CollegeKidRecord,
 } from "./college-data.ts";
-import { sha256, USED } from "./debt-writes.ts";
+import { USED } from "./debt-writes.ts";
+import { sha256 } from "./sha256.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { auditWhen } from "./item-writes.ts";

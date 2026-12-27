@@ -22,6 +22,7 @@ import {
 	type UpcomingLine,
 } from "@home-budget/core";
 import type { ComponentChild } from "preact";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -131,19 +132,6 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	gone: "caution",
 	problem: "bad",
 };
-
-/** What the status box says about the last press. The box exists before its words, so they are announced. */
-function NoticeBanner({ notice }: { notice: Notice }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="rci-working">{notice.title}</p>;
-	return (
-		<Banner tone={tone} title={notice.title}>
-			{notice.lines.map((line) => (
-				<p key={line}>{line}</p>
-			))}
-		</Banner>
-	);
-}
 
 function EndBox({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 	const box = ui.ending;
@@ -1232,7 +1220,9 @@ export function RecurringView({
 				<>
 					<p class="rci-intro">{W.intro}</p>
 					<div tabIndex={-1} role="status" class="rci-notice-box" data-rci-focus="status">
-						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+						{ui.notice !== undefined && (
+							<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="rci-working" />
+						)}
 					</div>
 					{ui.stale && (
 						<Banner tone="caution" title={W.staleTitle}>

@@ -7,6 +7,7 @@ import {
 	type TagRowView,
 	type TagsPage as TagsPageView,
 } from "@home-budget/core";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Chip } from "../../components/Chip.tsx";
@@ -84,19 +85,6 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	gone: "caution",
 	problem: "bad",
 };
-
-/** What the status box says about the last press. The box exists before its words, so they are announced. */
-function NoticeBanner({ notice }: { notice: Notice }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="tg-working">{notice.title}</p>;
-	return (
-		<Banner tone={tone} title={notice.title}>
-			{notice.lines.map((line) => (
-				<p key={line}>{line}</p>
-			))}
-		</Banner>
-	);
-}
 
 /** "Label · Status": line 2 of a compact row, and what the table's middle columns say. */
 const factsOf = (row: TagRowView): string => `${row.label} · ${row.statusText}`;
@@ -580,7 +568,9 @@ export function TagsView({ state, message, view, layout, ui, focus, onRetry }: T
 			{state === "ready" && view !== undefined && (
 				<>
 					<div tabIndex={-1} role="status" class="tg-notice-box" data-tg-focus="status">
-						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+						{ui.notice !== undefined && (
+							<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="tg-working" />
+						)}
 					</div>
 					{covered && (
 						<div class="hb-panel tg-cover">

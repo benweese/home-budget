@@ -9,6 +9,7 @@
  * be after a save.
  */
 
+import { compareText } from "./compare-text.ts";
 import { HOUSEHOLD } from "./owners.ts";
 import {
 	aliasRowProblems,
@@ -285,11 +286,6 @@ export function aliasesPage(snapshot: AliasesSnapshot, filter = ""): AliasesPage
 		envelopeChoices: [{ value: "", label: NO_ENVELOPE_LABEL }, ...snapshot.envelopes],
 		ownerChoices: [{ value: "", label: NO_OWNER_LABEL }, HOUSEHOLD_CHOICE, ...snapshot.people],
 	};
-}
-
-/** Plain code-unit order: the same on every device, never the browser's locale. */
-function compareText(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

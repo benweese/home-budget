@@ -1,5 +1,6 @@
 import type { PlannedCostsPage as PlannedPageView, PlannedRowView } from "@home-budget/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { AnswerCard, type Tone } from "../../components/AnswerCard.tsx";
 import { AvatarName } from "../../components/Avatar.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
@@ -48,12 +49,6 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	refused: "caution",
 	problem: "bad",
 };
-
-function NoticeBanner({ notice }: { notice: Notice }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="planned-working">{notice.title}</p>;
-	return <Banner tone={tone} title={notice.title} />;
-}
 
 const ANSWER_TONE: Readonly<Record<NonNullable<PlannedRowView["answer"]>["answer"], Tone>> = {
 	yes: "good",
@@ -357,7 +352,9 @@ export function PlannedView({ state, message, view, ui, focus, onRetry }: Planne
 			{state === "ready" && view !== undefined && (
 				<>
 					<div tabIndex={-1} role="status" class="planned-notice-box" data-planned-focus="status">
-						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+						{ui.notice !== undefined && (
+							<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="planned-working" />
+						)}
 					</div>
 					{view.banner !== undefined && <Banner tone="caution" title={view.banner.text} />}
 					{ui.stale && (

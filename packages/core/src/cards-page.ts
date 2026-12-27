@@ -12,6 +12,7 @@
  * snapshot, request or answer.
  */
 
+import { compareText } from "./compare-text.ts";
 import { addDays, compareDates, isIsoDate, parseIsoDate, type IsoDate } from "./dates.ts";
 import { matchLine, type AliasRow, type BankLineWords, type MovementRow } from "./matching.ts";
 import { cardRowProblems, HOUSEHOLD, resolveOwner, type CardRow, type OwnerReason } from "./owners.ts";
@@ -62,11 +63,6 @@ function dayWords(date: IsoDate): string {
 }
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
-
-/** Plain code-unit order: the same on every device, never the browser's locale. */
-function compareText(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
-}
 
 /** The text that says what a person last saw of a row: a save that finds the row different is stale. */
 export function cardBasis(card: CardRow & { readonly notes: string }): string {

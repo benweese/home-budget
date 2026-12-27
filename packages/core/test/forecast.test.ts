@@ -882,7 +882,8 @@ describe("years of history", () => {
 		const entries = history(10_000);
 		const fastest = (run: () => void): number => {
 			let best = Infinity;
-			for (let i = 0; i < 3; i++) {
+			// The best of ten: one pause or a cold first pass on a shared runner can't be the figure.
+			for (let i = 0; i < 10; i++) {
 				const start = performance.now();
 				run();
 				best = Math.min(best, performance.now() - start);

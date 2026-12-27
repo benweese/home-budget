@@ -369,6 +369,3 @@ export function createOccurrenceController(
 }
 
 export type OccurrenceController = ReturnType<typeof createOccurrenceController>;
-
-/** A skipped date's id on the page, for focus after Put it back. */
-export const skippedId = (itemId: string, scheduled: IsoDate): string => `skipped:${itemId}:${scheduled}`;

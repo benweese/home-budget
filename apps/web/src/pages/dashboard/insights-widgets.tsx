@@ -33,9 +33,6 @@ import type { DashboardController, InsightsState } from "./dashboard-controller.
 /** The ids of the Insights widgets: every id in core's widget table that starts with `insights-`. */
 export type InsightsWidgetId = Extract<MovableWidgetId, `insights-${string}`>;
 
-/** Whether a widget id is one of the five. */
-export const isInsightsWidget = (id: string): id is InsightsWidgetId => id.startsWith("insights-");
-
 const ERROR_TITLE = "Couldn't load the insights";
 
 /** One row of a bar list: the name and the amount written, the bar a picture of the same amount, and a line of words under. */

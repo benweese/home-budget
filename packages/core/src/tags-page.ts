@@ -5,6 +5,7 @@
  * A tag's name is what a note writes after `#`, so it never changes once saved; the label and the note can.
  */
 
+import { compareText } from "./compare-text.ts";
 import {
 	TAG_LABEL_MAX,
 	TAG_NOTE_MAX,
@@ -37,7 +38,6 @@ export const TAG_STALE_WORDS =
 	"That tag changed since you opened it, so nothing was saved. The list has been read again: look at it, then change it again.";
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
-const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 // ---------------------------------------------------------------------------------------------------------------
 // The list

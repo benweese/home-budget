@@ -78,7 +78,7 @@ import {
 	persistNewGift,
 	replayChristmas,
 } from "../christmas-writes.ts";
-import { sha256 } from "../debt-writes.ts";
+import { sha256 } from "../sha256.ts";
 import type { AppEnv } from "../env.ts";
 import { loadHousehold } from "../load.ts";
 import { tagWordsOf } from "../tags-data.ts";

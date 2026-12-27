@@ -5,7 +5,8 @@ import {
 	type WizardElsewhere,
 	type WizardView,
 } from "@home-budget/core";
-import { Banner, type BannerTone } from "../../components/Banner.tsx";
+import { NoticeBanner } from "../../components/NoticeBanner.tsx";
+import type { BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
 import { ChoiceField } from "../../components/ChoiceField.tsx";
@@ -67,19 +68,6 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	gone: "caution",
 	problem: "bad",
 };
-
-/** What the status box says about the last press. The box exists before its words, so they are announced. */
-function NoticeBanner({ notice }: { notice: Notice }) {
-	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="cw-working">{notice.title}</p>;
-	return (
-		<Banner tone={tone} title={notice.title}>
-			{notice.lines.map((line) => (
-				<p key={line}>{line}</p>
-			))}
-		</Banner>
-	);
-}
 
 /** The lines this name was seen on: day, the bank's words, the amount. */
 function Examples({ group }: { group: NonNullable<WizardView["group"]> }) {
@@ -393,7 +381,9 @@ export function CleanupView({ state, message, snapshot, wizard, ui, focus, onRet
 			{state === "ready" && snapshot !== undefined && wizard !== undefined && (
 				<>
 					<div tabIndex={-1} role="status" class="cw-notice-box" data-cw-focus="status">
-						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+						{ui.notice !== undefined && (
+							<NoticeBanner notice={ui.notice} tones={NOTICE_TONE} workingClass="cw-working" />
+						)}
 					</div>
 					<p class="cw-intro">{W.intro}</p>
 					<p class="cw-muted cw-read-note">{wizard.readNote}</p>

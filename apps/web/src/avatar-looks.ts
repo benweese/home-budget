@@ -7,7 +7,7 @@
 import { createContext } from "preact";
 import type { AvatarLooks } from "./data/avatar-look-types.ts";
 
-export type { AvatarLook, AvatarLooks } from "./data/avatar-look-types.ts";
+export type { AvatarLooks } from "./data/avatar-look-types.ts";
 
 /** Empty until the session is read: an avatar then shows the automatic colour and no picture, as it always did. */
 export const AvatarLooksContext = createContext<AvatarLooks>({});

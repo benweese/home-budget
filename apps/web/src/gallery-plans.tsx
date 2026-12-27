@@ -380,5 +380,3 @@ export function plansStates(): readonly { readonly title: string; readonly node:
 		},
 	];
 }
-
-export const gallerySampleDay = d("2026-12-03");

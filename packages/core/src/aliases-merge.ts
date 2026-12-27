@@ -15,6 +15,7 @@
  *   earlier entries" (MR-123), which the merge asks the same way as a single save does.
  */
 
+import { compareText } from "./compare-text.ts";
 import { aliasApplyPlan, type AliasApplyInput, type AliasApplyPlan } from "./aliases-apply.ts";
 import {
 	aliasSpellingKeys,
@@ -111,11 +112,6 @@ export type AliasMergeCheck =
 	  };
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
-
-/** Plain code-unit order: the same on every device, never the browser's locale. */
-function compareText(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
-}
 
 const matchKeyOf = (match: string): string => matchWords(match).join(" ");
 
