@@ -1,3 +1,5 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { build, type Rollup } from "vite";
@@ -146,5 +148,45 @@ describe("the first script", () => {
 		expect(has("SpendPage.tsx"), "SpendPage").toBe(true);
 		for (const name of ["Gallery.tsx", "LedgerPage.tsx", "RetirementPage.tsx", "other-pages.ts"])
 			expect(has(name), name).toBe(false);
+	}, 120_000);
+});
+
+/**
+ * Cloudflare's proxy adds its Web Analytics beacon to the pages it serves. Only the public demo lets it load: the real app
+ * ships `public/_headers` exactly as written, so its policy refuses the beacon like any other outside script.
+ */
+describe("the analytics beacon is allowed in the public demo build and in no other", () => {
+	const ANALYTICS = "https://static.cloudflareinsights.com";
+	const source = readFileSync(path.join(root, "public", "_headers"), "utf8");
+
+	async function builtHeaders(mode: string): Promise<string> {
+		delete process.env.VITE_DATA_SOURCE;
+		const out = mkdtempSync(path.join(tmpdir(), "web-"));
+		try {
+			await build({ root, mode, logLevel: "silent", build: { outDir: out, emptyOutDir: true } });
+			return readFileSync(path.join(out, "_headers"), "utf8");
+		} finally {
+			rmSync(out, { recursive: true, force: true });
+		}
+	}
+
+	it("the real app's own policy names no outside origin", () => {
+		expect(source).toContain("script-src 'self';");
+		expect(source).toContain("connect-src 'self';");
+		expect(source).not.toMatch(/cloudflareinsights|https?:/);
+	});
+
+	it.each(["production", "localdev"])(
+		"a --mode %s build ships that file unchanged",
+		async (mode) => {
+			expect(await builtHeaders(mode)).toBe(source);
+		},
+		120_000,
+	);
+
+	it("the public demo adds the beacon's host to script-src and changes nothing else", async () => {
+		const headers = await builtHeaders("publicdemo");
+		expect(headers).toBe(source.replace("script-src 'self';", `script-src 'self' ${ANALYTICS};`));
+		expect(headers).not.toBe(source);
 	}, 120_000);
 });

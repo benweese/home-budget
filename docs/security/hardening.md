@@ -78,7 +78,10 @@ same-origin`, `Origin-Agent-Cluster: ?1`, `X-DNS-Prefetch-Control: off`, `X-Down
   people's uploaded avatar pictures use (`<img src="data:image/jpeg|png|webp;base64,...">`): the address is one core's `checkAvatarPicture`
   accepted (never SVG or GIF, at most 10 KB, bytes checked) and the web app checks it again before it reaches an `<img>`. No image host
   is ever added: nothing is fetched from elsewhere. A picture is never logged and never in a snapshot.
-- The landing page (`apps/landing/public/_headers`) has the same set with a CSP that allows no script at all. Its HSTS has
+- The public demo's copy of the app's file, and the landing page, also allow one outside script: Cloudflare's Web Analytics
+  beacon (`https://static.cloudflareinsights.com`), which reports to the site's own `/cdn-cgi/rum` and sets no cookies. The
+  real app does not. Cloudflare's inline bot-check script stays blocked on all of them.
+- The landing page (`apps/landing/public/_headers`) has the same set with a CSP that allows no script but that one. Its HSTS has
   no `includeSubDomains` (the app's has it); that is how the file is written today, not a decision recorded anywhere.
 
 ### Rate limits

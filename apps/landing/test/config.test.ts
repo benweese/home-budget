@@ -57,19 +57,21 @@ describe("public/_headers: the page's own security headers", () => {
 	const headers = read("public/_headers");
 	const csp = /Content-Security-Policy: (.+)/.exec(headers)?.[1] ?? "";
 
-	it("allows nothing but this origin's styles, images and font, and no script at all", () => {
-		expect(csp).toContain("default-src 'none'");
-		expect(csp).toContain("style-src 'self'");
-		expect(csp).toContain("img-src 'self'");
-		expect(csp).toContain("font-src 'self'");
-		expect(csp).not.toMatch(/script-src|unsafe-inline|unsafe-eval|\*|https?:/);
-		for (const rule of [
-			"frame-ancestors 'none'",
+	it("allows this origin's styles, images and font, and one outside script: Cloudflare's analytics beacon", () => {
+		// The whole policy, so nothing else can slip in. No 'self' or inline script: the page has none of its own, and
+		// Cloudflare's inline bot check stays blocked. The beacon reports to this site's own /cdn-cgi/rum.
+		expect(csp.split("; ")).toEqual([
+			"default-src 'none'",
+			"script-src https://static.cloudflareinsights.com",
+			"connect-src 'self'",
+			"style-src 'self'",
+			"img-src 'self'",
+			"font-src 'self'",
 			"base-uri 'none'",
 			"form-action 'none'",
+			"frame-ancestors 'none'",
 			"object-src 'none'",
-		])
-			expect(csp).toContain(rule);
+		]);
 	});
 
 	it("sends HSTS, no-sniff, no framing and a referrer policy", () => {

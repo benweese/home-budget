@@ -515,6 +515,12 @@ day and the browser does the arithmetic, so the demo reads as this week without 
 - Each week's numbers differ a little (the month's rules fall on different days), and a visit that spans midnight keeps the day
   it opened on until the page is reloaded. Money in the demo is made up either way.
 
+### Visitor counts
+
+The public demo and the landing page let Cloudflare's Web Analytics beacon load; the real app's CSP refuses it. Turn it on in
+the Cloudflare dashboard: Web Analytics, then **Add a site** (or **Manage site** to see that automatic setup is **Enable**).
+The numbers are on the same Web Analytics page.
+
 ### What the public demo does not do
 
 - It does not prove the API, the database, the backup or the Access login work: nothing runs them. Use the Access-protected
@@ -526,7 +532,7 @@ day and the browser does the arithmetic, so the demo reads as this week without 
 ## Landing page
 
 The landing page (`apps/landing`, [ADR 0022](./adr/0022-the-landing-page)) is two static pages, the front door and a 404, with no script
-and no API. It has its own assets-only Worker, `budget-bob-landing`, and its own config, `apps/landing/wrangler.jsonc`, which
+of its own and no API. It has its own assets-only Worker, `budget-bob-landing`, and its own config, `apps/landing/wrangler.jsonc`, which
 holds no account id, host name, binding or secret (a test checks that). It is meant for the bare domain and `www`.
 
 The [Deploy workflow](#deploy-from-github) does steps 1 and 3 for you. Step 4 is set up once in the dashboard.

@@ -23,6 +23,13 @@ describe.each(PAGES)("%s", (file) => {
 		expect(html).not.toMatch(/javascript:/i);
 	});
 
+	it("says visits are counted, and never claims there is no tracking or outside script", () => {
+		const text = html.replace(/\s+/g, " ");
+		expect(text).toContain("Cloudflare Web Analytics");
+		expect(text).toContain("no cookies");
+		expect(text).not.toMatch(/no tracking|no script|collects nothing|nothing from other sites/i);
+	});
+
 	it("is one English page with one main landmark, one h1 and a skip link before the header", () => {
 		expect(html).toMatch(/<html lang="en">/);
 		expect(html.match(/<main\b/g)).toHaveLength(1);

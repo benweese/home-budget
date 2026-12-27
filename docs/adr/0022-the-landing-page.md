@@ -17,7 +17,9 @@ Worker (`budget-bob-landing`) in the same way the public demo is (ADR 0021).
 
 - **No script at all.** The page is content, so nothing on it needs JavaScript (the FAQ is native `details`). The CSP
   (`public/_headers`) is `default-src 'none'` plus this origin's styles, images and font: no script source exists to be
-  abused. `scripts/landing-a11y.mjs` (and `apps/landing/test`) hold it to that.
+  abused. `scripts/landing-a11y.mjs` (and `apps/landing/test`) hold it to that. **Changed 2026-12-27:** the policy also
+  allows Cloudflare's Web Analytics beacon (`script-src https://static.cloudflareinsights.com`, `connect-src 'self'`), which
+  Cloudflare's proxy adds to the page, so visits can be counted. It sets no cookies. The page still has no script of its own.
 - **One product, one look.** The page imports `@home-budget/ui-tokens` (the same colours, sizes, radii, Atkinson font
   and base styles as the app) and copies the Ledger page's own look for its sample week: day cards, tags, chips,
   dashed pending and planned entries, the Today border. Always dark, like the app: no light theme, no theme control.
