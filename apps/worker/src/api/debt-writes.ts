@@ -59,7 +59,6 @@ export const debtIdFor = (requestId: string): string => `debt-${requestId}`;
 /** The request id the recurring writers get when a debt's payment is ended (theirs must differ from the debt's own audit line's). */
 const endRequestIdFor = (requestId: string): string => `debt-end-${requestId}`;
 
-/** The 409 words for a request id that already did something else; the debt plan and College writes use them too. */
 export const USED = "That request id was already used for something else. Make a new request.";
 const SAVED = "Saved.";
 const LINK_WORDS = {
@@ -72,7 +71,6 @@ const LINK_WORDS = {
 	unusable: "That payment can't be used any more.",
 } as const;
 
-/** Hex SHA-256, used to fingerprint a request so a repeat is recognised without keeping its words. */
 export async function sha256(text: string): Promise<string> {
 	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
 	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -273,7 +271,6 @@ const lineWritten = (id: string, requestId: string, at: string) =>
 const requestUnseen = (requestId: string) =>
 	sql`NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'debts' AND json_extract(after, '$.requestId') = ${requestId})`;
 
-/** What every debt and debt-plan write carries. */
 export interface Common {
 	readonly db: Db;
 	readonly clock: Clock;
