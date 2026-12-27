@@ -1,6 +1,7 @@
 import { useId } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
+/** One labelled checkbox, used in forms and in table rows. */
 export interface CheckboxFieldProps {
 	/** The box's `id`, when a link has to point at it (the error summary's links); otherwise one is made. */
 	id?: string | undefined;

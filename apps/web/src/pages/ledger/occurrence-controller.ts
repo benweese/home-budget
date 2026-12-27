@@ -21,6 +21,7 @@ import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import type { LedgerController } from "./ledger-controller.ts";
 
+/** Said when a change to a planned date got no answer. */
 export const OCCURRENCE_UNSAVABLE = "Couldn't reach the server, so nothing was changed. Try again.";
 
 /** What the "Update the recurring amount from now on?" answers say (MR-256). */
@@ -33,6 +34,7 @@ export const RULE_WORDS = {
 		`${name} is now ${formatMoney(cents)} from ${formatDay(from)}. To change it back, use the Recurring page.`,
 } as const;
 
+/** The message under each field of the panel that has a mistake. */
 export type OccurrenceFieldErrors = Readonly<Partial<Record<OccurrenceField, string>>>;
 
 /** What the last press told the person. A skip or a change offers Put it back for the date it changed. */
@@ -49,6 +51,7 @@ export interface OccurrenceFocus {
 
 type Press = "edit" | "skip" | "restore" | "rule";
 
+/** The state and actions behind editing or skipping one planned date. */
 export function createOccurrenceController(
 	source: DataSource,
 	ledger: LedgerController,
@@ -368,4 +371,5 @@ export function createOccurrenceController(
 	};
 }
 
+/** What the planned-date panel is wired to. */
 export type OccurrenceController = ReturnType<typeof createOccurrenceController>;

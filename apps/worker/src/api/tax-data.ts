@@ -29,6 +29,10 @@ type ItemRow = typeof t.taxItems.$inferSelect;
 
 /** A year's id for the tax year, and its items' ids go by `tax-item-<request id>`: made from the request, so a repeat can only insert once. */
 export const taxYearIdFor = (requestId: string): string => `tax-year-${requestId}`;
+/**
+ * A tax form's id, made from the request id (and its position `n` when one press adds several) so a repeat only
+ * inserts once.
+ */
 export const taxItemIdFor = (requestId: string, n?: number): string =>
 	n === undefined ? `tax-item-${requestId}` : `tax-item-${requestId}-${String(n)}`;
 

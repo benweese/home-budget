@@ -27,6 +27,7 @@ import {
 } from "@home-budget/mocks";
 import { DataSourceError } from "./data-source.ts";
 
+/** The Savings plans calls of the mock data source. */
 export interface MockPlans {
 	plansSnapshot(): Promise<PlansSnapshot>;
 	writePlan(requestId: string, proposal: PlanProposal): Promise<PlanWriteResult>;
@@ -38,6 +39,7 @@ const USED = "That request id was already used for something else. Make a new re
 /** What a repeat of a press says: the audit log keeps no names, so the Worker answers a repeat in plain words. */
 const SAVED = "Saved.";
 
+/** Builds the mock savings-plan store for one person, seeded by the `?plans=` switch. */
 export function createMockPlans(options: {
 	readonly personId: string;
 	readonly start: PlansScenario | undefined;

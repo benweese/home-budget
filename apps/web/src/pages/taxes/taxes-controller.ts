@@ -34,6 +34,7 @@ import {
 } from "./taxes-form.ts";
 import { TAXES_WORDS as W } from "./taxes-words.ts";
 
+/** Where reading a tax year stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -56,6 +57,7 @@ export type PrefillState =
 /** The forms Bob can suggest an amount for. */
 export const PREFILL_FORM_KINDS: readonly TaxFormKind[] = ["childcare", "nest-529", "ne-vehicle-tax"];
 
+/** The message under each field that a save of a tax form refused. */
 export type WriteErrors = Readonly<Partial<Record<TaxWriteField, string>>>;
 
 /** What the page is showing: the list, or the one form a press opened (a form covers the list; Cancel goes back). */
@@ -173,6 +175,7 @@ const openerOf = (screen: Screen): string => {
 	}
 };
 
+/** The state and actions behind the Taxes page. */
 export function createTaxesController(
 	source: DataSource,
 	makeRequestId: () => string = newRequestId,
@@ -824,4 +827,5 @@ export function createTaxesController(
 	};
 }
 
+/** What the Taxes page is wired to. */
 export type TaxesController = ReturnType<typeof createTaxesController>;

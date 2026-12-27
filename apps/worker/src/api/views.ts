@@ -35,6 +35,7 @@ import { hiddenNameOf, isHiddenClosedPlan, privacyFor, type Privacy } from "./pr
 // ---------------------------------------------------------------------------------------------------------------
 // Entries
 
+/** One envelope's share of an entry, masked for the viewer. */
 export interface EntryPartView {
 	readonly envelopeId: string;
 	/** `Private` when the envelope is private and the viewer didn't create it; null when the envelope is archived. */
@@ -42,6 +43,7 @@ export interface EntryPartView {
 	readonly cents: number;
 }
 
+/** An entry as the read routes answer it: masked for the viewer, with its lock state worked out. */
 export interface EntryView {
 	readonly id: string;
 	readonly date: IsoDate;
@@ -81,6 +83,7 @@ export interface EntryView {
 	readonly parts: EntryPartView[];
 }
 
+/** What `/api/entries` narrows by; `from` and `to` are inclusive days. */
 export interface EntryFilters {
 	readonly from: IsoDate;
 	readonly to: IsoDate;
@@ -93,10 +96,12 @@ export interface EntryFilters {
 const envelopeIndex = (household: Household): Map<string, Envelope> =>
 	new Map(household.envelopes.map((e) => [e.id, e]));
 
+/** The envelope's name, or the hidden wording when it is someone else's private one. */
 export function envelopeNameForViewer(envelope: Envelope, viewer: Viewer): string {
 	return envelopeNameFor(envelope, viewer.id) ?? hiddenNameOf(envelope);
 }
 
+/** Entries as the viewer may see them. Lock state is computed here from the whole household, never stored. */
 export function entryViews(
 	household: Household,
 	clock: Clock,
@@ -176,6 +181,7 @@ export function needsNoteEntries(household: Household, today: IsoDate): StoredEn
 // ---------------------------------------------------------------------------------------------------------------
 // Envelopes
 
+/** An envelope and its period on one day, masked for the viewer. */
 export interface EnvelopeView {
 	readonly id: string;
 	/** `Private` for someone else's private envelope. */
@@ -202,6 +208,7 @@ export interface EnvelopeView {
 	readonly closedThisWeek?: true;
 }
 
+/** A move of money between envelopes within a period. */
 export interface MoveView {
 	readonly id: string;
 	readonly periodStart: IsoDate;
@@ -214,6 +221,7 @@ export interface MoveView {
 	readonly madeOn: IsoDate;
 }
 
+/** The answer of `GET /api/envelopes`. */
 export interface EnvelopesResponse {
 	/** The day the periods are for. */
 	readonly date: IsoDate;
@@ -311,6 +319,7 @@ export function envelopesResponse(
 // ---------------------------------------------------------------------------------------------------------------
 // Balances, mortgage, forecast
 
+/** One account's balance as the bank last reported it. */
 export interface AccountBalanceView {
 	readonly role: AccountRole;
 	readonly balanceCents: number | null;
@@ -319,6 +328,7 @@ export interface AccountBalanceView {
 	readonly asOf: string | null;
 }
 
+/** The answer of `GET /api/balances`. */
 export interface BalancesResponse {
 	readonly today: IsoDate;
 	/** Checking and savings for everyone; the trust only for an Admin (a Member sees it as the mortgage pot). */
@@ -326,6 +336,7 @@ export interface BalancesResponse {
 	readonly owedToFamilyCents: number;
 }
 
+/** Balances for the viewer; the trust account is left out for a Member. */
 export function balancesResponse(household: Household, clock: Clock, viewer: Viewer): BalancesResponse {
 	return {
 		today: clock.today,
@@ -341,6 +352,7 @@ export function balancesResponse(household: Household, clock: Clock, viewer: Vie
 	};
 }
 
+/** The answer of `GET /api/mortgage`: the mortgage pot, its target and the current or next lock window. */
 export interface MortgageResponse {
 	readonly today: IsoDate;
 	/** Set-asides − borrows + paybacks this calendar month: never the trust balance. */
@@ -354,6 +366,7 @@ export interface MortgageResponse {
 	};
 }
 
+/** Works out the mortgage pot and lock window from the forecast's mortgage entries and paydays. */
 export function mortgageResponse(
 	household: Household,
 	clock: Clock,
@@ -369,6 +382,7 @@ export function mortgageResponse(
 	};
 }
 
+/** One thing that moves the balance on a forecast day. */
 export interface ForecastLineView {
 	readonly kind: "entry" | "recurring" | "planned-cost" | "reserve";
 	/** The entry's id, the recurring item's id, the planned cost's id or the envelope's id. */
@@ -381,6 +395,7 @@ export interface ForecastLineView {
 	readonly paycheck: "paycheck" | "mortgage paycheck" | null;
 }
 
+/** One day of the forecast: where the balance ends and why. */
 export interface ForecastDayView {
 	readonly date: IsoDate;
 	readonly endingCents: number;
@@ -395,6 +410,7 @@ export interface ForecastDayView {
 	readonly lines: ForecastLineView[];
 }
 
+/** The answer of `GET /api/forecast`. */
 export interface ForecastResponse {
 	readonly today: IsoDate;
 	readonly last: IsoDate;
@@ -406,6 +422,7 @@ export interface ForecastResponse {
 	readonly nextPayday: { readonly date: IsoDate; readonly cents: number } | null;
 }
 
+/** The first `days` days of the forecast, with labels masked for the viewer. */
 export function forecastResponse(
 	forecast: Forecast,
 	settings: HouseholdSettings,

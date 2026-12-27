@@ -43,6 +43,7 @@ export interface MockCardRow {
 	readonly archived: boolean;
 }
 
+/** What the mock data source uses for the Account page (demo and tests). */
 export interface MockAccount {
 	accountProfile: () => Promise<AccountProfile>;
 	saveAccountProfile: (change: AccountChangeBody) => Promise<AccountResult>;
@@ -58,6 +59,7 @@ export interface MockAccount {
 	accountCards: () => readonly MockCardRow[];
 }
 
+/** Builds the mock Account store for the signed-in person. */
 export function createMockAccount(
 	personId: string,
 	/** `?avatars=none`: everyone starts with no picture (a person can still pick one). */

@@ -28,6 +28,7 @@ import type {
 import { plannedCostFixtures, settings, type PlannedScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The Planned costs calls of the mock data source. */
 export interface MockPlanned {
 	plannedCosts(): Promise<PlannedCostsData>;
 	savePlannedCost(body: PlannedSaveBody): Promise<PlannedSaveResult>;
@@ -40,6 +41,7 @@ export interface MockPlanned {
 
 const USED = "That request id was already used for something else. Make a new request.";
 
+/** Builds the mock planned-cost store, seeded by the `?planned=` switch. */
 export function createMockPlanned(options: {
 	readonly personId: string;
 	readonly role: Role;

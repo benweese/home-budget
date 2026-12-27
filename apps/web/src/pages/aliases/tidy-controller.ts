@@ -40,6 +40,7 @@ export interface Outcome {
 	readonly keepId?: string;
 }
 
+/** Where "Tidy up with Bob" is: idle, asking for suggestions, Bob resting, a problem, nothing to tidy, reviewing them, checking, confirming, applying or applied. */
 export type TidyPhase =
 	| { readonly kind: "idle" }
 	| { readonly kind: "running"; readonly next: boolean }
@@ -69,6 +70,10 @@ export interface TidyFocus {
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/**
+ * The signals and actions behind "Tidy up with Bob". Suggestions live only in memory, and nothing is written until the
+ * admin confirms the ticked groups.
+ */
 export function createTidyController(
 	source: DataSource,
 	/** Called after something was written, so the page reads its list again. */

@@ -36,6 +36,10 @@ export interface AccountState {
 /** The person's own card rows that are still in use today (an ended card is history: the admin's Cards page keeps it). */
 export const inUse = (toDate: string | null, today: IsoDate): boolean => toDate === null || toDate >= today;
 
+/**
+ * The signed-in person's Account page, for its read and for each write's re-check; undefined when they are not an
+ * active person.
+ */
 export async function loadAccount(
 	db: Db,
 	personId: string,

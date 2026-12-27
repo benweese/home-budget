@@ -7,6 +7,7 @@
 /** A prepared statement, opaque to the backup: it only hands it back to `batch`. */
 export type BackupStatement = object;
 
+/** The part of D1 the backup calls, so tests and the front end's type check need no Workers globals. */
 export interface BackupDb {
 	prepare(query: string): BackupStatement;
 	/** The statements run in one SQL transaction (D1 documents `batch()` that way). */

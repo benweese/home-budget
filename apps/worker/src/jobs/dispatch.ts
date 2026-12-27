@@ -173,6 +173,7 @@ export interface TickResult {
 	readonly newConfigErrors: readonly string[];
 }
 
+/** One job a tick ran, or only recorded. */
 export interface RanJob {
 	readonly job: DueJob;
 	/** `would-run` / `dry-run`: a stub; `run`: a real body ran; `failed`: it threw. */

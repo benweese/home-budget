@@ -3,6 +3,7 @@ import { Button } from "./Button.tsx";
 import type { FocusAttrs } from "./list-kit.ts";
 import { TextField } from "./TextField.tsx";
 
+/** One choice of a list's "Show" filter. */
 export interface ShowOption<V extends string> {
 	readonly value: V;
 	readonly label: string;
@@ -18,6 +19,7 @@ export interface ShowFilter<V extends string> {
 	readonly onChange: (value: V) => void;
 }
 
+/** The find box, filter and Add button above an editor's list. */
 export interface ListToolbarProps<V extends string> {
 	/** The field's visible name. It says what is searched ("Find an alias (Match, merchant or notes)"), so no hint sits under the field. */
 	readonly findLabel: string;

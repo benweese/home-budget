@@ -33,6 +33,7 @@ import type {
 import { retirementScenario, shiftDay, type RetirementScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The Retirement page calls of the mock data source. */
 export interface MockRetirement {
 	retirement(): Promise<RetirementResponse>;
 	saveRetirementProfile(personId: string, body: RetirementProfileBody): Promise<RetirementWriteResult>;
@@ -60,6 +61,7 @@ const refused = (errors: RetirementErrors, first: RetirementField): RetirementWr
 	first,
 });
 
+/** Builds the mock retirement household, seeded by the `?retirement=` switch. */
 export function createMockRetirement(options: {
 	readonly role: Role;
 	readonly start: RetirementScenario | undefined;

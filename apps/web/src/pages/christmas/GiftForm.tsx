@@ -11,6 +11,7 @@ import { TextField } from "../../components/TextField.tsx";
 import type { ChristmasUi } from "./christmas-ui.ts";
 import { buyerChoices, CHRISTMAS_WORDS as W } from "./christmas-words.ts";
 
+/** The form that adds or changes a gift. */
 export function GiftFormView({ ui, view }: { ui: ChristmasUi; view: ChristmasPageView }) {
 	const form = ui.form;
 	const titleId = useId();

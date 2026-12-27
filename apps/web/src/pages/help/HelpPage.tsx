@@ -21,6 +21,7 @@ import {
 } from "./help-words.ts";
 import { useHelp } from "./use-help.ts";
 
+/** Each sentence as its own paragraph, as Help and Emergency set their words out. */
 export function Lines({ lines }: { lines: readonly string[] }) {
 	return (
 		<>
@@ -31,6 +32,7 @@ export function Lines({ lines }: { lines: readonly string[] }) {
 	);
 }
 
+/** The Help page's words for one person. */
 export function HelpBody({ help }: { help: PartnerHelp; role: Role | undefined }) {
 	const facts = factsOf(help, APP_NAME);
 	const words = helpWords(facts);

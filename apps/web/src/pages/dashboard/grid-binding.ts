@@ -14,6 +14,7 @@
 import type { GridItem } from "@home-budget/core";
 import type { GridItemHTMLElement, GridStack } from "gridstack";
 
+/** The drag-and-resize library, as it arrives from its lazy import. */
 export type GridstackModule = typeof import("gridstack");
 
 let loading: Promise<GridstackModule> | undefined;
@@ -29,6 +30,7 @@ export function loadGridstack(): Promise<GridstackModule> {
 
 /** One cell's height and the gap around a card, in rem, as the stylesheet draws them (`--dash-row`, `--dash-gap`). */
 export const CELL_REM = 2;
+/** The space between dashboard cards, matching the stylesheet. */
 export const GAP_REM = 0.5;
 
 /** What the page hears back from the grid. */
@@ -39,6 +41,7 @@ export interface GridEvents {
 	readonly onStop: (id: string, raw: readonly unknown[]) => void;
 }
 
+/** How the dashboard editor drives a running grid. */
 export interface GridHandle {
 	/** Starts managing the card elements Preact has added since, and lets go of the ones it removed. */
 	readonly sync: () => void;

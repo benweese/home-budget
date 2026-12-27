@@ -23,6 +23,7 @@ import { DataSourceError, type DataSource, type Role } from "../../data/data-sou
 import { newRequestId } from "../spend/spend-controller.ts";
 import { WEEKLY_AMOUNT_WORDS as W } from "./weekly-amount-words.ts";
 
+/** The message under each field of the Change amount form that has a mistake. */
 export type WeeklyErrors = Readonly<Partial<Record<WeeklyAmountField, string>>>;
 
 /** What the last press told the person, in words (announced as a status). */
@@ -42,6 +43,7 @@ export interface WeeklyFocus {
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** What the Change amount form needs from the Envelopes page around it. */
 export interface WeeklyPage {
 	/** The Envelopes page's list as it stands (none while it loads). */
 	readonly snapshot: () => EnvelopesSnapshot | undefined;
@@ -49,6 +51,7 @@ export interface WeeklyPage {
 	readonly refresh: () => Promise<boolean>;
 }
 
+/** The state and actions behind changing a weekly envelope's amount. */
 export function createWeeklyAmountController(
 	source: DataSource,
 	role: Role,
@@ -249,4 +252,5 @@ export function createWeeklyAmountController(
 	};
 }
 
+/** What the Change amount form is wired to. */
 export type WeeklyAmountController = ReturnType<typeof createWeeklyAmountController>;

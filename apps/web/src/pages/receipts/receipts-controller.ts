@@ -27,6 +27,7 @@ import { prepareReceiptFile, type Prepared } from "./prepare-file.ts";
 import { createReceiptGiftsController, type GiftsNotice } from "./receipt-gifts-controller.ts";
 import { RECEIPTS_WORDS as W } from "./receipts-words.ts";
 
+/** Where reading the receipts stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -57,6 +58,7 @@ export interface FocusTarget {
 	readonly seq: number;
 }
 
+/** Which box of a receipt item line is meant. */
 export type LinePart = "description" | "amount";
 
 const messageOf = (error: unknown, fallback: string): string =>
@@ -82,6 +84,7 @@ const CLEARS: Readonly<Partial<Record<keyof ReceiptFormInput, readonly string[]>
 	acceptGap: ["gap"],
 };
 
+/** The state and actions behind the Receipts page. */
 export function createReceiptsController(
 	source: DataSource,
 	makeRequestId: () => string = newRequestId,
@@ -485,4 +488,5 @@ export function createReceiptsController(
 	};
 }
 
+/** What the Receipts page is wired to. */
 export type ReceiptsController = ReturnType<typeof createReceiptsController>;

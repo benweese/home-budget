@@ -287,6 +287,7 @@ function giftStates(
 	];
 }
 
+/** Every `/gallery` state of the Receipts page: the list, Bob reading, checking or typing a receipt, marking gifts and failures. */
 export function receiptsStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const list = fixtures();
 	const [toCheck, , saved] = list;

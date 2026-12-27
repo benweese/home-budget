@@ -38,6 +38,7 @@ import { remindersOf } from "../reminders-data.ts";
 import { emptyQuery, idParam, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
 
+/** The household's shared reminders list; anyone signed in may do everything (MR-471 to MR-474). */
 export const reminderRoutes = new Hono<AppEnv>()
 	// The page's data: the household's day and the list. Checked on the way out against the wire schema.
 	.get("/reminders", validate("query", emptyQuery), async (c) => {

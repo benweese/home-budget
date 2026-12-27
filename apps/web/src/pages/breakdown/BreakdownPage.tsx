@@ -25,6 +25,7 @@ import {
 } from "./breakdown-controller.ts";
 import { BREAKDOWN_PAGE_WORDS as W } from "./breakdown-words.ts";
 
+/** What the Spending breakdown is drawn from. */
 export interface BreakdownViewProps {
 	readonly state: LoadState;
 	readonly form: BreakdownForm;
@@ -144,6 +145,7 @@ function pickOptions(state: LoadState): SelectOption[] {
 	];
 }
 
+/** The Spending breakdown from plain props: the choices, the report and the PDF buttons. */
 export function BreakdownView({
 	state,
 	form,
@@ -281,6 +283,7 @@ export function BreakdownView({
 	);
 }
 
+/** The Spending breakdown wired to its data. */
 export function BreakdownPage({ source }: { readonly source: DataSource }) {
 	const [ctrl] = useState(() => createBreakdownController(source));
 	useEffect(() => {

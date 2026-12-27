@@ -3,6 +3,29 @@
 This file is history and no longer grows. Newer releases and their notes are on the
 [Releases page](https://github.com/benweese/home-budget/releases).
 
+## [1.10.0](https://github.com/benweese/home-budget/compare/v1.9.0...v1.10.0) (2026-12-27)
+
+
+### Features
+
+* **demo:** one household behind every page, and no empty pages in the public demo ([#398](https://github.com/benweese/home-budget/issues/398)) ([58d032c](https://github.com/benweese/home-budget/commit/58d032cd1838c6bb0e795bd58ae5238513b0788f))
+* **landing:** show what 1.9.0 does, and say what goes to an AI ([#402](https://github.com/benweese/home-budget/issues/402)) ([3f7bd18](https://github.com/benweese/home-budget/commit/3f7bd1879a6cf48e48c2c559303eaca6dda930e1))
+
+
+### Performance
+
+* **web:** open faster by loading the other pages after the first ([#399](https://github.com/benweese/home-budget/issues/399)) ([bd4f274](https://github.com/benweese/home-budget/commit/bd4f2742c28439fac327cea175f4635c2a55457c))
+
+
+### Documentation
+
+* add JSDoc to the last undocumented web and worker exports ([#411](https://github.com/benweese/home-budget/issues/411)) ([c031a40](https://github.com/benweese/home-budget/commit/c031a40c81ab01921621be353133a193fd97d4c9))
+* bring the developer and operator docs up to date with the code ([#404](https://github.com/benweese/home-budget/issues/404)) ([41f1e91](https://github.com/benweese/home-budget/commit/41f1e91406bf1308b13364238212d372e4ad82f0))
+* bring the feature pages up to date with 1.9.0 ([#401](https://github.com/benweese/home-budget/issues/401)) ([41ed987](https://github.com/benweese/home-budget/commit/41ed98750d5fd43815a82d9e7e821da64f77e2f1))
+* **core:** add JSDoc to the last third of the exports ([#408](https://github.com/benweese/home-budget/issues/408)) ([dac7337](https://github.com/benweese/home-budget/commit/dac73371d343ef035d415ffd50d01014e3a5491d))
+* **web:** add JSDoc to the web app exports ([#409](https://github.com/benweese/home-budget/issues/409)) ([3e13925](https://github.com/benweese/home-budget/commit/3e1392538fd22a3b7f5e544bbdf3cf143a774d40))
+* **worker:** add JSDoc to the exported declarations ([#405](https://github.com/benweese/home-budget/issues/405)) ([b6890cf](https://github.com/benweese/home-budget/commit/b6890cf08b74adaf5e95a2f11bd4d4fdab17a6ae))
+
 ## [1.9.0](https://github.com/benweese/home-budget/compare/v1.8.0...v1.9.0) (2026-12-24)
 
 

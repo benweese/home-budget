@@ -23,6 +23,7 @@ import {
 } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The Sale events calls of the mock data source. */
 export interface MockSaleEvents {
 	saleEvents(): Promise<SaleEventsPage>;
 	saveSaleEvent(body: SaleEventSaveBody): Promise<SaleEventSaveResult>;
@@ -34,6 +35,7 @@ export interface MockSaleEvents {
 
 const NOT_FOR_YOU = "Only the admin can add or change a sale event.";
 
+/** Builds the mock sale-event store, seeded by the `?sales=` switch. */
 export function createMockSaleEvents(
 	role: Role,
 	start: SaleEventsScenario | undefined,

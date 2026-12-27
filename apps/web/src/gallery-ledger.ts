@@ -271,6 +271,7 @@ const UNLOCKED_SET: LedgerSnapshot = {
 	),
 };
 
+/** Names the made-up Lynx Ledger that `galleryLedger` builds. */
 export type GalleryLedger =
 	| "default"
 	| "hand-set"
@@ -318,6 +319,7 @@ function snapshotFor(which: GalleryLedger): LedgerSnapshot {
 	}
 }
 
+/** What `galleryLedger` hands the gallery to draw the Ledger page. */
 export interface GalleryLedgerPage {
 	readonly view: LedgerView;
 	readonly form: LedgerAddForm;
@@ -339,6 +341,7 @@ export function galleryLedger(which: GalleryLedger, focus?: IsoDate): GalleryLed
 	};
 }
 
+/** Names the state of the add-a-transaction form that `galleryAddUi` builds. */
 export type GalleryAdd =
 	| "empty"
 	| "errors"
@@ -529,6 +532,7 @@ const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
 	tags: "gl-12",
 };
 
+/** What `galleryEdit` hands the gallery to draw one state of the edit form. */
 export interface GalleryEditPage {
 	/** What core says is open; none once the form has shut (saved or removed: only the line is left). */
 	readonly form: LedgerEditForm | undefined;

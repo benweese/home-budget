@@ -60,6 +60,10 @@ export const debtIdFor = (requestId: string): string => `debt-${requestId}`;
 /** The request id the recurring writers get when a debt's payment is ended (theirs must differ from the debt's own audit line's). */
 const endRequestIdFor = (requestId: string): string => `debt-end-${requestId}`;
 
+/**
+ * The 409 words for a request id that was already used for another write or by another person; the debt plan and college
+ * writes use them too.
+ */
 export const USED = "That request id was already used for something else. Make a new request.";
 const SAVED = "Saved.";
 const LINK_WORDS = {
@@ -267,6 +271,7 @@ const lineWritten = (id: string, requestId: string, at: string) =>
 const requestUnseen = (requestId: string) =>
 	sql`NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'debts' AND json_extract(after, '$.requestId') = ${requestId})`;
 
+/** What a debt or debt plan write passes to its shared steps: the database, the clock, who is writing and the request id. */
 export interface Common {
 	readonly db: Db;
 	readonly clock: Clock;

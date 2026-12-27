@@ -24,6 +24,7 @@ const yearReviewQuery = z
 	})
 	.strict();
 
+/** The Year in review's one read, masked for whoever asks (MR-291 to MR-300). */
 export const yearReviewRoutes = new Hono<AppEnv>().get(
 	"/year-review",
 	validate("query", yearReviewQuery),

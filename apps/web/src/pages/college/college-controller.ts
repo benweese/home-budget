@@ -27,11 +27,13 @@ import {
 } from "./college-form.ts";
 import { COLLEGE_WORDS as W } from "./college-words.ts";
 
+/** Where reading the College page stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly response: CollegeResponse };
 
+/** The open form that adds or changes a kid. */
 export interface KidForm {
 	readonly mode:
 		{ readonly kind: "new" } | { readonly kind: "edit"; readonly id: string; readonly name: string };
@@ -51,6 +53,7 @@ export const kidFormOpened = (mode: KidForm["mode"], input: CollegeKidFormInput)
 	dateTyped: false,
 });
 
+/** The open form for the figures the projections assume. */
 export interface AssumptionsForm {
 	readonly input: CollegeAssumptionsFormInput;
 	readonly errors: CollegeAssumptionsFormErrors;
@@ -82,6 +85,7 @@ const noticeFrom = (result: {
 	lines: [],
 });
 
+/** The state and actions behind the College page. */
 export function createCollegeController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const kidForm = signal<KidForm | undefined>(undefined);
@@ -399,4 +403,5 @@ export function createCollegeController(source: DataSource, makeRequestId: () =>
 	};
 }
 
+/** What the College page is wired to. */
 export type CollegeController = ReturnType<typeof createCollegeController>;

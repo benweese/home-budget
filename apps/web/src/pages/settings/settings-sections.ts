@@ -8,6 +8,7 @@
 import { SETTING_GROUPS, SETTING_SPECS, type SettingRowView, type SettingsPageView } from "@home-budget/core";
 import { PAGE_WORDS as P, SECTION_WORDS as W } from "./values-words.ts";
 
+/** One section of the Settings page. */
 export type SectionId = "money" | "bank" | "jobs" | "people" | "words" | "household" | "risky";
 
 /** The order the page shows them in. The risky changes are always last. */
@@ -51,11 +52,13 @@ export const RECONCILE_KEY = "reconcile_mode";
 /** The core group of the bank's own wording: shown in "Words the app looks for", under a note of its own. */
 const BANK_WORDS_GROUP = "bank-words";
 
+/** Which section a setting is shown in. */
 export function sectionOf(row: Pick<SettingRowView, "key" | "group">): SectionId {
 	if (row.group === BANK_WORDS_GROUP) return "words";
 	return SECTION_OF_KEY[row.key] ?? "household";
 }
 
+/** One Settings section and what a search left in it. */
 export interface SectionPlan {
 	readonly id: SectionId;
 	readonly title: string;

@@ -2,6 +2,7 @@ import { pickTag, tagChoices, unpickTag, type PickerTag } from "@home-budget/cor
 import { useId, useState } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
+/** The tag checkboxes on the Ledger's add and edit forms. */
 export interface TagPickerProps {
 	/** The tags on the list that can be picked (not archived), in the order they are shown. None: nothing is drawn. */
 	tags: readonly PickerTag[];
@@ -15,6 +16,7 @@ export interface TagPickerProps {
 	disabled?: boolean;
 }
 
+/** The tag picker's fixed words, kept here so its tests read the same ones. */
 export const TAG_PICKER_WORDS = {
 	legend: "Tags",
 	hint: "Optional. Ticking a tag writes it into the note as #tag, and unticking takes it out. A #tag typed in the note shows ticked.",

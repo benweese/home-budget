@@ -332,6 +332,7 @@ function ReorderBar({ entry, reorder }: { entry: LedgerEntryView; reorder: Entry
 	);
 }
 
+/** One line in a Ledger day. */
 export interface EntryButtonProps {
 	entry: LedgerEntryView;
 	/**

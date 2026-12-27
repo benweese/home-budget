@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { Icon, type IconName } from "./Icon.tsx";
 
+/** A short status pill on a row or card. */
 export interface ChipProps {
 	/** `caution` is for "Needs fixing" and the like: an outline in the caution colour. Words always say it; the colour only adds. */
 	tone?: "neutral" | "caution";

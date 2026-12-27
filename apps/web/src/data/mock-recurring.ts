@@ -34,6 +34,7 @@ function withEnd(schedule: Schedule, on: IsoDate | null): Schedule {
 		: { unit: schedule.unit, every, day: schedule.day, start, shift };
 }
 
+/** The Recurring items calls of the mock data source. */
 export interface MockRecurring {
 	recurringSnapshot(): Promise<RecurringSnapshot>;
 	/** The bills list as Bob reads it, for either person (the Recurring page itself stays the admin's). */
@@ -47,6 +48,7 @@ export interface MockRecurring {
 
 const NOT_FOR_YOU = "Only the admin can use the Recurring items page.";
 
+/** Builds the mock recurring table for one viewer, seeded by the `?recurring=` switch. */
 export function createMockRecurring(
 	role: Role,
 	start: RecurringScenario | undefined,

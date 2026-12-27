@@ -11,11 +11,16 @@ these commands (see [What you can ask](#what-you-can-ask) for an example of each
 - `/spend amount: … [envelope: …] [tax: …] [place: …]` answers "can we spend this?" the way the Can I spend this? page does, with the sales tax of the household's default place (or the place you pick) added unless you pick "No sales tax on this".
 - `/envelopes` shows what is left in each open envelope this week.
 - `/funds` shows what is in each fund and what savings owes checking, and for a fund with a goal where it stands against it (MR-320).
+- `/recap [month] [who]` sets a month against the six before it (see [The monthly recap](#the-monthly-recap)).
 - `/bug text: …` reports a problem with the app: it is logged as a GitHub issue and the reply says its number (see [Report a problem](./report-a-problem.md); it does nothing until the bug reporter is set up, and says so).
 - `/help` lists what the bot can do (only commands that really exist).
 
-Typing in Discord never saves anything by itself: the number commands only read, and `/bob` can only _suggest_ a charge or a
-savings plan, which is saved only when the person it was made for presses **Confirm** (see "Bob's suggestions and their buttons"). It is **off until you finish the steps
+Bob also posts on his own: the [morning brief](#the-morning-brief), the [low-balance alert](#the-low-balance-alert), the
+[monthly recap](#the-monthly-recap), [reminders](./reminders) that came due and the
+[job notices](./ops-runbook#discord-alerts-optional).
+
+Only `/bill` saves something as soon as you send it (and `/bug` files an issue). The number commands only read, and `/bob`
+can only _suggest_ a charge or a savings plan, which is saved only when the person it was made for presses **Confirm** (see "Bob's suggestions and their buttons"). It is **off until you finish the steps
 below**: with none of the settings in place, the app does nothing for Discord and the address answers "not found".
 
 The decisions behind it are in [ADR 0026](./adr/0026-discord-bot-over-http-interactions). The short alert messages that
@@ -73,9 +78,7 @@ under the question with the three numbers (`$12.50 plus $0.91 sales tax (7.25%) 
 optional `tax` choice is **Add sales tax (the usual)** or **No sales tax on this**; left out it is the usual, and the reply then says
 `No sales tax on this, so it stays $12.50.` The optional `place` choice lists the places of core's table (at most 25 choices; there are
 four), so `/spend amount:12.50 place:Omaha, NE` works the tax at that place and says `(7% in Omaha, NE)`; the place is named only when it
-is not the household's default. A household set to "No sales tax added" has no tax line at all. The `tax` and `place` choices are new with
-this change, so **register the commands again** (the next deploy does it; or by hand, step 6 of [Set it up](#6-add-the-commands-to-your-server))
-or Discord won't offer them; until then `/spend` works as before, with the default place's tax added.
+is not the household's default. A household set to "No sales tax added" has no tax line at all.
 
 A plain typed question to `/bob` ("can I spend $12.50 on groceries in Omaha, no tax?") is answered the same way, from the app's own spend check
 with no model and no cost (see [bob.md](bob.md#a-plain-can-i-spend-question-with-no-model)).
@@ -383,7 +386,7 @@ npm run discord:register -w @home-budget/worker
 unset DISCORD_BOT_TOKEN
 ```
 
-✅ It prints "Registered 8 commands on the server: /bob, /balance, /spend, /bill, /envelopes, /funds, /bug, /help." and nothing else (it never prints the token). You don't have to
+✅ It prints "Registered 9 commands on the server: /bob, /balance, /spend, /bill, /envelopes, /funds, /recap, /bug, /help." and nothing else (it never prints the token). You don't have to
 run it again for a new or changed command: the [deploy workflow](./deploy.md#register-the-discord-commands-on-every-deploy) does it on
 every deploy (it needs the three secrets named there). The commands are registered for your one server only, so they show up at once.
 
@@ -448,8 +451,8 @@ hold it, so nothing else changes.
 - The morning brief: `src/discord/brief.ts` (`briefText` is pure and tested: it reads the same snapshots as the commands, core's
   `dashboardHome` and `envelopesPage` give every figure and sentence, and the due list is the lines of core's own forecast for
   the next days; `loadBrief` loads them and never throws) and `src/jobs/brief.ts` (`postDailyBrief`: the time-of-day gate,
-  the once-a-day audit line, the post through `sendText`). `scheduled.ts` hands it the webhook address (it is the only reader of
-  the secret). Tests: `test/discord/brief.test.ts`, `test/jobs/daily-brief.test.ts`; the posts are always to a stubbed `fetch`.
+  the once-a-day audit line, the post through `sendText`). `scheduled.ts` hands it the webhook address (the brief's code never
+  reads the secret). Tests: `test/discord/brief.test.ts`, `test/jobs/daily-brief.test.ts`; the posts are always to a stubbed `fetch`.
 - Bob's buttons: `message.ts` (the message and its button row; `custom_id` is `bobp:ok:<id>` / `bobp:no:<id>`), `buttons.ts` (a press:
   find the person with `people.ts`, then `confirmProposal` / `cancelProposal` in `src/bob/proposals.ts`, answer by updating the message),
   `interactions.ts` (message components are type 3, answered type 7). Tests: `test/discord/buttons.test.ts`.

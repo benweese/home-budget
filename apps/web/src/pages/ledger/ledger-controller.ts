@@ -65,6 +65,7 @@ import { createDragState, neighbour } from "../../move/drag-move.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { createRuleOffer, type RuleInput } from "../rule-offer/rule-offer-controller.ts";
 
+/** Where reading the Ledger stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -130,14 +131,23 @@ export const PLACE_BUSY = `${NOT_MOVED} Another change is still saving. Try agai
 /** Added to a move's words when the line landed on its day but the place could not be saved (the day is too long to put in order). */
 export const PLACE_NOT_TAKEN = "It could not be put in that place.";
 
+/** Said when the Ledger can't be read. */
 export const UNREADABLE = "Can't load the ledger right now. Check the connection and try again.";
+/** Said when saving an edit got no answer. */
 export const UNSAVABLE = "Couldn't reach the server, so nothing was saved. Try again.";
+/** Said when removing a line got no answer. */
 export const UNREMOVABLE = "Couldn't reach the server, so nothing was removed. Try again.";
+/** Said when locking or unlocking a line got no answer. */
 export const UNLOCKABLE = "Couldn't reach the server, so the lock was not changed. Try again.";
+/** Said when adding a transaction got no answer. */
 export const UNWRITABLE = "Couldn't reach the server, so nothing was added. Try again.";
+/** Said when a move got no answer. */
 export const UNMOVABLE = "Couldn't reach the server, so nothing was moved. Try again.";
+/** Said when a move is asked for while an edit form is open. */
 export const MOVE_FORM_OPEN = "Not moved. Close the edit form first, or change the day in it.";
+/** Said when an Undo got no answer. */
 export const UNDO_UNWRITABLE = "Couldn't reach the server, so nothing was undone. Try again.";
+/** Added to a result when the write worked but the Ledger couldn't be read again. */
 export const BEHIND = " The numbers on this page may be out of date: reload the page.";
 /** What "Pick a day" says when there is no day to show. */
 export const PICK_NONE = "Pick a day.";
@@ -147,6 +157,7 @@ const messageOf = (error: unknown, fallback: string): string =>
 
 const withBehind = (text: string): string => `${text}${text.endsWith(".") ? "" : "."}${BEHIND}`;
 
+/** The state and actions behind the Lynx Ledger page. */
 export function createLedgerController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	/** The defined tags the add and edit forms offer (MR-194): read beside the ledger, and left empty when they can't be read (the forms just have no picker). */
@@ -1580,4 +1591,5 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	};
 }
 
+/** What the Ledger page is wired to. */
 export type LedgerController = ReturnType<typeof createLedgerController>;

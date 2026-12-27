@@ -186,6 +186,7 @@ export function bandSpan(
 	return { x: round2(x0), width: round2(Math.max(0, x1 - x0)) };
 }
 
+/** A month label under the balance chart. */
 export interface MonthTick {
 	readonly index: number;
 	readonly label: string;
@@ -231,6 +232,7 @@ export function clampCentre(centre: number, width: number, min: number, max: num
 // ---------------------------------------------------------------------------------------------------------------
 // Where a label goes: the "Below zero" label must never sit on the balance line, a reference line or another label.
 
+/** A place on the chart, in px. */
 export interface Point {
 	readonly x: number;
 	readonly y: number;
@@ -299,6 +301,7 @@ export function grow(box: Box, pad: number): Box {
 	};
 }
 
+/** What has to be known to find room for a chart label. */
 export interface LabelSpec {
 	/** The label's size in px (its plate, with a little room round the words). */
 	readonly width: number;
@@ -318,6 +321,7 @@ export interface LabelSpec {
 	readonly rows?: readonly number[];
 }
 
+/** Where a chart label ended up. */
 export interface Placed {
 	readonly box: Box;
 	/** Nothing touches it: no line, no box. */

@@ -6,4 +6,5 @@
 
 import rootPackage from "../../../package.json" with { type: "json" };
 
+/** The released version, sent with a problem report so it says which build it came from. */
 export const APP_VERSION: string = rootPackage.version;

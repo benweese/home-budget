@@ -44,6 +44,7 @@ import { DataSourceError, type AddChargeRequest, type DataSource } from "../../d
 import { createFlagsController, type FlagsSource } from "../flags/flags-controller.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 
+/** Where reading the dashboard stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -89,6 +90,7 @@ export type DashboardSource = Pick<
 	"dashboardSnapshot" | "saveDashboardLayout" | "addCharge" | "now" | "getInsights" | "getYearReview"
 >;
 
+/** The state and actions behind the dashboard. */
 export function createDashboardController(
 	source: DashboardSource,
 	makeRequestId: () => string = newRequestId,
@@ -736,4 +738,5 @@ export function createDashboardController(
 	};
 }
 
+/** What the dashboard's cards and editor are wired to. */
 export type DashboardController = ReturnType<typeof createDashboardController>;

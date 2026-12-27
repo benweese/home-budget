@@ -2,6 +2,7 @@ import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
+/** The app's labelled one-line input. */
 export interface TextFieldProps {
 	label: string;
 	/** The control's `id`, when a link has to point at it (the error summary's links); otherwise one is made. */
@@ -30,6 +31,7 @@ export interface TextFieldProps {
 	suggestions?: readonly string[] | undefined;
 }
 
+/** A native input with its label, and its hint and error tied to it for a screen reader. */
 export function TextField({
 	label,
 	id: idProp,

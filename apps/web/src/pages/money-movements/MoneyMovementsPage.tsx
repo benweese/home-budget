@@ -574,6 +574,7 @@ function ListCard({
 	);
 }
 
+/** Everything the Money movements page is drawn from, so any state can be shown without data. */
 export interface MovementsViewProps {
 	readonly state: "loading" | "error" | "ready";
 	/** Why it couldn't load, in words. */

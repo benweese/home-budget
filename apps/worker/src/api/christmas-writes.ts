@@ -103,6 +103,7 @@ const changed = (before: ChristmasFields, after: ChristmasFields) => ({
 	sentChanged: before.sent !== after.sent,
 });
 
+/** A new Christmas gift that core accepted; anyone signed in, while the season is open. */
 export interface NewGiftWrite extends Common {
 	readonly fields: ChristmasFields;
 }
@@ -137,6 +138,7 @@ export async function persistNewGift(db: Db, write: NewGiftWrite): Promise<strin
 	return Array.isArray(inserted) && inserted.length > 0 ? id : undefined;
 }
 
+/** A change to a gift, guarded on it still matching `before`. */
 export interface EditGiftWrite extends Common {
 	readonly id: string;
 	readonly before: ChristmasFields;
@@ -187,6 +189,7 @@ export async function persistGiftEdit(db: Db, write: EditGiftWrite): Promise<boo
 	return Array.isArray(done) && done.length > 0;
 }
 
+/** A gift to archive. */
 export interface RemoveGiftWrite extends Common {
 	readonly id: string;
 	readonly before: ChristmasFields;
@@ -221,6 +224,7 @@ export async function persistGiftRemove(db: Db, write: RemoveGiftWrite): Promise
 	return Array.isArray(done) && done.length > 0;
 }
 
+/** One buyer's budget for a year's season. */
 export interface BudgetWrite extends Common {
 	readonly year: number;
 	readonly buyer: ChristmasBuyer;
@@ -264,6 +268,10 @@ export async function persistBudget(db: Db, write: BudgetWrite): Promise<boolean
 	return [results.at(1), results.at(2)].some((r) => Array.isArray(r) && r.length > 0);
 }
 
+/**
+ * Closing a season (Admin only): the gifts not bought are archived. The counts go in the answer and the audit
+ * line.
+ */
 export interface CloseWrite extends Common {
 	readonly year: number;
 	readonly keptCount: number;
@@ -347,6 +355,10 @@ const listTable = (name: ListTable["name"], table: AnyListTable, list: Christmas
 	};
 };
 
+/**
+ * The table behind each of the Christmas page's lists (people, cards, plans), so one set of writes serves all
+ * three.
+ */
 export const LIST_TABLES: Readonly<Record<ChristmasList, ListTable>> = {
 	person: listTable("christmas_people", t.christmasPeople, "person"),
 	card: listTable("christmas_cards", t.christmasCards, "card"),
@@ -375,6 +387,7 @@ function columnsOf(entry: ChristmasEntry, sentYear: number | null): Readonly<Rec
 /** The id a new entry gets from the request that made it. */
 export const entryIdFor = (requestId: string): string => `xmas-entry-${requestId}`;
 
+/** A new line on one of the Christmas lists (people, cards or plans). */
 export interface NewEntryWrite extends Common {
 	readonly year: number;
 	readonly entry: ChristmasEntry;
@@ -421,6 +434,7 @@ export async function persistNewEntry(db: Db, write: NewEntryWrite): Promise<str
 	return Array.isArray(inserted) && inserted.length > 0 ? id : undefined;
 }
 
+/** A change to a list line, guarded on it still matching what was read. */
 export interface EditEntryWrite extends Common {
 	readonly id: string;
 	readonly year: number;
@@ -480,6 +494,7 @@ export async function persistEntryEdit(db: Db, write: EditEntryWrite): Promise<b
 	return Array.isArray(done) && done.length > 0;
 }
 
+/** A list line to archive. */
 export interface RemoveEntryWrite extends Common {
 	readonly id: string;
 	readonly year: number;
@@ -528,6 +543,7 @@ export const buyerIdFor = (requestId: string): string => `buyer-${requestId}`;
 const buyerFree = (id: string, name: string, tag: string | null) =>
 	sql`NOT EXISTS (SELECT 1 FROM christmas_buyers WHERE id <> ${id} AND (lower(name) = lower(${name}) OR tag = ${tag}))`;
 
+/** A new Christmas buyer (Admin only). */
 export interface NewBuyerWrite extends Common {
 	readonly name: string;
 	readonly tag: string | null;
@@ -557,6 +573,7 @@ export async function persistNewBuyer(db: Db, write: NewBuyerWrite): Promise<boo
 	return Array.isArray(inserted) && inserted.length > 0;
 }
 
+/** A change to a buyer's name or tag (Admin only). */
 export interface EditBuyerWrite extends Common {
 	readonly id: string;
 	readonly before: { readonly name: string; readonly tag: string | null };
@@ -599,6 +616,7 @@ export async function persistBuyerEdit(db: Db, write: EditBuyerWrite): Promise<b
 	return Array.isArray(done) && done.length > 0;
 }
 
+/** Archiving a buyer, or bringing one back (Admin only). */
 export interface ArchiveBuyerWrite extends Common {
 	readonly id: string;
 	readonly archived: boolean;

@@ -49,6 +49,7 @@ export async function checkPullOverdue(db: Db, now: Date): Promise<PullOverdue> 
 	});
 }
 
+/** An overdue-pull notice not yet posted. */
 export interface OverdueAlert {
 	readonly notice: Notice;
 	/** The slot the alert is about (its audit line is `pull-overdue@<slot>`). */

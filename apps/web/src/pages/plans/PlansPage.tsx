@@ -617,6 +617,7 @@ function Lists({ view, ui }: { view: PlansPageView; ui: PlansUi }) {
 	);
 }
 
+/** What the Savings plans page is drawn from. */
 export interface PlansViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

@@ -28,6 +28,7 @@ export interface OccurrenceUi {
 	readonly noticeSeq: number;
 }
 
+/** What the panel for one planned date calls. */
 export interface OccurrenceActions {
 	readonly setAmount: (value: string) => void;
 	readonly setName: (value: string) => void;
@@ -45,6 +46,7 @@ export interface OccurrenceActions {
 	readonly keepThisTime: () => void;
 }
 
+/** What the panel for one planned date of a recurring item is drawn from. */
 export interface OccurrencePanelProps {
 	/** What core says about the open date; none when the form has shut and only the last press's line is left. */
 	form?: OccurrenceForm | undefined;

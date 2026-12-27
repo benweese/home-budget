@@ -18,8 +18,10 @@ import { entryRows, type StoredEntry } from "../db/map.ts";
 import type { BankAccount } from "../simplefin/client.ts";
 import type { AccountMatch } from "./accounts.ts";
 
+/** How a pull ended. */
 export type RunOutcome = "ok" | "error" | "needs-relogin";
 
+/** The reconcile run row a pull saves. */
 export interface RunRecord {
 	readonly id: string;
 	readonly now: string;
@@ -41,6 +43,7 @@ export interface RunRecord {
 	readonly error?: string;
 }
 
+/** How one account's pull went. */
 export interface PullLogLine {
 	readonly accountId: string;
 	readonly ok: boolean;
@@ -50,6 +53,7 @@ export interface PullLogLine {
 	readonly bankUpdatedOn?: IsoDate;
 }
 
+/** The job-health fields a pull changes; a field left out stays as it was. */
 export interface HealthUpdate {
 	readonly lastGoodPullAt?: string;
 	readonly lastGoodLiveRunAt?: string;
@@ -58,6 +62,7 @@ export interface HealthUpdate {
 	readonly needsRelogin?: boolean;
 }
 
+/** What a live pull changes besides its run and log. */
 export interface LiveWrites {
 	readonly adds: readonly PullAdd[];
 	readonly updates: readonly PullUpdate[];
@@ -71,6 +76,7 @@ export interface LiveWrites {
 	readonly accounts: readonly AccountMatch[];
 }
 
+/** Everything one pull saves in one batch; `live` is absent for a dry run or a failure. */
 export interface PullSave {
 	readonly run: RunRecord;
 	readonly log: readonly PullLogLine[];

@@ -29,6 +29,7 @@ import {
 } from "../../data/data-source.ts";
 import { resultView, type PullChoice, type ResultView } from "./result-view.ts";
 
+/** Where reading the numbers stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -72,6 +73,7 @@ export type MoveNotice =
 	| { readonly kind: "refused"; readonly problems: readonly string[] }
 	| { readonly kind: "error"; readonly text: string };
 
+/** Whether the purchase is for today or a picked day. */
 export type When = "today" | "pick";
 
 const UNREADABLE = "Can't load the numbers right now. Check the connection and try again.";
@@ -93,6 +95,7 @@ export function newRequestId(): string {
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind "Can I spend this?". */
 export function createSpendController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 
@@ -588,6 +591,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 	};
 }
 
+/** What the spend page's parts are wired to. */
 export type SpendController = ReturnType<typeof createSpendController>;
 
 /** What the Check form reads and calls: a part of the controller, so `/gallery` can draw the form in any state without a data source. */

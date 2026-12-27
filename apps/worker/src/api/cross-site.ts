@@ -24,6 +24,7 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** What a browser says about who started a request: this app's own page, a page the user went to by hand, or another site. */
 const OWN_PAGE = new Set(["same-origin", "none"]);
 
+/** 403s a write that another site's page made the browser send, before the body or the login is looked at. */
 export const refuseCrossSiteWrites = defineMiddleware<AppEnv>(async (c, next) => {
 	const from = c.req.header("Sec-Fetch-Site");
 	if (WRITE_METHODS.has(c.req.method) && from !== undefined && !OWN_PAGE.has(from.toLowerCase())) {

@@ -8,6 +8,7 @@ import { signal } from "@preact/signals";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 
+/** The one write a line note needs. */
 export type LineNoteSource = Pick<DataSource, "saveLineNote">;
 
 /** What the note group says about the last press for one line. */
@@ -18,10 +19,12 @@ export interface LineNoteStatus {
 	readonly failed: boolean;
 }
 
+/** The page's own words about saving a note. */
 export const LINE_NOTE_PAGE_WORDS = {
 	failed: "Couldn't save the note, so nothing changed. Try again.",
 } as const;
 
+/** The typed text, the press and its result for each line's note. */
 export interface LineNoteController {
 	/** The text in the box for a line: what was typed since it opened, or `saved` (what is kept) when nothing was. */
 	readonly textFor: (entryId: string, saved: string) => string;
@@ -34,6 +37,7 @@ export interface LineNoteController {
 	readonly reset: () => void;
 }
 
+/** The state behind the notes on Ledger lines. */
 export function createLineNoteController(
 	source: LineNoteSource,
 	onSaved: () => Promise<unknown>,

@@ -50,6 +50,7 @@ import { dateInZone } from "@home-budget/core";
 import { debtsScenario, shiftDay, tagWords, type DebtsScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The Debts page calls of the mock data source. */
 export interface MockDebts {
 	debts(extraCents: number): Promise<DebtsResponse>;
 	addDebt(body: DebtCreateBody): Promise<DebtWriteResult>;
@@ -120,6 +121,7 @@ const shiftDebt = (debt: Debt, days: number): Debt => ({
 	...(debt.endedAt === undefined ? {} : { endedAt: shiftDay(debt.endedAt, days) }),
 });
 
+/** Builds the mock debts store, seeded by the `?debts=` switch. */
 export function createMockDebts(options: {
 	readonly role: Role;
 	readonly start: DebtsScenario | undefined;

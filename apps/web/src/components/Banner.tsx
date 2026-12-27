@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { Icon, type IconName } from "./Icon.tsx";
 
+/** How serious a notice is, which picks its icon and look. */
 export type BannerTone = "info" | "good" | "caution" | "bad";
 
 const bannerIcon: Record<BannerTone, IconName> = {
@@ -10,6 +11,7 @@ const bannerIcon: Record<BannerTone, IconName> = {
 	bad: "cross",
 };
 
+/** A notice set apart from the page's content, such as a failed load or numbers that are out of date. */
 export interface BannerProps {
 	tone: BannerTone;
 	title: string;

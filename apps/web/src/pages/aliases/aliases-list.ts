@@ -7,6 +7,7 @@
 import type { AliasRowView, AliasesPage } from "@home-budget/core";
 import type { Editing, Show } from "./aliases-controller.ts";
 
+/** The alias list after the "Show" choice is applied. */
 export interface AliasesList {
 	readonly rows: readonly AliasRowView[];
 	/** "7 aliases." / "Showing 2 of 31." */

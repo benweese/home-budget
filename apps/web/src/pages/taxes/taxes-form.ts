@@ -34,6 +34,7 @@ import {
 /** How a box is typed: words, an employer number, a one or two character code, or dollars. */
 export type TaxFieldType = "text" | "ein" | "code" | "money";
 
+/** One box of a tax form and how it is typed. */
 export interface TaxFormField {
 	/** The key in the saved values (`wagesCents`). */
 	readonly key: string;
@@ -133,6 +134,7 @@ export interface TaxDraft {
 	readonly box12: readonly Box12Line[];
 }
 
+/** A tax form with nothing typed in it. */
 export const blankTaxDraft = (): TaxDraft => ({ texts: {}, box12: [] });
 
 /** The form for numbers already saved (or blank, for a form with none). Saved dollars show as `1200.00`. */
@@ -154,8 +156,10 @@ export function taxDraftOf(kind: TaxFormKind, values: TaxValues | undefined): Ta
 	};
 }
 
+/** The message under each tax form box that has a mistake. */
 export type TaxFormErrors = Readonly<Partial<Record<TaxField, string>>>;
 
+/** A form's numbers ready to save, or its mistakes. */
 export type TaxValuesRead =
 	| { readonly ok: true; readonly values: TaxValues }
 	| { readonly ok: false; readonly errors: TaxFormErrors; readonly first: TaxField };
@@ -289,6 +293,7 @@ export function taxValuesRead(kind: TaxFormKind, draft: TaxDraft): TaxValuesRead
 // One item (a form on the checklist)
 // ---------------------------------------------------------------------------------------------------------------
 
+/** The details of one checklist form as typed. */
 export interface TaxItemFormInput {
 	readonly formKind: TaxFormKind;
 	readonly label: string;
@@ -297,6 +302,7 @@ export interface TaxItemFormInput {
 	readonly whereItLives: string;
 }
 
+/** The form for adding to the checklist. */
 export const blankTaxItemForm = (): TaxItemFormInput => ({
 	formKind: "w2",
 	label: "",
@@ -304,6 +310,7 @@ export const blankTaxItemForm = (): TaxItemFormInput => ({
 	whereItLives: "",
 });
 
+/** The details form filled in from a saved checklist item. */
 export const taxItemFormOf = (item: TaxItem): TaxItemFormInput => ({
 	formKind: item.formKind,
 	label: item.label,
@@ -311,8 +318,10 @@ export const taxItemFormOf = (item: TaxItem): TaxItemFormInput => ({
 	whereItLives: item.whereItLives,
 });
 
+/** The message under each field of the details form that has a mistake. */
 export type TaxItemErrors = Readonly<Partial<Record<TaxItemField, string>>>;
 
+/** Checklist details ready to save, or their mistakes. */
 export type TaxItemRead =
 	| { readonly ok: true; readonly input: TaxItemInput }
 	| { readonly ok: false; readonly errors: TaxItemErrors; readonly first: TaxItemField };
@@ -333,6 +342,7 @@ export function taxItemRead(
 	return { ok: true, input: checked.item };
 }
 
+/** A year's filing result ready to save, or its mistakes. */
 export type TaxResultRead =
 	| { readonly ok: true; readonly result: TaxResult }
 	| {

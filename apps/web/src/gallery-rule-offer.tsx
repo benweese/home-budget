@@ -73,6 +73,7 @@ export const galleryRuleQuestions = (): { readonly fresh: RuleQuestion; readonly
 	change: asked("Sample Grocer"),
 });
 
+/** Every `/gallery` state of the offer to always use an envelope: asking, applying to earlier entries, saving, answered and failed. */
 export function ruleOfferStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const { fresh, change } = galleryRuleQuestions();
 	return [

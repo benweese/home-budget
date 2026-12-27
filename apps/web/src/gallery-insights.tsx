@@ -160,6 +160,7 @@ function card(id: InsightsWidgetId, state: InsightsState, months?: number): Comp
 	);
 }
 
+/** Each Insights widget loading, failed, short of history and with figures, plus part-way histories and the months setting. */
 export function insightsStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const out: { title: string; node: ComponentChildren }[] = [];
 	const add = (id: InsightsWidgetId, what: string, state: InsightsState): void => {

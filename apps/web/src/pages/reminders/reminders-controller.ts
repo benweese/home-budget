@@ -22,11 +22,13 @@ import { newRequestId } from "../spend/spend-controller.ts";
 import { remindersGeneration, reportDueReminders } from "./reminders-count.ts";
 import { REMINDERS_WORDS as W } from "./reminders-words.ts";
 
+/** Where reading the reminders stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly data: RemindersData };
 
+/** The message under each field of the reminder form that has a mistake. */
 export type ReminderFormErrors = Readonly<Partial<Record<ReminderField, string>>>;
 
 /** The form open for a new reminder, or for the one named in `input.id`, with what was typed and each field's mistake. */
@@ -58,6 +60,7 @@ const ERROR_KEY: Readonly<Record<keyof ReminderFormInput, ReminderField | undefi
 	date: "date",
 };
 
+/** The state and actions behind the Reminders page. */
 export function createRemindersController(
 	source: DataSource,
 	makeRequestId: () => string = newRequestId,
@@ -335,4 +338,5 @@ export function createRemindersController(
 	};
 }
 
+/** What the Reminders page is wired to. */
 export type RemindersController = ReturnType<typeof createRemindersController>;

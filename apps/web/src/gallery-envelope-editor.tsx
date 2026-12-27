@@ -257,6 +257,7 @@ const GOALS = snapshotOf([...WEEKLY, ...GOAL_FUNDS]);
 const GOALS_MEMBER = snapshotOf([...WEEKLY, ...GOAL_FUNDS], "sam");
 const FUNDS = snapshotOf([...WEEKLY, GIFT, POTLUCK, SHORT_FUND]);
 
+/** The Envelopes page with nothing open, typed or said, and handlers that do nothing; a state spreads its changes over it. */
 export const UI: EnvelopesUi = {
 	editing: undefined,
 	form: undefined,
@@ -292,6 +293,7 @@ export const UI: EnvelopesUi = {
 	onWeek: () => {},
 	onRefresh: () => {},
 };
+/** `seq` 0 moves no focus, so a gallery state never takes it. */
 export const FOCUS = { id: "status", seq: 0 } as const;
 
 /**

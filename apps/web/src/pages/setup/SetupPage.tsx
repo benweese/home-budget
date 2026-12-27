@@ -557,6 +557,7 @@ function DoneStep({ model, ui }: { model: SetupModel; ui: SetupUi }) {
 	);
 }
 
+/** What the Household setup wizard is drawn from. */
 export interface SetupViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

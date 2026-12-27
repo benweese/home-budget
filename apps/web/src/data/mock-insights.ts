@@ -8,6 +8,7 @@ import { buildInsights, dateInZone, type InsightsView } from "@home-budget/core"
 import { insightsInput, type InsightsScenario } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
 
+/** Who is looking and when, for the mock dashboard Insights. */
 export interface MockInsightsParts {
 	/** Who is using the page: Gomez (admin) or Morticia (member). */
 	readonly role: Role;
@@ -21,10 +22,12 @@ export interface MockInsightsParts {
 	readonly fail: () => Promise<never> | undefined;
 }
 
+/** The Insights call of the mock data source. */
 export interface MockInsights {
 	getInsights(months?: number): Promise<InsightsView>;
 }
 
+/** Builds the mock Insights from the Addams spending history. */
 export function createMockInsights(parts: MockInsightsParts): MockInsights {
 	return {
 		getInsights: (months?: number) => {

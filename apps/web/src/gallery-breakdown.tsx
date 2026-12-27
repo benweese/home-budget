@@ -132,6 +132,7 @@ const ready = (): PdfState => ({
 	unopened: [],
 });
 
+/** Every `/gallery` state of the Spending breakdown page: loading, failed, what can be picked, the PDF and a date mistake. */
 export function breakdownStates(): { readonly title: string; readonly node: ComponentChildren }[] {
 	return [
 		{ title: "Loading", node: view({ state: { kind: "loading" } }) },

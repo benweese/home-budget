@@ -45,6 +45,7 @@ export async function loadChangedEntryIds(db: Db, since: string): Promise<Readon
 	return new Set(lines.map((l) => l.id));
 }
 
+/** What {@link addedFactsOf} builds the "Recently added" facts from. */
 export interface AddedInput {
 	readonly entries: readonly StoredEntry[];
 	readonly viewer: Viewer;

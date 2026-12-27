@@ -9,6 +9,7 @@ import { emergencyWords, factsOf, linkWords, loadWords } from "./help-words.ts";
 import { Lines } from "./HelpPage.tsx";
 import { useHelp } from "./use-help.ts";
 
+/** The Emergency page's words for one person. */
 export function EmergencyBody({ help }: { help: PartnerHelp; role: Role | undefined }) {
 	const facts = factsOf(help, APP_NAME);
 	const words = emergencyWords(facts);

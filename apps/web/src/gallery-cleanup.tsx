@@ -167,6 +167,7 @@ function view(
 	);
 }
 
+/** Every `/gallery` state of the Merchant cleanup wizard, as [caption, content] pairs. */
 export function cleanupStates(): [string, ComponentChildren][] {
 	const several = read("list");
 	const one = read("one");

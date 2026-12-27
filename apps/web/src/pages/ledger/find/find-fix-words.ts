@@ -5,6 +5,7 @@
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
+/** Find and fix's fixed words. */
 export const FIND_WORDS = {
 	/** The Ledger's button, and the panel's own title. */
 	button: "Find and fix",

@@ -368,6 +368,7 @@ import {
 	type Snapshot,
 } from "./data-source.ts";
 
+/** Overrides for tests and local development; the real build passes none. */
 export interface ApiSourceOptions {
 	/** Where the API is. Default: this page's own address (a relative `/api/...`). */
 	readonly base?: string;

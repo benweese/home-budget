@@ -82,6 +82,7 @@ function dock(over: Partial<AskBobDockViewProps> = {}): ComponentChildren {
 	);
 }
 
+/** Every `/gallery` state of the docked Ask Bob box, from idle through thinking and answered to resting, refused and failed. */
 export function dockStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const resting = backWhen("2026-12-04T14:00:00Z", NOW, "America/New_York");
 	const back = resting?.kind === "at" ? W.backTime(resting.time) : undefined;

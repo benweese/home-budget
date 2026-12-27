@@ -15,6 +15,7 @@ import { BackupError } from "./errors.ts";
 
 export { MAX_DUMP_BYTES };
 
+/** The first line of a dump, which names the file format and its version. */
 export const FORMAT_LINE = "-- home-budget backup v1";
 
 /** The row counts and facts at the top of a backup. */
@@ -25,6 +26,7 @@ export interface Manifest {
 	readonly tables: readonly { readonly name: string; readonly rows: number }[];
 }
 
+/** One table's rows as read from the database, ready to be written as `INSERT`s. */
 export interface TableRows {
 	readonly name: string;
 	readonly columns: readonly string[];

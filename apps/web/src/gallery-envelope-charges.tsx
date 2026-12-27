@@ -106,6 +106,7 @@ function snapshotOf(
 const groceries = weekly("groceries", "Groceries", 24_500);
 const owned = (ownerId: string) => ({ ownerId });
 
+/** One captioned state of the envelope charges page on `/gallery`. */
 export interface ChargesState {
 	readonly title: string;
 	readonly node: ComponentChildren;

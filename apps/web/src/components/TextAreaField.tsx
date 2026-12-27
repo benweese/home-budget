@@ -2,6 +2,7 @@ import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
+/** A labelled multi-line box for free words. */
 export interface TextAreaFieldProps {
 	label: string;
 	id?: string;

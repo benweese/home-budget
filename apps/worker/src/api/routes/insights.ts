@@ -24,6 +24,7 @@ const insightsQuery = z
 	})
 	.strict();
 
+/** The Insights widgets' one read, masked for whoever asks (MR-230). */
 export const insightsRoutes = new Hono<AppEnv>().get(
 	"/insights",
 	validate("query", insightsQuery),

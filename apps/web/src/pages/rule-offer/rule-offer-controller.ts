@@ -17,7 +17,9 @@ import {
 import type { DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 
+/** An offer to make a new rule or change one, waiting for the admin's answer. */
 export type RuleQuestion = Extract<RuleFromFix, { kind: "offer" | "change" }>;
+/** The fix just made, from which core decides whether to offer a rule. */
 export type RuleInput = Omit<RuleFromFixInput, "table">;
 
 const UNREACHABLE = "Couldn't reach the server, so the rule was not saved. Check the Aliases page.";
@@ -38,6 +40,7 @@ export type EarlierPreview =
 	  }
 	| { readonly kind: "problem"; readonly words: string };
 
+/** The state and writes behind the rule offer shown after the admin moves a charge. */
 export function createRuleOffer(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const question = signal<RuleQuestion | undefined>(undefined);
 	/** The "Also apply to earlier entries" box: off every time an offer opens. */
@@ -229,4 +232,5 @@ export function createRuleOffer(source: DataSource, makeRequestId: () => string 
 	};
 }
 
+/** What the rule offer is wired to. */
 export type RuleOfferController = ReturnType<typeof createRuleOffer>;

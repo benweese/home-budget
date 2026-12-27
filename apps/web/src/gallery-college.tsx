@@ -170,6 +170,7 @@ const assumptions = (): AssumptionsForm => ({
 	errors: {},
 });
 
+/** Every `/gallery` state of the College page: loading, both people's views, the forms and what follows a save. */
 export function collegeStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const list = pageOf("list");
 	const first = list.kids.at(0)?.id;

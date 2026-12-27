@@ -21,6 +21,7 @@ import type { AppEnv } from "../env.ts";
 import { emptyQuery, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
 
+/** The merchant cleanup wizard and Bob's alias proposals (Admin only); they propose and write no alias. */
 export const aliasCleanupRoutes = new Hono<AppEnv>()
 	// The merchant cleanup wizard's steps (MR-228): the names no alias catches, a few lines each. Read only; admin only (403 first).
 	// The saves are the Aliases page's own routes.

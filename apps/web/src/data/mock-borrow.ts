@@ -18,6 +18,7 @@ import type { BorrowCommitBody, BorrowCommitResult } from "@home-budget/core/wir
 import type { UndoResult } from "@home-budget/core";
 import { DataSourceError, type Role, type Snapshot } from "./data-source.ts";
 
+/** The "Plan a borrow" calls of the mock data source. */
 export interface MockBorrow {
 	borrowSnapshot(): Promise<Snapshot>;
 	commitBorrow(body: BorrowCommitBody): Promise<BorrowCommitResult>;
@@ -31,6 +32,7 @@ const GONE = "That borrow is already gone.";
 const ESCROW_FROM = parseIsoDate("2026-01-01");
 const ESCROW_CENTS = 145_000;
 
+/** Builds the mock borrow store over the mock household; admin only. */
 export function createMockBorrow(
 	role: Role,
 	partner: () => Snapshot,

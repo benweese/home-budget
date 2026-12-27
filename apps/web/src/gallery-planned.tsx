@@ -152,6 +152,7 @@ const typed = (over: Partial<ReturnType<typeof plannedBlankForm>>): PlannedForm 
 	errors: {},
 });
 
+/** Every `/gallery` state of the Planned costs page: both people's lists, the add and change forms and what follows a write. */
 export function plannedStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const admin = viewOf("gomez", "list");
 	const member = viewOf("morticia", "list");

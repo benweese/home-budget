@@ -24,6 +24,7 @@ import type { Clock, Viewer } from "./env.ts";
 import { jobStatus, memberJobStatus, type JobStatus } from "./job-health.ts";
 import type { EntryView } from "./views.ts";
 
+/** One reconcile run as the Reconcile page shows it (Admin only). */
 export interface RunView {
 	readonly id: string;
 	readonly startedAt: string;
@@ -49,6 +50,7 @@ export interface RunView {
 	readonly undoneAt?: string;
 }
 
+/** One account's line in one pull's log (Admin only). */
 export interface PullView {
 	readonly id: string;
 	readonly runId: string;
@@ -61,6 +63,7 @@ export interface PullView {
 	readonly bankUpdatedOn: IsoDate | null;
 }
 
+/** A stored run as the page shows it; `undoneAt` is set when the run was undone. */
 export function runView(row: typeof t.reconcileRuns.$inferSelect, undoneAt?: string): RunView {
 	return {
 		id: row.id,
@@ -85,6 +88,7 @@ export function runView(row: typeof t.reconcileRuns.$inferSelect, undoneAt?: str
 	};
 }
 
+/** The stored facts about the last pulls, before anyone's role is applied. */
 export interface JobHealthRecord {
 	readonly row: typeof t.jobHealth.$inferSelect | undefined;
 	readonly checkingBankUpdatedOn: IsoDate | undefined;
@@ -116,6 +120,7 @@ export async function loadJobHealth(db: Db): Promise<JobHealthRecord> {
 	};
 }
 
+/** The job-health line for one viewer: the pull's detail is there for the Admin only. */
 export interface JobHealthView {
 	/** A Member only ever gets ok, late or stale. */
 	readonly status: JobStatus;
@@ -135,6 +140,7 @@ export interface JobHealthView {
 	};
 }
 
+/** Builds {@link JobHealthView}, cutting a Member down to a status and the last good time. */
 export function jobHealthView(
 	record: JobHealthRecord,
 	mode: ReconcileMode,
@@ -173,6 +179,7 @@ export function jobHealthView(
 	};
 }
 
+/** The answer of `GET /api/reconcile` (Admin only). */
 export interface ReconcileResponse {
 	/** What "Undo the last reconcile" can do right now (MR-370). */
 	readonly undo: UndoOffer;

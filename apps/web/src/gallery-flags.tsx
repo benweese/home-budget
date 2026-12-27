@@ -290,6 +290,7 @@ function ledgerLine(
 	);
 }
 
+/** Every `/gallery` state of the dashboard's Flags card and of the flag under a Lynx Ledger line. */
 export function flagsStates(): readonly { title: string; node: ComponentChildren }[] {
 	const gomez = viewFor("gomez");
 	const bigLine = gomez.flags.find((f) => f.subject.entryIds.includes("led-043"));

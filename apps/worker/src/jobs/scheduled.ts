@@ -40,6 +40,10 @@ export interface Tick {
 	readonly scheduledTime: number;
 }
 
+/**
+ * The hourly Cron Trigger: runs the due jobs and the Escrow change-over, then posts to Discord. A failed job is thrown
+ * last so Cloudflare records it.
+ */
 export async function scheduled(controller: Tick, env: Bindings): Promise<void> {
 	const db = createDb(env.DB);
 	const bodies = liveBodies(env, db);

@@ -25,6 +25,7 @@ import {
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 
+/** Where reading the reconcile results stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -84,6 +85,7 @@ const UNDO_CLOSED =
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind the admin's Reconcile page. */
 export function createReconcileController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal<RunFilter>("all");
@@ -469,4 +471,5 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 	};
 }
 
+/** What the Reconcile page is wired to. */
 export type ReconcileController = ReturnType<typeof createReconcileController>;

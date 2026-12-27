@@ -260,6 +260,7 @@ function Conversation({ ui }: { ui: BobUi }) {
 	);
 }
 
+/** What the Ask Bob page is drawn from. */
 export interface BobViewProps {
 	readonly chips: ChipsState;
 	readonly ui: BobUi;

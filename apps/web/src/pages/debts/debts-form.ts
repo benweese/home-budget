@@ -18,6 +18,7 @@ import {
 	type DebtKind,
 } from "@home-budget/core";
 
+/** A debt as typed. */
 export interface DebtFormInput {
 	readonly name: string;
 	readonly kind: DebtKind;
@@ -40,6 +41,7 @@ export interface DebtFormInput {
 	readonly tag: string;
 }
 
+/** The message under each box of the debt form that has a mistake. */
 export type DebtFormErrors = Readonly<Partial<Record<DebtField, string>>>;
 
 /** What a kind shows beyond the name, kind, balance and payment. */
@@ -106,6 +108,7 @@ export const DEBT_FORM_FIELDS: Readonly<Record<DebtKind, KindFields>> = {
 	},
 };
 
+/** The order of the boxes, which decides where focus lands after a failed save. */
 export const DEBT_FORM_ORDER: readonly DebtField[] = [
 	"name",
 	"kind",
@@ -120,6 +123,7 @@ export const DEBT_FORM_ORDER: readonly DebtField[] = [
 	"familyLoan",
 ];
 
+/** The form for adding a debt. */
 export const blankDebtForm = (): DebtFormInput => ({
 	name: "",
 	kind: "revolving",
@@ -166,6 +170,7 @@ export function debtFormOf(debt: Debt, recurringId: string | null): DebtFormInpu
 	};
 }
 
+/** A debt form that is ready to send, or its mistakes. */
 export type DebtFormRead =
 	| {
 			readonly ok: true;

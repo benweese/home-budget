@@ -21,11 +21,13 @@ export interface TidyCard {
 	readonly ticked: boolean;
 }
 
+/** One name inside a suggested group. */
 export interface CardMember {
 	readonly kind: "alias" | "bank";
 	readonly text: string;
 }
 
+/** One of Bob's suggested groups as its card draws it. */
 export interface CardView {
 	readonly id: string;
 	readonly name: string;
@@ -66,6 +68,7 @@ function planFor(snapshot: AliasesSnapshot, card: TidyCard): CleanupPlan {
 	return made;
 }
 
+/** Puts Bob's suggestions into words, using the admin's own alias list (never sent to the model). */
 export function cardViews(cards: readonly TidyCard[], snapshot: AliasesSnapshot | undefined): CardView[] {
 	return cards.map((card, index) => {
 		// The facts are drawn from the admin's own list here, never sent to the model.

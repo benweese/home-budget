@@ -43,6 +43,7 @@ export class PullError extends Error {
 	}
 }
 
+/** The secret a pull needs, and the network and wait that tests replace. */
 export interface PullDeps {
 	/** The `SETTINGS_KEY` secret, as the Worker's binding holds it. */
 	readonly settingsKey: string | undefined;

@@ -12,6 +12,7 @@ import { fitToDiscord } from "./ask-bob.ts";
 import { SNOWFLAKE } from "./definitions.ts";
 import type { DiscordMessage } from "./message.ts";
 
+/** The one time limit for posting a follow-up, retry included. */
 export const FOLLOW_UP_TIMEOUT_MS = 5000;
 
 /** The pause before the one retry when Discord doesn't say how long to wait. */
@@ -19,6 +20,7 @@ export const RETRY_PAUSE_MS = 250;
 /** The longest `Retry-After` that is waited out; a longer one means no retry. */
 const MAX_RETRY_AFTER_MS = 1000;
 
+/** A wait, which tests replace. */
 export type Pause = (ms: number) => Promise<void>;
 const sleep: Pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -36,9 +38,11 @@ function retryDelay(res: Response): number | undefined {
 /** An interaction token: letters, digits, `_` and `-` (about 200 of them). Checked because it goes into a web address. */
 const TOKEN = /^[A-Za-z0-9_-]{20,500}$/;
 
+/** Whether a value looks like a Discord id, checked before it is trusted or put in an address. */
 export const isSnowflake = (value: string | undefined): value is string =>
 	value !== undefined && SNOWFLAKE.test(value);
 
+/** Replaces the "thinking…" message with the real answer. Never throws; false when it did not land. */
 export async function postFollowUp(
 	appId: string,
 	interactionToken: string,

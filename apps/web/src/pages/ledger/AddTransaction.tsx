@@ -45,6 +45,7 @@ export interface AddTransactionUi {
 	readonly suggestions?: readonly string[] | undefined;
 }
 
+/** What the "Add a transaction" form's fields and buttons call. */
 export interface AddTransactionActions {
 	readonly setDirection: (value: LedgerDirection) => void;
 	readonly setAmount: (value: string) => void;
@@ -57,6 +58,7 @@ export interface AddTransactionActions {
 	readonly undo: (entryId: string) => void;
 }
 
+/** What the "Add a transaction" form is drawn from. */
 export interface AddTransactionProps {
 	form: LedgerAddForm;
 	ui: AddTransactionUi;

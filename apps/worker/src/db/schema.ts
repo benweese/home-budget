@@ -1494,7 +1494,9 @@ export const bobAsks = sqliteTable(
 
 /** The states a held proposal moves through: open, then exactly one of the other three (a pass of time makes `expired`). */
 export const BOB_PROPOSAL_STATUSES = ["open", "done", "cancelled", "expired"] as const;
+/** One of {@link BOB_PROPOSAL_STATUSES}. */
 export type BobProposalStatus = (typeof BOB_PROPOSAL_STATUSES)[number];
+/** What a held proposal would write: a savings plan, a charge, or the undo of a charge. */
 export const BOB_PROPOSAL_KINDS = ["plan", "charge", "undo-charge"] as const;
 
 /**

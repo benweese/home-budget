@@ -22,11 +22,13 @@ import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { PLANNED_WORDS as W } from "./planned-words.ts";
 
+/** Where reading the planned costs stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly data: PlannedCostsData };
 
+/** The message under each field of the planned cost form that has a mistake. */
 export type PlannedFormErrors = Readonly<Partial<Record<PlannedField, string>>>;
 
 /** The form open for a new cost, or for the one named in `input.id`, with what was typed and each field's mistake. */
@@ -61,6 +63,7 @@ const ERROR_KEY: Readonly<Record<keyof PlannedFormInput, PlannedField | undefine
 	event: "event",
 };
 
+/** The state and actions behind the Planned costs page. */
 export function createPlannedController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const form = signal<PlannedForm | undefined>(undefined);
@@ -295,4 +298,5 @@ export function createPlannedController(source: DataSource, makeRequestId: () =>
 	};
 }
 
+/** What the Planned costs page is wired to. */
 export type PlannedController = ReturnType<typeof createPlannedController>;

@@ -16,6 +16,7 @@ import { DataSourceError } from "./data-source.ts";
 import type { MockChristmas } from "./mock-christmas.ts";
 import type { MockReceipts } from "./mock-receipts.ts";
 
+/** The receipt-to-gifts calls of the mock data source. */
 export interface MockReceiptGifts {
 	receiptGifts(id: string): Promise<ReceiptGiftsResult>;
 	markReceiptGifts(id: string, body: ReceiptGiftsBody): Promise<ReceiptGiftsSaveResult>;
@@ -23,6 +24,7 @@ export interface MockReceiptGifts {
 
 const USED = "That request id was already used for something else. Make a new request.";
 
+/** Links the mock receipts to the mock Christmas list. */
 export function createMockReceiptGifts(options: {
 	readonly receipts: MockReceipts;
 	readonly christmas: MockChristmas;

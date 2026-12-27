@@ -46,6 +46,7 @@ const PANEL_EXTRA_PATHS: readonly string[] = [
 /** "page": the page you are on (`aria-current="page"`); "section": a page inside it (`aria-current="true"`); none. */
 export type TabState = "page" | "section" | undefined;
 
+/** One link of the phone's bottom bar. */
 export interface Tab {
 	readonly path: string;
 	/** The page's full name, exactly as the sidebar names it: the link's accessible name. */
@@ -64,6 +65,7 @@ export interface MenuTab {
 	readonly state: "section" | undefined;
 }
 
+/** What the phone's bottom bar draws for one page and one person. */
 export interface TabBarModel {
 	readonly tabs: readonly Tab[];
 	readonly menu: MenuTab;

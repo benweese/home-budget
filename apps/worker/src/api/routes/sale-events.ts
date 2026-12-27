@@ -27,6 +27,10 @@ import { loadSaleEventContext, loadSaleEventsPage } from "../sale-events-data.ts
 import { emptyQuery, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
 
+/**
+ * Sale events: anyone signed in reads what is left of each budget, the Admin adds and changes them (MR-440 to
+ * MR-443).
+ */
 export const saleEventRoutes = new Hono<AppEnv>()
 	// What the section reads: every event with what is left of its budget, as this person may read the lines. Any signed-in person.
 	.get("/sale-events", validate("query", emptyQuery), async (c) => {

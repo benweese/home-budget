@@ -50,6 +50,7 @@ const spent = (id: string, cents: number, envelopeId: string): ForecastEntry => 
 	parts: [{ envelopeId, cents }],
 });
 
+/** Names the made-up week of envelopes that `galleryEnvelopes` and `snapshotFor` build. */
 export type GalleryEnvelopes =
 	| "week"
 	| "over"

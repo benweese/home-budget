@@ -361,6 +361,7 @@ function suggestStates(
 	];
 }
 
+/** Every `/gallery` state of the Taxes page: both people's views of a tax year, what follows a write and the forms. */
 export function taxesStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const admin = pageOf("list", "admin");
 	const member = pageOf("list", "member");

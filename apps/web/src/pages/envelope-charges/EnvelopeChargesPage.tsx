@@ -131,6 +131,7 @@ function WeekSwitch({ view, onWeek }: { view: EnvelopeChargesReady; onWeek: (sta
 	);
 }
 
+/** What one envelope's charges are drawn from: a week at a time for a weekly envelope, the whole period otherwise. */
 export interface EnvelopeChargesViewProps {
 	readonly charges: EnvelopeChargesReady;
 	/** Steps to another week (the first day of it). */

@@ -221,6 +221,7 @@ function formOn(
 
 const typed = (over: Partial<PlanFormInput>): PlanFormInput => ({ ...blankPlanForm(), ...over });
 
+/** Every `/gallery` state of the Savings plans page: both people's lists, the form and its options, and what follows a write. */
 export function plansStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const mine = member();
 	const roomy = typed({ name: "Weather vane", costText: "600" });

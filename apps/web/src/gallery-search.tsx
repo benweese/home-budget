@@ -20,6 +20,7 @@ import {
 	type SearchUi,
 } from "./pages/ledger/search/LedgerSearchView.tsx";
 
+/** The made-up envelopes and owners the Search form offers in these states. */
 export const SEARCH_CHOICES: FindChoices = {
 	envelopes: [
 		{ value: "", label: "Any envelope" },
@@ -129,6 +130,7 @@ const foundOf = (days: readonly FoundDay[], count: number, out: number, inn: num
 export const SEARCH_FOUND = foundOf(SEARCH_DAYS, 6, 33_443, 311_500);
 
 const noop = (): void => {};
+/** Search handlers that do nothing, for drawing a state (the component tests use them too). */
 export const SEARCH_NO_ACTIONS: SearchActions = {
 	setField: noop,
 	setMoreOpen: noop,
@@ -138,6 +140,7 @@ export const SEARCH_NO_ACTIONS: SearchActions = {
 	clear: noop,
 };
 
+/** Search before anything has been searched; other states spread their changes over it. */
 export const SEARCH_BASE: SearchUi = {
 	choices: SEARCH_CHOICES,
 	form: EMPTY_FIND_FORM,

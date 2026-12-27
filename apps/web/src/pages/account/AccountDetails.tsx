@@ -412,6 +412,7 @@ function CardsSection({ ui, profile }: { ui: AccountUi; profile: AccountProfile 
 	);
 }
 
+/** Everything the Account page's own-details sections are drawn from, so any state can be shown without data. */
 export interface AccountDetailsViewProps {
 	readonly state: "loading" | "error" | "ready";
 	/** Why it couldn't load, in words. */

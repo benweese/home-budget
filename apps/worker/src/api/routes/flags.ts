@@ -42,6 +42,7 @@ const markAnswerOf = (written: MarkWrite) => {
 	return flagMarkAnswerSchema.parse(written.answer);
 };
 
+/** Warning flags: read, dismiss, undo, mark a line, and (Member only) ask the Admin to update an amount. */
 export const flagRoutes = new Hono<AppEnv>()
 	.get("/flags", validate("query", emptyQuery), async (c) => {
 		const view = await flagsViewFor(c.get("db"), c.get("clock"), c.get("viewer"));

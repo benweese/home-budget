@@ -3,6 +3,7 @@ import { envelopeDay, isIsoDate } from "@home-budget/core";
 import { useId } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
+/** A labelled day picker for the app's forms. */
 export interface DateFieldProps {
 	label: string;
 	/** The control's `id`, when a link has to point at it (the error summary's links); otherwise one is made. */

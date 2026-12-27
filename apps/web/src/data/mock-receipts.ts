@@ -34,6 +34,7 @@ import {
 } from "@home-budget/mocks";
 import { DataSourceError } from "./data-source.ts";
 
+/** The Receipts page calls of the mock data source. */
 export interface MockReceipts {
 	receipts(): Promise<ReceiptsData>;
 	uploadReceipt(body: ReceiptUploadBody): Promise<ReceiptUploadResult>;
@@ -45,6 +46,7 @@ export interface MockReceipts {
 
 const USED = "That request id was already used for something else. Make a new request.";
 
+/** Builds the mock receipt store, seeded by the `?receipts=` switch. */
 export function createMockReceipts(options: {
 	readonly personId: string;
 	readonly start: ReceiptScenario | undefined;

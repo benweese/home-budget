@@ -93,6 +93,7 @@ that isn't in the facts. Four things limit what a name or note can do:
 | `funds`             | Each fund's tally, what savings owes checking and, with a goal, where it stands (MR-320) | partner snapshot | both |
 | `upcoming`          | The next ten bills and paydays in 30 days                                                | recurring        | both |
 | `week_ahead`        | The bills due in the next 7 days, their days and total, and the week's lowest balance    | partner snapshot | both |
+| `subscriptions`     | How many subscriptions run, what they cost a month and a year, which went up             | recurring        | both |
 | `explain_low_point` | The paydays and biggest charges before the tightest day                                  | dashboard        | both |
 | `insights`          | The Insights page's numbers: this month, envelopes, stores                               | insights         | both |
 | `flags`             | The open warning flags, highest first, in their own words                                | flags            | both |
@@ -156,7 +157,7 @@ works while Bob is resting or no model is bound. The answer is the insight's own
 false): "How many hours did eating out cost?" (or any "how many hours did ... cost"), "what is my true hourly cost?", "what are my small
 leaks?", "what do my subscriptions cost a year?", "how long would my money last if income stopped?", "did my raise go to savings?",
 "which envelopes do I keep going over?", "what were my best and worst weeks?", "what did my funds save?" and "show my year in review" (the
-total, the leak or the hours it cost, and the runway). Each of the eight insights has a chip too, so each one is one tap.
+total, the leak or the hours it cost, and the runway). Each of the seven insights has a chip too, so each one is one tap.
 
 - **Strict like the spend question.** After the polite words ("hey Bob, can you show me ...", a trailing "please") are taken off, the WHOLE
   question has to be one of the fixed shapes. A digit or a year ("my runway in 2025"), a condition ("if I bought a car"), a second thing to
@@ -272,9 +273,10 @@ one of the household's people; in Discord (one shared viewer) a name works and "
 ## Chips
 
 `BOB_CHIPS` is a fixed list. `bobChipsFor(role)` is what a role is offered, and `answerChip(chipId, snapshots, now, asker)`
-answers one in `factsAnswer`'s words. Both roles are offered all sixteen: checking today, why the tightest day is low, the next payday,
-what is left in each envelope, the funds, the coming bills, **"What's coming up this week?"** (the week ahead), the eight year in review questions
-(**"Show my year in review"** and one for each insight) and **"Can you plan savings for something?"**.
+answers one in `factsAnswer`'s words. Both roles are offered all twenty: checking today, why the tightest day is low, the next payday,
+what is left in each envelope, the funds, the subscriptions, the coming bills, **"What's coming up this week?"** (the week ahead), the eight
+year in review questions (**"Show my year in review"** and one for each insight), three tax questions (how the forms are coming, what is
+missing, the typed result) and **"Can you plan savings for something?"**.
 
 - **The week ahead** (`week_ahead`, chip `week-ahead`, no model) is core's `weekAhead` (`week-ahead.ts`, built on `upcomingBills` in
   `upcoming-bills.ts`) over the same forecast the dashboard builds: the bills (planned money out, and recurring occurrences no entry stands

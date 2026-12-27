@@ -51,6 +51,7 @@ interface Held {
 	result?: BobProposalResult;
 }
 
+/** Holds what the mock Bob suggests until the person confirms or cancels it. */
 export interface MockProposals {
 	/** Keeps drafts as one group of open proposals and returns what the person is shown. */
 	hold(
@@ -61,6 +62,7 @@ export interface MockProposals {
 	cancel(id: string): Promise<BobProposalResult>;
 }
 
+/** Builds the held-proposal store over the mock's own writes. */
 export function createMockProposals(writes: MockBobWrites, viewerId: string): MockProposals {
 	const held = new Map<string, Held>();
 	let made = 0;

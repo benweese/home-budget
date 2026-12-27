@@ -244,6 +244,9 @@ What stays out, on purpose:
   Settings in the real app.
 - **The logs and job state** (`audit_log`, `pull_log`, `reconcile_runs`, `reconcile_changes`, `reconcile_undos`, `job_health`) and the **roll state**: they are
   this computer's own history. The real app writes its own.
+- **What only the app makes** (debts, taxes, retirement, college, Christmas, savings plan deposits, planned costs,
+  reminders, receipts, sale events, flags, Bob's records and the like): the spreadsheet has none of it. The full list is
+  `NOT_UPLOADED` in `scripts/import/src/upload-format.ts`.
 
 Text with a semicolon, `--`, `/*` or a control character is written as hex (`CAST(X'…' AS TEXT)`), so a tool that splits
 a file on `;` or strips comments can't misread a bank memo.
@@ -269,9 +272,8 @@ a file on `;` or strips comments can't misread a bank memo.
    folder, and prints eight numbered steps with your paths filled in. Run those, in order. They are explained here; the
    printed ones are the ones to copy.
 
-2. **Migrate the real database first.** The dump writes every column the latest migrations add (the real database was
-   missing migration 0005, `entries.posted_on`, when this was written), and the "before" check in the next step fails
-   when the migrations differ:
+2. **Migrate the real database first.** The dump writes every column the latest migrations add, and the "before" check
+   in the next step fails when the migrations differ:
 
    ```sh
    cd apps/worker

@@ -17,6 +17,7 @@ export interface CommandInput {
 	readonly report: (text: string) => Promise<string>;
 }
 
+/** A handler's answer: say it now, or show "thinking…" and post the result of `work`. */
 export type CommandReply =
 	/** Reply now. Only for errors and refusals is `ephemeral` true (shown to the one person who asked). */
 	| { readonly kind: "say"; readonly text: string; readonly ephemeral: boolean }
@@ -26,4 +27,5 @@ export type CommandReply =
 /** A handler answers at once, or after reading the household's numbers (a promise). */
 export type Handler = (input: CommandInput) => CommandReply | Promise<CommandReply>;
 
+/** An answer to post now; `ephemeral` shows it to the asker only. */
 export const say = (text: string, ephemeral = false): CommandReply => ({ kind: "say", text, ephemeral });

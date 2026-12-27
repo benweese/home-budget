@@ -215,6 +215,7 @@ const loading = () => ({
 	),
 });
 
+/** Every `/gallery` state of the Christmas page: its tabs, both people, a closed year, the forms with mistakes and the notices. */
 export function christmasStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const list = viewOf("list");
 	const crossbow = list.groups.flatMap((g) => g.gifts).find((g) => g.item === "Crossbow kit");

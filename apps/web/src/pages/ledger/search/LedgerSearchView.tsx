@@ -48,6 +48,7 @@ export interface SearchUi {
 	readonly focus: SearchFocus;
 }
 
+/** What the Ledger's Search page calls. */
 export interface SearchActions {
 	readonly setField: <K extends keyof FindFormText>(field: K, value: FindFormText[K]) => void;
 	readonly setMoreOpen: (open: boolean) => void;

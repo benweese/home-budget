@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useWideList } from "./ListSplit.tsx";
 
+/** One column of the wide-screen table in a {@link DataList}. */
 export interface ListColumn<T> {
 	/** A stable name for the column (its cells' key). Never the header's words: they can change or repeat. */
 	readonly id: string;
@@ -13,6 +14,7 @@ export interface ListColumn<T> {
 	readonly cell: (row: T) => ComponentChildren;
 }
 
+/** The rows of an editor's list (aliases, cards, envelopes and the like), given once for both screen widths. */
 export interface DataListProps<T> {
 	readonly rows: readonly T[];
 	readonly rowKey: (row: T) => string;

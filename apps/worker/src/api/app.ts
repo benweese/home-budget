@@ -46,6 +46,10 @@ import { reminderRoutes } from "./routes/reminders.ts";
 import { saleEventRoutes } from "./routes/sale-events.ts";
 import { tagRoutes } from "./routes/tags.ts";
 
+/**
+ * Every `/api` route in one chain, which `src/index.ts` mounts. The order of the `use` calls is the security
+ * order: see the file header.
+ */
 export const api = new Hono<AppEnv>()
 	/**
 	 * Liveness check for the shell and the e2e smoke tests. No login, and it ignores `X-Now`. Plain, it touches nothing.

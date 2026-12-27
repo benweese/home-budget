@@ -12,6 +12,7 @@ export interface PlaceActions {
 	readonly onCancel: () => void;
 }
 
+/** The "Move to a day" form of one line, used while reordering. */
 export interface PlaceFormProps {
 	form: LedgerPlaceForm;
 	/** Why the last Move was refused, in words. Drawn, not announced: the page's live region says it (once). */

@@ -133,6 +133,7 @@ function Both({
 	);
 }
 
+/** The `/gallery` states of the spend check with sales tax: the price, tax and total lines by place, no tax, and bad input. */
 export const spendTaxStates = (): readonly { readonly title: string; readonly node: ComponentChildren }[] => {
 	const empty = answerFor(DEFAULT_TAX_PLACE_ID, SHOES);
 	const none = answerFor(NO_TAX_PLACE_ID, SHOES);

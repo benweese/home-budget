@@ -16,23 +16,28 @@ import { takePlace, type RestingWords } from "../bob/ask.ts";
 import { neuronsForTokens } from "../bob/neurons.ts";
 import type { Db } from "../db/index.ts";
 
+/** The most the model may answer with for one receipt. */
 export const RECEIPT_MAX_OUTPUT_TOKENS = 4_000;
 /** The most input a read is booked at before the call: a large photo, or a long PDF's text. */
 export const RECEIPT_WORST_INPUT_TOKENS = 8_000;
+/** Booked before reading a receipt: its worst-case cost. */
 export const RECEIPT_RESERVE_NEURONS = neuronsForTokens(
 	RECEIPT_WORST_INPUT_TOKENS,
 	RECEIPT_MAX_OUTPUT_TOKENS,
 );
+/** How long a receipt read waits for the model. */
 export const RECEIPT_TIMEOUT_MS = 60_000;
 /** The most of a PDF's text that is sent. */
 const PDF_TEXT_MAX = 12_000;
 
+/** What a person is told when a file can't be read. */
 export const RECEIPT_READER_WORDS = {
 	off: "Reading photos isn't switched on here. Type the receipt in.",
 	failed: "I couldn't read that one. Type it in, or try again with a flatter, brighter photo.",
 	noText: "That PDF has no text I can read (it may be a scan). Type it in, or send a photo of it.",
 } as const;
 
+/** What a person is told when the model's daily allowance or their own share is used up. */
 export const RECEIPT_RESTING: RestingWords = {
 	cap: (startsOver) =>
 		`I'm resting for now: the model shares a daily allowance, and today's is used up. It starts over at ${startsOver}. You can type the receipt in.`,
@@ -85,6 +90,7 @@ function replyOf(reply: unknown): { readonly text: string; readonly neurons: num
 	};
 }
 
+/** Bytes as base64, in chunks so a large photo doesn't overflow the call stack. */
 export const base64Of = (bytes: Uint8Array): string => {
 	let binary = "";
 	for (let i = 0; i < bytes.length; i += 0x8000)
@@ -101,6 +107,7 @@ async function pdfText(ai: ReceiptAi, bytes: Uint8Array): Promise<string> {
 	return typeof data === "string" ? data.slice(0, PDF_TEXT_MAX) : "";
 }
 
+/** What reading a file gave: the receipt, or why not. */
 export type ReadOutcome =
 	| { readonly kind: "read"; readonly reading: ReceiptReading }
 	| { readonly kind: "unread" | "resting"; readonly message: string };

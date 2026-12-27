@@ -41,6 +41,7 @@ import { createMockProposals, type MockBobWrites } from "./mock-bob-proposals.ts
 
 export { DEMO_FREE_TEXT_WORDS };
 
+/** What the mock Bob reads to answer: the asker, the clock and the mock's own views. */
 export interface MockBobParts {
 	readonly asker: BobAsker;
 	readonly now: Date;
@@ -60,6 +61,7 @@ export interface MockBobParts {
 	readonly writes: MockBobWrites;
 }
 
+/** The Ask Bob calls of the mock data source. */
 export interface MockBob {
 	bobChips(): Promise<readonly BobSuggestion[]>;
 	askBob(question: string): Promise<BobAnswer>;
@@ -67,6 +69,7 @@ export interface MockBob {
 	bobProposalCancel(id: string): Promise<BobProposalResult>;
 }
 
+/** Builds the no-AI Bob the demo and tests talk to. */
 export function createMockBob(parts: MockBobParts): MockBob {
 	const role: Role = parts.asker.role;
 	const offered = (): readonly BobSuggestion[] =>

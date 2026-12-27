@@ -95,12 +95,16 @@ export interface AskDeps {
 	readonly timeoutMs?: number;
 }
 
+/** Said to a typed question where no model is bound. */
 export const BOB_NO_MODEL_WORDS =
 	"I can only answer the suggested questions here right now. Pick one from the list.";
+/** Said when a person has used up the day's Can I spend questions. */
 export const BOB_DIRECT_LIMIT_WORDS =
 	"You've asked me a lot of Can I spend questions today, so I'm resting for you until midnight. The suggested questions still work.";
+/** The same limit, when the question that hit it was a what-if. */
 export const BOB_WHAT_IF_LIMIT_WORDS =
 	"You've asked me a lot of what-if and Can I spend questions today, so I'm resting for you until midnight. The suggested questions still work.";
+/** Said when a person has used up their own daily share of model-backed questions. */
 export const BOB_ASKER_RESTING_WORDS =
 	"You've asked me a lot of typed questions today, so I'm resting for you until midnight. The suggested questions still work.";
 
@@ -293,6 +297,7 @@ export interface PlaceFor {
 	readonly words?: RestingWords;
 }
 
+/** A booked use of the model (call `settle` once), or why Bob is resting and until when. */
 export type TakenPlace =
 	| {
 			readonly kind: "placed";

@@ -10,6 +10,7 @@ import type { BugReportBody, BugReportStatus } from "@home-budget/core/wire";
 import type { BugReportResult } from "./data-source.ts";
 import type { MockBugReportStart } from "./mock-options.ts";
 
+/** The "Report a problem" calls of the mock data source. */
 export interface MockBugReports {
 	bugReportStatus(): Promise<BugReportStatus>;
 	sendBugReport(body: BugReportBody): Promise<BugReportResult>;
@@ -20,6 +21,7 @@ export interface MockBugReports {
 /** The number the first demo report is logged under. */
 export const FIRST_MOCK_REPORT = 101;
 
+/** Builds a reporter that sends nothing, in the state the `?bugreport=` switch names. */
 export function createMockBugReports(
 	start: MockBugReportStart | undefined,
 	fail: () => Promise<never> | undefined,

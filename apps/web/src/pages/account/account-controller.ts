@@ -27,6 +27,7 @@ import { newRequestId } from "../spend/spend-controller.ts";
 import { shrinkPicture } from "./shrink-picture.ts";
 import { ACCOUNT_WORDS as W } from "./account-words.ts";
 
+/** Where reading the person's own profile stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -57,6 +58,7 @@ export interface AccountForm {
 /** The fields that hold typed or picked text (the picture's draft has its own methods). */
 export type FormTextField = Exclude<keyof AccountForm, "picture">;
 
+/** The message under each field that has a mistake. */
 export type FormErrors = Readonly<Partial<Record<AccountField, string>>>;
 
 /** What the last press in a section told the person, in words (announced as a status). */
@@ -82,6 +84,7 @@ export interface FocusTarget {
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** The state and actions behind the Account page's own-details sections, for whoever is signed in. */
 export function createAccountController(
 	source: DataSource,
 	options: {
@@ -551,4 +554,5 @@ export function createAccountController(
 	};
 }
 
+/** What the Account page's sections are wired to. */
 export type AccountController = ReturnType<typeof createAccountController>;

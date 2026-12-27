@@ -33,12 +33,19 @@ export function allOf<T extends string>(): <const L extends readonly T[]>(
 	return (list) => list;
 }
 
+/** The values of `entries.status`. */
 export const ENTRY_STATUSES = allOf<EntryStatus>()(["planned", "charged", "pending", "posted"]);
+/** The values of `entries.source`. */
 export const ENTRY_SOURCES = allOf<EntrySource>()(["typed", "bank"]);
+/** The values of an envelope's kind. */
 export const ENVELOPE_KINDS = allOf<EnvelopeKind>()(["budget", "fund"]);
+/** How an envelope's periods repeat. */
 export const CADENCE_KINDS = allOf<Cadence["kind"]>()(["weekly", "custom"]);
+/** Which way a schedule's date moves off a day the bank is closed, if at all. */
 export const SHIFTS = allOf<Shift>()(["before", "after", "none"]);
+/** The accounts the app tracks. */
 export const ACCOUNT_ROLES = allOf<AccountRole>()(["checking", "savings", "trust"]);
+/** The units a recurring schedule repeats in. */
 export const SCHEDULE_UNITS = allOf<"week" | "month" | "year">()(["week", "month", "year"]);
 
 /** The movement kinds are fixed in code (core); the table holds only the words that match them. */
@@ -54,14 +61,17 @@ export const BOB_CHANNELS = allOf<BobChannel>()(["app", "discord"]);
  * cost less), and how many model calls were made.
  */
 export const BOB_ASK_KINDS = ["ask", "adjust"] as const;
+/** One of {@link BOB_ASK_KINDS}. */
 export type BobAskKind = (typeof BOB_ASK_KINDS)[number];
 
 /** What a person can do in the app (release 1.0). A person with no role has no login (a child). */
 export const ROLES = ["admin", "member"] as const;
+/** One of {@link ROLES}. */
 export type Role = (typeof ROLES)[number];
 
 /** What a recurring item is. Envelope placeholders are gone: the envelope reserve is computed. */
 export const RECURRING_KINDS = ["fixed", "variable bill", "flex", "transfer", "income"] as const;
+/** One of {@link RECURRING_KINDS}. */
 export type RecurringKind = (typeof RECURRING_KINDS)[number];
 
 /**
@@ -70,20 +80,26 @@ export type RecurringKind = (typeof RECURRING_KINDS)[number];
  * `subkind` names it: a subscription is a fixed bill, an Other item is a transfer (it may go either way). Null = just the kind.
  */
 export const RECURRING_SUBKINDS = ["subscription", "other"] as const;
+/** One of {@link RECURRING_SUBKINDS}. */
 export type RecurringSubkind = (typeof RECURRING_SUBKINDS)[number];
 
 /** Paycheck flag on a recurring item; a mortgage paycheck also moves the lock window. */
 export const PAYCHECK_FLAGS = ["paycheck", "mortgage paycheck"] as const;
+/** One of {@link PAYCHECK_FLAGS}. */
 export type PaycheckFlag = (typeof PAYCHECK_FLAGS)[number];
 
 /** A reconcile run's mode (`reconcile_mode` in Settings; "off" never runs) and how it ended. */
 export const RUN_MODES = ["live", "dry-run"] as const;
+/** One of {@link RUN_MODES}. */
 export type RunMode = (typeof RUN_MODES)[number];
+/** How a reconcile run can end. */
 export const RUN_OUTCOMES = ["ok", "error", "needs-relogin"] as const;
+/** One of {@link RUN_OUTCOMES}. */
 export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 
 /** Who or what wrote an audit line. */
 export const ACTOR_KINDS = ["person", "reconcile", "system"] as const;
+/** One of {@link ACTOR_KINDS}. */
 export type ActorKind = (typeof ACTOR_KINDS)[number];
 
 /**
@@ -91,14 +107,17 @@ export type ActorKind = (typeof ACTOR_KINDS)[number];
  * showed it again (`undone`). The latest row for a flag id is its state; nothing is ever updated or deleted.
  */
 export const FLAG_DISMISSAL_KINDS = ["dismissed", "undone"] as const;
+/** One of {@link FLAG_DISMISSAL_KINDS}. */
 export type FlagDismissalKind = (typeof FLAG_DISMISSAL_KINDS)[number];
 
 /** What a live run did to an entry it kept a row for (`reconcile_changes`). */
 export const RECONCILE_CHANGE_KINDS = ["added", "changed"] as const;
+/** One of {@link RECONCILE_CHANGE_KINDS}. */
 export type ReconcileChangeKind = (typeof RECONCILE_CHANGE_KINDS)[number];
 
 /** What an undo did with one of those rows. */
 export const RECONCILE_UNDO_ROW_RESULTS = ["reverted", "edited", "gone"] as const;
+/** One of {@link RECONCILE_UNDO_ROW_RESULTS}. */
 export type ReconcileUndoRowResult = (typeof RECONCILE_UNDO_ROW_RESULTS)[number];
 
 /**
@@ -106,6 +125,7 @@ export type ReconcileUndoRowResult = (typeof RECONCILE_UNDO_ROW_RESULTS)[number]
  * changes its amount, name or day, `restore` takes the change away. The newest row for a date is the one in force.
  */
 export const OCCURRENCE_CHANGE_ACTIONS = ["skip", "override", "restore"] as const;
+/** One of {@link OCCURRENCE_CHANGE_ACTIONS}. */
 export type OccurrenceChangeAction = (typeof OCCURRENCE_CHANGE_ACTIONS)[number];
 
 /** The kinds of debt (`debts.kind`, MR-420): fixed in core, the table's CHECK spells out the same words. */

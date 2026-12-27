@@ -11,6 +11,7 @@ import { BUG_REPORT_LIMITS, TAX_PLACES } from "@home-budget/core";
 
 /** Discord's number for "slash command" and for a text option. */
 export const CHAT_INPUT = 1;
+/** Discord's number for a text option. */
 export const STRING_OPTION = 3;
 /** Discord's "number" option: a decimal (it arrives as a JSON number, such as 12.5). */
 export const NUMBER_OPTION = 10;
@@ -29,6 +30,7 @@ export const MAX_SPEND_DOLLARS = 10_000_000;
 
 /** The two choices of `/spend`'s `tax` option: add the household's sales tax (the default), or none (groceries, for example). */
 export const SPEND_TAX_APPLY = "apply";
+/** The value of `/spend`'s "no sales tax" choice. */
 export const SPEND_TAX_NONE = "none";
 
 /** Discord takes at most 25 choices for one option; the table of tax places is far shorter, and a test holds it there. */
@@ -57,6 +59,7 @@ export interface CommandOptionDefinition {
 	readonly choices?: readonly { readonly name: string; readonly value: string }[];
 }
 
+/** A slash command as Discord's registration API takes it. */
 export interface CommandDefinition {
 	readonly name: string;
 	readonly type: number;
@@ -64,12 +67,14 @@ export interface CommandDefinition {
 	readonly options?: readonly CommandOptionDefinition[];
 }
 
+/** A command and its `/help` line. */
 export interface CommandEntry {
 	readonly definition: CommandDefinition;
 	/** What `/help` says this command does, in one plain line. */
 	readonly help: string;
 }
 
+/** Every command the bot has; `npm run discord:register` sends these to Discord. */
 export const COMMAND_ENTRIES: readonly CommandEntry[] = [
 	{
 		definition: {

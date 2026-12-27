@@ -25,6 +25,7 @@ const flag = z.enum(["true", "false"]).transform((value) => value === "true");
 /** The widest range /api/entries answers for. */
 export const MAX_ENTRY_RANGE_DAYS = 366;
 
+/** The filters of `GET /api/entries`. */
 export const entriesQuery = z
 	.object({
 		from: isoDateSchema.optional(),
@@ -41,10 +42,12 @@ export const entriesQuery = z
 	})
 	.strict();
 
+/** The query of `GET /api/envelopes`: which day's periods, and whether to include closed envelopes. */
 export const envelopesQuery = z
 	.object({ date: isoDateSchema.optional(), includeClosed: flag.optional() })
 	.strict();
 
+/** The query of `GET /api/forecast`: how many days to answer with, 1 to 90. */
 export const forecastQuery = z
 	.object({
 		days: z
@@ -56,21 +59,27 @@ export const forecastQuery = z
 	})
 	.strict();
 
+/** The query of `GET /api/dashboard`: which layout, the viewer's own role when left out. */
 export const dashboardQuery = z.object({ layout: z.enum(LAYOUTS).optional() }).strict();
 
+/** The query of `GET /api/reconcile`: one run's id to show alone. */
 export const reconcileQuery = z.object({ run: z.string().min(1).max(64).optional() }).strict();
 
+/** For routes that take no query: any parameter is a 400. */
 export const emptyQuery = z.object({}).strict();
 
+/** The `:id` of a route path. */
 export const idParam = z.object({ id: z.string().min(1).max(64) });
 /** A fund and one of its corrections. */
 export const fundCorrectionParam = z.object({
 	id: z.string().min(1).max(64),
 	cid: z.string().min(1).max(80),
 });
+/** The `:key` of a Settings route path. */
 export const keyParam = z.object({ key: z.string().min(1).max(64) });
 /** A setting's key and the day of one of its rows. */
 export const keyDayParam = z.object({ key: z.string().min(1).max(64), day: isoDateSchema });
+/** The `:date` of a route path. */
 export const dateParam = z.object({ date: isoDateSchema });
 
 /** A Zod error as the API's issues: one per field. */
