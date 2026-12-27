@@ -56,7 +56,13 @@ if (!ready) {
 const problems = [];
 const home = await fetch(`${origin}/`);
 const csp = home.headers.get("content-security-policy") ?? "";
-if (!csp.includes("default-src 'none'") || /script-src|unsafe-inline/.test(csp))
+// The one script source is the analytics beacon Cloudflare adds in front of the real site.
+const scripts = /script-src[^;]*/.exec(csp)?.[0];
+if (
+	!csp.includes("default-src 'none'") ||
+	scripts !== "script-src https://static.cloudflareinsights.com" ||
+	/unsafe-/.test(csp)
+)
 	problems.push(`the page's CSP isn't the strict one: ${csp.slice(0, 80)}`);
 const missing = await fetch(`${origin}/no/such/page`);
 const missingBody = await missing.text();

@@ -3,8 +3,8 @@
 The front door: a static landing page (`index.html`) and a 404 (`404.html`), plain HTML and one CSS file, built by Vite
 into `dist/` and served by its own assets-only Worker (`wrangler.jsonc`). ADR 0022; deploy steps: docs/deploy.md.
 
-- **No script, no inline style, no third-party origin.** `public/_headers` is `default-src 'none'` plus this origin's styles,
-  images and font. `test/page.test.ts` and `npm run landing:a11y` fail on a `<script>`, a `style=` or an outside link.
+- **No script of its own, no inline style, one third-party origin.** `public/_headers` is `default-src 'none'` plus this origin's
+  styles, images and font, and Cloudflare's Web Analytics beacon (`static.cloudflareinsights.com`, added by the proxy). `test/page.test.ts` and `npm run landing:a11y` fail on a `<script>`, a `style=` or an outside link.
 - **Always dark, one product.** `src/landing.css` imports `@home-budget/ui-tokens` (tokens + base) and uses only `--hb-*` values;
   the day cards, tags, chips, buttons and answer cards copy the app's (`ledger.css`, `components.css`). When the app's look
   changes, change the copy here too. No light theme, no theme control.

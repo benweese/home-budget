@@ -127,6 +127,9 @@ const is2xx = (status: number | undefined): boolean => status !== undefined && s
 const pass = (name: string, detail: string): CheckResult => ({ name, status: "pass", detail });
 const fail = (name: string, detail: string): CheckResult => ({ name, status: "fail", detail });
 
+/** Where Cloudflare's Web Analytics beacon loads from. */
+const ANALYTICS_BEACON = "https://static.cloudflareinsights.com";
+
 // ---------------------------------------------------------------------------------------------------------------
 // The page's headers (static files: the policy is apps/web/public/_headers)
 
@@ -136,7 +139,6 @@ function csp(value: string): HeaderProblem {
 		directives.find((d) => d === name || d.startsWith(`${name} `));
 	const expected: [string, string][] = [
 		["default-src", "default-src 'self'"],
-		["script-src", "script-src 'self'"],
 		["style-src", "style-src 'self'"],
 		["frame-ancestors", "frame-ancestors 'none'"],
 		["object-src", "object-src 'none'"],
@@ -145,6 +147,10 @@ function csp(value: string): HeaderProblem {
 	for (const [name, wanted] of expected) {
 		if (own(name) !== wanted) return `${name} is not exactly ${wanted.slice(name.length + 1)}`;
 	}
+	// The beacon Cloudflare's proxy adds for Web Analytics is the one outside script the demo may allow.
+	const scripts = own("script-src");
+	if (scripts !== "script-src 'self'" && scripts !== `script-src 'self' ${ANALYTICS_BEACON}`)
+		return "script-src is not 'self', with or without the analytics beacon";
 	if (/'unsafe-|\*/.test(value.toLowerCase())) return "it allows unsafe-inline, unsafe-eval or a wildcard";
 	return undefined;
 }

@@ -408,13 +408,14 @@ other answer: take everything away, so there is nothing to defend.
 runs (there is no `main`), and the config has no database, bucket, Cron Trigger, variable or secret, so a visitor can only
 ever be given a file. The files are the default (mock) build: the made-up Addams household, "Log in as Gomez" and "Log in
 as Morticia" buttons (the visitor picks who they are; nobody is signed in), and every change a visitor makes lives in
-their own browser tab and is gone on reload. Nothing is sent anywhere, so nothing can be stored, abused or leaked.
+their own browser tab and is gone on reload. Nothing a visitor types or changes is sent anywhere, so none of it can be stored, abused or leaked.
+(Cloudflare's Web Analytics does count visits: see [Visitor counts](#visitor-counts).)
 
 | A stranger asks for…                             | What happens                                                                        |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
 | a page or a file                                 | the built file (an unknown address gets the app's home page, the app routes itself) |
 | `/api/...` (the real app's API)                  | a 404 or the app's home page, never data: no Worker is there to answer it           |
-| adding, undoing, moving money, a SimpleFIN token | happens in the tab only (the in-memory demo); nothing leaves the browser            |
+| adding, undoing, moving money, a SimpleFIN token | happens in the tab only (the in-memory demo); nothing you do leaves the browser     |
 | a cookie, a login, an account                    | none is set or needed                                                               |
 
 The Worker's name is the same as the Access-protected demo's (`home-budget-demo`), so one deploy replaces that Worker: its
@@ -433,7 +434,8 @@ address). Run these on your own computer, from the repository root.
    ```
 
    It is the plain demo build plus one thing: the household follows today's date (see "How the demo keeps up with the calendar").
-   The plain `npm run app:build` also works and shows the same household frozen on Thursday 3 December 2026.
+   The plain `npm run app:build` also works and shows the same household frozen on Thursday 3 December 2026, but its policy refuses
+   the analytics beacon, so it counts no visits.
 
 2. Write the config. It needs no database id, team name or audience tag; if they are set in your shell they are ignored:
 
@@ -515,6 +517,12 @@ day and the browser does the arithmetic, so the demo reads as this week without 
 - Each week's numbers differ a little (the month's rules fall on different days), and a visit that spans midnight keeps the day
   it opened on until the page is reloaded. Money in the demo is made up either way.
 
+### Visitor counts
+
+The public demo and the landing page let Cloudflare's Web Analytics beacon load; the real app's CSP refuses it. Turn it on in
+the Cloudflare dashboard: Web Analytics, then **Add a site** (or **Manage site** to see that automatic setup is **Enable**).
+The numbers are on the same Web Analytics page.
+
 ### What the public demo does not do
 
 - It does not prove the API, the database, the backup or the Access login work: nothing runs them. Use the Access-protected
@@ -526,7 +534,7 @@ day and the browser does the arithmetic, so the demo reads as this week without 
 ## Landing page
 
 The landing page (`apps/landing`, [ADR 0022](./adr/0022-the-landing-page)) is two static pages, the front door and a 404, with no script
-and no API. It has its own assets-only Worker, `budget-bob-landing`, and its own config, `apps/landing/wrangler.jsonc`, which
+of its own and no API. It has its own assets-only Worker, `budget-bob-landing`, and its own config, `apps/landing/wrangler.jsonc`, which
 holds no account id, host name, binding or secret (a test checks that). It is meant for the bare domain and `www`.
 
 The [Deploy workflow](#deploy-from-github) does steps 1 and 3 for you. Step 4 is set up once in the dashboard.

@@ -49,6 +49,9 @@ requests are answered by Cloudflare without running code.
 
 ## Consequences
 
+- **Changed 2026-12-27:** the public demo build's CSP also allows Cloudflare's Web Analytics beacon
+  (`script-src 'self' https://static.cloudflareinsights.com`), added to the page by Cloudflare's proxy. The build writes that
+  into its own copy of `_headers` (`apps/web/vite.config.ts`); every other build, the real app's included, ships the file as written.
 - The public demo proves nothing about the API, the database, the backup or Access. That is the Access-protected demo's job.
 - Taking the old demo's database, bucket, secrets and Access application out of the account is a manual step list
   (docs/deploy.md, Public demo); nothing in the repository can do it.

@@ -232,6 +232,24 @@ describe("each check can fail", () => {
 		},
 	);
 
+	test("the analytics beacon's host is allowed in script-src, and nothing beside it", async () => {
+		const policy = GOOD["content-security-policy"] ?? "";
+		const beacon = "script-src 'self' https://static.cloudflareinsights.com";
+		for (const [scripts, status] of [
+			[beacon, "pass"],
+			[`${beacon} https://other.example`, "fail"],
+			["script-src https://static.cloudflareinsights.com", "fail"],
+			["script-src 'self' https://static.cloudflareinsights.com.other.example", "fail"],
+		] as const) {
+			const headers = {
+				...GOOD,
+				"content-security-policy": policy.replace("script-src 'self'", scripts),
+			};
+			const { results } = await run(publicDemo({ "/": () => html(PAGE, headers) }));
+			expect(byName(results, "Content-Security-Policy").status, scripts).toBe(status);
+		}
+	});
+
 	test("an unsafe keyword anywhere in the policy fails, not only in script-src", async () => {
 		const policy = GOOD["content-security-policy"] ?? "";
 		for (const keyword of ["'unsafe-inline'", "'unsafe-eval'"]) {
