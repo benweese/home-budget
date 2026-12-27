@@ -61,7 +61,7 @@ npm run dev:worker                              # open http://localhost:8787/das
 - `packages/core` (pure money rules, each with an id and a worked example in [money rules](docs/money-rules.md)),
   `packages/mocks` (the Addams household), `packages/ui-tokens`.
 - `apps/worker` (Worker + API), `apps/web` (Preact front end), `apps/landing` (the script-free landing page).
-- `docs` (the VitePress site), `scripts` (checks, and the one-time [history import](docs/import.md)).
+- `docs` (the VitePress site), `scripts` (checks).
 
 End-to-end and accessibility tests live in [home-budget-e2e](https://github.com/benweese/home-budget-e2e); the `e2e`
 workflow runs them against every pull request's own code (Chromium always; iPhone and iPad WebKit when the app changes).
