@@ -10,7 +10,6 @@ import { yearReviewYears, type YearReviewView } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { YEAR_REVIEW_WORDS as W } from "./year-review-words.ts";
 
-/** Where reading the year's review stands. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -19,7 +18,6 @@ export type LoadState =
 const messageOf = (error: unknown): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : W.loadErrorBody;
 
-/** The state and actions behind the Year in review page. */
 export function createYearReviewController(source: DataSource) {
 	const state = signal<LoadState>({ kind: "loading" });
 	/** The year last asked for; none = this year (the server's idea of it). */
@@ -62,5 +60,4 @@ export function createYearReviewController(source: DataSource) {
 	};
 }
 
-/** What the Year in review page is wired to. */
 export type YearReviewController = ReturnType<typeof createYearReviewController>;

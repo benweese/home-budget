@@ -17,7 +17,6 @@ import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { RECEIPTS_WORDS as W } from "./receipts-words.ts";
 
-/** The open gift-marking panel and how far it has got. */
 export type GiftsPanel = { readonly receiptId: string } & (
 	| { readonly kind: "loading" }
 	| { readonly kind: "failed"; readonly message: string }
@@ -30,7 +29,6 @@ export type GiftsPanel = { readonly receiptId: string } & (
 	  }
 );
 
-/** What the panel asks the Receipts page to announce. */
 export interface GiftsNotice {
 	readonly kind: "working" | "saved" | "refused" | "problem";
 	readonly title: string;
@@ -38,7 +36,6 @@ export interface GiftsNotice {
 	readonly christmas?: true;
 }
 
-/** What the panel borrows from the Receipts page's controller. */
 export interface GiftsHost {
 	readonly source: DataSource;
 	readonly requestFor: (key: string) => string;
@@ -73,7 +70,6 @@ function keeping(data: ReceiptGiftsData, held: Held | undefined): readonly Recei
 	});
 }
 
-/** The state and actions for marking gifts bought from a receipt. */
 export function createReceiptGiftsController(host: GiftsHost) {
 	const { source, say, moveFocus } = host;
 	const panel = signal<GiftsPanel | undefined>(undefined);
@@ -190,5 +186,4 @@ export function createReceiptGiftsController(host: GiftsHost) {
 	return { panel, marking, open, retry, close, change, mark };
 }
 
-/** What the Receipts controller drives the panel through. */
 export type ReceiptGiftsController = ReturnType<typeof createReceiptGiftsController>;
