@@ -105,6 +105,7 @@
 					<ul>
 						<li><a href="/#spend">Can I spend this?</a></li>
 						<li><a href="/#week">Your week</a></li>
+						<li><a href="/#more">What else it does</a></li>
 						<li><a href="/#why">Why it’s different</a></li>
 						<li><a href="/#demo">About the demo</a></li>
 					</ul>
@@ -226,7 +227,8 @@
 							<h2 id="h-week">Your week, day by day, with the low point in view.</h2>
 							<p class="lede">
 								The ledger lays out what’s posted, pending and planned, and shows the lowest day ahead. If a
-								day dips under your cushion, or below zero, it says so in words.
+								day dips under your cushion, or below zero, it says so in words. Only the bank can mark a line
+								posted.
 							</p>
 						</div>
 						<ul class="bullets">
@@ -429,7 +431,87 @@
 				</div>
 			</section>
 
-			<section class="band" id="why" aria-labelledby="h-why">
+			<section class="band" id="more" aria-labelledby="h-more">
+				<div class="wrap">
+					<div class="section-head">
+						<p class="eyebrow">What else it does</p>
+						<h2 id="h-more">The rest of the money year, in the same plain words.</h2>
+						<p class="lede">
+							The everyday pages stay simple. The rest is grouped into three places in the menu.
+						</p>
+					</div>
+					<ul class="hubs">
+						<li class="card hub">
+							<h3>Bills and dates</h3>
+							<ul>
+								<li>A bill calendar, day by day</li>
+								<li>Shared reminders</li>
+								<li>Planned one-off costs, and whether you can afford a want</li>
+								<li>Receipts: add a photo, check what was read</li>
+							</ul>
+						</li>
+						<li class="card hub">
+							<h3>Goals</h3>
+							<ul>
+								<li>Savings plans that say if you’re on track</li>
+								<li>Christmas gift lists and budgets</li>
+								<li>Debts and the plan to pay them off</li>
+								<li>Retirement and college estimates, shown as ranges</li>
+							</ul>
+						</li>
+						<li class="card hub">
+							<h3>Reports</h3>
+							<ul>
+								<li>A monthly recap and a year in review</li>
+								<li>A PDF of what one fund or tag was spent on</li>
+								<li>What if: try a raise or a lost job, and nothing is saved</li>
+								<li>A tax form checklist, on a wide screen</li>
+							</ul>
+						</li>
+					</ul>
+					<ul class="shots">
+						<li>
+							<figure>
+								<img
+									src="/src/assets/shot-calendar.webp"
+									alt="The bill calendar on a phone: each day with what goes out, what comes in and the balance it ends on."
+									width="804"
+									height="964"
+									loading="lazy"
+								/>
+								<figcaption>Bills and money in, day by day.</figcaption>
+							</figure>
+						</li>
+						<li>
+							<figure>
+								<img
+									src="/src/assets/shot-debts.webp"
+									alt="The Debts page on a phone: a store deal ending soon, how much to set aside from each paycheck, and the total owed."
+									width="804"
+									height="964"
+									loading="lazy"
+								/>
+								<figcaption>Debts, with the deadlines called out.</figcaption>
+							</figure>
+						</li>
+						<li>
+							<figure>
+								<img
+									src="/src/assets/shot-recap.webp"
+									alt="The monthly recap on a phone: what the month cost against the six-month average, and where the most went, in plain sentences."
+									width="804"
+									height="964"
+									loading="lazy"
+								/>
+								<figcaption>A monthly recap, in sentences.</figcaption>
+							</figure>
+						</li>
+					</ul>
+					<p class="sample-note">Screens from the demo. Every name and amount is fictional.</p>
+				</div>
+			</section>
+
+			<section id="why" aria-labelledby="h-why">
 				<div class="wrap">
 					<div class="section-head">
 						<p class="eyebrow">Why it’s different</p>
@@ -472,15 +554,15 @@
 							></span>
 							<h3>Plain words</h3>
 							<p>
-								Answers say what they mean and why. Warnings and bad news get no puns. Bob the bobcat is the
-								mascot. Later he will explain your numbers, but he will never approve a purchase.
+								Answers say what they mean and why. Warnings and bad news get no puns. Ask Bob, the bobcat
+								mascot, about your numbers: he explains them, and never approves a purchase.
 							</p>
 						</li>
 					</ul>
 				</div>
 			</section>
 
-			<section id="demo" aria-labelledby="h-demo">
+			<section class="band" id="demo" aria-labelledby="h-demo">
 				<div class="wrap demo">
 					<div class="demo-copy">
 						<p class="eyebrow">Try it yourself</p>
@@ -496,7 +578,10 @@
 								Use the login button to switch between <strong>Gomez</strong> (the admin) and
 								<strong>Morticia</strong> (the member) and see what each can see.
 							</li>
-							<li>Open the menu and visit <strong>The Lynx Ledger</strong> and the dashboard.</li>
+							<li>
+								Open the menu and visit <strong>The Lynx Ledger</strong>, then <strong>Goals</strong> for
+								Christmas, debts and college.
+							</li>
 						</ol>
 						<div class="cta-row">
 							<a class="btn big" href="%DEMO_URL%"
@@ -515,7 +600,7 @@
 				</div>
 			</section>
 
-			<section class="band" aria-labelledby="h-faq">
+			<section aria-labelledby="h-faq">
 				<div class="wrap">
 					<div class="section-head">
 						<p class="eyebrow">Questions</p>
@@ -550,6 +635,17 @@
 							</div>
 						</details>
 						<details>
+							<summary>Does anything go to an AI?</summary>
+							<div>
+								<p>
+									In the real app, a few things use Cloudflare’s AI when you use them: a typed question to
+									Bob, reading a receipt, tidying up merchant names and sorting payments for taxes. Bob’s sums
+									come from the app’s own tested rules, and what the AI reads off a receipt is for you to
+									check. The demo sends nothing anywhere: the app makes up its AI answers and readings.
+								</p>
+							</div>
+						</details>
+						<details>
 							<summary>Is it accessible?</summary>
 							<div>
 								<p>
@@ -567,9 +663,9 @@
 							<summary>Who is Bob?</summary>
 							<div>
 								<p>
-									A bobcat in a bow tie and glasses, and the mascot. Later he will explain your numbers in
-									plain words. He explains; he never says yes to a purchase. That is the app’s job, and it
-									uses written rules, not vibes.
+									A bobcat in a bow tie and glasses, and the mascot. Ask him about your envelopes, paydays or
+									bills and he answers in plain words. He explains; he never says yes to a purchase. That is
+									the app’s job, and it uses written rules, not vibes.
 								</p>
 							</div>
 						</details>
