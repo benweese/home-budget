@@ -1,6 +1,6 @@
 /**
  * The spending lines Insights adds up: one per envelope share of each counted entry, with the store it was at. This is
- * where "what is spending" is decided (MR-185):
+ * where "what is spending" is decided (MR-230):
  *
  * - Money out only. Income, refunds and every money movement (the entry's saved movement fact, a mortgage pot entry, or a
  *   name the Money movements table reads as one) never count, and neither does a fund's money given back (not spending).
@@ -46,11 +46,13 @@ export interface EnvelopeLabel {
 	readonly hidden: boolean;
 	readonly kind: EnvelopeKindWord;
 }
+/** How a store may be named to this viewer. */
 export interface StoreLabel {
 	readonly name: string;
 	readonly hidden: boolean;
 }
 
+/** The counted spending with the names of the envelopes and stores it falls in. */
 export interface SpendLines {
 	readonly lines: readonly SpendLine[];
 	readonly envelopes: ReadonlyMap<string, EnvelopeLabel>;

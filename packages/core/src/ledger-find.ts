@@ -58,6 +58,7 @@ export const FIND_TEXT_MAX = 100;
 /** The most dollars an amount filter takes ($10,000,000, like a request's); a bigger one is a typo. */
 export const FIND_AMOUNT_MAX_CENTS = 1_000_000_000;
 
+/** The search's fixed words, mostly for its selects. */
 export const FIND_WORDS = {
 	anyEnvelope: "Any envelope",
 	noEnvelope: "No envelope",
@@ -81,9 +82,12 @@ export const findDayText = (date: IsoDate): string => `${formatDay(date)}, ${dat
 // ---------------------------------------------------------------------------------------------------------------
 // The filters
 
+/** The money-in or money-out filter. */
 export type FindDirection = "any" | "out" | "in";
+/** The status filter. */
 export type FindStatus = "any" | EntryStatus;
 
+/** The direction select's choices. */
 export const FIND_DIRECTIONS: readonly { readonly value: FindDirection; readonly label: string }[] = [
 	{ value: "any", label: "Money in or out" },
 	{ value: "out", label: "Money out" },
@@ -261,11 +265,13 @@ export const EMPTY_FIND_FORM: FindFormText = {
 /** The form's fields that can be wrong, in the form's order. */
 export type FindFormField = "text" | "from" | "to" | "min" | "max" | "tag";
 
+/** A mistake on one search field. */
 export interface FindFormProblem {
 	readonly field: FindFormField;
 	readonly message: string;
 }
 
+/** The filters typed, or what to fix. */
 export type FindFormResult =
 	| { readonly ok: true; readonly filters: LedgerFilters }
 	| {
@@ -399,11 +405,13 @@ export function hasFilters(filters: LedgerFilters): boolean {
 // ---------------------------------------------------------------------------------------------------------------
 // The choices
 
+/** One option of a search select. */
 export interface FindChoice {
 	readonly value: string;
 	readonly label: string;
 }
 
+/** The envelopes and owners the search can filter by. */
 export interface FindChoices {
 	/** "Any envelope", "No envelope", then every envelope the viewer may see (funds, closed and archived ones too). */
 	readonly envelopes: readonly FindChoice[];
@@ -439,6 +447,7 @@ export interface FindExtra {
 	readonly hidden?: true;
 }
 
+/** One matching line, masked for the viewer (MR-197). */
 export interface FoundLine {
 	readonly id: string;
 	readonly date: IsoDate;
@@ -458,6 +467,7 @@ export interface FoundLine {
 	readonly userNote?: string;
 }
 
+/** A day's matching lines. */
 export interface FoundDay {
 	readonly date: IsoDate;
 	/** "Tue, Dec 15, 2026". */
@@ -465,6 +475,7 @@ export interface FoundDay {
 	readonly lines: readonly FoundLine[];
 }
 
+/** One page of matches with the count and totals of them all (MR-199). */
 export interface LedgerFound {
 	/** Every line that matched, not only this page. */
 	readonly count: number;

@@ -33,6 +33,7 @@ export const cadenceOfGap = (gap: number): FlagCadence | undefined =>
 export const isKnownRecurring = (key: string, recurring: readonly FlagRecurring[]): boolean =>
 	recurring.some((item) => keysMatch(canonicalKey(item.name), key));
 
+/** A larger new subscription is worth a closer look (MR-242). */
 export const newSubscriptionSeverity = (cents: number, limits: FlagLimits): FlagSeverity =>
 	cents >= limits.newSubscription.mediumCents ? "medium" : "low";
 
@@ -67,6 +68,7 @@ function tailRun(charges: readonly Charge[]): { run: Charge[]; every: FlagCadenc
 	return every === undefined ? undefined : { run, every };
 }
 
+/** Flags repeating charges that look like a subscription nobody has listed (MR-242). */
 export function newSubscriptionFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 	const rule = limits.newSubscription;
 	const charges = chargesOf(input.entries, input.envelopes, input.today).filter(

@@ -41,7 +41,9 @@ export interface PlannedCost {
 	readonly addedBy: string;
 }
 
+/** The longest name of a planned cost. */
 export const PLANNED_NAME_MAX = 100;
+/** The longest event name. */
 export const PLANNED_EVENT_MAX = 60;
 /** How many planned costs may be on the list at once. */
 export const PLANNED_MAX_ACTIVE = 100;
@@ -73,11 +75,13 @@ export function plannedNeedsOf(costs: readonly PlannedCost[]): ForecastPlannedCo
 // ---------------------------------------------------------------------------------------------------------------
 // The form
 
+/** A field of the planned cost form. */
 export type PlannedField = "name" | "amount" | "kind" | "date" | "event";
 
 /** The fields in the order the form shows them: the first with a mistake gets focus. */
 export const PLANNED_FIELD_ORDER: readonly PlannedField[] = ["name", "amount", "kind", "date", "event"];
 
+/** Mistakes by field. */
 export type PlannedErrors = Readonly<Partial<Record<PlannedField, string>>>;
 
 /** What was typed. `id` and `basis` are set when changing a row. */
@@ -103,6 +107,7 @@ export interface PlannedSaveRequest {
 	readonly event: string | null;
 }
 
+/** The empty form for adding a planned cost. */
 export const plannedBlankForm = (): PlannedFormInput => ({
 	name: "",
 	amountText: "",
@@ -120,6 +125,7 @@ export interface PlannedFields {
 	readonly event: string | null;
 }
 
+/** The editable fields of a stored cost, with none written as `null`. */
 export const plannedFieldsOf = (cost: PlannedCost): PlannedFields => ({
 	name: cost.name,
 	amountCents: cost.amountCents,
@@ -143,8 +149,10 @@ export const plannedFormFor = (cost: PlannedCost): PlannedFormInput => ({
 	event: cost.event ?? "",
 });
 
+/** Trims and collapses spaces in a typed name or event. */
 export const tidyPlannedText = (text: string): string => text.trim().replace(/\s+/gu, " ");
 
+/** A form ready to send, or what to fix. */
 export type PlannedFormCheck =
 	| { readonly ok: true; readonly request: PlannedSaveRequest }
 	| { readonly ok: false; readonly errors: PlannedErrors; readonly first: PlannedField };
@@ -243,11 +251,15 @@ export function plannedFormCheck(
 // ---------------------------------------------------------------------------------------------------------------
 // Saving and removing
 
+/** Said when the cost was removed meanwhile. */
 export const PLANNED_GONE_WORDS = "That planned cost isn't there any more. The list has been read again.";
+/** Said when the cost changed meanwhile. */
 export const PLANNED_STALE_WORDS =
 	"That planned cost changed while you had it open. The list has been read again; check it and try again.";
+/** Refuses a change by someone who is neither its adder nor the admin. */
 export const PLANNED_NOT_YOURS_WORDS =
 	"Only the person who added a planned cost, or the admin, can change it.";
+/** Refuses a new cost when the list is full. */
 export const PLANNED_FULL_WORDS = `The list holds at most ${String(PLANNED_MAX_ACTIVE)} planned costs. Remove one first.`;
 
 /** Who is asking: the person and their role. */
@@ -260,6 +272,7 @@ export interface PlannedViewer {
 export const canChangePlanned = (cost: Pick<PlannedCost, "addedBy">, viewer: PlannedViewer): boolean =>
 	viewer.role === "admin" || cost.addedBy === viewer.id;
 
+/** What a save writes: a new row, an edit, or nothing. */
 export type PlannedPlan =
 	| { readonly kind: "create"; readonly fields: PlannedFields }
 	| {
@@ -270,6 +283,7 @@ export type PlannedPlan =
 	  }
 	| { readonly kind: "same"; readonly id: string };
 
+/** A save to write, or why not. */
 export type PlannedSaveCheck =
 	| { readonly ok: true; readonly plan: PlannedPlan }
 	| {
@@ -321,11 +335,13 @@ export function plannedSaveCheck(
 	return { ok: true, plan: { kind: "edit", id: current.id, before, fields } };
 }
 
+/** A removal, with the version the page read. */
 export interface PlannedRemoveRequest {
 	readonly id: string;
 	readonly basis: string;
 }
 
+/** A removal to carry out, or why not. */
 export type PlannedRemoveCheck =
 	| { readonly ok: true; readonly before: PlannedFields }
 	| { readonly ok: false; readonly kind: "gone" | "stale" | "not yours"; readonly message: string };
@@ -349,8 +365,10 @@ export function plannedRemoveCheck(
 // ---------------------------------------------------------------------------------------------------------------
 // "Can we afford it?" for a want
 
+/** The verdict on a want; "undated" can't be checked yet. */
 export type WantAnswerKind = "yes" | "ask" | "no" | "unknown" | "undated";
 
+/** "Can we afford it?" for a want (MR-432). */
 export interface WantAnswer {
 	readonly answer: WantAnswerKind;
 	/** "Yes", "No", "Ask Gomez", "Can't tell yet" or "Needs a day". */
@@ -445,6 +463,7 @@ export function wantAnswer(want: PlannedCost, ctx: WantContext): WantAnswer {
 // ---------------------------------------------------------------------------------------------------------------
 // The page
 
+/** One planned cost on the page. */
 export interface PlannedRowView {
 	readonly id: string;
 	readonly name: string;
@@ -464,6 +483,7 @@ export interface PlannedRowView {
 	readonly form: PlannedFormInput;
 }
 
+/** The Planned costs page in words. */
 export interface PlannedCostsPage {
 	readonly today: IsoDate;
 	readonly viewer: PartnerPerson;

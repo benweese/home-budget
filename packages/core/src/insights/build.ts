@@ -1,5 +1,5 @@
 /**
- * Insights (MR-185): where the money is going, as a view model. `buildInsights(input, options)` turns the household's entries,
+ * Insights (MR-230): where the money is going, as a view model. `buildInsights(input, options)` turns the household's entries,
  * envelopes, aliases and Money movements into the months, this month against last month (the same number of days from the
  * 1st, so the 10th is never set against a whole month), spending by envelope and by store, the top stores, a trend per
  * envelope, and a few plain sentences. Pure and read-only: all money is whole cents, every sentence is built here from facts,
@@ -88,6 +88,7 @@ const byBiggest =
 	(a: T, b: T): number =>
 		b.thisCents - a.thisCents || b.lastCents - a.lastCents || compareText(a.name, b.name);
 
+/** Builds the Insights page's numbers and sentences for one viewer's data (MR-230). */
 export function buildInsights(input: InsightsInput, options: InsightsOptions): InsightsView {
 	const today = dateInZone(options.now, input.timeZone);
 	const asked = insightsMonthCount(options.months);

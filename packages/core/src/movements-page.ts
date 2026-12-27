@@ -73,7 +73,9 @@ export interface MovementsSnapshot {
 
 /** "Not used for money in": a movement row may leave a direction empty. */
 export const NO_MONEY_IN_LABEL = "Not used for money in";
+/** The choice for a row that only reads money coming in. */
 export const NO_MONEY_OUT_LABEL = "Not used for money out";
+/** The empty choice of the person select. */
 export const NO_PERSON_LABEL = "Pick a person";
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
@@ -112,6 +114,7 @@ export interface MovementRowView {
 	readonly catchesText: string;
 }
 
+/** The admin's Money movements page in words (MR-122). */
 export interface MovementsPage {
 	readonly rows: readonly MovementRowView[];
 	/** "7 money movements." / "1 money movement." / "No money movements yet." and, with a filter, "Showing 2 of 7." */
@@ -254,6 +257,7 @@ export function movementsPage(snapshot: MovementsSnapshot, filter = ""): Movemen
 // The form
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the movement form. */
 export type MovementFormField = "match" | "moneyIn" | "moneyOut" | "person";
 
 /** What the person picked and typed. "" in a dropdown is "none". `id` is set when editing a row. */
@@ -274,6 +278,7 @@ export interface MovementSaveRequest {
 	readonly personId?: string;
 }
 
+/** A row ready to save (with warnings that don't block), or what to fix. */
 export type MovementFormCheck =
 	| { readonly ok: true; readonly request: MovementSaveRequest; readonly warnings: readonly string[] }
 	| {
@@ -444,6 +449,7 @@ export type MovementCatchOutcome =
 	/** The line has no amount, so it has no direction. */
 	| "noDirection";
 
+/** A bank line the typed words fit, and what saving would do to it. */
 export interface MovementCatchLine {
 	readonly text: string;
 	readonly amountText: string;
@@ -458,6 +464,7 @@ export interface MovementCatchLine {
 	readonly todayText: string;
 }
 
+/** What the draft words would catch, shown before saving. */
 export interface MovementCatchReport {
 	/** The first MOVEMENT_CATCH_LIST_LIMIT lines the words fit, in the order the lines came. */
 	readonly lines: readonly MovementCatchLine[];
@@ -586,12 +593,14 @@ export function movementCatches(snapshot: MovementsSnapshot, input: MovementForm
 // Try a bank line
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A bank line typed in to see how it is read. */
 export interface MovementTryInput {
 	readonly text: string;
 	/** True when the line is money coming in. A money movement reads the way the money goes. */
 	readonly moneyIn: boolean;
 }
 
+/** What the rules make of a typed line: a movement, an alias, or neither. */
 export type MovementTryResult =
 	| { readonly kind: "empty"; readonly text: string }
 	| {

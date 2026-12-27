@@ -72,6 +72,7 @@ const tagTotals = z.strictObject({
 	emptyText: opt(text),
 });
 
+/** What `GET /api/insights` answers. */
 export const insightsViewSchema: z.ZodType<InsightsView> = z.strictObject({
 	today: day,
 	timeZone: name,

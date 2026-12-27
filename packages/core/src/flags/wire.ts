@@ -122,6 +122,7 @@ const subject: z.ZodType<FlagSubject> = z.strictObject({
 
 const text = z.string().min(1).max(600);
 
+/** One flag as a person is sent it; strict, so nothing unlisted (such as a private owner) can ride along. */
 export const flagSchema: z.ZodType<Flag> = z.strictObject({
 	id: flagIdSchema,
 	rule: z.enum(FLAG_RULES),
@@ -138,6 +139,7 @@ export const flagSchema: z.ZodType<Flag> = z.strictObject({
 	asked: opt(z.strictObject({ byName: z.string().min(1).max(200), byYou: z.boolean() })),
 });
 
+/** What `GET /api/flags` answers. */
 export const flagsViewSchema: z.ZodType<FlagsView> = z.strictObject({
 	today: day,
 	flags: z.array(flagSchema).max(100),
@@ -153,6 +155,7 @@ const requestId = z
 	.string()
 	.regex(/^[A-Za-z0-9_-]{8,58}$/, { error: "Use 8 to 58 letters, digits, - or _." });
 
+/** Hides a flag, for good or until a day. */
 export interface FlagDismissBody {
 	readonly flagId: string;
 	readonly requestId: string;
@@ -163,17 +166,20 @@ export interface FlagDismissBody {
 	readonly snoozeUntil?: IsoDate;
 }
 
+/** {@link FlagDismissBody} on the wire. */
 export const flagDismissBodySchema: z.ZodType<FlagDismissBody> = z.strictObject({
 	flagId: flagIdSchema,
 	requestId,
 	snoozeUntil: opt(day),
 });
 
+/** Shows a dismissed flag again. */
 export interface FlagUndoBody {
 	readonly flagId: string;
 	readonly requestId: string;
 }
 
+/** {@link FlagUndoBody} on the wire. */
 export const flagUndoBodySchema: z.ZodType<FlagUndoBody> = z.strictObject({
 	flagId: flagIdSchema,
 	requestId,
@@ -185,6 +191,7 @@ export interface FlagAskBody {
 	readonly requestId: string;
 }
 
+/** {@link FlagAskBody} on the wire. */
 export const flagAskBodySchema: z.ZodType<FlagAskBody> = z.strictObject({
 	flagId: flagIdSchema,
 	requestId,
@@ -201,6 +208,7 @@ export type FlagWriteAnswer =
 /** The words for a flag id that nothing raises right now (a stale page, or an id that was never one). */
 export const FLAG_UNKNOWN_WORDS = "That flag isn't raised any more. Nothing was changed.";
 
+/** {@link FlagWriteAnswer} on the wire. */
 export const flagWriteAnswerSchema: z.ZodType<FlagWriteAnswer> = z.union([
 	z.strictObject({ kind: z.literal("done"), flagId: flagIdSchema, repeat: z.boolean() }),
 	z.strictObject({ kind: z.literal("unknown"), message: text }),
@@ -214,6 +222,7 @@ export interface FlagMarkBody {
 	readonly requestId: string;
 }
 
+/** {@link FlagMarkBody} on the wire. */
 export const flagMarkBodySchema: z.ZodType<FlagMarkBody> = z.strictObject({
 	entryId: id64,
 	marked: z.boolean(),
@@ -232,6 +241,7 @@ export type FlagMarkAnswer =
 /** The words for a line that is not on the Ledger. */
 export const MARK_UNKNOWN_WORDS = "That transaction isn't on the Ledger any more. Nothing was changed.";
 
+/** {@link FlagMarkAnswer} on the wire. */
 export const flagMarkAnswerSchema: z.ZodType<FlagMarkAnswer> = z.union([
 	z.strictObject({ kind: z.literal("done"), entryId: id64, marked: z.boolean(), repeat: z.boolean() }),
 	z.strictObject({ kind: z.literal("unknown"), message: text }),

@@ -52,6 +52,7 @@ export const priceUpReason = (
 export const isPriceWatched = (item: FlagRecurring): boolean =>
 	item.amountCents < 0 && KINDS.has(item.kind) && item.varies !== true;
 
+/** Flags the first higher charge of a subscription or fixed bill (MR-280, MR-281). */
 export function priceUpFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 	const rule = limits.priceUp;
 	// A charge Bigger than usual (MR-240) already raised is that rule's alone (MR-281).
@@ -66,12 +67,11 @@ export function priceUpFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 	for (const item of input.recurring.filter(isPriceWatched)) {
 		// A bank line counts when it is linked to the item, or linked to none and at the item's store (MR-280).
 		const own = posted.filter((c) => chargeStandsForItem(item, c, input.recurring));
-		for (const [i, { entry, owners: entryOwners }] of own.entries()) {
+		for (const [i, { entry, owners }] of own.entries()) {
 			if (!isRecent(entry.date, input.today, limits) || bigger.has(entry.id) || flagged.has(entry.id))
 				continue;
 			// Two charges for one item on one day are one purchase twice (a double charge's business), not a price.
 			if (own.some((o) => o.entry.id !== entry.id && compareDates(o.entry.date, entry.date) === 0)) continue;
-			const owners = entryOwners;
 			const previous = own
 				.slice(0, i)
 				.filter((o) => o.owners.every((owner) => owners.includes(owner)))

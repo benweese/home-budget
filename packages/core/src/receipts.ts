@@ -7,10 +7,13 @@
 import { daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import { centsInputText, formatDay, formatMoney, parseAmountText, signedMoney } from "./format.ts";
 
+/** The longest store name (MR-502). */
 export const RECEIPT_STORE_MAX = 60;
 /** A receipt or order number, as printed. */
 export const RECEIPT_NUMBER_MAX = 60;
+/** The longest item description. */
 export const RECEIPT_LINE_TEXT_MAX = 120;
+/** The most lines a receipt holds. */
 export const RECEIPT_MAX_LINES = 100;
 /** The biggest total, tax or line, either way: $1,000,000.00. */
 export const RECEIPT_MAX_CENTS = 100_000_000;
@@ -18,23 +21,31 @@ export const RECEIPT_MAX_CENTS = 100_000_000;
 export const RECEIPT_MAX_FILE_BYTES = 4 * 1024 * 1024;
 /** MR-504: how far a charge's amount may be from the receipt's total, and its day from the receipt's day, to be suggested. */
 export const RECEIPT_MATCH_CENTS = 100;
+/** MR-504: how many days apart a receipt and a charge may be and still be suggested as a match. */
 export const RECEIPT_MATCH_DAYS = 5;
+/** MR-504: the most charges suggested for one receipt. */
 export const RECEIPT_MAX_SUGGESTIONS = 3;
 /** MR-504: the other charges the picker lists: this far either side of the receipt's day, or this far back from today when it has none. */
 export const RECEIPT_CHARGE_WINDOW_DAYS = 14;
+/** MR-504: how far back from today the picker lists charges when the receipt has no day. */
 export const RECEIPT_CHARGE_RECENT_DAYS = 45;
 
+/** The files a receipt may be. */
 export const RECEIPT_FILE_TYPES = ["image/jpeg", "image/png", "application/pdf"] as const;
+/** One of {@link RECEIPT_FILE_TYPES}. */
 export type ReceiptFileType = (typeof RECEIPT_FILE_TYPES)[number];
 
+/** One item, fee or discount of a receipt. */
 export interface ReceiptLine {
 	readonly description: string;
 	/** What the line cost; a discount or a return is negative. */
 	readonly cents: number;
 }
 
+/** "review" is a draft; only "confirmed" counts. */
 export type ReceiptStatus = "review" | "confirmed";
 
+/** A stored receipt (MR-502). */
 export interface Receipt {
 	readonly id: string;
 	readonly status: ReceiptStatus;
@@ -113,11 +124,13 @@ export function suggestCharges(
 
 /* The form. */
 
+/** A receipt line as typed. */
 export interface ReceiptLineInput {
 	readonly description: string;
 	readonly amount: string;
 }
 
+/** The receipt form as typed. */
 export interface ReceiptFormInput {
 	/** The receipt being checked; none for one typed in by hand. */
 	readonly id: string | undefined;
@@ -151,8 +164,10 @@ export interface ReceiptSaveRequest {
 
 /** `store`, `number`, `date`, `total`, `tax`, `lines`, `gap`, `entry`, `line-3-description`, `line-3-amount`. */
 export type ReceiptField = string;
+/** Mistakes by form field. */
 export type ReceiptErrors = Readonly<Record<ReceiptField, string>>;
 
+/** The receipt form's refusals. */
 export const RECEIPT_WORDS = {
 	store: `Type the store, up to ${String(RECEIPT_STORE_MAX)} characters.`,
 	number: `Keep the receipt number to ${String(RECEIPT_NUMBER_MAX)} characters.`,
@@ -179,6 +194,7 @@ export function signedCentsFromText(text: string): number | undefined {
 
 const textOk = (text: string, max: number): boolean => text !== "" && text.length <= max;
 
+/** A form ready to save, or what to fix. */
 export type ReceiptFormCheck =
 	| { readonly ok: true; readonly request: ReceiptSaveRequest }
 	| { readonly ok: false; readonly errors: ReceiptErrors; readonly first: ReceiptField };
@@ -300,6 +316,7 @@ export function receiptChargeOptions(
 
 /* The save, checked again by the Worker on its own rows. */
 
+/** Whether the Worker may save, checked on its own rows. */
 export type ReceiptSaveCheck =
 	| { readonly ok: true }
 	| {
@@ -354,11 +371,13 @@ export function receiptSaveCheck(
 
 /* The page. */
 
+/** A charge in the attach select. */
 export interface ReceiptChargeView {
 	readonly id: string;
 	readonly text: string;
 }
 
+/** One receipt on the page. */
 export interface ReceiptRowView {
 	readonly id: string;
 	readonly title: string;
@@ -373,11 +392,13 @@ export interface ReceiptRowView {
 	readonly receipt: Receipt;
 }
 
+/** Receipts split into those to check and those saved. */
 export interface ReceiptsPage {
 	readonly toCheck: readonly ReceiptRowView[];
 	readonly saved: readonly ReceiptRowView[];
 }
 
+/** A charge as one line: day, what it was, amount. */
 export const chargeText = (charge: ReceiptCharge): string =>
 	`${formatDay(charge.date)}: ${charge.label}, ${signedMoney(charge.amountCents).text}`;
 
@@ -421,6 +442,7 @@ const MAGIC = new Map<ReceiptFileType, readonly number[]>([
 	["application/pdf", [0x25, 0x50, 0x44, 0x46, 0x2d]],
 ]);
 
+/** Refusals for a file that can't be kept. */
 export const RECEIPT_FILE_WORDS = {
 	type: "That file isn't a photo or a PDF.",
 	size: "That file is too big (4 MB at most).",

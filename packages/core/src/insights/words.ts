@@ -67,6 +67,18 @@ const endSentence = (text: string): string => (text.endsWith(".") ? text : `${te
 
 const facts = (entries: Record<string, HighlightFact>): Readonly<Record<string, HighlightFact>> => entries;
 
+function monthVsLastText(thisCents: number, lastCents: number, changePercent: number | null): string {
+	const base = `You have spent ${formatMoney(thisCents)} so far this month`;
+	if (lastCents === 0) return `${base}. Nothing was spent on the same days last month.`;
+	if (thisCents === lastCents) return `${base}, the same as on the same days last month.`;
+	const last = `the same days last month (${formatMoney(lastCents)})`;
+	// Too small to be a whole percent: "0% more" would sound like no change at all.
+	if (changePercent === 0) return `${base}, about the same as on ${last}.`;
+	const direction = thisCents > lastCents ? "more" : "less";
+	return `${base}, ${String(Math.abs(changePercent ?? 0))}% ${direction} than ${last}.`;
+}
+
+/** This month against the same days of last month. */
 export function monthVsLast(input: {
 	readonly thisCents: number;
 	readonly lastCents: number;
@@ -75,23 +87,14 @@ export function monthVsLast(input: {
 }): Highlight {
 	const { thisCents, lastCents, dayCount, changePercent } = input;
 	const change = thisCents - lastCents;
-	const base = `You have spent ${formatMoney(thisCents)} so far this month`;
-	const text =
-		lastCents === 0
-			? `${base}. Nothing was spent on the same days last month.`
-			: change === 0
-				? `${base}, the same as on the same days last month.`
-				: changePercent === 0
-					? // Too small to be a whole percent: "0% more" would sound like no change at all.
-						`${base}, about the same as on the same days last month (${formatMoney(lastCents)}).`
-					: `${base}, ${String(Math.abs(changePercent ?? 0))}% ${change > 0 ? "more" : "less"} than the same days last month (${formatMoney(lastCents)}).`;
 	return {
 		kind: "month-vs-last",
-		text,
+		text: monthVsLastText(thisCents, lastCents, changePercent),
 		facts: facts({ thisCents, lastCents, changeCents: change, changePercent, dayCount }),
 	};
 }
 
+/** Says which envelope rose or fell, naming a store only when one explains a rise. */
 export function envelopeMove(input: {
 	readonly direction: "up" | "down";
 	readonly name: string;
@@ -126,6 +129,7 @@ export function envelopeMove(input: {
 	};
 }
 
+/** Says where the most went this month. */
 export function topStore(input: {
 	readonly name: string;
 	readonly cents: number;
@@ -145,6 +149,7 @@ export function topStore(input: {
 	};
 }
 
+/** Says which envelope took the most this month. */
 export function topEnvelope(input: {
 	readonly name: string;
 	readonly hidden: boolean;
@@ -163,6 +168,7 @@ export function topEnvelope(input: {
 	};
 }
 
+/** Says the usual month, over full months only. */
 export function monthlyAverage(input: { readonly months: number; readonly averageCents: number }): Highlight {
 	return {
 		kind: "monthly-average",
@@ -171,12 +177,14 @@ export function monthlyAverage(input: { readonly months: number; readonly averag
 	};
 }
 
+/** Said when nothing has been spent this month. */
 export const quietMonth = (): Highlight => ({
 	kind: "quiet-month",
 	text: "Nothing has been spent yet this month.",
 	facts: facts({ thisCents: 0 }),
 });
 
+/** Said when there is no full earlier month to compare with. */
 export function historyShort(monthCount: number): Highlight {
 	return {
 		kind: "history-short",
@@ -188,6 +196,7 @@ export function historyShort(monthCount: number): Highlight {
 	};
 }
 
+/** Said when the months looked at hold no spending at all. */
 export const historyEmpty = (months: number): Highlight => ({
 	kind: "history-empty",
 	text: `Nothing has been spent in the last ${String(months)} months, so there is nothing to show yet.`,

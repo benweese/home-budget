@@ -22,6 +22,7 @@ export function canaryHitReason(
 	return `Bob stopped ${plural(count, "model call")} because ${held} ${starts}) on ${formatDay(day)}. Nothing was sent to the model.`;
 }
 
+/** Flags, once per day, that text holding a canary token was about to reach the model (MR-246). */
 export function canaryHitFlags(input: FlagsInput): RawFlag[] {
 	const byDay = new Map<FlagCanaryHit["date"], FlagCanaryHit[]>();
 	for (const hit of input.canaryHits ?? []) byDay.set(hit.date, [...(byDay.get(hit.date) ?? []), hit]);

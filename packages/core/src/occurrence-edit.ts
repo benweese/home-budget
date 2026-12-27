@@ -80,6 +80,7 @@ export interface OccurrenceForm {
 	readonly putBackLabel: string;
 }
 
+/** What "Edit this one" sends for one planned date (MR-252). */
 export interface OccurrenceEditRequest extends OccurrenceRef {
 	/** Dollars and cents, as typed: the way the money goes is the item's, so a minus or plus is not read. */
 	readonly amountText: string;
@@ -87,8 +88,10 @@ export interface OccurrenceEditRequest extends OccurrenceRef {
 	readonly date: string;
 }
 
+/** A field of the one-date form. */
 export type OccurrenceField = "amount" | "name" | "day";
 
+/** A mistake on one of its fields. */
 export interface OccurrenceProblem {
 	readonly field: OccurrenceField;
 	readonly message: string;
@@ -105,6 +108,7 @@ export interface OccurrencePlan {
 	readonly audit: string;
 }
 
+/** The override to store, field problems, or nothing to change. */
 export type OccurrenceResult =
 	| { readonly ok: true; readonly plan: OccurrencePlan }
 	| {
@@ -363,6 +367,7 @@ export interface RuleAmountQuestion extends OccurrenceRef {
 	readonly noHint: string;
 }
 
+/** Asked after one date's amount differs from the recurring amount (MR-256). */
 export const RULE_AMOUNT_QUESTION = "Update the recurring amount from now on?";
 
 /**
@@ -406,6 +411,7 @@ export type NextBillResult =
 	  }
 	| { readonly ok: false; readonly message: string };
 
+/** Said when no planned bill fits the typed name (MR-258). */
 export const BILL_NOT_FOUND = (typed: string): string =>
 	`I couldn't find a planned bill called "${typed}". Use the name the Lynx Ledger shows.`;
 
@@ -453,6 +459,7 @@ export function nextBillOccurrence(snapshot: LedgerSnapshot, typed: string, now:
 	};
 }
 
+/** The single planned date of an item in a month, or why there isn't exactly one. */
 export type BillInMonthResult =
 	| {
 			readonly ok: true;

@@ -84,6 +84,7 @@ const byBiggest =
 	(a: T, b: T): number =>
 		b.spentCents - a.spentCents || b.averageCents - a.averageCents || compareText(a.name, b.name);
 
+/** Builds one month's recap against the months before it (MR-410). */
 export function buildMonthlyRecap(input: RecapInput, options: RecapOptions): RecapView {
 	const today = dateInZone(options.now, input.timeZone);
 	const current = monthOf(today);

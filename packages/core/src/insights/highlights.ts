@@ -2,7 +2,7 @@
  * The few plain sentences at the top of the page. Each one is chosen by a rule on the numbers and built from its facts
  * (`words.ts`); a sentence with no fact behind it is never made. There are at most {@link MAX_HIGHLIGHTS}, in a fixed order:
  * this month against last, the envelope that rose most, the one that fell most, the store with the most, the envelope with the
- * most, then the monthly average. With too little history it says so (MR-185) instead of guessing.
+ * most, then the monthly average. With too little history it says so (MR-230) instead of guessing.
  */
 
 import { UNNAMED_STORE_KEY } from "./lines.ts";
@@ -23,6 +23,7 @@ import {
 export const MAX_HIGHLIGHTS = 5;
 /** An envelope's move is worth a sentence from this much (cents) and this much (percent). */
 export const MOVE_MIN_CENTS = 1_000;
+/** An envelope is called up or down only if it moved at least this percent. */
 export const MOVE_MIN_PERCENT = 10;
 /** A store is "mostly" the reason for a rise when it makes up at least this share (percent) of the rise. */
 export const MOSTLY_PERCENT = 60;
@@ -32,6 +33,7 @@ export type StoreShifts = (
 	envelopeId: string,
 ) => readonly { readonly name: string; readonly hidden: boolean; readonly deltaCents: number }[];
 
+/** Picks the few sentences worth saying about the numbers, in their fixed order. */
 export function highlightsOf(input: {
 	readonly view: Omit<InsightsView, "highlights">;
 	/** The number of months asked for. */

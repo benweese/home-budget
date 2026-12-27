@@ -22,6 +22,7 @@ export const isWatchedBill = (item: FlagRecurring): boolean =>
 	item.kind !== "income" &&
 	item.kind !== "transfer";
 
+/** A large missing bill is "high" (MR-243); `cents` is the bill's size, above 0. */
 export const missingBillSeverity = (cents: number, limits: FlagLimits): FlagSeverity =>
 	cents >= limits.missingBill.highCents ? "high" : "medium";
 
@@ -61,6 +62,7 @@ export function billPaid(
 	});
 }
 
+/** Flags bills that should have shown up and haven't (MR-243). */
 export function missingBillFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 	const rule = limits.missingBill;
 	const out: RawFlag[] = [];

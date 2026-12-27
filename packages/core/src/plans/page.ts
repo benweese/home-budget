@@ -13,6 +13,7 @@ import { savedOf, type Plan, type PlansSnapshot } from "./types.ts";
 /** What the other person's private plan reads as. */
 export const PRIVATE_PLAN_NAME = "Private plan";
 
+/** Money recorded as set aside for a plan. */
 export interface PlanDepositView {
 	readonly id: string;
 	readonly dayText: string;
@@ -21,6 +22,7 @@ export interface PlanDepositView {
 	readonly note: string;
 }
 
+/** One plan the viewer may read, with what they may do to it. */
 export interface PlanRowView {
 	readonly id: string;
 	readonly name: string;
@@ -55,6 +57,7 @@ export interface PlanRowView {
 	readonly canDeposit: boolean;
 }
 
+/** The Savings plans page in words (MR-226). */
 export interface PlansPage {
 	readonly open: readonly PlanRowView[];
 	readonly closed: readonly PlanRowView[];
@@ -80,6 +83,7 @@ const STATUS_WORDS: Readonly<Record<PlanStatus, string>> = {
 	closed: "Closed",
 };
 
+/** Tells a first-time viewer what a plan is. */
 export const PLANS_EXPLAINER =
 	"A savings plan is for something you want to buy. Say what it costs and, if you like, when you want it, and Bob's app works out how much to set aside each paycheck so it fits your budget. You can keep it to yourself or share it.";
 

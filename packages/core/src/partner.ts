@@ -292,6 +292,7 @@ export function partnerHelp(snapshot: PartnerSnapshot): PartnerHelp {
 // ---------------------------------------------------------------------------------------------------------------
 // Home
 
+/** One envelope's card: what is left or over, in words and cents. */
 export interface EnvelopeCard {
 	readonly id: string;
 	/** "Private" for another person's private envelope. */
@@ -318,6 +319,7 @@ export interface EnvelopeCard {
 	readonly dimmed: boolean;
 }
 
+/** One choice of the "Which envelope?" select. */
 export interface EnvelopeOption {
 	/** The envelope's id; "" is no envelope. */
 	readonly value: string;
@@ -362,6 +364,7 @@ export interface TaxPlaceOption {
 	readonly noTaxHint: string;
 }
 
+/** Everything Partner's home screen shows. */
 export interface PartnerHome {
 	readonly today: IsoDate;
 	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };
@@ -601,6 +604,7 @@ export interface SpendRequest {
 	readonly placeId?: string;
 }
 
+/** The verdict of "Can I spend this?"; "pull" offers to cover the shortfall from another envelope, and declining is a yes (MR-062). */
 export type AnswerKind = "yes" | "ask" | "no" | "unknown" | "pull";
 
 /** What the answer card says besides its words (status is words + icon, never colour alone). */
@@ -633,6 +637,7 @@ export interface AddPlan {
 	readonly price: PriceBreakdown;
 }
 
+/** An envelope that can cover a shortfall alone, and what adding would then write (MR-062). */
 export interface PullOffer {
 	readonly fromEnvelopeId: string;
 	readonly fromName: string;
@@ -653,6 +658,7 @@ export interface DeclinedPull {
 	readonly add: AddPlan;
 }
 
+/** How the chosen envelope stands against the purchase. */
 export interface EnvelopeOutcome {
 	readonly envelopeId: string;
 	readonly name: string;
@@ -665,12 +671,14 @@ export interface EnvelopeOutcome {
 	readonly shortfallCents?: number;
 }
 
+/** The check couldn't run: what to fix. */
 export interface PartnerCheckProblem {
 	readonly ok: false;
 	/** Plain words, nothing to look up. */
 	readonly problems: readonly string[];
 }
 
+/** The answer to "Can I spend this?", with what "Add it" would write. */
 export interface PartnerCheckAnswer {
 	readonly ok: true;
 	readonly answer: AnswerKind;
@@ -698,6 +706,7 @@ export interface PartnerCheckAnswer {
 	readonly envelope?: EnvelopeOutcome;
 }
 
+/** An answer, or what to fix first. */
 export type PartnerCheckResult = PartnerCheckProblem | PartnerCheckAnswer;
 
 interface Clean {
@@ -1208,10 +1217,12 @@ export interface AcceptedPull {
 	readonly cents: number;
 }
 
+/** A purchase to add, with the pull that was accepted, if any. */
 export interface PartnerAddRequest extends SpendRequest {
 	readonly pull?: AcceptedPull;
 }
 
+/** Write it, show a changed answer instead, or show problems. */
 export type PartnerAddResult =
 	/** Write the plan: the entry, and the move when a pull was accepted. */
 	| { readonly kind: "write"; readonly plan: AddPlan; readonly message: string }
@@ -1324,6 +1335,7 @@ export function addDraft(
 // ---------------------------------------------------------------------------------------------------------------
 // Needs a note
 
+/** Says what a payment that needed a note was for. */
 export interface SaveNoteRequest {
 	readonly entryId: string;
 	/** The signed amount the row showed: the entry must still hold exactly this. */
@@ -1332,6 +1344,7 @@ export interface SaveNoteRequest {
 	readonly text: string;
 }
 
+/** The note saved, or why not. */
 export type SaveNoteResult =
 	| { readonly kind: "saved"; readonly entryId: string; readonly note: string; readonly message: string }
 	| { readonly kind: "problem"; readonly problems: readonly string[] };
@@ -1379,12 +1392,14 @@ export function partnerSaveNote(
 /** What a move says on stale numbers (the form says it before sending; core says it again when it is sent). */
 export const MOVE_STALE = "Numbers may be out of date, so nothing was moved.";
 
+/** Money to move between two weekly envelopes this week (MR-051). */
 export interface MoveRequest {
 	readonly fromEnvelopeId: string;
 	readonly toEnvelopeId: string;
 	readonly cents: number;
 }
 
+/** The move to write, or why not. */
 export type MoveResult =
 	| { readonly kind: "write"; readonly move: EnvelopeMove; readonly message: string }
 	| { readonly kind: "problem"; readonly problems: readonly string[] };

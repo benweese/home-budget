@@ -21,11 +21,14 @@ import { RECONCILE_TOLERANCE_DAYS } from "./reconcile.ts";
 import { DROP_ASK_DAYS, type RollState } from "./roll.ts";
 import { scheduledDates, type Schedule } from "./schedule.ts";
 
+/** The kinds of thing the Reconcile page lists (MR-103). */
 export const RECONCILE_ITEM_KINDS = ["amount-differs", "not-at-bank", "didnt-post", "drop-ask"] as const;
+/** One of {@link RECONCILE_ITEM_KINDS}. */
 export type ReconcileItemKind = (typeof RECONCILE_ITEM_KINDS)[number];
 
 /** A button's id on the wire. */
 export const RECONCILE_ACTIONS = ["still-coming", "skip", "ended", "drop"] as const;
+/** A button an item can offer. */
 export type ReconcileAction = (typeof RECONCILE_ACTIONS)[number];
 
 /** What each button says on the page. */
@@ -104,6 +107,7 @@ export interface LiveRunFacts {
 	readonly windowTo: IsoDate;
 }
 
+/** What the lists are worked out from. */
 export interface ReconcileListsInput {
 	readonly entries: readonly ReconcileEntryFacts[];
 	/** The roll state reconcile kept, by entry id. */
@@ -149,6 +153,7 @@ export interface NotAtBankItem extends ItemBase {
 	readonly daysAgo: number;
 }
 
+/** The items that have something to decide or check. */
 export interface ReconcileLists {
 	readonly didntPost: DidntPostItem[];
 	readonly dropAsks: DropAskItem[];
@@ -239,6 +244,7 @@ export interface RecurringFacts {
 	readonly schedule: Schedule;
 }
 
+/** One button press, with the lists and the entry as they are now. */
 export interface ReconcileActionInput {
 	readonly itemId: string;
 	readonly action: ReconcileAction;

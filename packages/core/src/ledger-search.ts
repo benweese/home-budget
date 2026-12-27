@@ -53,6 +53,7 @@ export const NO_ENVELOPE_FILTER = "none";
 /** The minus money out wears (U+2212, not a hyphen): the sign carries the direction, colour is only a second cue. */
 export const SEARCH_MINUS = "−";
 
+/** Find and fix's fixed words. */
 export const SEARCH_WORDS = {
 	/** The envelope filter's first choice. */
 	anyEnvelope: "Any envelope",
@@ -85,8 +86,10 @@ export const searchDayText = (date: IsoDate): string => `${formatDay(date)}, ${d
 // ---------------------------------------------------------------------------------------------------------------
 // The form
 
+/** The money-in or money-out filter. */
 export type SearchDirection = "any" | "out" | "in";
 
+/** The direction select's choices. */
 export const SEARCH_DIRECTIONS: readonly { readonly value: SearchDirection; readonly label: string }[] = [
 	{ value: "any", label: "Money in or out" },
 	{ value: "out", label: "Money out" },
@@ -115,13 +118,16 @@ export interface SearchFormText {
 	readonly direction: SearchDirection;
 }
 
+/** A field of the search form that can be wrong. */
 export type SearchFormField = "q" | "tag" | "from" | "to";
 
+/** A mistake on one search field. */
 export interface SearchFormProblem {
 	readonly field: SearchFormField;
 	readonly message: string;
 }
 
+/** The query typed, or what to fix. */
 export type SearchFormResult =
 	| { readonly ok: true; readonly query: LedgerSearchQuery }
 	| {
@@ -324,6 +330,7 @@ export interface LedgerSearchRow {
 		| { readonly ok: false; readonly reason: string };
 }
 
+/** One page of rows for the admin (MR-180). */
 export interface LedgerSearchAnswer {
 	readonly rows: readonly LedgerSearchRow[];
 	readonly total: number;
@@ -453,11 +460,13 @@ export type PickedRow = Pick<
 	"id" | "dayText" | "name" | "amountCents" | "envelopeId" | "envelopeLabel" | "fix" | "private"
 >;
 
+/** An envelope only some picked lines can take. */
 export interface BulkEnvelopeChoice extends SearchEnvelopeChoice {
 	/** How many of the picked lines can take it. */
 	readonly takes: number;
 }
 
+/** What the picker offers for the lines picked. */
 export interface BulkEnvelopeChoices {
 	/** What every picked line can take, "No envelope" first. */
 	readonly all: readonly SearchEnvelopeChoice[];
@@ -499,6 +508,7 @@ export interface BulkChange {
 	readonly text: string;
 }
 
+/** The confirm step before a bulk fix. */
 export interface BulkFixPreview {
 	/** "Put 18 lines in Groceries?" */
 	readonly question: string;
@@ -512,7 +522,9 @@ export interface BulkFixPreview {
 	readonly noLabel: string;
 }
 
+/** Confirms the bulk fix. */
 export const BULK_YES = "Yes, fix them";
+/** Backs out of the bulk fix. */
 export const BULK_NO = "Keep them as they are";
 /** How many of the changes the question lists. */
 export const BULK_PREVIEW_ROWS = 5;
@@ -575,12 +587,14 @@ export function bulkFixPreview(
 // ---------------------------------------------------------------------------------------------------------------
 // The check
 
+/** A picked line, with its version so a changed one is skipped. */
 export interface BulkLineRequest {
 	readonly id: string;
 	/** The line's version as it was listed. */
 	readonly updatedAt: string;
 }
 
+/** One press: the envelope and the lines to put in it. */
 export interface BulkFixRequest {
 	/** "" = no envelope. */
 	readonly envelopeId: string;
@@ -598,6 +612,7 @@ export type BulkLineOutcome =
 			readonly message: string;
 	  };
 
+/** What the press does, line by line. */
 export interface BulkFixPlan {
 	readonly envelopeId: string;
 	/** "Groceries", or "No envelope". */
@@ -605,6 +620,7 @@ export interface BulkFixPlan {
 	readonly outcomes: readonly BulkLineOutcome[];
 }
 
+/** A plan, or why the whole press is refused. */
 export type BulkFixResult =
 	{ readonly ok: true; readonly plan: BulkFixPlan } | { readonly ok: false; readonly message: string };
 
@@ -689,6 +705,7 @@ export function bulkFixCheck(
 /** What one line of a press came to once it was written (a fix can lose a race at the last moment: it is then stale). */
 export type BulkLineResult = "fixed" | "same" | "stale" | "gone" | "refused";
 
+/** How many lines ended each way. */
 export interface BulkTally {
 	readonly fixed: number;
 	readonly same: number;
@@ -697,6 +714,7 @@ export interface BulkTally {
 	readonly refused: number;
 }
 
+/** Counts line results for the summary. */
 export const tallyBulk = (results: readonly BulkLineResult[]): BulkTally => {
 	const count = (what: BulkLineResult): number => results.filter((r) => r === what).length;
 	return {
@@ -748,6 +766,7 @@ export function bulkUndoSummary(undone: number, refused: number): string {
 /** Words for the count of lines picked: "3 lines picked". */
 export const pickedWords = (count: number): string => `${plural(count, "line", "lines")} picked`;
 
+/** A line the fix left alone, and why. */
 export interface BulkSkippedLine {
 	readonly id: string;
 	/** What it was called, for the admin's own list. */
@@ -756,6 +775,7 @@ export interface BulkSkippedLine {
 	readonly message: string;
 }
 
+/** What a finished bulk fix reports, with the id that undoes it. */
 export interface BulkFixDone {
 	readonly ok: true;
 	/** The id to undo the whole batch with (the press's request id). */
@@ -771,8 +791,10 @@ export interface BulkFixDone {
 	readonly skipped: readonly BulkSkippedLine[];
 }
 
+/** The answer to a press of Fix them. */
 export type BulkFixAnswer = BulkFixDone | { readonly ok: false; readonly message: string };
 
+/** The answer to undoing a batch. */
 export type BulkUndoAnswer =
 	| { readonly kind: "undone"; readonly undone: number; readonly refused: number; readonly message: string }
 	| { readonly kind: "refused"; readonly message: string };

@@ -27,15 +27,18 @@ export function recapChangeText(spentCents: number, averageCents: number, label:
 		: `Down ${formatMoney(-change)}${size} on the ${label}`;
 }
 
+/** Said in place of a comparison when history is too short. */
 export const RECAP_NOT_ENOUGH_TEXT =
 	"There are not enough earlier months to set this one against an average yet. The recap needs at least two months of history before it.";
 
+/** The empty state for a month with no history. */
 export const RECAP_EMPTY_WORDS = {
 	title: "Nothing to recap yet",
 	message:
 		"There is no history for this month. Once purchases come in from the bank, or you add some in the Lynx Ledger, the recap fills in.",
 } as const;
 
+/** The empty state for a month with no purchases. */
 export const RECAP_NOTHING_SPENT_WORDS = {
 	title: "Nothing was spent",
 	message: "No purchases were spent in this month.",
@@ -47,6 +50,7 @@ export const spanText = (month: MonthKey, days: number): string => {
 	return days <= 1 ? `${name} 1` : `${name} 1 to ${String(days)}`;
 };
 
+/** Puts a recap sentence together with its facts. */
 export const sentence = (
 	kind: RecapSentence["kind"],
 	text: string,

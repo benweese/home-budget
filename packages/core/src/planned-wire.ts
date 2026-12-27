@@ -46,6 +46,7 @@ export interface PlannedSaveBody extends PlannedSaveRequest {
 	readonly requestId: string;
 }
 
+/** The request that adds or edits a planned cost. */
 export const plannedSaveBodySchema: z.ZodType<PlannedSaveBody> = z.strictObject({
 	// A new row's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
 	requestId: z.string().min(1).max(50),
@@ -59,11 +60,13 @@ export const plannedSaveBodySchema: z.ZodType<PlannedSaveBody> = z.strictObject(
 	event: z.union([z.string().max(PLANNED_EVENT_MAX * 2), z.null()]),
 });
 
+/** The request that removes one. */
 export interface PlannedRemoveBody {
 	readonly requestId: string;
 	readonly basis: string;
 }
 
+/** {@link PlannedRemoveBody} on the wire. */
 export const plannedRemoveBodySchema: z.ZodType<PlannedRemoveBody> = z.strictObject({
 	requestId: z.string().min(1).max(50),
 	basis: z.string().min(1).max(1_000),
@@ -71,8 +74,10 @@ export const plannedRemoveBodySchema: z.ZodType<PlannedRemoveBody> = z.strictObj
 
 const fieldSchema = z.enum(PLANNED_FIELD_ORDER as [PlannedField, ...PlannedField[]]);
 
+/** What a successful save did. */
 export type PlannedChange = "created" | "edited" | "same";
 
+/** How a save went. */
 export type PlannedSaveResult =
 	| { readonly kind: "saved"; readonly id: string; readonly change: PlannedChange }
 	| {
@@ -82,6 +87,7 @@ export type PlannedSaveResult =
 	  }
 	| { readonly kind: "stale" | "gone" | "not yours" | "full"; readonly message: string };
 
+/** {@link PlannedSaveResult} on the wire. */
 export const plannedSaveResultSchema: z.ZodType<PlannedSaveResult> = z.union([
 	z.object({ kind: z.literal("saved"), id: z.string(), change: z.enum(["created", "edited", "same"]) }),
 	z.object({
@@ -92,10 +98,12 @@ export const plannedSaveResultSchema: z.ZodType<PlannedSaveResult> = z.union([
 	z.object({ kind: z.enum(["stale", "gone", "not yours", "full"]), message: z.string() }),
 ]);
 
+/** How a removal went. */
 export type PlannedRemoveResult =
 	| { readonly kind: "removed"; readonly same: boolean }
 	| { readonly kind: "stale" | "gone" | "not yours"; readonly message: string };
 
+/** {@link PlannedRemoveResult} on the wire. */
 export const plannedRemoveResultSchema: z.ZodType<PlannedRemoveResult> = z.union([
 	z.object({ kind: z.literal("removed"), same: z.boolean() }),
 	z.object({ kind: z.enum(["stale", "gone", "not yours"]), message: z.string() }),

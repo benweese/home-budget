@@ -141,6 +141,7 @@ const partSchema: z.ZodType<MoneyPart> = z.union([
 
 const size = z.number().int().min(0);
 
+/** A page of Ledger search results on the wire (MR-196). */
 export const ledgerFoundSchema: z.ZodType<LedgerFound> = z.object({
 	count: size,
 	outCents: size,

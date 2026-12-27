@@ -19,6 +19,7 @@ export const MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS = 200_000;
 
 /** The forecast's name for a generated transfer, and the id its lines carry. */
 export const MORTGAGE_TRANSFER_NAME = "Mortgage to trust";
+/** The item id the generated trust transfers carry, so they can be told from real recurring items. */
 export const MORTGAGE_TRANSFER_ID = "mortgage-to-trust";
 
 /** The monthly amount from a day on. `off` turns it off from that day (nothing is in force). */
@@ -65,6 +66,7 @@ export interface MortgageTransfer {
 	readonly paychecks: number;
 }
 
+/** What the month's transfers are worked from (MR-181). */
 export interface MortgageSplitInput {
 	readonly today: IsoDate;
 	/** The monthly amount's history. */
