@@ -240,7 +240,7 @@ function cardStates(): readonly { readonly title: string; readonly node: Compone
 	return states.map(([what, state]) => ({ title: `Dashboard card: ${what}`, node: card(state) }));
 }
 
-/** Every `/gallery` state of the Year in review page: loading, failed, full and short histories and a past year. */
+/** Every `/gallery` state of the Year in review page (loading, failed, full and short histories, a past year) and of its dashboard card. */
 export function yearReviewStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	return [
 		{ title: "Loading", node: page({ kind: "loading" }, undefined, []) },

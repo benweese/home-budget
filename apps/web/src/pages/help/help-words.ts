@@ -291,7 +291,7 @@ export function emergencyWords(f: Facts) {
 	};
 }
 
-/** One step of "If the app breaks"; `id` lets the card add its own buttons to some steps. */
+/** One step of "If the app breaks"; `id` lets the card add its own controls or links to some steps. */
 export interface BreaksStep {
 	readonly id: "reload" | "connection" | "updated" | "text" | "plan";
 	readonly title: string;

@@ -40,7 +40,7 @@ export interface Outcome {
 	readonly keepId?: string;
 }
 
-/** Where "Tidy up with Bob" is: idle, asking for suggestions, reviewing them, checking, confirming, applying or done. */
+/** Where "Tidy up with Bob" is: idle, asking for suggestions, Bob resting, a problem, nothing to tidy, reviewing them, checking, confirming, applying or applied. */
 export type TidyPhase =
 	| { readonly kind: "idle" }
 	| { readonly kind: "running"; readonly next: boolean }
