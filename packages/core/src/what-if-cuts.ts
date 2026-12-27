@@ -1,6 +1,6 @@
 /**
  * "What can we cut?" (MR-304, MR-305): the cuts worth trying on top of the scenario that is active, ranked, and the smallest set of them
- * that keeps the balance above zero. Pure: the what-if input and the scenarios go in, a list comes out; every figure is core's
+ * that keeps the balance from going below zero. Pure: the what-if input and the scenarios go in, a list comes out; every figure is core's
  * ({@link whatIf} run with the cut added), so Bob and the page can word it but never change a number. Nothing is written.
  *
  * What can be cut (a candidate), and how much:
@@ -144,7 +144,7 @@ export type WhatIfCutsState =
 	/** Even every helpful cut leaves the balance below zero. */
 	| "not-closable";
 
-/** The ranked cuts and the smallest set found that keeps the balance above zero. */
+/** The ranked cuts and the smallest set found that keeps the balance from going below zero. */
 export interface WhatIfCuts {
 	readonly state: WhatIfCutsState;
 	/** The active scenario, as the page shows it. */
