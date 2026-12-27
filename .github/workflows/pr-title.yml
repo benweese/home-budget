@@ -1,5 +1,5 @@
-# PR titles must be Conventional Commits: squash merge makes the title the commit on main, and release-please
-# builds the changelog from it. Required check on main. The title is passed through env, never interpolated
+# PR titles must be Conventional Commits: squash merge makes the title the commit on main, and a deploy works out the
+# version and release notes from it (scripts/release.mjs). Required check on main. The title is passed through env, never interpolated
 # into the script. Types and examples: CONTRIBUTING.md.
 name: PR title
 

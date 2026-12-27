@@ -58,12 +58,11 @@ Patterns: `*` is any characters inside one folder, `**` crosses folders. Paths a
 | red  | `apps/worker/scripts/generate-config*`                   | Builds the production and demo config                                        |
 | red  | `apps/worker/test/db/rule-table-*`                       | Guard: only people write the rule tables                                     |
 | red  | `apps/worker/scripts/migrations-chain.test.ts`           | Guard: the migration chain                                                   |
-| red  | `.github/workflows/{deploy,release-please,pages}.yml`    | Deploy and release workflows                                                 |
-| red  | `release-please-config.json`                             | Decides the next version                                                     |
+| red  | `.github/workflows/{deploy,pages}.yml`                   | Deploy and release workflows                                                 |
+| red  | `scripts/release{,-lib}.{mjs,ts}`                        | Decides the next version and whether main may ship                           |
 | red  | `apps/worker/scripts/{backup-*,public-demo-config*}`     | Backup decryption and the public demo's config                               |
 | red  | `apps/*/public/_headers`                                 | The CSP and security headers every page is served with                       |
 | red  | `.claude/*.json`                                         | The guardrail, privacy and accessibility hook settings                       |
-| red  | `.release-please-manifest.json`                          | The current version                                                          |
 | red  | `.githooks/**`                                           | The commit-time secret scan                                                  |
 
 ### Yellow

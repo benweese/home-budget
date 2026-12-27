@@ -1,6 +1,6 @@
 # 0008. Squash merge, Conventional Commit titles, release-please
 
-- **Status:** Accepted
+- **Status:** Accepted; the release-please part is replaced by [0053](./0053-releases-happen-inside-the-deploy)
 - **Date:** 2026-11-23
 
 ## Context

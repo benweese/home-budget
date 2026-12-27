@@ -15,7 +15,7 @@ Shared checks that run against a served site (not part of the unit tests). Read 
   (`apps/web/src/gallery-parts.ts`, read here so a new part is scanned automatically).
 - CI (`.github/workflows/ci.yml`): the `changes` job decides whether anything the app is built from changed (apps/web,
   apps/worker, apps/landing, packages, scripts, the lockfile, tsconfig, ci.yml; always true off pull requests, so every push
-  to main runs it); `app shard n/3` run the shards (the first also checks the landing page) only then, and `app` is the
+  to main runs it, and a deploy waits for that run); `app shard n/3` run the shards (the first also checks the landing page) only then, and `app` is the
   aggregate that passes when every shard passed or all were skipped. `app` is the required check: keep its name. The
   nightly `app a11y, nightly full run` (`app-a11y-nightly.yml`) runs everything unsharded plus the whole gallery page on main.
 - A new page or state: add it to `pages`/`interactions` in `app-a11y.mjs`; the split follows.
@@ -25,6 +25,8 @@ Shared checks that run against a served site (not part of the unit tests). Read 
   main in the last 30 and 90 days that a revert or a `fix` on the same files followed within 14 days. Needs git history
   (it says so on a shallow clone; CI's `static checks` job checks out the full history and prints the table in the job summary,
   reporting only). Tasks agents could not land are logged in `docs/IMPOSSIBLE.md`.
+- `release.mjs` (logic in `release-lib.ts`): the deploy workflow's version, release notes and wait for main's checks. A
+  required check added to main's ruleset goes in `REQUIRED_CHECKS` too, unless it runs on pull requests only.
 - Repo checks that run in `npm test`: `claude-md.test.ts` (every CLAUDE.md: ≤50 lines, no history words, no repeated
   lines, named files and `npm run` scripts exist), `card-counts.test.ts` (no new typed dashboard card counts: a ratchet),
   `tracked-files.test.ts` (no committed node_modules, dist or symlink), `stale-build-lib.ts` (`app-a11y.mjs` refuses a

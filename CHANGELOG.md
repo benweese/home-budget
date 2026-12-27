@@ -1,5 +1,8 @@
 # Changelog
 
+This file is history and no longer grows. Newer releases and their notes are on the
+[Releases page](https://github.com/benweese/home-budget/releases).
+
 ## [1.9.0](https://github.com/benweese/home-budget/compare/v1.8.0...v1.9.0) (2026-12-24)
 
 

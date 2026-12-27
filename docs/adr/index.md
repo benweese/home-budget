@@ -48,3 +48,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0050](./0050-forwarded-bills-by-email)                           | Forwarded bills by email: allowlist, no guessing, a threshold, no bodies kept        | Accepted |
 | [0051](./0051-retirement-ranges-in-todays-dollars)                | Retirement: ranges in today's dollars, worked out in core                            | Accepted |
 | [0052](./0052-hub-menu)                                           | A shorter menu: three hubs for bills, goals and reports                              | Accepted |
+| [0053](./0053-releases-happen-inside-the-deploy)                  | Releases happen inside the deploy, with no release PR                                | Accepted |

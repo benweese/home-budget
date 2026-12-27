@@ -161,9 +161,11 @@ describe("the deploy workflow", () => {
 	const indexOfStep = (name: string): number => steps.indexOf(named(name));
 	const secrets = ["DISCORD_BOT_TOKEN", "DISCORD_APP_ID", "DISCORD_GUILD_ID"];
 
-	test("registers the commands last, once the Worker is deployed, for new releases and redeploys alike", () => {
+	test("registers the commands once the Worker is deployed, for new releases and redeploys alike", () => {
 		const register = named("Register the Discord commands");
-		expect(indexOfStep("Register the Discord commands")).toBe(steps.length - 1);
+		// Only publishing the release comes after it: a run that fails here leaves no release, so it is simply run again.
+		expect(indexOfStep("Register the Discord commands")).toBe(steps.length - 2);
+		expect(indexOfStep("Publish the release")).toBe(steps.length - 1);
 		expect(indexOfStep("Register the Discord commands")).toBeGreaterThan(indexOfStep("Deploy the Worker"));
 		expect(indexOfStep("Register the Discord commands")).toBeGreaterThan(indexOfStep("Deploy the demo"));
 		expect(register).toContain("run: npm run --if-present discord:register -w @home-budget/worker");
@@ -180,7 +182,7 @@ describe("the deploy workflow", () => {
 	test("checks the three secrets before anything is released", () => {
 		const check = named("Check the Discord secrets are set");
 		expect(indexOfStep("Check the Discord secrets are set")).toBeLessThan(
-			indexOfStep("Merge the release PR"),
+			indexOfStep("Apply the database migrations"),
 		);
 		expect(check).toMatch(/^ {8}if: inputs\.dry_run != true$/m);
 		for (const name of secrets) expect(check).toContain(`${name}: \${{ secrets.${name} }}`);
@@ -195,7 +197,7 @@ describe("the deploy workflow", () => {
 			"      - name: Register the Discord commands",
 		]);
 		// No job-level env or comment line ahead of the steps carries it either.
-		const head = workflow.slice(0, workflow.indexOf("    steps:"));
+		const head = workflow.slice(0, workflow.indexOf("    steps:", workflow.indexOf("\n  deploy:\n")));
 		expect(head.replace(/^\s*#.*$/gm, "")).not.toContain("DISCORD_BOT_TOKEN");
 	});
 });
