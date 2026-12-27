@@ -1,6 +1,6 @@
 /**
  * The one small interface the pages read and write through. The mock (`mock-data-source.ts`) implements it
- * now, over the Addams household with an in-memory store; the API implements the same interface once it exists,
+ * over the Addams household with an in-memory store, and the API source implements it against the Worker,
  * so no page ever knows which one it has. Money rules never live in a page: a page reads a {@link Snapshot} and
  * hands it to `@home-budget/core`'s view models (`partnerHome`, `partnerCheck`); a write comes back as the same
  * core result type the Worker's own re-check produces.
@@ -436,7 +436,7 @@ export interface DataSource {
 	/** Rejects with {@link DataSourceError} when the data can't be read. */
 	partnerSnapshot(): Promise<Snapshot>;
 	/**
-	 * Everything the admin's dashboard reads, as plain JSON (Partner's snapshot plus the dashboard's own facts). Rejects with
+	 * Everything the dashboard reads, as plain JSON (Partner's snapshot plus the dashboard's own facts). Rejects with
 	 * {@link DataSourceError} when the data can't be read. Both pages read one store: a charge added from either shows in both.
 	 */
 	dashboardSnapshot(): Promise<DashboardSnapshot>;
