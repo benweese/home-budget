@@ -34,6 +34,7 @@ export interface UpcomingBill {
 	readonly wasDue?: IsoDate;
 }
 
+/** One day of the window with its bills and the forecast's ending balance. */
 export interface BillDay {
 	readonly date: IsoDate;
 	readonly bills: readonly UpcomingBill[];
@@ -46,6 +47,7 @@ export interface BillDay {
 	readonly lowest: boolean;
 }
 
+/** The bills of a stretch of the forecast. */
 export interface UpcomingBills {
 	readonly from: IsoDate;
 	readonly to: IsoDate;
@@ -60,6 +62,7 @@ export interface UpcomingBills {
 	readonly lowest?: { readonly date: IsoDate; readonly cents: number; readonly level: BalanceLevel };
 }
 
+/** What `upcomingBills` needs besides the forecast. */
 export interface UpcomingBillsOptions {
 	readonly cushionCents: number;
 	/** Entries whose names are kept out (`hiddenEntryIdsOf`). */

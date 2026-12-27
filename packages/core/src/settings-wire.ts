@@ -36,6 +36,7 @@ const recordSchema: z.ZodType<SettingRecord> = z.object({
 	rows: z.array(rowSchema),
 });
 
+/** Checks the answer of `GET /api/settings/snapshot` (admin only, like every settings route). */
 export const settingsSnapshotSchema: z.ZodType<SettingsSnapshot> = z.object({
 	today: day,
 	timeZone: z.string(),
@@ -57,6 +58,7 @@ export interface SettingSaveBody {
 	readonly confirmed?: boolean;
 }
 
+/** Checks the body of `PUT /api/settings/:key`. */
 export const settingSaveBodySchema: z.ZodType<SettingSaveBody> = z
 	.object({
 		// The id is kept in the audit line; keep it short enough for any id field.
@@ -76,6 +78,7 @@ export interface SettingOffBody {
 	readonly expected: string;
 }
 
+/** Checks the body of `POST /api/settings/:key/off`. */
 export const settingOffBodySchema: z.ZodType<SettingOffBody> = z
 	.object({
 		requestId: z.string().min(1).max(100),
@@ -92,6 +95,7 @@ export interface SettingEditBody {
 	readonly confirmed?: boolean;
 }
 
+/** Checks the body of `PUT /api/settings/:key/:day`. */
 export const settingEditBodySchema: z.ZodType<SettingEditBody> = z
 	.object({
 		requestId: z.string().min(1).max(100),
@@ -107,6 +111,7 @@ export interface SettingRemoveBody {
 	readonly expected: string;
 }
 
+/** Checks the body of `POST /api/settings/:key/:day/remove`. */
 export const settingRemoveBodySchema: z.ZodType<SettingRemoveBody> = z
 	.object({
 		requestId: z.string().min(1).max(100),
@@ -116,6 +121,7 @@ export const settingRemoveBodySchema: z.ZodType<SettingRemoveBody> = z
 
 const FIELDS = ["value", "effectiveFrom"] as const satisfies readonly SettingFormField[];
 
+/** A save's answer; a refusal or a question to confirm writes nothing. */
 export type SettingSaveResult =
 	| { readonly kind: "saved"; readonly key: string; readonly effectiveFrom: IsoDate }
 	| {
@@ -132,6 +138,7 @@ export type SettingSaveResult =
 
 const confirmSchema: z.ZodType<SettingConfirm> = z.object({ title: z.string(), lines: z.array(z.string()) });
 
+/** Checks a {@link SettingSaveResult}. */
 export const settingSaveResultSchema: z.ZodType<SettingSaveResult> = z.union([
 	z.object({ kind: z.literal("saved"), key: z.string(), effectiveFrom: day }),
 	z.object({
@@ -147,6 +154,7 @@ export const settingSaveResultSchema: z.ZodType<SettingSaveResult> = z.union([
 /** An edit's answer: a save's, or "gone" (the row isn't waiting for a later day: removed by someone, or it has started). */
 export type SettingEditResult = SettingSaveResult | { readonly kind: "gone"; readonly message: string };
 
+/** Checks a {@link SettingEditResult}. */
 export const settingEditResultSchema: z.ZodType<SettingEditResult> = z.union([
 	settingSaveResultSchema,
 	z.object({ kind: z.literal("gone"), message: z.string() }),
@@ -159,6 +167,7 @@ export type SettingRemoveResult =
 	| { readonly kind: "gone"; readonly message: string }
 	| { readonly kind: "unknown"; readonly message: string };
 
+/** Checks a {@link SettingRemoveResult}. */
 export const settingRemoveResultSchema: z.ZodType<SettingRemoveResult> = z.union([
 	z.object({ kind: z.literal("removed"), key: z.string(), effectiveFrom: day }),
 	z.object({ kind: z.literal("stale"), message: z.string() }),

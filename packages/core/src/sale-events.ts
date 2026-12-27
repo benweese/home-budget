@@ -40,6 +40,7 @@ export interface SaleEvent {
 /** What a person edits: an event without its id. */
 export type SaleEventFields = Omit<SaleEvent, "id">;
 
+/** Where an event stands by its days. */
 export type SaleEventStatus = "upcoming" | "active" | "closed";
 
 /** Upcoming before the first day, active from it to the last day (both included), closed from the day after. */
@@ -91,6 +92,7 @@ const fieldsOf = (e: SaleEvent): SaleEventFields => ({
 // The view
 // ---------------------------------------------------------------------------------------------------------------
 
+/** One event with what is left of its budget, in words (MR-442). */
 export interface SaleEventRow {
 	readonly id: string;
 	readonly name: string;
@@ -122,6 +124,7 @@ export interface SaleEventRow {
 	readonly basis: string;
 }
 
+/** The sale events section as a viewer sees it. */
 export interface SaleEventsView {
 	readonly state: "empty" | "ok";
 	readonly canEdit: boolean;
@@ -129,6 +132,7 @@ export interface SaleEventsView {
 	readonly emptyText?: string;
 }
 
+/** Fixed sentences the section and the save share, so the page and the Worker say the same. */
 export const SALE_EVENT_WORDS = {
 	emptyAdmin: "No sale events yet. Add one, like Black Friday, to see how much of its budget is left.",
 	emptyMember: "No sale events yet. The admin adds them.",
@@ -272,6 +276,7 @@ export function saleEventPickerTags(events: readonly SaleEvent[], today: IsoDate
 // The form and the save
 // ---------------------------------------------------------------------------------------------------------------
 
+/** A field of the sale event form. */
 export type SaleEventField = "name" | "tag" | "start" | "end" | "budget";
 
 /** What is typed and picked. */
@@ -290,6 +295,7 @@ export interface SaleEventContext {
 	readonly defined: readonly PickerTag[];
 }
 
+/** The checked fields, or each mistake and where focus goes. */
 export type SaleEventFormCheck =
 	| { readonly ok: true; readonly fields: SaleEventFields }
 	| {
@@ -382,6 +388,7 @@ export interface SaleEventSaveRequest {
 	readonly budgetCents: number;
 }
 
+/** What a good save does. */
 export type SaleEventPlan =
 	| { readonly kind: "create"; readonly fields: SaleEventFields }
 	| {
@@ -392,6 +399,7 @@ export type SaleEventPlan =
 	  }
 	| { readonly kind: "same"; readonly id: string };
 
+/** `saleEventSaveCheck`'s answer: the plan to persist, or why not. */
 export type SaleEventSaveCheck =
 	| { readonly ok: true; readonly plan: SaleEventPlan }
 	| {

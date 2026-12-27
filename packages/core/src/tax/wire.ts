@@ -142,6 +142,7 @@ export const taxValuesSchema: z.ZodType<TaxValues> = z.union([
 	neVehicleTaxValues,
 ]);
 
+/** Checks one checklist item in a snapshot. */
 export const taxItemSchema: z.ZodType<TaxItem> = z.object({
 	id,
 	formKind: kind,
@@ -177,6 +178,7 @@ const yearDataSchema: z.ZodType<TaxYearData> = z.object({
 	priorItems: opt(z.array(taxItemSchema)),
 });
 
+/** Checks the snapshot in a {@link TaxesResponse}. */
 export const taxesSnapshotSchema: z.ZodType<TaxesSnapshot> = z.object({
 	years: z.array(year),
 	archivedYears: opt(z.array(year)),
@@ -184,6 +186,7 @@ export const taxesSnapshotSchema: z.ZodType<TaxesSnapshot> = z.object({
 	people: z.array(personSchema),
 });
 
+/** Checks one reminder on the page. */
 export const taxReminderSchema: z.ZodType<TaxReminder> = z.object({
 	id: z.enum(["kickoff", "missing_docs", "appointment"]),
 	date: day,
@@ -231,6 +234,7 @@ const worksheetSection: z.ZodType<WorksheetSection> = z.object({
 	totals: z.array(worksheetTotal),
 	emptyText: z.string(),
 });
+/** Checks the H&R Block worksheet (admin only). */
 export const worksheetSchema: z.ZodType<Worksheet> = z.object({
 	note: z.string(),
 	enteredCount: z.number().int().min(0),
@@ -273,6 +277,7 @@ const yearActionsSchema: z.ZodType<TaxYearActions> = z.object({
 	delete: opt(z.object({ ...yearAction, confirmText: z.string() })),
 });
 
+/** Checks the built page in a {@link TaxesResponse}. */
 export const taxesPageSchema: z.ZodType<TaxesPage> = z.object({
 	empty: z.boolean(),
 	canEdit: z.boolean(),
@@ -304,8 +309,10 @@ export interface TaxMeta {
 	/** Send it back as `basis`: a change made since is refused as `stale`. */
 	readonly basis: string;
 }
+/** Checks a {@link TaxMeta}. */
 export const taxMetaSchema: z.ZodType<TaxMeta> = z.object({ basis });
 
+/** What `GET /api/taxes` answers. */
 export interface TaxesResponse {
 	readonly snapshot: TaxesSnapshot;
 	readonly page: TaxesPage;
@@ -315,6 +322,7 @@ export interface TaxesResponse {
 	readonly yearMeta: TaxMeta | null;
 }
 
+/** Checks a {@link TaxesResponse}. */
 export const taxesResponseSchema: z.ZodType<TaxesResponse> = z.object({
 	snapshot: taxesSnapshotSchema,
 	page: taxesPageSchema,
@@ -338,6 +346,7 @@ const itemInput: z.ZodType<TaxItemInput> = z
 	.object({ formKind: kind, label: word, holder: z.string().max(64), whereItLives: word })
 	.strict();
 
+/** Body of `POST /api/taxes/years` (admin). */
 export interface TaxYearCreateBody {
 	readonly requestId: string;
 	readonly taxYear: number;
@@ -348,6 +357,7 @@ export const taxYearCreateBodySchema: z.ZodType<TaxYearCreateBody> = z
 	.object({ requestId, taxYear: z.number().int(), appointmentDate: opt(z.string().max(32)) })
 	.strict();
 
+/** Body of `PATCH /api/taxes/years` (admin): the appointment day. */
 export interface TaxYearEditBody {
 	readonly requestId: string;
 	readonly taxYear: number;
@@ -355,10 +365,12 @@ export interface TaxYearEditBody {
 	/** "" clears the appointment. */
 	readonly appointmentDate: string;
 }
+/** Checks a {@link TaxYearEditBody}. */
 export const taxYearEditBodySchema: z.ZodType<TaxYearEditBody> = z
 	.object({ requestId, taxYear: z.number().int(), basis, appointmentDate: z.string().max(32) })
 	.strict();
 
+/** Body of `PATCH /api/taxes/years/result`. */
 export interface TaxYearResultBody {
 	readonly requestId: string;
 	readonly taxYear: number;
@@ -379,6 +391,7 @@ export const taxYearResultBodySchema: z.ZodType<TaxYearResultBody> = z
 	})
 	.strict();
 
+/** Body of the set-aside, bring-back and delete routes (MR-455, MR-456). */
 export interface TaxYearAsideBody {
 	readonly requestId: string;
 	readonly taxYear: number;
@@ -389,46 +402,56 @@ export const taxYearAsideBodySchema: z.ZodType<TaxYearAsideBody> = z
 	.object({ requestId, taxYear: z.number().int(), basis })
 	.strict();
 
+/** Body of `POST /api/taxes/items` (admin). */
 export interface TaxItemCreateBody {
 	readonly requestId: string;
 	readonly taxYear: number;
 	readonly item: TaxItemInput;
 }
+/** Checks a {@link TaxItemCreateBody}. */
 export const taxItemCreateBodySchema: z.ZodType<TaxItemCreateBody> = z
 	.object({ requestId, taxYear: z.number().int(), item: itemInput })
 	.strict();
 
+/** Body of `PATCH /api/taxes/items/:id` (admin). */
 export interface TaxItemEditBody {
 	readonly requestId: string;
 	readonly basis: string;
 	readonly item: TaxItemInput;
 }
+/** Checks a {@link TaxItemEditBody}. */
 export const taxItemEditBodySchema: z.ZodType<TaxItemEditBody> = z
 	.object({ requestId, basis, item: itemInput })
 	.strict();
 
+/** Body of `PATCH /api/taxes/items/:id/status` (admin). */
 export interface TaxItemStatusBody {
 	readonly requestId: string;
 	readonly basis: string;
 	readonly to: TaxItem["status"];
 }
+/** Checks a {@link TaxItemStatusBody}. */
 export const taxItemStatusBodySchema: z.ZodType<TaxItemStatusBody> = z
 	.object({ requestId, basis, to: status })
 	.strict();
 
+/** Body of `PATCH /api/taxes/items/:id/values` (admin): the numbers off the form. */
 export interface TaxItemValuesBody {
 	readonly requestId: string;
 	readonly basis: string;
 	readonly values: TaxValues;
 }
+/** Checks a {@link TaxItemValuesBody}. */
 export const taxItemValuesBodySchema: z.ZodType<TaxItemValuesBody> = z
 	.object({ requestId, basis, values: taxValuesSchema })
 	.strict();
 
+/** Body of `POST /api/taxes/items/:id/archive` (admin). */
 export interface TaxItemArchiveBody {
 	readonly requestId: string;
 	readonly basis: string;
 }
+/** Checks a {@link TaxItemArchiveBody}. */
 export const taxItemArchiveBodySchema: z.ZodType<TaxItemArchiveBody> = z
 	.object({ requestId, basis })
 	.strict();
@@ -469,6 +492,7 @@ const writeFields = [
 	"status",
 ] as const satisfies readonly TaxWriteField[];
 
+/** The answer to every tax write; a refusal, a stale page and a missing row are not errors. */
 export type TaxWriteResult =
 	| {
 			readonly result: "saved";
@@ -484,6 +508,7 @@ export type TaxWriteResult =
 	  }
 	| { readonly result: "stale" | "gone"; readonly message: string };
 
+/** Checks a {@link TaxWriteResult}. */
 export const taxWriteResultSchema: z.ZodType<TaxWriteResult> = z.union([
 	z.object({ result: z.literal("saved"), message: z.string(), itemId: opt(id), taxYear: opt(year) }),
 	z.object({
@@ -495,8 +520,11 @@ export const taxWriteResultSchema: z.ZodType<TaxWriteResult> = z.union([
 	z.object({ result: z.enum(["stale", "gone"]), message: z.string() }),
 ]);
 
+/** Said when the form changed after the page read it. */
 export const TAX_STALE_WORDS = "This form was changed since you opened it. Reload the page and try again.";
+/** Said when the item is no longer on the list. */
 export const TAX_GONE_WORDS = "That form is not on the list any more.";
+/** Said when the year is no longer on the list. */
 export const TAX_YEAR_GONE_WORDS = "That tax year is not on the list any more.";
 /** The line over a refusal's per-field words (the same on the Worker and the mock). */
 export const TAX_REFUSED_WORDS = "Some of what you entered needs another look.";
@@ -509,6 +537,7 @@ export const TAX_REFUSED_WORDS = "Some of what you entered needs another look.";
 export interface TaxPrefillBody {
 	readonly taxYear: number;
 }
+/** Checks the body of `POST /api/taxes/prefill` (admin). */
 export const taxPrefillBodySchema: z.ZodType<TaxPrefillBody> = z.object({ taxYear: year }).strict();
 
 const prefillName = z.object({
@@ -545,6 +574,7 @@ export type TaxPrefillResult =
 	| { readonly kind: "unavailable"; readonly text: string }
 	| { readonly kind: "junk"; readonly text: string };
 
+/** Checks a {@link TaxPrefillResult}. */
 export const taxPrefillResultSchema: z.ZodType<TaxPrefillResult> = z.union([
 	z.object({
 		kind: z.literal("proposal"),
@@ -562,6 +592,8 @@ export const taxPrefillResultSchema: z.ZodType<TaxPrefillResult> = z.union([
 /** The words for each way a prefill can fail to give a proposal (the Worker and the mock say the same). */
 export const TAX_PREFILL_UNAVAILABLE_WORDS =
 	"Bob's model isn't available right now, so there is nothing to suggest. Nothing was changed. Try again later.";
+/** Said when the model's answer couldn't be read. */
 export const TAX_PREFILL_JUNK_WORDS = "Bob couldn't read his own answer: try again. Nothing was changed.";
+/** Said when the year has no form a prefill can fill. */
 export const TAX_PREFILL_NONE_WORDS =
 	"This year has no childcare, NEST 529 or vehicle tax form to suggest an amount for. Add one first.";

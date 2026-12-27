@@ -7,17 +7,22 @@
 import { formatMoney } from "../format.ts";
 import { TAX_MAX_CENTS } from "./forms.ts";
 
+/** A year ends in money back or money due (MR-454). */
 export const TAX_RESULT_KINDS = ["refund", "owed"] as const;
+/** Refund or owed. */
 export type TaxResultKind = (typeof TAX_RESULT_KINDS)[number];
 
+/** The finished return's result, typed by the admin. */
 export interface TaxResult {
 	readonly kind: TaxResultKind;
 	/** Whole cents, $0.00 up to {@link TAX_MAX_CENTS}. */
 	readonly cents: number;
 }
 
+/** A field of the result form. */
 export type TaxResultField = "resultKind" | "resultAmount";
 
+/** The checked result, or the mistakes. */
 export type TaxResultCheck =
 	| { readonly ok: true; readonly result: TaxResult }
 	| {
@@ -38,6 +43,7 @@ export interface TaxResultView {
 	readonly text: string;
 }
 
+/** The word shown for each kind. */
 export const TAX_RESULT_LABELS: Readonly<Record<TaxResultKind, string>> = { refund: "Refund", owed: "Owed" };
 
 const KIND_WORDS = "Say whether it is a refund or an amount owed.";
@@ -56,6 +62,7 @@ export function taxResultCheck(input: { readonly kind: string; readonly cents: n
 	return { ok: true, result: { kind, cents: input.cents } };
 }
 
+/** The result in words, with the signed amount to draw as money. */
 export function taxResultView(result: TaxResult): TaxResultView {
 	const label = TAX_RESULT_LABELS[result.kind];
 	const signedCents = result.kind === "owed" && result.cents !== 0 ? -result.cents : result.cents;

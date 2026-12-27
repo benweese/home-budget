@@ -50,11 +50,13 @@ const NOT_PLAIN_TEXT = /[\p{C}\p{Zl}\p{Zp}]/u;
 // ---------------------------------------------------------------------------------------------------------------
 // The form
 
+/** A field of the reminder form. */
 export type ReminderField = "text" | "date";
 
 /** The fields in the order the form shows them: the first with a mistake gets focus. */
 export const REMINDER_FIELD_ORDER: readonly ReminderField[] = ["text", "date"];
 
+/** The form's mistakes in words, by field. */
 export type ReminderErrors = Readonly<Partial<Record<ReminderField, string>>>;
 
 /** What was typed. `id` and `basis` are set when changing a row. */
@@ -80,8 +82,10 @@ export interface ReminderFields {
 	readonly date: IsoDate;
 }
 
+/** The Add form as it opens. */
 export const reminderBlankForm = (): ReminderFormInput => ({ text: "", date: "" });
 
+/** The part of a row a save can change. */
 export const reminderFieldsOf = (reminder: Reminder): ReminderFields => ({
 	text: reminder.text,
 	date: reminder.date,
@@ -102,6 +106,7 @@ export const reminderFormFor = (reminder: Reminder): ReminderFormInput => ({
 /** Spaces trimmed and every run of whitespace made one space. */
 export const tidyReminderText = (text: string): string => text.trim().replace(/\s+/gu, " ");
 
+/** The typed form checked: the request to send, or each mistake and where focus goes. */
 export type ReminderFormCheck =
 	| { readonly ok: true; readonly request: ReminderSaveRequest }
 	| { readonly ok: false; readonly errors: ReminderErrors; readonly first: ReminderField };
@@ -171,11 +176,15 @@ export function reminderFormCheck(
 // ---------------------------------------------------------------------------------------------------------------
 // Saving, ticking off and removing
 
+/** Said when the row is no longer on the list. */
 export const REMINDER_GONE_WORDS = "That reminder isn't there any more. The list has been read again.";
+/** Said when the row changed while it was open. */
 export const REMINDER_STALE_WORDS =
 	"That reminder changed while you had it open. The list has been read again; check it and try again.";
+/** Said when a new row would pass the list's limit. */
 export const REMINDER_FULL_WORDS = `The list holds at most ${String(REMINDER_MAX_ACTIVE)} reminders. Remove one first.`;
 
+/** What a good save does to the list. */
 export type ReminderPlan =
 	| { readonly kind: "create"; readonly fields: ReminderFields }
 	| {
@@ -186,6 +195,7 @@ export type ReminderPlan =
 	  }
 	| { readonly kind: "same"; readonly id: string };
 
+/** `reminderSaveCheck`'s answer: the plan to persist, or why not. */
 export type ReminderSaveCheck =
 	| { readonly ok: true; readonly plan: ReminderPlan }
 	| {
@@ -229,12 +239,14 @@ export function reminderSaveCheck(
 	return { ok: true, plan: { kind: "edit", id: current.id, before, fields } };
 }
 
+/** Ticking a reminder off, or back. */
 export interface ReminderDoneRequest {
 	readonly id: string;
 	/** Tick it off (true) or put it back on the list (false). */
 	readonly done: boolean;
 }
 
+/** Whether a tick can be made and whether it changes anything. */
 export type ReminderDoneCheck =
 	| { readonly ok: true; readonly done: boolean; readonly changed: boolean }
 	| { readonly ok: false; readonly kind: "gone"; readonly message: string };
@@ -249,6 +261,7 @@ export function reminderDoneCheck(
 	return { ok: true, done: request.done, changed: current.done !== request.done };
 }
 
+/** Whether a remove can be made. */
 export type ReminderRemoveCheck =
 	{ readonly ok: true } | { readonly ok: false; readonly kind: "gone"; readonly message: string };
 
@@ -262,6 +275,7 @@ export function reminderRemoveCheck(reminders: readonly Reminder[], id: string):
 // ---------------------------------------------------------------------------------------------------------------
 // When the day arrives
 
+/** Where a reminder stands against today (MR-472). */
 export type ReminderStatus = "upcoming" | "due" | "overdue" | "done";
 
 /** Done wins; otherwise today is `due`, an earlier day `overdue` and a later one `upcoming`. */
@@ -323,6 +337,7 @@ export const FLAGS_REMINDERS_MAX_LISTED = 5;
 /** What the Flags card says for no flags when reminders are due below it: it must not claim there is nothing to look at (MR-475). */
 export const FLAGS_EMPTY_WITH_REMINDERS_TEXT = "No flags to answer.";
 
+/** One due reminder in the Flags card. */
 export interface FlagsReminderRow {
 	readonly id: string;
 	readonly text: string;
@@ -330,6 +345,7 @@ export interface FlagsReminderRow {
 	readonly statusText: string;
 }
 
+/** The "Reminders due" section of the dashboard's Flags card (MR-475). */
 export interface FlagsRemindersView {
 	/** "Reminders due". */
 	readonly heading: string;
@@ -358,6 +374,7 @@ export function dueRemindersForFlags(reminders: readonly Reminder[], today: IsoD
 // ---------------------------------------------------------------------------------------------------------------
 // The page
 
+/** One row of the Reminders page, with the form filled for editing it. */
 export interface ReminderRowView {
 	readonly id: string;
 	readonly text: string;
@@ -370,6 +387,7 @@ export interface ReminderRowView {
 	readonly form: ReminderFormInput;
 }
 
+/** The Reminders page's view model. */
 export interface RemindersPage {
 	readonly today: IsoDate;
 	/** Not ticked off: overdue first (oldest day first), then today, then what is coming. */

@@ -36,6 +36,7 @@ export interface TaxYearData {
 	readonly priorItems?: readonly TaxItem[] | undefined;
 }
 
+/** What the Taxes page is built from; a member's holds no box values (MR-453). */
 export interface TaxesSnapshot {
 	/** Every tax year that has been started, in any order. */
 	readonly years: readonly number[];
@@ -53,6 +54,7 @@ export interface TaxItemMove {
 	readonly blockedText: string;
 }
 
+/** One form on the checklist. */
 export interface TaxItemRow {
 	readonly id: string;
 	readonly formKind: TaxFormKind;
@@ -75,6 +77,7 @@ export interface TaxItemRow {
 	readonly back?: TaxItemMove;
 }
 
+/** How many forms stand at each status. */
 export interface TaxCounts {
 	readonly expected: number;
 	readonly received: number;
@@ -82,6 +85,7 @@ export interface TaxCounts {
 	readonly total: number;
 }
 
+/** The offer to start the next tax year (MR-448). */
 export interface TaxStartYear {
 	readonly taxYear: number;
 	/** The year its checklist is copied from, when there is one. */
@@ -89,6 +93,7 @@ export interface TaxStartYear {
 	readonly text: string;
 }
 
+/** The Taxes page's view model (MR-452). */
 export interface TaxesPage {
 	readonly empty: boolean;
 	readonly canEdit: boolean;

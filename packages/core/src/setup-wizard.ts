@@ -54,6 +54,7 @@ import { weeklyAmountCheck, type WeeklyAmountRequest } from "./weekly-amount.ts"
 
 /** The steps in the order the wizard shows them. `done` is the summary, not a task. */
 export const SETUP_STEP_IDS = ["welcome", "bank", "paydays", "envelopes", "settings", "done"] as const;
+/** A step of the first-run wizard. */
 export type SetupStepId = (typeof SETUP_STEP_IDS)[number];
 
 const TITLES: Readonly<Record<SetupStepId, string>> = {
@@ -69,6 +70,7 @@ const TITLES: Readonly<Record<SetupStepId, string>> = {
 export const setupStepWords = (id: SetupStepId): string =>
 	`Step ${String(SETUP_STEP_IDS.indexOf(id) + 1)} of ${String(SETUP_STEP_IDS.length)}`;
 
+/** The step's heading. */
 // eslint-disable-next-line security/detect-object-injection -- the id is one of SETUP_STEP_IDS
 export const setupStepTitle = (id: SetupStepId): string => TITLES[id];
 
@@ -87,6 +89,7 @@ export const isSetupStepId = (value: string): value is SetupStepId => SETUP_STEP
 
 /** The settings the Settings step asks for, and which of them the app can't run without. */
 export const SETUP_REQUIRED_SETTINGS = ["time_zone", "cushion", "escrow"] as const;
+/** Settings the wizard offers that the app can do without. */
 export const SETUP_OPTIONAL_SETTINGS = [
 	"sales_tax_place",
 	"discord_user_admin",
@@ -192,6 +195,7 @@ export function setupFactsOf(input: {
 /** `attention` is a bank connection that is saved but can't be used (or has no working key): it needs a look, not a start. */
 export type SetupState = "done" | "todo" | "attention";
 
+/** One step in the wizard's progress list. */
 export interface SetupStepView {
 	readonly id: SetupStepId;
 	readonly number: number;
@@ -203,6 +207,7 @@ export interface SetupStepView {
 	readonly summary: string;
 }
 
+/** How far setup has got, worked out from the household's data each time. */
 export interface SetupProgress {
 	readonly steps: readonly SetupStepView[];
 	/** How many of the five tasks are done (the summary step is not counted). */
@@ -361,15 +366,19 @@ export function setupBannerWords(input: {
 // Paydays
 // ---------------------------------------------------------------------------------------------------------------
 
+/** How often a paycheck can come, as the Paydays step offers it. */
 export const PAY_REPEATS = [
 	{ value: "weekly", label: "Every week" },
 	{ value: "every-2-weeks", label: "Every 2 weeks" },
 	{ value: "monthly", label: "Once a month" },
 ] as const;
+/** One of {@link PAY_REPEATS}. */
 export type PayRepeat = (typeof PAY_REPEATS)[number]["value"];
 
+/** A field of the paycheck form. */
 export type PaydayField = "who" | "repeat" | "next" | "amount";
 
+/** A paycheck as typed in the wizard. */
 export interface PaydayInput {
 	/** A person id from the household ("" = not picked). */
 	readonly who: string;
@@ -382,6 +391,7 @@ export interface PaydayInput {
 	readonly mortgage: boolean;
 }
 
+/** The paycheck form as it opens, every 2 weeks. */
 export const blankPaydayInput = (who = ""): PaydayInput => ({
 	who,
 	repeat: "every-2-weeks",
@@ -390,8 +400,10 @@ export const blankPaydayInput = (who = ""): PaydayInput => ({
 	mortgage: false,
 });
 
+/** The paycheck form's mistakes by field. */
 export type PaydayErrors = Readonly<Partial<Record<PaydayField, string>>>;
 
+/** The recurring item a typed paycheck makes, or the mistakes. */
 export type PaydayCheck =
 	| {
 			readonly ok: true;
@@ -537,6 +549,7 @@ export interface WeeklyStepSave {
 	readonly warnings: readonly string[];
 }
 
+/** The weekly amounts to save, or a mistake per envelope. */
 export type WeeklyStepCheck =
 	| { readonly ok: true; readonly saves: readonly WeeklyStepSave[] }
 	| {
@@ -605,8 +618,10 @@ export const STARTER_ENVELOPES: readonly { readonly name: string; readonly days:
 	{ name: "Birthday party", days: 90 },
 ];
 
+/** A field of the wizard's short envelope form. */
 export type EnvelopeStepField = "name" | "total" | "last";
 
+/** An envelope as typed in the wizard; `total` is dollars, `last` its last day. */
 export interface EnvelopeStepInput {
 	readonly name: string;
 	readonly total: string;
@@ -633,6 +648,7 @@ export const starterEnvelopeInput = (
 	private: false,
 });
 
+/** The envelope to save, or the mistakes. */
 export type EnvelopeStepCheck =
 	| { readonly ok: true; readonly request: EnvelopeSaveRequest; readonly warnings: readonly string[] }
 	| {
@@ -769,6 +785,7 @@ export function setupSettingFields(
 const labelFor = (spec: SettingSpec): string =>
 	spec.type === "cents" ? `${spec.label} in dollars` : spec.label;
 
+/** One setting the Settings step will save. */
 export interface SettingSaveStep {
 	readonly key: string;
 	readonly label: string;
@@ -777,6 +794,7 @@ export interface SettingSaveStep {
 	readonly summary: string;
 }
 
+/** The settings the step changes, or a mistake per key. */
 export type SettingsStepCheck =
 	| { readonly ok: true; readonly saves: readonly SettingSaveStep[] }
 	| {

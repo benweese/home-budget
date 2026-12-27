@@ -26,6 +26,7 @@ export const WEEKLY_MAX_CENTS = 10_000_000;
 
 /** The two weeks a change may start in. */
 export const WEEKLY_STARTS = ["this-week", "next-week"] as const;
+/** This envelope week or the next one. */
 export type WeeklyStart = (typeof WEEKLY_STARTS)[number];
 
 /** A change that has not started yet: the first day it is in force, and the amount from then. */
@@ -34,6 +35,7 @@ export interface WeeklyLater {
 	readonly cents: number;
 }
 
+/** A field of the weekly amount form. */
 export type WeeklyAmountField = "amount" | "start";
 
 /** What is typed and picked: the amount as text, and which week it starts in ("" = not picked). */
@@ -48,6 +50,7 @@ export interface WeeklyAmountRequest {
 	readonly start: WeeklyStart;
 }
 
+/** The request and the day it starts, or the mistakes. */
 export type WeeklyAmountCheck =
 	| {
 			readonly ok: true;

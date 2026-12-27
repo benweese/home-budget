@@ -25,6 +25,7 @@ export const SIMPLEFIN_REFUSAL_REASONS = [
 	"bad-answer",
 	"not-saved",
 ] as const;
+/** Why a connect was refused. */
 export type SimplefinRefusalReason = (typeof SIMPLEFIN_REFUSAL_REASONS)[number];
 
 /** The plain words for each refusal. Each says what happened to the token and what to do next. */
@@ -68,6 +69,7 @@ export interface SimplefinStatus {
 	readonly needsRelogin: boolean;
 }
 
+/** Checks the answer of `GET /api/simplefin` (admin only). */
 export const simplefinStatusSchema: z.ZodType<SimplefinStatus> = z.object({
 	connected: z.boolean(),
 	key: z.enum(["ready", "missing", "invalid"]),
@@ -84,6 +86,7 @@ export interface SimplefinTokenRequest {
 /** Longest setup token the Worker reads (a real one is about 100 characters). */
 export const SIMPLEFIN_TOKEN_MAX = 2048;
 
+/** Checks the body of `POST /api/simplefin/token`. */
 export const simplefinTokenRequestSchema: z.ZodType<SimplefinTokenRequest> = z
 	.object({ token: z.string().max(SIMPLEFIN_TOKEN_MAX) })
 	.strict();
@@ -93,6 +96,7 @@ export type SimplefinConnectResult =
 	| { readonly kind: "connected" }
 	| { readonly kind: "refused"; readonly reason: SimplefinRefusalReason; readonly message: string };
 
+/** Checks a {@link SimplefinConnectResult}. */
 export const simplefinConnectResultSchema: z.ZodType<SimplefinConnectResult> = z.union([
 	z.object({ kind: z.literal("connected") }),
 	z.object({
@@ -102,10 +106,12 @@ export const simplefinConnectResultSchema: z.ZodType<SimplefinConnectResult> = z
 	}),
 ]);
 
+/** What `DELETE /api/simplefin` answers. */
 export interface SimplefinDisconnectResult {
 	readonly kind: "disconnected";
 }
 
+/** Checks a {@link SimplefinDisconnectResult}. */
 export const simplefinDisconnectResultSchema: z.ZodType<SimplefinDisconnectResult> = z.object({
 	kind: z.literal("disconnected"),
 });

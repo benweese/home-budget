@@ -15,6 +15,7 @@ export const WEEK_CARD_BILLS = 6;
 /** What a private bill is called on the card. */
 export const PRIVATE_BILL_NAME = "Private bill";
 
+/** One bill on the "This week" card. */
 export interface WeekCardBill {
 	/** Unique in the card. */
 	readonly key: string;
@@ -26,6 +27,7 @@ export interface WeekCardBill {
 	readonly wasDue?: string;
 }
 
+/** A day with bills on the card. */
 export interface WeekCardDay {
 	readonly date: IsoDate;
 	/** "Today", or the day in words ("Fri, Dec 4"). */
@@ -33,6 +35,7 @@ export interface WeekCardDay {
 	readonly bills: readonly WeekCardBill[];
 }
 
+/** The dashboard's "This week" card. */
 export interface WeekAheadCard {
 	/** `quiet`: nothing is due this week. */
 	readonly state: "quiet" | "bills";

@@ -8,6 +8,7 @@ import { addDays, daysBetween, parseIsoDate, type IsoDate } from "../dates.ts";
 import { formatDay } from "../format.ts";
 import { filingYear, type TaxItem } from "./checklist.ts";
 
+/** Which of the three tax reminders (MR-450). */
 export type TaxReminderId = "kickoff" | "missing_docs" | "appointment";
 /** Not yet its day, on it (or in the 6 days after), or more than 6 days late. */
 export type TaxReminderState = "upcoming" | "due" | "overdue";
@@ -17,6 +18,7 @@ export const TAX_REMINDER_DUE_DAYS = 7;
 /** How many days before the appointment its reminder falls. */
 export const TAX_APPOINTMENT_LEAD_DAYS = 7;
 
+/** A tax reminder, worked out from the day and never stored. */
 export interface TaxReminder {
 	readonly id: TaxReminderId;
 	/** The day it falls on. */

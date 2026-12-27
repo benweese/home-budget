@@ -41,10 +41,12 @@ export const WHAT_IF_LABEL_MAX = 40;
 /** The biggest raise, in hundredths of a percent: 1,000%. */
 const MAX_BASIS_POINTS = 100_000;
 
+/** A raise as a percent or as an amount on each paycheck. */
 export type WhatIfRaise =
 	| { readonly kind: "percent"; /** Hundredths of a percent: 500 is 5%. */ readonly basisPoints: number }
 	| { readonly kind: "amount"; readonly cents: number };
 
+/** One change to try on a copy of the forecast (MR-302). */
 export type WhatIfScenario =
 	| {
 			readonly id: string;
@@ -94,11 +96,13 @@ export type WhatIfScenario =
 			readonly on: IsoDate;
 	  };
 
+/** A person a raise or job loss can be for. */
 export interface WhatIfPerson {
 	readonly id: string;
 	readonly name: string;
 }
 
+/** What `whatIf` needs besides the scenarios. */
 export interface WhatIfInput {
 	/** The forecast's input, as the household has it today. */
 	readonly forecast: ForecastInput;
@@ -112,6 +116,7 @@ export interface WhatIfInput {
 /** How long the money lasts: whole weeks, or no end when the income that still arrives covers what goes out. */
 export type Runway = { readonly kind: "weeks"; readonly weeks: number } | { readonly kind: "no-end" };
 
+/** The balance and the money in and out that the runway is worked from (MR-303). */
 export interface RunwayInput {
 	/** The bank balance today, in cents. Zero or below is no runway. */
 	readonly balanceCents: number;
@@ -248,12 +253,14 @@ export function whatIfProblem(scenario: WhatIfScenario, today: IsoDate): string 
 // ---------------------------------------------------------------------------------------------------------------
 // The view
 
+/** A day's ending balance without and with the scenarios. */
 export interface WhatIfPoint {
 	readonly date: IsoDate;
 	readonly baselineCents: number;
 	readonly scenarioCents: number;
 }
 
+/** The figures of one forecast, baseline or tried. */
 export interface WhatIfSide {
 	readonly lowest: { readonly date: IsoDate; readonly cents: number };
 	/** The first day the balance ends below zero; none when it never does. */
@@ -279,8 +286,10 @@ export interface WhatIfLine {
 	readonly parts: readonly MoneyPart[];
 }
 
+/** Whether the scenarios leave things the same, better, worse or both. */
 export type WhatIfTone = "same" | "better" | "worse" | "mixed";
 
+/** The comparison the page and Bob word. */
 export interface WhatIfView {
 	readonly today: IsoDate;
 	readonly last: IsoDate;
@@ -847,6 +856,7 @@ export function whatIfBills(
 		.map((item) => ({ id: item.id, name: item.name }));
 }
 
+/** A typed percent read as basis points, or what is wrong with it. */
 export type PercentText = { readonly basisPoints: number } | { readonly problem: string };
 
 /**

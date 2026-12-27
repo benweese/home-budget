@@ -5,6 +5,7 @@ import { spendLines, type SpendLine, type SpendLines } from "../insights/lines.t
 import type { YearHistory, YearPeriod, YearReviewInput, YearReviewOptions } from "./types.ts";
 import { yearHistory, yearPeriod } from "./period.ts";
 
+/** What every section and insight of the review reads, worked out once. */
 export interface YearContext {
 	readonly input: YearReviewInput;
 	readonly today: IsoDate;
@@ -27,9 +28,11 @@ const earliest = (dates: readonly IsoDate[]): IsoDate | undefined =>
 		undefined,
 	);
 
+/** Whether `day` is within `from` to `to`, both included; false when there is no `from`. */
 export const inRange = (day: IsoDate, from: IsoDate | undefined, to: IsoDate): boolean =>
 	from !== undefined && compareDates(from, day) <= 0 && compareDates(day, to) <= 0;
 
+/** Resolves the period and history and picks the spending lines that count. */
 export function yearContext(input: YearReviewInput, options: YearReviewOptions): YearContext {
 	const today = dateInZone(options.now, input.timeZone);
 	const period = yearPeriod(today, options.year);
@@ -61,7 +64,9 @@ export function yearContext(input: YearReviewInput, options: YearReviewOptions):
 	};
 }
 
+/** Total of some spending lines. */
 export const sumCents = (lines: readonly SpendLine[]): number => lines.reduce((t, l) => t + l.cents, 0);
+/** How many purchases the lines come from (a split counts once). */
 export const distinctEntries = (lines: readonly SpendLine[]): number =>
 	new Set(lines.map((l) => l.entryId)).size;
 

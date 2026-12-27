@@ -29,6 +29,7 @@ export function tagChoices(
 	return tags.map((tag) => ({ tag, picked: carried.has(tag.id) }));
 }
 
+/** The note after picking a tag, or why it didn't fit. */
 export type TagPick =
 	{ readonly ok: true; readonly note: string } | { readonly ok: false; readonly message: string };
 

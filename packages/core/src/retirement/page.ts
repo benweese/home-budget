@@ -36,6 +36,7 @@ import {
 	type RetirementSnapshot,
 } from "./types.ts";
 
+/** What each account kind is called. */
 export const RETIREMENT_KIND_LABELS: Readonly<Record<RetirementAccountKind, string>> = {
 	workplace: "401(k) or 403(b)",
 	ira: "IRA",
@@ -46,15 +47,18 @@ const LIMIT_WORDS: Readonly<Record<RetirementAccountKind, string>> = {
 	ira: "IRA",
 };
 
+/** A low and high case. */
 export interface CentsRange {
 	readonly lowCents: number;
 	readonly highCents: number;
 }
 
+/** Savings at retirement in the low, middle and high growth cases. */
 export interface SavingsRange extends CentsRange {
 	readonly middleCents: number;
 }
 
+/** One account on the page. */
 export interface RetirementAccountView {
 	readonly id: string;
 	readonly name: string;
@@ -71,6 +75,7 @@ export interface RetirementAccountView {
 	readonly last4?: string;
 }
 
+/** One person's card; a figure that can't be worked out is absent and its note says why. */
 export interface RetirementPersonView {
 	readonly id: string;
 	readonly name: string;
@@ -98,12 +103,14 @@ export interface RetirementPersonView {
 	readonly warnings: readonly string[];
 }
 
+/** The household total over the people who could be estimated (MR-545). */
 export interface RetirementHouseholdView {
 	readonly income?: CentsRange;
 	readonly savings?: SavingsRange;
 	readonly notes: readonly string[];
 }
 
+/** The Retirement page's view model. */
 export interface RetirementPage {
 	readonly canEdit: boolean;
 	/** Nothing has been entered for anyone. */
@@ -313,6 +320,7 @@ function householdView(people: readonly RetirementPersonView[]): RetirementHouse
 	};
 }
 
+/** Builds the page for a viewer; `ages` are the sliders' values by person id. */
 export function retirementPage(
 	snapshot: RetirementSnapshot,
 	role: "admin" | "member",

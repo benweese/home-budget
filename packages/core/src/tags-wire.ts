@@ -57,6 +57,7 @@ export interface DefinedTagsList {
 	readonly tags: readonly PickerTag[];
 }
 
+/** Checks the answer of `GET /api/tags`. */
 export const definedTagsListSchema: z.ZodType<DefinedTagsList> = z.object({
 	tags: z.array(pickerTagSchema),
 });
@@ -66,6 +67,7 @@ export interface TagSaveBody extends TagSaveRequest {
 	readonly requestId: string;
 }
 
+/** Checks the body of `POST /api/tags` (admin only). */
 export const tagSaveBodySchema: z.ZodType<TagSaveBody> = z.strictObject({
 	// A new row's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
 	requestId: z.string().min(1).max(50),
@@ -83,6 +85,7 @@ export interface TagArchiveBody {
 	readonly archived: boolean;
 }
 
+/** Checks the body of `POST /api/tags/:id/archive` (admin only). */
 export const tagArchiveBodySchema: z.ZodType<TagArchiveBody> = z.strictObject({
 	requestId: z.string().min(1).max(100),
 	basis: z.string().min(1).max(500),
@@ -92,8 +95,10 @@ export const tagArchiveBodySchema: z.ZodType<TagArchiveBody> = z.strictObject({
 const FIELDS = ["name", "label", "note"] as const satisfies readonly TagFormField[];
 const fieldSchema = z.enum(FIELDS);
 
+/** What a save did; `same` wrote nothing. */
 export type TagChange = "created" | "edited" | "same";
 
+/** A save's answer; a refusal, a stale page and a missing row are not errors. */
 export type TagSaveResult =
 	| { readonly kind: "saved"; readonly id: string; readonly change: TagChange }
 	| {
@@ -104,6 +109,7 @@ export type TagSaveResult =
 	| { readonly kind: "stale"; readonly message: string }
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks a {@link TagSaveResult}. */
 export const tagSaveResultSchema: z.ZodType<TagSaveResult> = z.union([
 	z.object({ kind: z.literal("saved"), id: z.string(), change: z.enum(["created", "edited", "same"]) }),
 	z.object({
@@ -115,11 +121,13 @@ export const tagSaveResultSchema: z.ZodType<TagSaveResult> = z.union([
 	z.object({ kind: z.literal("gone"), message: z.string() }),
 ]);
 
+/** What an archive or restore answers. */
 export type TagArchiveResult =
 	| { readonly kind: "archived"; readonly archived: boolean; readonly same: boolean }
 	| { readonly kind: "stale"; readonly message: string }
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks a {@link TagArchiveResult}. */
 export const tagArchiveResultSchema: z.ZodType<TagArchiveResult> = z.union([
 	z.object({ kind: z.literal("archived"), archived: z.boolean(), same: z.boolean() }),
 	z.object({ kind: z.literal("stale"), message: z.string() }),

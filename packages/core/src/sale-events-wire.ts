@@ -94,6 +94,7 @@ export interface SaleEventsPage {
 	readonly form?: SaleEventContext;
 }
 
+/** Checks the answer of `GET /api/sale-events` (both people). */
 export const saleEventsPageSchema: z.ZodType<SaleEventsPage> = z.object({
 	view: viewSchema,
 	form: z.exactOptional(contextSchema),
@@ -104,6 +105,7 @@ export interface SaleEventSaveBody extends SaleEventSaveRequest {
 	readonly requestId: string;
 }
 
+/** Checks the body of `POST /api/sale-events` (admin only, MR-443). */
 export const saleEventSaveBodySchema: z.ZodType<SaleEventSaveBody> = z.strictObject({
 	// A new row's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
 	requestId: z.string().min(1).max(50),
@@ -123,6 +125,7 @@ export const saleEventSaveBodySchema: z.ZodType<SaleEventSaveBody> = z.strictObj
 const FIELDS = ["name", "tag", "start", "end", "budget"] as const satisfies readonly SaleEventField[];
 const fieldSchema = z.enum(FIELDS);
 
+/** A save's answer. A refusal, a stale row and a missing row are answers, not errors. */
 export type SaleEventSaveResult =
 	| { readonly kind: "saved"; readonly id: string; readonly change: "created" | "edited" | "same" }
 	| {
@@ -133,6 +136,7 @@ export type SaleEventSaveResult =
 	| { readonly kind: "stale"; readonly message: string }
 	| { readonly kind: "gone"; readonly message: string };
 
+/** Checks a {@link SaleEventSaveResult}. */
 export const saleEventSaveResultSchema: z.ZodType<SaleEventSaveResult> = z.union([
 	z.object({ kind: z.literal("saved"), id: z.string(), change: z.enum(["created", "edited", "same"]) }),
 	z.object({
