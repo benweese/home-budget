@@ -37,6 +37,7 @@ describe("release tags", () => {
 		expect(latestTag(["v1.9.0", "v1.10.0", "v1.2.0", "junk", ""])).toBe("v1.10.0");
 		expect(latestTag(["v2.0.0", "v1.99.99"])).toBe("v2.0.0");
 		expect(latestTag(["v1.0.10", "v1.0.9"])).toBe("v1.0.10");
+		expect(latestTag(["v1.0.9", "v1.0.10"])).toBe("v1.0.10");
 		expect(latestTag(["junk"])).toBeNull();
 		expect(latestTag([])).toBeNull();
 	});
@@ -116,6 +117,7 @@ describe("release notes", () => {
 			{ sha: "bbb", subject: "feat: two", body: "" },
 		]);
 		expect(parseLog("")).toEqual([]);
+		expect(parseLog("ccc\0fix: three\0")).toEqual([{ sha: "ccc", subject: "fix: three", body: "" }]);
 	});
 });
 
@@ -241,7 +243,8 @@ describe("waiting for main", () => {
 	});
 
 	test("stops on a failure, naming the check", async () => {
-		const { result } = await wait([checks([...without("app"), run("app", "failure")])]);
+		const { result, reads } = await wait([checks([...without("app"), run("app", "failure")])]);
+		expect(reads).toBe(1);
 		expect(result.ok ? "" : result.message).toContain("main didn't pass: app.");
 	});
 
@@ -298,12 +301,25 @@ describe("release.mjs plan, against a real git history", () => {
 		const notes = join(dir, "notes.md");
 		const output = join(dir, "output");
 		writeFileSync(output, "");
+		const summary = join(dir, "summary");
+		writeFileSync(summary, "");
 		const result = spawnSync(process.execPath, [script, "plan", "--notes", notes, ...extra], {
 			cwd: dir,
 			encoding: "utf8",
-			env: { PATH: process.env["PATH"], SHA: sha, GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output },
+			env: {
+				PATH: process.env["PATH"],
+				SHA: sha,
+				GITHUB_REPOSITORY: "owner/repo",
+				GITHUB_OUTPUT: output,
+				GITHUB_STEP_SUMMARY: summary,
+			},
 		});
-		return { ...result, output: readFileSync(output, "utf8"), notes };
+		return {
+			...result,
+			output: readFileSync(output, "utf8"),
+			summary: readFileSync(summary, "utf8"),
+			notes,
+		};
 	};
 
 	let released = "";
@@ -327,6 +343,8 @@ describe("release.mjs plan, against a real git history", () => {
 		const result = planAt(feature);
 		expect(result.status, result.stderr).toBe(0);
 		expect(result.output).toBe("version=1.1.0\n");
+		// What the person approving the run reads.
+		expect(result.summary).toContain("### Version 1.1.0 (after v1.0.0)");
 		expect(readFileSync(result.notes, "utf8")).toContain("a new thing (#7)");
 		expect(readFileSync(result.notes, "utf8")).not.toContain("the start");
 	});
