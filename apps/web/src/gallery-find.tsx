@@ -20,6 +20,7 @@ import type { ComponentChildren } from "preact";
 import { FindFixView, type FindActions, type FindUi } from "./pages/ledger/find/FindFixView.tsx";
 import { PICK } from "./pages/ledger/find/find-fix-controller.ts";
 
+/** The made-up envelopes Find and fix offers in these states. */
 export const FIND_CHOICES: readonly SearchEnvelopeChoice[] = [
 	{ value: "env-gifts", label: "Gifts" },
 	{ value: "env-savings", label: "Birthday fund" },
@@ -73,6 +74,7 @@ export const FIND_ROWS: readonly LedgerSearchRow[] = [
 ];
 
 const noop = (): void => {};
+/** Find and fix handlers that do nothing, for drawing a state (the component tests use them too). */
 export const FIND_NO_ACTIONS: FindActions = {
 	setField: noop,
 	search: noop,
@@ -89,6 +91,7 @@ export const FIND_NO_ACTIONS: FindActions = {
 	close: noop,
 };
 
+/** Find and fix with the made-up lines found and nothing picked; other states spread their changes over it. */
 export const FIND_BASE: FindUi = {
 	form: EMPTY_SEARCH_FORM,
 	errors: {},

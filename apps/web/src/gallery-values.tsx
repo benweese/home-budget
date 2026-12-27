@@ -269,6 +269,7 @@ const LIVE = (() => {
 /** The cushion form with two things wrong at once: "There is a problem" at the top of the form, a link to each field. */
 const TWO_MISTAKES = refused(LIST, "cushion", "abc", "2026-12-01");
 
+/** Every `/gallery` state of the Settings editor (sections, search, forms, waiting changes, failures) as [caption, content] pairs. */
 export const valuesStates = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The list of sections (a wide screen also opens the first beside it)", view(LIST)],
 	["Money open: each setting with its value and one Change button", view(LIST, {}, inSection("money"))],

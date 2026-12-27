@@ -170,6 +170,7 @@ const newAccount: Extract<OpenForm, { kind: "account" }> = {
 	},
 };
 
+/** Every `/gallery` state of the Retirement page: both people's views, warnings, what follows a write and the forms. */
 export function retirementStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const base = household();
 	return [

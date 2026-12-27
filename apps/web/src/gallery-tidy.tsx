@@ -142,6 +142,7 @@ const done: Outcome = {
 
 const view = (u: TidyUi): ComponentChildren => <TidyView ui={u} />;
 
+/** Every `/gallery` state of Tidy up with Bob, from idle to applied, as [caption, content] pairs. */
 export function tidyStates(): [string, ComponentChildren][] {
 	const all = GROUPS.map((g) => card(g, false));
 	const ticked = [card(G1, true), card(G2, false), card(G3, true), card(G4, true)];

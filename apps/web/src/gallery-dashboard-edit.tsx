@@ -10,11 +10,19 @@ import { createDashboardController } from "./pages/dashboard/dashboard-controlle
 import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
 import { WIDE_SCREEN, useMatchMedia } from "./use-match-media.ts";
 
+/**
+ * One thing done to the gallery's editable dashboard before it is shown: turn editing on, pick or hide the Savings card,
+ * or move the chart card up.
+ */
 export type EditStep = "edit" | "pick-savings" | "hide-savings" | "move-chart";
 
 /** Which screen a state draws: the window's own (the default), a phone's layout, or five columns (when the window is wide enough for a grid at all). */
 export type EditScreen = "window" | "phone" | "five";
 
+/**
+ * One gallery state of dashboard editing: runs `steps` once the dashboard has loaded. With `failSaves` every layout save
+ * is refused.
+ */
 export function GalleryDashboardEdit({
 	steps,
 	failSaves,

@@ -146,6 +146,10 @@ function view(chips: ChipsState, ui: Partial<BobUi> = {}): ComponentChildren {
 	);
 }
 
+/**
+ * Every `/gallery` state of the Ask Bob page: the suggested questions, the answers and failures, and a suggestion from
+ * offered through saved, undone or refused.
+ */
 export function bobStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const resting = backWhen("2026-12-04T14:00:00Z", NOW, "America/New_York");
 	const back = resting?.kind === "at" ? W.backTime(resting.time) : undefined;

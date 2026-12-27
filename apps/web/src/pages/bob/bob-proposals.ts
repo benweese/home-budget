@@ -10,8 +10,10 @@ import type { BobAnswer } from "@home-budget/core";
 import type { BobProposalResult } from "@home-budget/core/wire";
 import type { DataSource } from "../../data/data-source.ts";
 
+/** An answer from Bob that offers to write something, for the person to confirm or cancel. */
 export type ProposalAnswer = Extract<BobAnswer, { readonly kind: "proposal" }>;
 
+/** Where one turn's suggestion stands: what is picked, which press is on its way and what came back. */
 export interface ProposalState {
 	/** The choice taken (a lone suggestion is taken already; with several, none until one is picked). */
 	readonly picked: string | undefined;
@@ -28,6 +30,10 @@ export interface ProposalState {
 /** Where focus may go in a proposal: its card (when it arrives), or its result (after a press: the buttons are gone). */
 export type ProposalFocusId = `proposal:${string}` | `result:${string}`;
 
+/**
+ * Holds each turn's suggestion and runs Confirm, Cancel and Undo; call `open` when one arrives. A press that fails only
+ * sets `unreachable`, so it can be pressed again.
+ */
 export function createProposals(
 	source: DataSource,
 	choicesOf: (turnId: number) => ProposalAnswer["choices"] | undefined,

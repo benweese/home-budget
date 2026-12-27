@@ -153,6 +153,7 @@ function page(state: LoadState, month: string | undefined, ownerId?: string): Co
 	);
 }
 
+/** Every `/gallery` state of the Monthly recap page: loading, failed, a full month, one owner, and short or empty histories. */
 export function recapStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const full = build("2026-01-01", true);
 	return [

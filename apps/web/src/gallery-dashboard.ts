@@ -103,6 +103,7 @@ const BASE: DashboardSnapshot = {
 	savings: SAVINGS,
 };
 
+/** Names the made-up dashboard that `galleryDashboard` and `galleryDashboardSource` build. */
 export type GalleryDashboard =
 	| "okay"
 	| "tight"

@@ -62,6 +62,7 @@ export const GALLERY_PARTS = {
 	billCalendar: { title: "Bill calendar", sections: ["g-bill-calendar"] },
 } as const satisfies Record<string, { title: string; sections: readonly string[] }>;
 
+/** The name of one part of the gallery, as `?part=` takes it. */
 export type GalleryPartName = keyof typeof GALLERY_PARTS;
 
 /** The part named by a query string (`?part=ledger`), or `undefined` for the whole gallery (also for a name that isn't a part). */

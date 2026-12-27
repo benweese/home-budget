@@ -10,6 +10,7 @@ import { yearReviewYears, type YearReviewView } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { YEAR_REVIEW_WORDS as W } from "./year-review-words.ts";
 
+/** The Year in review's read: on its way, failed with words to show, or the view. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -18,6 +19,7 @@ export type LoadState =
 const messageOf = (error: unknown): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : W.loadErrorBody;
 
+/** The signals and picks of the Year in review page; nothing is read until `load`, and only the latest read is shown. */
 export function createYearReviewController(source: DataSource) {
 	const state = signal<LoadState>({ kind: "loading" });
 	/** The year last asked for; none = this year (the server's idea of it). */

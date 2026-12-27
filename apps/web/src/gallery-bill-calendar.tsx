@@ -96,6 +96,7 @@ const frame = (children: ComponentChildren): ComponentChildren => (
 	</div>
 );
 
+/** One captioned state from `billCalendarStates`. */
 export interface CalendarState {
 	readonly title: string;
 	readonly node: ComponentChildren;
@@ -119,6 +120,10 @@ const weekCard = (
 	);
 };
 
+/**
+ * Every `/gallery` state of the Bill calendar (loading, error, months as a table or a list of weeks) and of the
+ * dashboard's This week card.
+ */
 export function billCalendarStates(): readonly CalendarState[] {
 	const none = (): void => undefined;
 	return [
