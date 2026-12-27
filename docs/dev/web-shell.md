@@ -8,7 +8,7 @@ Moved out of `apps/web/CLAUDE.md` so the file that loads on every session stays 
 - The app name lives in `src/app-name.ts` only (also hard-coded once in `index.html`'s `<title>`, `<noscript>` and
   the iOS title, and in the manifest; `test/app-name.test.ts` and `test/manifest.test.ts` keep them in step).
 - **Strict CSP** (`public/_headers`): no inline `<script>` or `<style>`, no `style=""` attributes in HTML,
-  no third-party origins. Setting styles from JS through the CSSOM is fine. `npm run app:a11y` fails on any
+  no third-party origins (the public demo build alone adds Cloudflare's analytics beacon, in `vite.config.ts`). Setting styles from JS through the CSSOM is fine. `npm run app:a11y` fails on any
   violation.
 - `vite.config.ts` dedupes `preact`: the docs workspace hoists Preact 10, and without the dedupe
   `@preact/signals` binds to it and signal updates never re-render. Keep it.

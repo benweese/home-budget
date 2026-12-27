@@ -27,7 +27,9 @@ describe.each(PAGES)("%s", (file) => {
 		const text = html.replace(/\s+/g, " ");
 		expect(text).toContain("Cloudflare Web Analytics");
 		expect(text).toContain("no cookies");
-		expect(text).not.toMatch(/no tracking|no script|collects nothing|nothing from other sites/i);
+		expect(text).not.toMatch(
+			/no tracking|no script|collects nothing|sends nothing|nothing from other sites/i,
+		);
 	});
 
 	it("is one English page with one main landmark, one h1 and a skip link before the header", () => {

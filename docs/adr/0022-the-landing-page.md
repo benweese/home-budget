@@ -1,4 +1,4 @@
-# 0022. The landing page: its own script-free static site, always dark
+# 0022. The landing page: its own static site, always dark
 
 - **Status:** Accepted
 - **Date:** 2026-12-05

@@ -408,13 +408,14 @@ other answer: take everything away, so there is nothing to defend.
 runs (there is no `main`), and the config has no database, bucket, Cron Trigger, variable or secret, so a visitor can only
 ever be given a file. The files are the default (mock) build: the made-up Addams household, "Log in as Gomez" and "Log in
 as Morticia" buttons (the visitor picks who they are; nobody is signed in), and every change a visitor makes lives in
-their own browser tab and is gone on reload. Nothing is sent anywhere, so nothing can be stored, abused or leaked.
+their own browser tab and is gone on reload. Nothing a visitor types or changes is sent anywhere, so none of it can be stored, abused or leaked.
+(Cloudflare's Web Analytics does count visits: see [Visitor counts](#visitor-counts).)
 
 | A stranger asks for…                             | What happens                                                                        |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
 | a page or a file                                 | the built file (an unknown address gets the app's home page, the app routes itself) |
 | `/api/...` (the real app's API)                  | a 404 or the app's home page, never data: no Worker is there to answer it           |
-| adding, undoing, moving money, a SimpleFIN token | happens in the tab only (the in-memory demo); nothing leaves the browser            |
+| adding, undoing, moving money, a SimpleFIN token | happens in the tab only (the in-memory demo); nothing you do leaves the browser     |
 | a cookie, a login, an account                    | none is set or needed                                                               |
 
 The Worker's name is the same as the Access-protected demo's (`home-budget-demo`), so one deploy replaces that Worker: its
@@ -433,7 +434,8 @@ address). Run these on your own computer, from the repository root.
    ```
 
    It is the plain demo build plus one thing: the household follows today's date (see "How the demo keeps up with the calendar").
-   The plain `npm run app:build` also works and shows the same household frozen on Thursday 3 December 2026.
+   The plain `npm run app:build` also works and shows the same household frozen on Thursday 3 December 2026, but its policy refuses
+   the analytics beacon, so it counts no visits.
 
 2. Write the config. It needs no database id, team name or audience tag; if they are set in your shell they are ignored:
 
