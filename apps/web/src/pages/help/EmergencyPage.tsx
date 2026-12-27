@@ -10,7 +10,7 @@ import { Lines } from "./HelpPage.tsx";
 import { useHelp } from "./use-help.ts";
 
 /** The Emergency page's words for one person. */
-export function EmergencyBody({ help }: { help: PartnerHelp; role: Role | undefined }) {
+export function EmergencyBody({ help }: { help: PartnerHelp }) {
 	const facts = factsOf(help, APP_NAME);
 	const words = emergencyWords(facts);
 	const links = linkWords();
@@ -62,13 +62,13 @@ export function EmergencyPage({
 	load: () => Promise<PartnerHelp>;
 	loadRole: () => Promise<Role>;
 }) {
-	const { status, retry, help, role } = useHelp(load, loadRole);
+	const { status, retry, help } = useHelp(load, loadRole);
 	const text = loadWords(ADMIN_FALLBACK_NAME);
 	return (
 		<div class="help">
 			<h1 class="page-title">{emergencyWords(factsOf(help, APP_NAME)).title}</h1>
 			<LoadStatus state={status} title={text.errorTitle} message={text.errorMessage} onRetry={retry} />
-			<EmergencyBody help={help} role={role} />
+			<EmergencyBody help={help} />
 		</div>
 	);
 }
