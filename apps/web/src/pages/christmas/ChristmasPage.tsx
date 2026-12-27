@@ -31,6 +31,7 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	problem: "bad",
 };
 
+/** Everything `ChristmasView` draws from; `message` is the words for a failed read. */
 export interface ChristmasViewProps {
 	readonly state: "loading" | "error" | "ready";
 	readonly message: string;

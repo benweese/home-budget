@@ -85,6 +85,7 @@ const typed = (over: Partial<ReturnType<typeof reminderBlankForm>>): ReminderFor
 	errors: {},
 });
 
+/** Every `/gallery` state of the Reminders page: the list, the add and change forms and what follows a write. */
 export function remindersStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const list = viewOf();
 	const editing: ReminderForm = {

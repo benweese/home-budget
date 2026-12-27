@@ -35,6 +35,10 @@ const STATES: readonly Fixed[] = [
 	},
 ];
 
+/**
+ * The `/gallery` states of the edit form's "Your note" group for the line `entryId`, each as a caption and the context to
+ * draw it in.
+ */
 export function galleryLineNoteStates(
 	entryId: string,
 ): readonly { title: string; context: LineNoteContextValue }[] {

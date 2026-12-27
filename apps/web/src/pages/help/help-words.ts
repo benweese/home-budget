@@ -23,6 +23,7 @@ const spend = `“${SPEND_PAGE}”`;
  */
 export type Contact = "link" | "copy" | "none" | "self";
 
+/** Who is reading Help or Emergency and how they can reach the admin; the sentences are chosen from it. */
 export interface Facts {
 	readonly admin: string;
 	readonly app: string;
@@ -43,6 +44,7 @@ export function factsOf(help: PartnerHelp, app: string): Facts {
 	return { admin: help.admin.name, app, role, contact };
 }
 
+/** One spend answer as Help explains it, drawn as an example card. */
 export interface AnswerMeaning {
 	readonly id: "yes" | "ask" | "no" | "unknown" | "over";
 	/** The answer's heading exactly as the page shows it. */
@@ -110,6 +112,7 @@ export function answerMeanings(f: Facts): readonly AnswerMeaning[] {
 	];
 }
 
+/** A button's name and what it does, as Help lists them. */
 export interface Term {
 	readonly term: string;
 	readonly meaning: readonly string[];
@@ -218,9 +221,11 @@ export function helpWords(f: Facts) {
 	};
 }
 
+/** The Help page's sections; each heading's element id is made from one. */
 export type HelpSectionId =
 	"answers" | "buttons" | "out-of-date" | "needs-note" | "ask" | "cannot" | "breaks";
 
+/** One section of the Help page as its "Jump to" list names it. */
 export interface HelpSectionLink {
 	readonly id: HelpSectionId;
 	/** The link's short words in the "Jump to" list. */
@@ -286,6 +291,7 @@ export function emergencyWords(f: Facts) {
 	};
 }
 
+/** One step of "If the app breaks"; `id` lets the card add its own buttons to some steps. */
 export interface BreaksStep {
 	readonly id: "reload" | "connection" | "updated" | "text" | "plan";
 	readonly title: string;

@@ -350,6 +350,7 @@ const planFormOf = (over: Partial<PlanForm> = {}): PlanForm => ({
 	...over,
 });
 
+/** Every `/gallery` state of the Debts page: both people's lists, writes and refusals, the forms and the debt management plan. */
 export function debtsStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const admin = read("list", "admin");
 	const member = read("list", "member");

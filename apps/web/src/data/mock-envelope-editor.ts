@@ -79,6 +79,10 @@ export interface EnvelopeDrift {
 	readonly leftCents: number;
 }
 
+/**
+ * The Envelopes page's calls as the mock answers them, plus `envelopeAudit` for tests; `mock-data-source.ts` spreads them
+ * into the whole mock source.
+ */
 export interface MockEnvelopeEditor {
 	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
 	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
@@ -115,6 +119,10 @@ const USED = "That request id was already used for something else. Make a new re
 const NOT_FOR_YOU =
 	"Only an Admin can change a fund's money: money back from savings, giving money back, or correcting what it has left.";
 
+/**
+ * The mock envelopes for one signed-in person, kept in memory. As in the Worker, a Member is refused (403) a fund's money
+ * and corrections, closing or reopening a week, and weekly amounts.
+ */
 export function createMockEnvelopeEditor(options: {
 	readonly personId: string;
 	readonly role: Role;

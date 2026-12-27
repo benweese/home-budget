@@ -10,6 +10,7 @@ import type { RecapChoice, RecapOwnerChoice, RecapView } from "@home-budget/core
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { RECAP_PAGE_WORDS as W } from "./recap-words.ts";
 
+/** The Monthly recap's read: on its way, failed with words to show, or the view. */
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
@@ -33,6 +34,7 @@ export function monthsToOffer(view: RecapView): readonly RecapChoice[] {
 			);
 }
 
+/** The signals and picks of the Monthly recap page; nothing is read until `load`, and only the latest read is shown. */
 export function createRecapController(source: DataSource) {
 	const state = signal<LoadState>({ kind: "loading" });
 	const asked = signal<Asked>({});

@@ -762,6 +762,10 @@ export function EmergencyRoute({ load = getDataSource }: { load?: () => Promise<
 	return <EmergencyPage load={loadFacts} loadRole={loadWho} />;
 }
 
+/**
+ * Every page of the app: `App` matches the address against this list and builds the navigation from it. See `Route` for
+ * what each field does.
+ */
 export const routes: readonly Route[] = [
 	{
 		path: PATHS.home,

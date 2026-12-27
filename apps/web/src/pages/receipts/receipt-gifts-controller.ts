@@ -17,6 +17,7 @@ import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { RECEIPTS_WORDS as W } from "./receipts-words.ts";
 
+/** The gifts panel of one receipt: reading, failed, refused by the server, or ready with the picks. */
 export type GiftsPanel = { readonly receiptId: string } & (
 	| { readonly kind: "loading" }
 	| { readonly kind: "failed"; readonly message: string }
@@ -29,6 +30,7 @@ export type GiftsPanel = { readonly receiptId: string } & (
 	  }
 );
 
+/** What the Receipts page says about a press; also the shape of the Receipts controller's own notices. */
 export interface GiftsNotice {
 	readonly kind: "working" | "saved" | "refused" | "problem";
 	readonly title: string;
@@ -36,6 +38,10 @@ export interface GiftsNotice {
 	readonly christmas?: true;
 }
 
+/**
+ * What the Receipts controller lends the gifts panel. `requestFor` gives a press's request id, which is kept for a retry
+ * until `answered`.
+ */
 export interface GiftsHost {
 	readonly source: DataSource;
 	readonly requestFor: (key: string) => string;
@@ -70,6 +76,7 @@ function keeping(data: ReceiptGiftsData, held: Held | undefined): readonly Recei
 	});
 }
 
+/** The signals and actions of the panel that marks a receipt's items as bought gifts (MR-507). */
 export function createReceiptGiftsController(host: GiftsHost) {
 	const { source, say, moveFocus } = host;
 	const panel = signal<GiftsPanel | undefined>(undefined);
