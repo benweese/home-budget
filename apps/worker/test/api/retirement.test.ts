@@ -331,7 +331,14 @@ describe("the change history", () => {
 			for (const key of keys)
 				expect(["personId", "kind", "asOf", "requestId", "request", "answer"]).toContain(key);
 		}
-		const all = lines.map((line) => String(line.after)).join("\n");
+		// The request's id and hash are left out: a random id or a hex hash can hold any four digits, "7788" among them.
+		const all = lines
+			.map((line) =>
+				JSON.stringify(JSON.parse(String(line.after)), (key, value: unknown) =>
+					key === "requestId" || key === "request" ? undefined : value,
+				),
+			)
+			.join("\n");
 		for (const secret of ["Sample Rollover IRA", "1979-05", "1234500", "200000", "7788"]) {
 			expect(all).not.toContain(secret);
 		}
