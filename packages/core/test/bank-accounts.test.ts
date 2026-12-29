@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-	bankAccountsView,
-	NO_BANK_ACCOUNTS,
-	SIMPLEFIN_BRIDGE_URL,
-	type BankAccountFacts,
-} from "../src/bank-accounts.ts";
+import { bankAccountsView, NO_BANK_ACCOUNTS, SIMPLEFIN_BRIDGE_URL } from "../src/bank-accounts.ts";
+import type { BankAccountFacts } from "../src/reconcile-page.ts";
 
 const NOW = new Date("2026-12-29T15:00:00Z");
 const AT = { now: NOW, timeZone: "America/Chicago", pullFailed: false } as const;

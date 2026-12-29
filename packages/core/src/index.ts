@@ -2,7 +2,6 @@ export {
 	bankAccountsView,
 	NO_BANK_ACCOUNTS,
 	SIMPLEFIN_BRIDGE_URL,
-	type BankAccountFacts,
 	type BankAccountsContext,
 	type BankAccountsView,
 	type BankTile,

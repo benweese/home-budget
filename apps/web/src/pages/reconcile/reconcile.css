@@ -511,10 +511,6 @@
 .bank-fix ol {
 	padding-left: var(--hb-space-4);
 }
-.bank-bridge {
-	text-decoration: none;
-}
-
 @media (forced-colors: active) {
 	.bank-status .hb-icon {
 		color: CanvasText;

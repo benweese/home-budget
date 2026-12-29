@@ -653,6 +653,7 @@ export function ReconcileBody({ ctrl }: { ctrl: ReconcileController }) {
 			state={state.kind}
 			message={state.kind === "error" ? state.message : ""}
 			view={state.kind === "ready" ? ctrl.view(state.snapshot) : undefined}
+			bank={state.kind === "ready" ? ctrl.bankView(state.snapshot) : undefined}
 			focus={ctrl.focusTarget.value}
 			ui={{
 				pressed: ctrl.pressed.value,

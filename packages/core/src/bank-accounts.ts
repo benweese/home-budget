@@ -7,21 +7,7 @@
 import { dateInZone } from "./dates.ts";
 import { formatDay, formatMoment } from "./format.ts";
 import { updatedAtOf } from "./freshness.ts";
-
-/** One connected account as the server knows it. Accounts that were never connected are never in the list. */
-export interface BankAccountFacts {
-	readonly id: string;
-	readonly name: string;
-	readonly institution: string | null;
-	readonly last4: string | null;
-	/** Signed cents as the bank reports it (a card usually owes, so it is negative); none before the bank sends one. */
-	readonly balanceCents: number | null;
-	/** ISO moment the balance is from. */
-	readonly balanceAt: string | null;
-	readonly state: "ok" | "stuck" | "needs-login";
-	/** ISO moment the trouble began; none while the account is fine. */
-	readonly stuckSince: string | null;
-}
+import type { BankAccountFacts } from "./reconcile-page.ts";
 
 export type BankTone = "good" | "caution" | "bad";
 

@@ -84,7 +84,7 @@ export function AccountTrouble({ bank }: { bank: BankAccountsView }) {
 						)}
 						{item.note !== null && <p>{item.note}</p>}
 						<a
-							class="hb-button hb-button--secondary bank-bridge"
+							class="hb-button hb-button--secondary hb-link-button bank-bridge"
 							href={SIMPLEFIN_BRIDGE_URL}
 							target="_blank"
 							rel="noreferrer"
