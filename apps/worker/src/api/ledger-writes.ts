@@ -499,6 +499,14 @@ export async function persistChange(db: Db, w: ChangeWrite): Promise<boolean> {
 	const at = stamp(clock);
 	const still = stillSql(id, before.row.updatedAt);
 	const kept = keptFacts(before.row, write);
+	// Whose it was and whose it is now go in the log beside any envelope fix: ids, never words.
+	const states =
+		write.ownerId === undefined
+			? w.auditStates
+			: {
+					before: { ...w.auditStates?.before, owner: before.row.owner },
+					after: { ...w.auditStates?.after, owner: write.ownerId },
+				};
 	const payload: UndoPayload = {
 		removed: false,
 		row: before.row,
@@ -515,7 +523,7 @@ export async function persistChange(db: Db, w: ChangeWrite): Promise<boolean> {
 				action: "update",
 				entryId: id,
 				words: w.auditWords,
-				...(w.auditStates === undefined ? {} : w.auditStates),
+				...(states === undefined ? {} : states),
 			},
 			still,
 		),
@@ -547,6 +555,7 @@ export async function persistChange(db: Db, w: ChangeWrite): Promise<boolean> {
 				privateBy: write.privateBy ?? null,
 				neededNote: write.neededNote,
 				unlocked: write.unlocked,
+				...(write.ownerId === undefined ? {} : { owner: write.ownerId }),
 				previousAmountCents: kept.previousAmountCents,
 				expectedFinalCents: kept.expectedFinalCents,
 				// A line on another day is a new line there: it loses the place it held among its old day's lines (MR-155).
@@ -836,6 +845,7 @@ export async function undoLedgerChange(
 				confirmed: old.confirmed,
 				note: old.note,
 				privateBy: old.privateBy,
+				owner: old.owner,
 				neededNote: old.neededNote,
 				unlocked: old.unlocked,
 				updatedAt: at,

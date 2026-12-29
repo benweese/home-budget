@@ -258,8 +258,58 @@ describe("pullReconcile: the owner of an entry the bank pairs (MR-186)", () => {
 		expect(r.updates[0]?.owner).toBe("morticia");
 	});
 
-	it("leaves an entry a person typed alone, whoever's card it was bought with", () => {
-		const r = pair("Cobweb Cafe Card 1031", [planned()], household({ madeByPerson: true }));
+	const typedBy = (owner: string) => new Map([["e1", { owner, madeByPerson: true }]]);
+
+	it("gives an entry a person typed to whoever's card paid for it, whoever it was typed for (MR-186)", () => {
+		expect(pair("Cobweb Cafe Card 1031", [planned()], typedBy("gomez")).updates[0]?.owner).toBe("morticia");
+		expect(pair("Cobweb Cafe Card 1313", [planned()], typedBy("household")).updates[0]?.owner).toBe("gomez");
+	});
+
+	it("does so for a line the bank still shows pending", () => {
+		const r = run([bank("b1", -900, "Cobweb Cafe Card 1031")], [planned({ status: "charged" })], {
+			cards,
+			entryOwners: typedBy("gomez"),
+		});
+		expect(r.updates[0]?.after.status).toBe("pending");
+		expect(r.updates[0]?.owner).toBe("morticia");
+	});
+
+	it("lets the card beat a #tag and an alias's usual owner on a typed entry", () => {
+		const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "gomez" }];
+		const tagged = [planned({ note: "Cobweb Cafe #gomez" })];
+		const r = pair("Cobweb Cafe Card 1031", tagged, typedBy("gomez"), { aliases: own });
+		expect(r.updates[0]?.owner).toBe("morticia");
+	});
+
+	it("gives a typed virtual-card charge to the virtual-card owner", () => {
+		const r = pair("VCX 12/05 Cobweb Cafe VCARDCO", [planned()], typedBy("morticia"));
+		expect(r.updates[0]?.owner).toBe("gomez");
+	});
+
+	it("says nothing when the card agrees with who it was typed for", () => {
+		const r = pair("Cobweb Cafe Card 1031", [planned()], typedBy("morticia"));
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+
+	it("keeps who it was typed for when no registered card is on the line", () => {
+		for (const line of ["Cobweb Cafe", "Cobweb Cafe Card 4444"]) {
+			expect(pair(line, [planned()], typedBy("morticia")).updates[0]?.owner).toBeUndefined();
+		}
+		// An alias's usual owner is not a card used: it doesn't move a typed entry.
+		const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "gomez" }];
+		const r = pair("Cobweb Cafe", [planned()], typedBy("morticia"), { aliases: own });
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+
+	it("keeps who a card payment was typed for", () => {
+		const pay: AliasRow[] = [{ match: "crypt card", merchant: "Crypt Card", cardPayment: true }];
+		const r = pair("Crypt Card payment Card 1031", [planned()], typedBy("gomez"), { aliases: pay });
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+
+	it("leaves a bank line's entry that a person changed alone, whoever's card it was", () => {
+		const r = pair("Cobweb Cafe Card 1031", [planned({ source: "bank" })], typedBy("gomez"));
+		expect(r.updates).toHaveLength(1);
 		expect(r.updates[0]?.owner).toBeUndefined();
 	});
 

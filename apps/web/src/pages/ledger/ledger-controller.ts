@@ -183,6 +183,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	const day = signal("");
 	const envelopeId = signal("");
 	const isPrivate = signal(false);
+	/** Who the new line is for; "" = nobody picked (the note's #tag, else the person adding). */
+	const ownerId = signal("");
 	const errors = signal<FieldErrors>({});
 	/** "Nothing was added. Fix the 2 marked fields and try again." (core's words), or "" */
 	const summary = signal("");
@@ -209,6 +211,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	const eEnvelope = signal("");
 	const eStatus = signal<EntryStatus>("charged");
 	const ePrivate = signal(false);
+	/** Whose the open line is to become; "" = left as it is. */
+	const eOwner = signal("");
 	const eErrors = signal<FieldErrors>({});
 	const eSummary = signal("");
 	const eInvalid = signal<{ readonly field: AddField; readonly seq: number } | undefined>(undefined);
@@ -522,6 +526,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			date: day.value,
 			private: isPrivate.value,
 			...(envelopeId.value !== "" ? { envelopeId: envelopeId.value } : {}),
+			...(ownerId.value !== "" ? { ownerId: ownerId.value } : {}),
 		};
 		const checked = ledgerAddCheck(current.snapshot, request, source.now());
 		if (!checked.ok) {
@@ -541,6 +546,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			day: day.value,
 			envelope: envelopeId.value,
 			private: isPrivate.value,
+			owner: ownerId.value,
 			direction: direction.value,
 		};
 		try {
@@ -556,6 +562,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 				if (envelopeId.value === sent.envelope) envelopeId.value = "";
 				if (day.value === sent.day) day.value = current.view.addDefaultDate;
 				if (isPrivate.value === sent.private) isPrivate.value = false;
+				if (ownerId.value === sent.owner) ownerId.value = "";
 				if (direction.value === sent.direction) direction.value = "out";
 				requestId = makeRequestId();
 				say({
@@ -645,6 +652,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			eEnvelope.value = form.values.envelopeId;
 			eStatus.value = form.values.status;
 			ePrivate.value = form.values.private;
+			eOwner.value = "";
 			eErrors.value = {};
 			eSummary.value = "";
 			eInvalid.value = undefined;
@@ -784,6 +792,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			status: eStatus.value,
 			private: ePrivate.value,
 			...(eEnvelope.value !== "" ? { envelopeId: eEnvelope.value } : {}),
+			...(eOwner.value !== "" ? { ownerId: eOwner.value } : {}),
 		};
 		const lockedRequest = {
 			entryId: id,
@@ -938,6 +947,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		eEnvelope.value = reread.values.envelopeId;
 		eStatus.value = reread.values.status;
 		ePrivate.value = reread.values.private;
+		eOwner.value = "";
 		eErrors.value = {};
 		eSummary.value = "";
 		eInvalid.value = undefined;
@@ -1482,6 +1492,11 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		day,
 		envelopeId,
 		isPrivate,
+		ownerId,
+		setOwner: (value: string) => {
+			clearError("note");
+			edit(ownerId, value);
+		},
 		errors,
 		summary,
 		invalid,
@@ -1524,6 +1539,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		eNote,
 		eDay,
 		eEnvelope,
+		eOwner,
 		eStatus,
 		ePrivate,
 		eErrors,
@@ -1562,6 +1578,10 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		setEditDay: (value: string) => {
 			clearEditError("day");
 			eEdit(eDay, value);
+		},
+		setEditOwner: (value: string) => {
+			clearEditError("note");
+			eEdit(eOwner, value);
 		},
 		setEditEnvelope: (value: string) => {
 			clearEditError("envelope");

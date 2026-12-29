@@ -14,6 +14,10 @@ import {
 	ENVELOPE_LOCKED,
 	envelopeOptionsOn,
 	OWNER_TAG_LOCKED,
+	OWNER_CARD_DECIDES,
+	OWNER_HINT,
+	OWNER_TAG_MISMATCH,
+	OWNER_UNKNOWN,
 	TAG_ENVELOPE_MISMATCH,
 	ENVELOPE_NOT_AVAILABLE,
 	ledgerPrivateCheck as rawPrivateCheck,
@@ -303,6 +307,7 @@ describe("the edit form: a Planned charge", () => {
 			envelopeId: "groceries",
 			status: "planned",
 			private: false,
+			ownerId: "household",
 		});
 		expect([
 			f.amount.editable,
@@ -2714,5 +2719,122 @@ describe("the name the bank gave, for the rename offer (MR-202)", () => {
 
 	it("is not offered on someone else's Private line, whose name the admin never sees", () => {
 		expect(form("hidden").renameFrom).toBeUndefined();
+	});
+});
+
+describe("the edit form: whose it is (MR-115)", () => {
+	const options = [
+		{ value: "gomez", label: "Gomez" },
+		{ value: "morticia", label: "Morticia" },
+		{ value: "household", label: "Household" },
+	];
+	const check = (id: string, extra: Partial<LedgerEditRequest> = {}) =>
+		ledgerEditCheck(snapshot, edit(id, extra), now);
+
+	it.each(["planned", "charged"])("can be changed on a %s line", (id) => {
+		expect(form(id).owner).toEqual({ editable: true, options, hint: OWNER_HINT });
+		expect(saved(check(id, { ownerId: "morticia" })).write.ownerId).toBe("morticia");
+	});
+
+	it("starts on who it belongs to, the household when nobody", () => {
+		expect(form("charged").values.ownerId).toBe("household");
+		expect(rawEditForm(asMorticia, "hers", now)?.values.ownerId).toBe("morticia");
+	});
+
+	it.each(["pending", "hand"])("is closed on the pending or posted line %s: the card decides", (id) => {
+		expect(form(id).owner).toEqual({ editable: false, options, hint: OWNER_CARD_DECIDES });
+		const r = check(id, { ownerId: "morticia" });
+		expect(r).toEqual({ ok: false, kind: "refused", message: OWNER_CARD_DECIDES });
+	});
+
+	it("saves a pending line's other fields when the owner is sent unchanged", () => {
+		expect("ownerId" in saved(check("pending", { ownerId: "household" })).write).toBe(false);
+	});
+
+	it("isn't offered on a locked or withheld line", () => {
+		expect(form("locked").owner).toBeUndefined();
+		expect(form("hers").owner).toBeUndefined();
+	});
+
+	it("writes no owner when it isn't sent or doesn't change", () => {
+		expect("ownerId" in saved(check("charged")).write).toBe(false);
+		expect("ownerId" in saved(check("charged", { ownerId: "household" })).write).toBe(false);
+	});
+
+	it("says whose it is now", () => {
+		expect(saved(check("charged", { ownerId: "morticia" })).confirmation).toBe(
+			"Saved. Lurch Hardware, −$32.10, Charged. It is Morticia's now.",
+		);
+	});
+
+	it("says it is the household's now", () => {
+		const s = ledgerOf({
+			entries: [row("mine-then", "2026-12-03", -100, { note: "Gum" })],
+			facts: [typed("mine-then", { ownerId: "gomez" })],
+		});
+		const r = ledgerEditCheck(
+			s,
+			{
+				entryId: "mine-then",
+				amountText: "1.00",
+				note: "Gum",
+				date: "2026-12-03",
+				status: "charged",
+				private: false,
+				ownerId: "household",
+			},
+			now,
+		);
+		expect(saved(r).confirmation).toBe("Saved. Gum, −$1.00, Charged. It is the household's now.");
+	});
+
+	it("refuses a person who isn't in the household", () => {
+		expect(check("charged", { ownerId: "lurch" })).toEqual({
+			ok: false,
+			kind: "refused",
+			message: OWNER_UNKNOWN,
+		});
+	});
+
+	it("refuses an owner that disagrees with the note's owner tag, on the note", () => {
+		const r = check("charged", { note: "Lurch Hardware #gomez", ownerId: "morticia" });
+		expect(r).toMatchObject({
+			ok: false,
+			kind: "fields",
+			problems: [{ field: "note", message: OWNER_TAG_MISMATCH }],
+		});
+		const ok = check("charged", { note: "Lurch Hardware #morticia", ownerId: "morticia" });
+		expect(saved(ok).write.ownerId).toBe("morticia");
+	});
+
+	it("is kept by the write that everyone applies, the household as no owner at all", () => {
+		const entryRow = row("x", "2026-12-03", -100);
+		const state = { entry: entryRow, facts: typed("x", { ownerId: "gomez" }) };
+		const write = {
+			entryId: "x",
+			date: entryRow.date,
+			amountCents: -100,
+			note: "Note x",
+			status: "charged" as const,
+			parts: [],
+			confirmed: false,
+			unlocked: false,
+			neededNote: false,
+		};
+		expect(applyLedgerWrite(state, write).facts.ownerId).toBe("gomez");
+		expect(applyLedgerWrite(state, { ...write, ownerId: "morticia" }).facts.ownerId).toBe("morticia");
+		expect("ownerId" in applyLedgerWrite(state, { ...write, ownerId: "household" }).facts).toBe(false);
+	});
+});
+
+describe("the edit form: an owner who can't be picked (MR-115)", () => {
+	it("keeps them on the list, so saving doesn't quietly give the line away", () => {
+		const s = ledgerOf({
+			entries: [row("kid", "2026-12-03", -100)],
+			facts: [typed("kid", { ownerId: "pugsley" })],
+		});
+		const f = ledgerEditForm(s, "kid", now);
+		expect(f?.values.ownerId).toBe("pugsley");
+		expect(f?.owner?.options.at(-1)).toEqual({ value: "pugsley", label: "Someone else" });
 	});
 });

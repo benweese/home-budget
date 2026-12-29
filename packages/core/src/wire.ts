@@ -928,7 +928,7 @@ export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
 const addProblem = z.object({ field: z.enum(["amount", "note", "day", "envelope"]), message: text });
 const addField = z.enum(["amount", "note", "day", "envelope"]);
 
-/** What the add form sends. The owner and who made it are never read from the body: the session decides. */
+/** What the add form sends. Who made it is never read from the body: the session decides. */
 export const ledgerAddBodySchema = z
 	.object({
 		direction: z.enum(["out", "in"]),
@@ -937,6 +937,8 @@ export const ledgerAddBodySchema = z
 		date: z.string().max(32),
 		envelopeId: opt(z.string().max(64)),
 		private: z.boolean(),
+		/** Who it is for, when picked: core checks it is someone in the household. */
+		ownerId: opt(z.string().max(64)),
 		requestId: requestIdSchema,
 	})
 	.strict();
@@ -950,6 +952,7 @@ export const ledgerEditBodySchema = z
 		envelopeId: opt(z.string().max(64)),
 		status: entryStatus,
 		private: z.boolean(),
+		ownerId: opt(z.string().max(64)),
 		requestId: requestIdSchema,
 	})
 	.strict();
@@ -1013,6 +1016,7 @@ const ledgerEntryWrite: z.ZodType<LedgerEntryWrite> = z.object({
 	unlocked: z.boolean().default(false),
 	privateBy: opt(id),
 	neededNote: z.boolean(),
+	ownerId: opt(id),
 });
 
 const ledgerEditPlan: z.ZodType<LedgerEditPlan> = z.object({

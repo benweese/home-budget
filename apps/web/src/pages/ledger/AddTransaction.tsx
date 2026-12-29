@@ -2,6 +2,7 @@ import {
 	INCOME_ENVELOPE_HINT,
 	INCOME_NO_ENVELOPE,
 	type AddField,
+	OWNER_LABEL,
 	type PickerTag,
 	type LedgerAddForm,
 	type LedgerDirection,
@@ -26,6 +27,8 @@ export interface AddTransactionUi {
 	readonly day: string;
 	readonly envelopeId: string;
 	readonly isPrivate: boolean;
+	/** Who it is for; "" = nobody picked, so the field shows the person adding. */
+	readonly ownerId: string;
 	/** The defined tags the picker offers (not archived); none (or none given): no picker. */
 	readonly tags?: readonly PickerTag[] | undefined;
 	readonly errors: FieldErrors;
@@ -53,6 +56,7 @@ export interface AddTransactionActions {
 	readonly setDay: (value: string) => void;
 	readonly setEnvelope: (value: string) => void;
 	readonly setPrivate: (value: boolean) => void;
+	readonly setOwner: (value: string) => void;
 	readonly add: () => void;
 	readonly close: () => void;
 	readonly undo: (entryId: string) => void;
@@ -174,6 +178,12 @@ export function AddTransaction({
 					error={ui.errors.envelope}
 					selectRef={envelopeBox}
 					disabled={income && !incomeEnvelopeOn}
+				/>
+				<SelectField
+					label={OWNER_LABEL}
+					value={ui.ownerId === "" ? form.ownerId : ui.ownerId}
+					options={form.ownerOptions}
+					onChange={actions.setOwner}
 				/>
 				<CheckboxField
 					label={form.private.label}

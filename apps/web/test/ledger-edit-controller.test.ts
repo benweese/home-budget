@@ -727,3 +727,32 @@ describe("a 409 on a lock change or a Save reads the page again (stale line)", (
 		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: "Server said no." });
 	});
 });
+
+describe("changing whose it is", () => {
+	const ownerOfEntry = async (mock: MockDataSource, id: string) =>
+		(await mock.ledgerSnapshot()).entryFacts.find((f) => f.entryId === id)?.ownerId;
+
+	it("saves the person picked, and Undo puts the old one back", async () => {
+		const { ctrl, mock } = await ready();
+		const entry = entryOf(ctrl, "Lurch Hardware");
+		const before = await ownerOfEntry(mock, entry.id);
+		ctrl.openEntry(entry);
+		expect(ctrl.eOwner.value).toBe("");
+		ctrl.setEditOwner("morticia");
+		await ctrl.saveEdit();
+		expect(await ownerOfEntry(mock, entry.id)).toBe("morticia");
+		const said = ctrl.eNotice.value;
+		if (said?.kind !== "saved") throw new Error("not saved");
+		await ctrl.undoEdit(said.undoId);
+		expect(await ownerOfEntry(mock, entry.id)).toBe(before);
+	});
+
+	it("starts each transaction with nobody picked", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEntry(entryOf(ctrl, "Lurch Hardware"));
+		ctrl.setEditOwner("morticia");
+		ctrl.closeEdit();
+		ctrl.openEntry(entryOf(ctrl, "Lurch Hardware"));
+		expect(ctrl.eOwner.value).toBe("");
+	});
+});

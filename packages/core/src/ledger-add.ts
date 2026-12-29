@@ -5,7 +5,8 @@
  * drift; this file adds the direction, the Private tick, the locked-day refusal and the words for the form.
  *
  * Nothing here writes. The plan says what to write: Charged for today or earlier, Planned for the future; the owner is the
- * person adding it; income takes only a fund (MR-135). Editing, removing and changing a status are in the next layer.
+ * person picked, else the note's owner tag, else the person adding it; income takes only a fund (MR-135). Editing, removing
+ * and changing a status are in the next layer.
  */
 
 import { isIsoDate, type IsoDate } from "./dates.ts";
@@ -22,6 +23,8 @@ import {
 import { ledgerColumn, ledgerContext, shortDay, STATUS_WORDS } from "./ledger-columns.ts";
 import { clampToRange, columnKeyOf } from "./ledger-days.ts";
 import type { LedgerSnapshot } from "./ledger.ts";
+import { HOUSEHOLD } from "./owners.ts";
+import { readNoteTags } from "./tags.ts";
 
 /** Whether a transaction takes money out or brings it in. */
 export type LedgerDirection = "out" | "in";
@@ -35,6 +38,39 @@ export interface LedgerDirectionOption {
 	readonly noteHint: string;
 	/** Whether the envelope field can be used: money out takes any envelope, money in only a fund (MR-135). */
 	readonly envelopeEnabled: boolean;
+}
+
+/** One choice of who a transaction belongs to. */
+export interface OwnerOption {
+	/** A person's id, or the household. */
+	readonly value: string;
+	readonly label: string;
+}
+
+/** The label of the field that says who a transaction belongs to. */
+export const OWNER_LABEL = "Whose is it?";
+/** The note's owner tag and the picked person differ. */
+export const OWNER_TAG_MISMATCH =
+	"The note's #tag and the person you picked don't match. Change one of them so they agree.";
+/** A person who can't be picked (a stale page, or a hand-made request). */
+export const OWNER_UNKNOWN = "That person isn't in the household. Reload the page.";
+
+/** Who a transaction can be given to: each person who signs in, then the household. */
+export const ownerOptions = (snapshot: LedgerSnapshot): readonly OwnerOption[] => [
+	...snapshot.people.map((p) => ({ value: p.id, label: p.name })),
+	{ value: HOUSEHOLD, label: "Household" },
+];
+
+/** Why a picked owner can't be taken: not someone to pick, or not who the note's owner tag says. */
+export function ownerProblem(
+	snapshot: LedgerSnapshot,
+	ownerId: string,
+	note: string,
+	cents: number,
+): string | undefined {
+	if (!ownerOptions(snapshot).some((o) => o.value === ownerId)) return OWNER_UNKNOWN;
+	const tagged = readNoteTags(note, cents, snapshot.tagVocabulary).owner;
+	return tagged === undefined || tagged === ownerId ? undefined : OWNER_TAG_MISMATCH;
 }
 
 /** What the Ledger's add form shows (MR-114). */
@@ -55,9 +91,11 @@ export interface LedgerAddForm {
 	/** What money in may pick: "No envelope" and the funds (income is never spending; a fund takes it as a payback). */
 	readonly incomeEnvelopeOptions: readonly EnvelopeOption[];
 	readonly private: { readonly label: string; readonly hint: string };
-	/** The entry is owned by the person adding it. */
+	/** Who the entry belongs to unless another is picked: the person adding it. */
 	readonly ownerId: string;
 	readonly ownerName: string;
+	/** Who else it can be for. */
+	readonly ownerOptions: readonly OwnerOption[];
 }
 
 /** What the person typed. `date` is `YYYY-MM-DD` text, checked here. */
@@ -70,6 +108,8 @@ export interface LedgerAddRequest {
 	readonly envelopeId?: string;
 	/** The Private checkbox. */
 	readonly private: boolean;
+	/** Who it is for, when picked. None = the note's owner tag, else the person adding it. */
+	readonly ownerId?: string;
 }
 
 /** The row an add writes: Partner's new entry plus the direction and who made it Private. */
@@ -157,6 +197,7 @@ export function ledgerAddForm(snapshot: LedgerSnapshot, now: Date, defaultDate?:
 		},
 		ownerId: home.viewer.id,
 		ownerName: home.viewer.name,
+		ownerOptions: ownerOptions(snapshot),
 	};
 }
 
@@ -266,17 +307,33 @@ export function ledgerAddCheck(
 		now,
 		"added",
 	);
-	if (!checked.ok) {
-		const fields = new Set(checked.problems.map((p) => p.field));
+	const typed = parseAmountText(request.amountText);
+	const wrongOwner =
+		request.ownerId === undefined
+			? undefined
+			: ownerProblem(snapshot, request.ownerId, request.note, "problem" in typed ? 0 : typed.cents);
+	if (!checked.ok || wrongOwner !== undefined) {
+		// The owner has no field of its own to mark: what is wrong with it is said at the note, where a #tag would be.
+		const problems: readonly AddProblem[] = [
+			...(checked.ok ? [] : checked.problems),
+			...(wrongOwner === undefined ? [] : [{ field: "note" as const, message: wrongOwner }]),
+		].sort((a, b) => FIELD_ORDER.indexOf(a.field) - FIELD_ORDER.indexOf(b.field));
+		const fields = new Set(problems.map((p) => p.field));
 		return {
 			ok: false,
-			problems: checked.problems,
-			firstField: checked.problems.at(0)?.field ?? "amount",
+			problems,
+			firstField: problems.at(0)?.field ?? "amount",
 			summary: `Nothing was added. Fix the ${String(fields.size)} marked ${fields.size === 1 ? "field" : "fields"} and try again.`,
 		};
 	}
-	const { entry, summary } = checked.plan;
+	const { summary } = checked.plan;
+	const entry = { ...checked.plan.entry, ownerId: request.ownerId ?? checked.plan.entry.ownerId };
 	const status = STATUS_WORDS[entry.status];
+	// Said only when it isn't the adder's own, which is what an add has always been.
+	const forWhom =
+		entry.ownerId === entry.createdBy
+			? ""
+			: `, for ${entry.ownerId === HOUSEHOLD ? "the household" : (snapshot.people.find((p) => p.id === entry.ownerId)?.name ?? "someone else")}`;
 	return {
 		ok: true,
 		plan: {
@@ -288,7 +345,7 @@ export function ledgerAddCheck(
 			},
 			summary,
 			confirmation:
-				`Added. ${entry.note}, ${signedMoney(entry.amountCents).text}, ${shortDay(entry.date)}. ` +
+				`Added. ${entry.note}, ${signedMoney(entry.amountCents).text}, ${shortDay(entry.date)}${forWhom}. ` +
 				`It is ${status} ` +
 				(entry.status === "charged"
 					? "(it has happened; the bank doesn't show it yet)."

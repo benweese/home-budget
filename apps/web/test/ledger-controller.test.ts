@@ -836,3 +836,36 @@ describe("the tag list for the pickers (MR-194)", () => {
 		expect(ctrl.load.value.kind).toBe("ready");
 	});
 });
+
+describe("adding for someone else", () => {
+	const storedOwner = async (mock: MockDataSource, note: string) => {
+		const snapshot = await mock.ledgerSnapshot();
+		const entry = snapshot.ledger.entries.find((e) => e.note === note);
+		return snapshot.entryFacts.find((f) => f.entryId === entry?.id)?.ownerId;
+	};
+
+	const open = async () => {
+		const made = await ready();
+		made.ctrl.openAdd(d("2026-12-03"));
+		return made;
+	};
+
+	it("gives the line to the person picked, then goes back to the adder for the next one", async () => {
+		const { ctrl, mock } = await open();
+		fill(ctrl, "5.00", "Picked coffee");
+		ctrl.setOwner("morticia");
+		await ctrl.add();
+		expect(await storedOwner(mock, "Picked coffee")).toBe("morticia");
+		expect(ctrl.ownerId.value).toBe("");
+		fill(ctrl, "5.00", "Plain coffee");
+		await ctrl.add();
+		expect(await storedOwner(mock, "Plain coffee")).toBe("gomez");
+	});
+
+	it("lets the note's tag decide when nobody was picked", async () => {
+		const { ctrl, mock } = await open();
+		fill(ctrl, "5.00", "Tagged coffee #morticia");
+		await ctrl.add();
+		expect(await storedOwner(mock, "Tagged coffee #morticia")).toBe("morticia");
+	});
+});

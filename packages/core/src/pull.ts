@@ -158,9 +158,12 @@ function windowOf(input: PullInput): ReconcileWindow {
 }
 
 /**
- * The owner a bank line gives the entry it pairs with (MR-186), or undefined to leave it. Only an entry with no owner of its
- * own: it belongs to the household, nobody typed it and its note carries no `#tag` (a tag is hand-set, MR-040). The owner
- * is then the alias's usual owner, else the card rules, read off the bank line the same way a new line is.
+ * The owner a bank line gives the entry it pairs with (MR-186), or undefined to leave it.
+ *
+ * - **An entry a person typed:** the card used decides, whoever it was typed for: a registered card on the line, or a virtual
+ *   card. With no such card (and for a card payment) it keeps the owner it has.
+ * - **An entry nobody owned** (household, nobody typed it, no `#tag` in its note, since a tag is hand-set, MR-040): the
+ *   alias's usual owner, else the card rules, read off the bank line the same way a new line is.
  */
 function pairedOwner(
 	before: ReconcileEntry,
@@ -169,14 +172,17 @@ function pairedOwner(
 	input: PullInput,
 ): string | undefined {
 	const facts = input.entryOwners?.get(before.id);
-	if (facts === undefined || facts.madeByPerson || facts.owner !== HOUSEHOLD) return undefined;
-	if (noteTags(before.note).length > 0) return undefined;
+	if (facts === undefined) return undefined;
+	const typed = before.source === "typed" && facts.madeByPerson;
+	if (!typed && (facts.madeByPerson || facts.owner !== HOUSEHOLD || noteTags(before.note).length > 0))
+		return undefined;
 	const read = matchLine(bank.description, bank.amountCents, input.aliases, input.movements, input.words);
 	if (read.kind !== "merchant") return undefined;
 	const alias = read.tied === undefined ? read.alias : undefined;
-	const { owner } = resolveOwner(
+	const { owner, reason } = resolveOwner(
 		{
-			...(alias?.owner === undefined ? {} : { alias: { name: alias.merchant, owner: alias.owner } }),
+			// An alias's usual owner is not a card used, so it never moves an entry a person typed.
+			...(typed || alias?.owner === undefined ? {} : { alias: { name: alias.merchant, owner: alias.owner } }),
 			bankLine: {
 				virtualCard: read.virtualCard,
 				cardPayment: read.alias?.cardPayment === true,
@@ -188,6 +194,10 @@ function pairedOwner(
 		input.cards,
 		{ virtualCardOwner: input.virtualCardOwner },
 	);
+	if (typed) {
+		const used = reason.rule === "card" || reason.rule === "virtual-card";
+		return used && owner !== facts.owner ? owner : undefined;
+	}
 	return owner === HOUSEHOLD ? undefined : owner;
 }
 

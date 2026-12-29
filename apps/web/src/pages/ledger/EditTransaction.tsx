@@ -1,4 +1,11 @@
-import type { AddField, EntryStatus, LedgerEditForm, PickerTag, RenameOffer } from "@home-budget/core";
+import {
+	OWNER_LABEL,
+	type AddField,
+	type EntryStatus,
+	type LedgerEditForm,
+	type PickerTag,
+	type RenameOffer,
+} from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
@@ -20,6 +27,8 @@ export interface EditTransactionUi {
 	readonly envelopeId: string;
 	readonly status: EntryStatus;
 	readonly isPrivate: boolean;
+	/** Whose it is to become; "" = nothing picked, so the field shows who it belongs to. */
+	readonly ownerId: string;
 	/** The defined tags the picker offers (not archived); none (or none given): no picker. */
 	readonly tags?: readonly PickerTag[] | undefined;
 	readonly errors: FieldErrors;
@@ -56,6 +65,7 @@ export interface EditTransactionActions {
 	readonly setEnvelope: (value: string) => void;
 	readonly setStatus: (value: EntryStatus) => void;
 	readonly setPrivate: (value: boolean) => void;
+	readonly setOwner: (value: string) => void;
 	/** Ticks or unticks the rename offer's box. */
 	readonly setRename: (on: boolean) => void;
 	readonly save: () => void;
@@ -361,6 +371,16 @@ export function EditTransaction({ form, ui, actions, titleId, lookLater, lineNot
 								hint={form.status.hint}
 							/>
 						</div>
+						{form.owner !== undefined && (
+							<SelectField
+								label={OWNER_LABEL}
+								value={ui.ownerId === "" ? form.values.ownerId : ui.ownerId}
+								options={form.owner.options}
+								onChange={actions.setOwner}
+								hint={form.owner.hint}
+								disabled={!form.owner.editable}
+							/>
+						)}
 					</>
 				)}
 				{!open && form.note.editable && (
