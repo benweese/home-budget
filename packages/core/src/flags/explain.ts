@@ -10,6 +10,12 @@
  */
 
 import { addDays, daysBetween, type IsoDate } from "../dates.ts";
+import {
+	NEW_CHARGE_DAYS,
+	PAYMENT_EARLY_DAYS,
+	PAYMENT_GRACE_DAYS,
+	PAYMENT_SHORT_CENTS,
+} from "../debt-bank.ts";
 import { formatDay } from "../format.ts";
 import { BILL_EARLY_DAYS } from "./missing-bill.ts";
 import { CADENCE_GAPS, QUIET_AFTER, WEEKLY_MIN_TIMES } from "./new-subscription.ts";
@@ -41,6 +47,8 @@ export const FLAG_RULE_IDS: Readonly<Record<FlagRule, string>> = {
 	"large-deposit": "MR-401",
 	"big-bill": "MR-380",
 	"probably-ended": "MR-390",
+	"debt-payment": "MR-624",
+	"closed-card-charge": "MR-624",
 };
 
 /** One flag, explained. Every field is whole sentences with the figures already written. */
@@ -359,6 +367,51 @@ function probablyEnded(
 	};
 }
 
+function debtPayment(
+	facts: Extract<FlagFacts, { rule: "debt-payment" }>,
+	flag: Flag,
+	name: string | undefined,
+): Pieces {
+	const debt = name || "this debt";
+	return {
+		compared: [
+			`${money(facts.monthlyCents)} to ${debt} was due ${formatDay(facts.dueDate)}, ${plural(facts.daysLate, "day")} before this flag was worked out.`,
+			`No payment of that size (up to ${money(PAYMENT_SHORT_CENTS)} short) posted on the debt's own account from ${String(PAYMENT_EARLY_DAYS)} days before the pay day on.`,
+			`The rule waits until the pay day is more than ${String(PAYMENT_GRACE_DAYS)} days past and the bank's data reaches that far.`,
+		],
+		rated: rated(
+			flag,
+			`It is always "${FLAG_SEVERITY_WORDS.high}": a missed payment can cost a fee or the plan's rate.`,
+		),
+		clears: [
+			"It clears by itself when the payment posts on the account.",
+			'"It\'s fine" hides it for both people.',
+		],
+	};
+}
+
+function closedCardCharge(
+	facts: Extract<FlagFacts, { rule: "closed-card-charge" }>,
+	flag: Flag,
+	name: string | undefined,
+): Pieces {
+	const debt = name || "A card";
+	return {
+		compared: [
+			`${debt} is in the debt management plan, so it should be closed, and ${money(facts.chargeCents)} was charged to it on ${formatDay(flag.date)}.`,
+			"Interest, fees and payments are not purchases and are left out.",
+		],
+		rated: rated(
+			flag,
+			`It is always "${FLAG_SEVERITY_WORDS.high}": a charge on a closed card is a mistake or someone else's.`,
+		),
+		clears: [
+			'"It\'s fine" hides it for both people.',
+			`It stops being raised ${String(NEW_CHARGE_DAYS)} days after ${formatDay(flag.date)}.`,
+		],
+	};
+}
+
 function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pieces {
 	const facts = flag.facts;
 	switch (facts.rule) {
@@ -384,6 +437,10 @@ function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pie
 			return bigBill(facts, flag, name, limits);
 		case "probably-ended":
 			return probablyEnded(facts, flag, name, limits);
+		case "debt-payment":
+			return debtPayment(facts, flag, name);
+		case "closed-card-charge":
+			return closedCardCharge(facts, flag, name);
 	}
 }
 

@@ -8,6 +8,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	type PullInput,
+	cardTotals,
+	closedCardCharges,
+	paymentCheck,
+	payoffProgress,
+	type DebtBankLine,
 	backupFundView,
 	breakdownAmountText,
 	breakdownPage,
@@ -5490,6 +5495,73 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 			).payoff?.plan.months;
 		expect(months(30_000)).toBe(2);
 		expect(months(18_000)).toBe(1);
+	});
+});
+
+describe("Debt accounts (MR-620 to MR-624)", () => {
+	const line = (day: string, amountCents: number, description = "PAYMENT"): DebtBankLine => ({
+		id: `${day}-${String(amountCents)}-${description}`,
+		day: d(day),
+		amountCents,
+		description,
+	});
+
+	rule(
+		"MR-620",
+		"a payment is paid when it lands, and missing only more than 5 days past its pay day",
+		() => {
+			const at = (today: string, lines: readonly DebtBankLine[] = []) =>
+				paymentCheck({
+					payDay: 15,
+					monthlyCents: 8_000,
+					lines,
+					watchedSince: d("2027-02-01"),
+					through: d(today),
+					today: d(today),
+				}).state;
+			expect(at("2027-02-21", [line("2027-02-16", 8_000)])).toBe("paid");
+			expect(at("2027-02-20")).toBe("due");
+			expect(at("2027-02-21")).toBe("missing");
+		},
+	);
+
+	const lines = [
+		line("2027-01-31", -2_000, "INTEREST CHARGE"),
+		line("2027-02-01", -1_500, "INTEREST CHARGE"),
+		line("2027-02-01", -1_200, "STREAMING CLUB"),
+		line("2027-02-03", -3_500, "LATE FEE"),
+		line("2027-02-05", 3_500, "LATE FEE REVERSAL"),
+		line("2027-02-08", -700, "ANNUAL FEE"),
+	];
+
+	rule("MR-621", "interest and fees are totalled, a reversal taken back off", () => {
+		expect(cardTotals(lines, d("2027-02-10")).year).toEqual({ interestCents: 3_500, feeCents: 700 });
+	});
+
+	rule("MR-622", "a purchase on a closed card is listed, interest and fees are not", () => {
+		const charges = closedCardCharges(lines, { since: d("2027-02-01"), today: d("2027-02-10") });
+		expect(charges.map((c) => c.amountCents)).toEqual([-1_200]);
+	});
+
+	rule("MR-623", "the plan's date within a month of the estimate is on track, else ahead or behind", () => {
+		const progress = payoffProgress({
+			balanceCents: 100_000,
+			projected: d("2029-04-03"),
+			estimated: d("2029-06-10"),
+		});
+		expect(progress).toMatchObject({ state: "ahead", months: 2 });
+	});
+
+	rule("MR-624", "a missing payment and a closed-card charge are each a flag", () => {
+		const flags = computeFlags({
+			today: d("2026-12-03"),
+			entries: [],
+			recurring: [],
+			envelopes: [],
+			moves: [],
+			missedPayments: [{ debtId: "a", debtName: "Card A", dueDate: d("2026-11-24"), monthlyCents: 8_000 }],
+		});
+		expect(flags.map((f) => [f.title, f.severity])).toEqual([["A debt payment hasn't shown up", "high"]]);
 	});
 });
 

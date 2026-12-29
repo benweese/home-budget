@@ -60,6 +60,17 @@ function planted(): ReturnType<typeof input> {
 		envelopes: [weekly("groceries", "Groceries", 22500)],
 		canaryHits: [{ id: "1", date: ago(0), prefix: "fak" }],
 		marks: [{ id: "7", entryId: "e001", markedBy: "gomez", markedByName: "Gomez", markedOn: ago(0) }],
+		missedPayments: [{ debtId: "card-a", debtName: "Card A", dueDate: ago(9), monthlyCents: 8000 }],
+		closedCardCharges: [
+			{
+				debtId: "card-a",
+				debtName: "Card A",
+				lineId: "l1",
+				day: ago(2),
+				amountCents: -1200,
+				description: "SHOP",
+			},
+		],
 	});
 }
 

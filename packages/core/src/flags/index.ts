@@ -32,6 +32,12 @@ export {
 } from "./big-bill.ts";
 export { probablyEndedFlags, probablyEndedReason, endDayFor } from "./probably-ended.ts";
 export { canaryHitFlags, canaryHitReason } from "./canary-hit.ts";
+export {
+	closedCardChargeFlags,
+	closedCardChargeReason,
+	debtPaymentFlags,
+	debtPaymentReason,
+} from "./debt-alerts.ts";
 export { lookLaterFlags, lookLaterReason, MARK_LIMIT, MARK_LIMIT_WORDS } from "./look-later.ts";
 export {
 	REMIND_DAYS,
