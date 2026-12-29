@@ -87,6 +87,5 @@ test("Help and Emergency stay out of the Switch page menu", async () => {
 		"Bills and dates",
 		"Goals",
 		"Reports",
-		"Ask Bob",
 	]);
 });

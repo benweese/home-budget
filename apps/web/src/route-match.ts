@@ -71,8 +71,8 @@ export interface Route {
 	readonly badgeNounOne?: string;
 	/**
 	 * True for a page that has the docked Ask Bob box under its heading (the page draws `<AskBobDock />`; the shell turns it
-	 * on from this flag, so the registry decides which pages have it). Leave it off Ask Bob's own page, Help, Emergency,
-	 * Settings and the editors.
+	 * on from this flag, so the registry decides which pages have it). Leave it off Help, Emergency, Settings and the
+	 * editors.
 	 */
 	readonly askBobDock?: true;
 	/** The page. `param` is the decoded value of the path's `:name` part, undefined for a route without one. */

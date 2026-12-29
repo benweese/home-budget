@@ -1,8 +1,7 @@
 /**
- * The one Ask Bob conversation of this visit, shared by the Ask Bob page and the docked box at the top of the other pages: both
- * ask through the same controller, so a question asked from a dock is already in the page's history when "Keep talking in Ask
- * Bob" opens it, and the Ask Bob page keeps the conversation when you leave it and come back. It lives in memory only, per data
- * source (a new source, like the demo's switch to the other person, starts a new conversation), and is never saved.
+ * The one Ask Bob conversation of this visit, shared by the box at the top of each page that has it, so the suggested
+ * questions are read once and a question on its way or one that failed is still there on the next page. It lives in memory
+ * only, per data source (a new source, like the demo's switch to the other person, starts a new one), and is never saved.
  */
 
 import type { DataSource } from "../../data/data-source.ts";

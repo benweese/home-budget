@@ -61,7 +61,6 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/bills",
 		"/goals",
 		"/reports",
-		"/bob",
 		"/bill-calendar",
 		"/reminders",
 		"/planned-costs",
@@ -120,7 +119,6 @@ test("the sidebar's list is the everyday pages and the three hubs, in the order 
 		["/bills", "Bills and dates"],
 		["/goals", "Goals"],
 		["/reports", "Reports"],
-		["/bob", "Ask Bob"],
 	]);
 	for (const route of inList) expect(route.audience, route.path).toBeUndefined();
 	expect(routes.some((r) => r.nav === "Manage")).toBe(false);
@@ -210,6 +208,7 @@ test("every route not in the menu is there on purpose, with the reason written d
 	expect(left.map((r) => r.path)).toEqual([
 		"/",
 		"/ledger/search",
+		"/bob",
 		"/envelopes/:id",
 		"/help",
 		"/emergency",
@@ -268,11 +267,9 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"Bills and dates",
 		"Goals",
 		"Reports",
-		"Ask Bob",
 	]);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		"page",
-		null,
 		null,
 		null,
 		null,
@@ -288,7 +285,6 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"/bills?as=admin",
 		"/goals?as=admin",
 		"/reports?as=admin",
-		"/bob?as=admin",
 	]);
 	// No title is a heading, and no Menu button is on a wide screen.
 	expect(root.querySelector('nav[aria-label="Switch page"] :is(h1, h2, h3, h4, h5, h6)')).toBeNull();
@@ -324,7 +320,6 @@ test("desktop, admin: on a Manage page no page link is marked, and the foot link
 	await page.viewport(1280, 900);
 	const root = await readyShell("/cards", "?as=admin");
 	expect(visibleNavLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
-		null,
 		null,
 		null,
 		null,
@@ -382,7 +377,6 @@ test("desktop, member: the same pages, no Reconcile, editors, Settings or Manage
 		"Bills and dates",
 		"Goals",
 		"Reports",
-		"Ask Bob",
 	]);
 	expect(texts([...root.querySelectorAll(".sidebar-foot a")])).toEqual(["Morticia Account and settings"]);
 	for (const word of ["Reconcile", "Settings", "Aliases", "Manage"]) {
@@ -419,7 +413,6 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 		"Bills and dates",
 		"Goals",
 		"Reports",
-		"Ask Bob",
 	]);
 	await expect
 		.poll(() => texts([...panel.querySelectorAll(".sidebar-foot a")]))
@@ -429,7 +422,7 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 	await page.viewport(1280, 900);
 	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(8);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(7);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".tab-bar")).toBeNull();
 });
@@ -459,7 +452,7 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
-	for (let i = 0; i < 8; i++) {
+	for (let i = 0; i < 7; i++) {
 		await userEvent.tab();
 		walked.push(pageName(document.activeElement?.textContent));
 	}
@@ -471,7 +464,6 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 		"Bills and dates",
 		"Goals",
 		"Reports",
-		"Ask Bob",
 		// The foot link: the name, a hidden comma and the second line.
 		"Gomez Account and settings",
 	]);

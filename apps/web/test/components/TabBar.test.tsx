@@ -48,24 +48,18 @@ const fits = (): void => {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-// The five tabs
+// The four tabs
 
 for (const who of ["admin", "member"] as const) {
-	test(`${who}: five icon-only tabs in a nav named Pages, in the owner's order: four links, then the Menu button`, async () => {
+	test(`${who}: four icon-only tabs in a nav named Pages, in the owner's order: three links, then the Menu button`, async () => {
 		const root = await shell(who, 402);
 		const bar = barOf(root);
 		expect(bar.getAttribute("aria-label")).toBe("Pages");
 		expect(root.querySelectorAll('nav[aria-label="Pages"]')).toHaveLength(1);
 		const tabs = tabsOf(root);
-		expect(tabs.map((t) => t.tagName)).toEqual(["A", "A", "A", "A", "BUTTON"]);
-		// Each name is exactly the page's name in the sidebar (hidden text), the fifth is exactly "Menu".
-		expect(tabs.map((t) => t.textContent)).toEqual([
-			"Can I spend this?",
-			"The Lynx Ledger",
-			"Goals",
-			"Ask Bob",
-			"Menu",
-		]);
+		expect(tabs.map((t) => t.tagName)).toEqual(["A", "A", "A", "BUTTON"]);
+		// Each name is exactly the page's name in the sidebar (hidden text), the fourth is exactly "Menu".
+		expect(tabs.map((t) => t.textContent)).toEqual(["Can I spend this?", "The Lynx Ledger", "Goals", "Menu"]);
 		for (const tab of tabs) {
 			expect(tab.querySelector("svg.hb-icon")?.getAttribute("aria-hidden"), tab.textContent).toBe("true");
 			// Icons only: no word is drawn (the name is visually hidden).
@@ -74,19 +68,18 @@ for (const who of ["admin", "member"] as const) {
 		}
 		await expect
 			.element(page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link"))
-			.toHaveLength(4);
+			.toHaveLength(3);
 		await expect.element(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
 		expect(tabs.map((t) => t.getAttribute("href"))).toEqual([
 			`/spend?as=${who}`,
 			`/ledger?as=${who}`,
 			`/goals?as=${who}`,
-			`/bob?as=${who}`,
 			null,
 		]);
 		expect(root.querySelector("button.tab-bar-tab")?.getAttribute("aria-haspopup")).toBe("dialog");
 		expect(root.querySelector("button.tab-bar-tab")?.getAttribute("aria-expanded")).toBe("false");
-		// The icons are the five distinct drawings.
-		expect(new Set(tabs.map((t) => t.querySelector("svg path")?.getAttribute("d"))).size).toBe(5);
+		// The icons are the four distinct drawings.
+		expect(new Set(tabs.map((t) => t.querySelector("svg path")?.getAttribute("d"))).size).toBe(4);
 	});
 }
 
@@ -180,18 +173,16 @@ for (const [path, who] of [
 	});
 }
 
-test("the real routes table: both roles get the four pages and the Menu; the Menu is marked for the Dashboard and not for a tab page", () => {
+test("the real routes table: both roles get the three pages and the Menu; the Menu is marked for the Dashboard and not for a tab page", () => {
 	for (const role of ["admin", "member"] as const) {
 		expect(tabBar(routes, "/spend", role).tabs.map((t) => t.label)).toEqual([
 			"Can I spend this?",
 			"The Lynx Ledger",
 			"Goals",
-			"Ask Bob",
 		]);
 		expect(tabBar(routes, "/dashboard", role).menu.state).toBe("section");
 		expect(tabBar(routes, "/envelopes", role).menu.state).toBe("section");
 		expect(tabBar(routes, "/plans", role).menu.state).toBeUndefined();
-		expect(tabBar(routes, "/bob", role).menu.state).toBeUndefined();
 	}
 });
 
@@ -217,7 +208,6 @@ test("the Menu tab opens the modal panel with the whole list (Dashboard, Envelop
 		"Bills and dates",
 		"Goals",
 		"Reports",
-		"Ask Bob",
 	]);
 	expect(dialog.querySelector(".sidebar-foot-link")?.textContent).toContain("Account and settings");
 	// The tab bar is behind the dim page: the page behind the modal panel is inert.
@@ -309,7 +299,7 @@ for (const [width, size] of [
 		const root = await shell("admin", width, "/spend", 800);
 		const bar = barOf(root);
 		const tabs = tabsOf(root).map((t) => t.getBoundingClientRect());
-		expect(tabs).toHaveLength(5);
+		expect(tabs).toHaveLength(4);
 		expect(new Set(tabs.map((t) => t.top)).size).toBe(1);
 		for (const t of tabs) {
 			expect(t.width).toBeGreaterThanOrEqual(44);
@@ -355,13 +345,13 @@ test("a control that takes focus is scrolled clear of the bar (the footer's link
 	expect(document.activeElement).toBe(tabsOf(root)[0]);
 });
 
-test("tab order: the page first, the bar last, the five tabs in the order drawn", async () => {
+test("tab order: the page first, the bar last, the four tabs in the order drawn", async () => {
 	const root = await shell("admin", 402);
 	const stops = [...root.querySelectorAll<HTMLElement>("a[href], button")].filter(
 		(el) => el.checkVisibility() || el.closest(".visually-hidden") !== null,
 	);
 	const barStops = tabsOf(root);
-	expect(stops.slice(-5)).toEqual(barStops);
+	expect(stops.slice(-4)).toEqual(barStops);
 });
 
 test("on a short landscape screen (874x402) the bar is one row and the page still reaches the end above it", async () => {
@@ -396,7 +386,6 @@ test("flipping the constant is all it takes: with the words on every tab draws i
 		"Spend",
 		"Ledger",
 		"Goals",
-		"Ask Bob",
 		"Menu",
 	]);
 	for (const word of on.querySelectorAll(".tab-bar-word"))
