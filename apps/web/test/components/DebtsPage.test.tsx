@@ -1241,8 +1241,9 @@ test("the plan's cards say what the bank shows: paid, missing, charges and the e
 	expect(store).toContain("On track for the estimate of May 2029.");
 	expect(store).not.toContain(W.paymentMissing);
 	const medical = text("Sample Medical Card");
-	expect(medical).toContain(W.paymentMissing);
 	expect(medical).toContain("$35.00 this year");
+	expect(medical).not.toContain(W.paymentMissing);
+	expect(text("Sample Personal Loan")).toContain(W.paymentMissing);
 });
 
 test("a debt with nothing from the bank says nothing about it", async () => {

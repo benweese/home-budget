@@ -121,7 +121,7 @@ export const demoDebtPlan = (): DebtPlan => ({
 
 /**
  * The plan's bank lines (MR-620 to MR-622): the store card is paid and has interest and a purchase it shouldn't have, the medical
- * card's payment has not shown up, and the loan's next payment is still to come.
+ * card was charged a late fee, and the loan's November payment has not shown up.
  */
 function demoDebtBank(): DebtBankWatches {
 	const watch = (...lines: [string, number, string][]) => ({
@@ -142,7 +142,7 @@ function demoDebtBank(): DebtBankWatches {
 			["2026-12-01", 12_000, "PAYMENT RECEIVED"],
 		),
 		"debt-008": watch(["2026-11-02", -3_500, "LATE FEE"]),
-		"debt-009": watch(["2026-11-10", 18_000, "PAYMENT RECEIVED"]),
+		"debt-009": watch(),
 	};
 }
 
@@ -226,8 +226,6 @@ export function debtsScenario(scenario: DebtsScenario = "list"): {
 					status: "active",
 					planId: DEMO_PLAN_ID,
 					tag: "medicalcard",
-					agencyDay: 20,
-					agencyPayoffDate: d("2029-01-01"),
 				},
 				{
 					id: "debt-009",
@@ -242,7 +240,7 @@ export function debtsScenario(scenario: DebtsScenario = "list"): {
 					status: "active",
 					planId: DEMO_PLAN_ID,
 					tag: "personalloan",
-					agencyDay: 10,
+					agencyDay: 20,
 					agencyPayoffDate: d("2028-11-01"),
 				},
 			];
