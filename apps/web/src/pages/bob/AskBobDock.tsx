@@ -15,6 +15,7 @@ import { BOB_WORDS as W } from "./bob-words.ts";
 import { BobAnswerLink } from "./BobLink.tsx";
 import { Message, Words } from "./BobPage.tsx";
 import { DockContext } from "./dock-context.ts";
+import { focusQuestion, SuggestedQuestions } from "./SuggestedQuestions.tsx";
 
 /** What the docked Ask Bob box (under a page's heading) is drawn from. */
 export interface AskBobDockViewProps {
@@ -41,43 +42,7 @@ export interface AskBobDockViewProps {
 	readonly onChipsRetry: () => void;
 }
 
-function ChipButtons({
-	chips,
-	busy,
-	chipRef,
-	onChip,
-}: {
-	chips: readonly BobSuggestion[];
-	busy: boolean;
-	chipRef: AskBobDockViewProps["chipRef"];
-	onChip: (chip: BobSuggestion) => void;
-}) {
-	return (
-		<ul class="bob-chip-list bob-dock-chips">
-			{chips.map((chip) => (
-				<li key={chip.id}>
-					<Button
-						variant="secondary"
-						busy={busy}
-						buttonRef={(el) => {
-							chipRef?.(chip.id, el);
-						}}
-						onPress={() => {
-							onChip(chip);
-						}}
-					>
-						{chip.text}
-					</Button>
-				</li>
-			))}
-		</ul>
-	);
-}
-
-/**
- * The suggested questions in one native fold, shut at every width, so they never crowd the page's own first card (and a
- * suggested question's words never share a name with the page's own buttons while the fold is shut).
- */
+/** The suggested questions, or (the box stays usable without them) why they couldn't load and a way to try again. */
 function Suggestions({
 	chips,
 	foldOpen,
@@ -99,13 +64,8 @@ function Suggestions({
 			</div>
 		);
 	}
-	if (chips.chips.length === 0) return null;
-	const buttons = <ChipButtons chips={chips.chips} busy={busy} chipRef={chipRef} onChip={onChip} />;
 	return (
-		<details class="bob-dock-suggest bob-dock-suggest--fold" open={foldOpen}>
-			<summary>{D.chipsLabel}</summary>
-			{buttons}
-		</details>
+		<SuggestedQuestions chips={chips.chips} busy={busy} open={foldOpen} chipRef={chipRef} onChip={onChip} />
 	);
 }
 
@@ -234,7 +194,8 @@ function WiredDock({ source }: { source: DataSource }) {
 
 	const focusOrigin = (): void => {
 		const chip = origin.current === "field" ? undefined : chipEls.current.get(origin.current);
-		(chip ?? field.current)?.focus();
+		if (chip === undefined) field.current?.focus();
+		else focusQuestion(chip);
 	};
 	const ask = async (question: string, from: string): Promise<void> => {
 		origin.current = from;

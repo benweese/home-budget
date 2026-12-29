@@ -118,7 +118,7 @@ const withState = (turn: Turn, state: Partial<ProposalState>): Partial<BobUi> =>
 });
 
 /** The view with every press doing nothing: a gallery state only shows. */
-function view(chips: ChipsState, ui: Partial<BobUi> = {}): ComponentChildren {
+function view(chips: ChipsState, ui: Partial<BobUi> = {}, foldOpen?: boolean): ComponentChildren {
 	const draft = ui.draft ?? "";
 	const full: BobUi = {
 		draft,
@@ -141,7 +141,7 @@ function view(chips: ChipsState, ui: Partial<BobUi> = {}): ComponentChildren {
 	};
 	return (
 		<div class="bob">
-			<BobView chips={chips} ui={full} onChipsRetry={() => undefined} />
+			<BobView chips={chips} foldOpen={foldOpen} ui={full} onChipsRetry={() => undefined} />
 		</div>
 	);
 }
@@ -157,8 +157,12 @@ export function bobStates(): readonly { readonly title: string; readonly node: C
 	return [
 		{
 			title:
-				"First visit: the suggested questions, nothing asked yet (the button says why it can't be pressed)",
+				"First visit: the suggested questions in a shut fold, nothing asked yet (the button says why it can't be pressed)",
 			node: view(ready(ADMIN_CHIPS)),
+		},
+		{
+			title: "The fold of suggested questions open",
+			node: view(ready(ADMIN_CHIPS), {}, true),
 		},
 		{
 			title: "Member view: the same suggested questions (both people have every question)",

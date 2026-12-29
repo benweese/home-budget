@@ -12,7 +12,6 @@ export const DOCK_WORDS = {
 	ask: "Ask",
 	/** Said on the field when Ask is pressed with nothing typed (focus goes to the field). */
 	empty: "Type a question first.",
-	chipsLabel: "Suggested questions",
 	chipsUnavailable: "Couldn't load the suggested questions.",
 	/** The two retry buttons say what they retry, never "Try again": a page whose own data failed has a "Try again" of its own. */
 	chipsRetry: "Load the questions again",

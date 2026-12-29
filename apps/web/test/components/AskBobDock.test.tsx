@@ -57,7 +57,7 @@ const ask = async (text: string): Promise<void> => {
 	await askButton().click();
 };
 const openFold = async (): Promise<void> => {
-	await page.getByText(D.chipsLabel, { exact: true }).click();
+	await page.getByText(W.chipsHeading, { exact: true }).click();
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -75,9 +75,9 @@ test("idle: a labelled field, one Ask button, a hint, a shut fold of suggestions
 	// Nothing in the box is a heading: the page's own h1 stays the only one.
 	expect(root.querySelectorAll("h1,h2,h3")).toHaveLength(1);
 	// The suggestions sit in one native fold, shut.
-	await expect.poll(() => root.querySelector("details.bob-dock-suggest")).not.toBeNull();
+	await expect.poll(() => root.querySelector("details.bob-suggest")).not.toBeNull();
 	expect(root.querySelector("details")?.open).toBe(false);
-	await expect.element(page.getByText(D.chipsLabel, { exact: true })).toBeVisible();
+	await expect.element(page.getByText(W.chipsHeading, { exact: true })).toBeVisible();
 });
 
 test("it doesn't take focus when the page loads", async () => {
@@ -101,7 +101,7 @@ test("both people are offered every suggested question in the fold", async () =>
 		const { root } = await open({}, (s) => s, as);
 		await openFold();
 		await expect.element(page.getByRole("button", { name: "What bills are coming up?" })).toBeVisible();
-		const chips = [...root.querySelectorAll<HTMLButtonElement>(".bob-dock-chips button")];
+		const chips = [...root.querySelectorAll<HTMLButtonElement>(".bob-suggest button")];
 		expect(
 			chips.map((b) => b.textContent),
 			as,
@@ -181,7 +181,7 @@ function tokenPx(name: string): number {
 
 test("the empty status takes no row: the fold sits one gap under the form, and an answer sits between them with one gap each side", async () => {
 	const { root } = await open({}, answering({ kind: "answer", text: "Next payday is Fri, Dec 4." }));
-	await expect.element(page.getByText(D.chipsLabel, { exact: true })).toBeVisible();
+	await expect.element(page.getByText(W.chipsHeading, { exact: true })).toBeVisible();
 	const gap = tokenPx("--hb-space-3");
 	const form = root.querySelector(".bob-dock-form")?.getBoundingClientRect();
 	const fold = root.querySelector("details")?.getBoundingClientRect();
@@ -367,6 +367,27 @@ test("Ask again after a suggested question returns focus to that question", asyn
 	expect(document.activeElement).toBe(chip.element());
 });
 
+test("Ask again after a suggested question opens the fold again if it was shut, and returns focus there", async () => {
+	let calls = 0;
+	const { root } = await open({}, (source) => ({
+		...source,
+		askBob: (question) => {
+			calls += 1;
+			return calls === 1 ? Promise.reject(new DataSourceError("Down.")) : source.askBob(question);
+		},
+	}));
+	await openFold();
+	const chip = page.getByRole("button", { name: "When is the next payday?" });
+	await chip.click();
+	await expect.element(page.getByText(W.errorTitle)).toBeVisible();
+	await openFold();
+	expect(root.querySelector("details")?.open).toBe(false);
+	await page.getByRole("button", { name: D.askAgain }).click();
+	await expect.element(page.getByText(/^Next payday/)).toBeVisible();
+	expect(root.querySelector("details")?.open).toBe(true);
+	expect(document.activeElement).toBe(chip.element());
+});
+
 test("the suggested questions failing doesn't stop the field, and Load the questions again reads them", async () => {
 	let calls = 0;
 	await open({}, (source) => ({
@@ -380,13 +401,13 @@ test("the suggested questions failing doesn't stop the field, and Load the quest
 	await ask("In my own words");
 	await expect.element(page.getByText(DEMO_FREE_TEXT_WORDS)).toBeVisible();
 	await page.getByRole("button", { name: D.chipsRetry }).click();
-	await expect.element(page.getByText(D.chipsLabel, { exact: true })).toBeVisible();
+	await expect.element(page.getByText(W.chipsHeading, { exact: true })).toBeVisible();
 });
 
 test("the suggested questions loading: the field is there and nothing else is drawn for them", async () => {
 	const { root } = await open({ scenario: "loading" });
 	await expect.element(field()).toBeVisible();
-	expect(root.querySelector(".bob-dock-suggest")).toBeNull();
+	expect(root.querySelector(".bob-suggest")).toBeNull();
 });
 
 // ---------------------------------------------------------------------------------------------------------------

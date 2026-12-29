@@ -20,6 +20,7 @@ import {
 	type Turn,
 } from "./bob-controller.ts";
 import { BOB_WORDS as W } from "./bob-words.ts";
+import { focusQuestion, SuggestedQuestions } from "./SuggestedQuestions.tsx";
 
 /** Everything the view shows besides the suggested questions, and what a press does. */
 export interface BobUi {
@@ -132,12 +133,14 @@ function TurnItem({ turn, ui }: { turn: Turn; ui: BobUi }) {
 
 function Chips({
 	state,
+	foldOpen,
 	busy,
 	focus,
 	onChip,
 	onRetry,
 }: {
 	state: ChipsState;
+	foldOpen: boolean | undefined;
 	busy: boolean;
 	focus: FocusTarget;
 	onChip: (chip: BobSuggestion) => void;
@@ -147,42 +150,37 @@ function Chips({
 	const label = useLabelledBy(titleId);
 	const buttons = useRef(new Map<string, HTMLButtonElement>());
 	useLayoutEffect(() => {
-		if (focus.seq > 0 && focus.id.startsWith("chip:"))
-			buttons.current.get(focus.id.slice("chip:".length))?.focus();
+		if (focus.seq === 0 || !focus.id.startsWith("chip:")) return;
+		const button = buttons.current.get(focus.id.slice("chip:".length));
+		if (button !== undefined) focusQuestion(button);
 	}, [focus.seq]);
-	return (
-		<section class="card bob-chips" aria-labelledby={label}>
-			<h2 id={titleId}>{W.chipsHeading}</h2>
-			{state.kind !== "ready" && (
+	if (state.kind !== "ready") {
+		return (
+			<section class="card bob-chips" aria-labelledby={label}>
+				<h2 id={titleId}>{W.chipsHeading}</h2>
 				<LoadStatus
 					state={state.kind}
 					title={W.chipsUnavailableTitle}
 					message={W.chipsUnavailableBody}
 					onRetry={onRetry}
 				/>
-			)}
-			{state.kind === "ready" && (
-				<ul class="bob-chip-list">
-					{state.chips.map((chip) => (
-						<li key={chip.id}>
-							<Button
-								variant="secondary"
-								busy={busy}
-								buttonRef={(el) => {
-									if (el === null) buttons.current.delete(chip.id);
-									else buttons.current.set(chip.id, el);
-								}}
-								onPress={() => {
-									onChip(chip);
-								}}
-							>
-								{chip.text}
-							</Button>
-						</li>
-					))}
-				</ul>
-			)}
-		</section>
+			</section>
+		);
+	}
+	if (state.chips.length === 0) return null;
+	return (
+		<div class="card bob-chips">
+			<SuggestedQuestions
+				chips={state.chips}
+				busy={busy}
+				open={foldOpen}
+				chipRef={(id, el) => {
+					if (el === null) buttons.current.delete(id);
+					else buttons.current.set(id, el);
+				}}
+				onChip={onChip}
+			/>
+		</div>
 	);
 }
 
@@ -263,17 +261,20 @@ function Conversation({ ui }: { ui: BobUi }) {
 /** What the Ask Bob page is drawn from. */
 export interface BobViewProps {
 	readonly chips: ChipsState;
+	/** Shows the fold of suggested questions open (for `/gallery`); left out, it is as the person last left it. */
+	readonly foldOpen?: boolean | undefined;
 	readonly ui: BobUi;
 	readonly onChipsRetry: () => void;
 }
 
 /** The page below its heading, from plain props (so `/gallery` and the tests show every state). */
-export function BobView({ chips, ui, onChipsRetry }: BobViewProps) {
+export function BobView({ chips, foldOpen, ui, onChipsRetry }: BobViewProps) {
 	return (
 		<div class="bob-body">
 			<p class="bob-intro">{W.intro}</p>
 			<Chips
 				state={chips}
+				foldOpen={foldOpen}
 				busy={ui.pending !== undefined}
 				focus={ui.focus}
 				onChip={ui.onChip}

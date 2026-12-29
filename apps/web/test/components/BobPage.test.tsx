@@ -27,7 +27,12 @@ async function open(
 const answering =
 	(answer: BobAnswer) =>
 	(source: DataSource): DataSource => ({ ...source, askBob: () => Promise.resolve(answer) });
+const fold = (): HTMLDetailsElement | null => document.querySelector("details.bob-suggest");
+const summary = () => page.getByText(W.chipsHeading, { exact: true });
+/** Waits for the suggested questions (they arrive shut) and opens them. */
 const chipsReady = async (): Promise<void> => {
+	await expect.poll(fold).not.toBeNull();
+	await summary().click();
 	await expect.element(page.getByRole("button", { name: "When is the next payday?" })).toBeVisible();
 };
 const field = () => page.getByRole("textbox", { name: W.formLabel, exact: true });
@@ -53,12 +58,52 @@ const ask = async (text: string): Promise<void> => {
 // ---------------------------------------------------------------------------------------------------------------
 // The page as first seen
 
+test("first visit: the suggested questions are in one shut fold, as in the box on Can I spend this?", async () => {
+	const { root } = await open();
+	await expect.poll(fold).not.toBeNull();
+	expect(fold()?.open).toBe(false);
+	await expect.element(summary()).toBeVisible();
+	expect(root.querySelector("summary")?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	await expect
+		.element(page.getByRole("button", { name: "When is the next payday?" }))
+		.not.toBeInTheDocument();
+	await summary().click();
+	expect(fold()?.open).toBe(true);
+	await expect.element(page.getByRole("button", { name: "When is the next payday?" })).toBeVisible();
+});
+
+test("with no suggested questions there is no empty card", async () => {
+	const { root } = await open({}, (source) => ({ ...source, bobChips: () => Promise.resolve([]) }));
+	await expect.element(page.getByText("Loading…")).not.toBeInTheDocument();
+	expect(root.querySelector(".bob-chips")).toBeNull();
+});
+
+test("Try again after a chip opens the fold again if it was shut, so focus has the question to go back to", async () => {
+	let calls = 0;
+	await open({}, (source) => ({
+		...source,
+		askBob: (q) => {
+			calls += 1;
+			return calls === 1 ? Promise.reject(new DataSourceError("Down.")) : source.askBob(q);
+		},
+	}));
+	await chipsReady();
+	const chip = page.getByRole("button", { name: "When is the next payday?" });
+	await chip.click();
+	await expect.element(page.getByText(W.errorTitle)).toBeVisible();
+	await summary().click();
+	expect(fold()?.open).toBe(false);
+	await page.getByRole("button", { name: W.tryAgain }).click();
+	await expect.element(page.getByText(/^Next payday is/)).toBeVisible();
+	expect(fold()?.open).toBe(true);
+	expect(document.activeElement).toBe(chip.element());
+});
+
 test("first visit: a heading, what Bob does, the suggested questions as buttons, a labelled field and a button that says why it waits", async () => {
 	const { root } = await open();
 	await chipsReady();
 	expect(root.querySelectorAll("h1")).toHaveLength(1);
 	await expect.element(page.getByText(W.intro)).toBeVisible();
-	await expect.element(page.getByRole("heading", { level: 2, name: W.chipsHeading })).toBeVisible();
 	const chips = [...root.querySelectorAll<HTMLButtonElement>(".bob-chip-list button")];
 	expect(chips.map((b) => b.textContent)).toEqual([
 		"How much is in checking today?",
@@ -112,7 +157,7 @@ test("the conversation sits in a polite log that is in the page before anything 
 
 test("the member is offered every question, the same as the admin", async () => {
 	const { root } = await open({}, (s) => s, "member");
-	await expect.element(page.getByRole("button", { name: "When is the next payday?" })).toBeVisible();
+	await chipsReady();
 	expect([...root.querySelectorAll(".bob-chip-list button")].map((b) => b.textContent)).toEqual([
 		"How much is in checking today?",
 		"Why is the tightest day so low?",
@@ -137,12 +182,11 @@ test("the member is offered every question, the same as the admin", async () => 
 	]);
 });
 
-test("the headings run h1, then h2 for the suggested questions and the conversation", async () => {
+test("the headings run h1, then h2 for the conversation (the suggested questions are a fold, not a heading)", async () => {
 	const { root } = await open();
 	await chipsReady();
 	expect([...root.querySelectorAll("h1, h2, h3")].map((h) => `${h.tagName}:${h.textContent}`)).toEqual([
 		`H1:${W.title}`,
-		`H2:${W.chipsHeading}`,
 		`H2:${W.transcriptHeading}`,
 	]);
 });
@@ -469,7 +513,7 @@ test("the suggested questions failing doesn't stop the field, and Try again read
 	await ask("A question typed in my own words");
 	await expect.element(page.getByText(DEMO_FREE_TEXT_WORDS)).toBeVisible();
 	await page.getByRole("button", { name: W.tryAgain }).click();
-	await expect.element(page.getByRole("button", { name: "When is the next payday?" })).toBeVisible();
+	await chipsReady();
 });
 
 test("the suggested questions loading: a status says Loading… and the field is there", async () => {
@@ -750,6 +794,7 @@ test("the route reads the data source, then shows the page for whoever is signed
 	const source = createMockDataSource({ as: "member" });
 	mount(<BobRoute load={() => Promise.resolve(source)} />);
 	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
+	await chipsReady();
 	await expect.element(page.getByRole("button", { name: "What is left in each envelope?" })).toBeVisible();
 });
 
@@ -767,7 +812,7 @@ test("the route says it couldn't load the page, with Try again, when the data so
 	);
 	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
 	await page.getByRole("button", { name: "Try again" }).click();
-	await expect.element(page.getByRole("button", { name: "When is the next payday?" })).toBeVisible();
+	await chipsReady();
 });
 
 // ---------------------------------------------------------------------------------------------------------------

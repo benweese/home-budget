@@ -37,7 +37,24 @@
 	color: var(--hb-color-text-muted);
 }
 
-/* The suggested questions: native buttons that wrap, one per line on a phone. */
+/* The suggested questions, on this page and in the docked box: one native fold, shut, with a 44px summary in the link colour,
+   underlined (it reads as something to press), like the Envelopes page's fold. Inside, native buttons that wrap, one per line on a
+   phone. */
+.bob-suggest {
+	margin: 0;
+}
+.bob-suggest > summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	color: var(--hb-color-brand);
+	text-decoration: underline;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+.bob-suggest > .bob-chip-list {
+	margin-block-start: var(--hb-space-2);
+}
 .bob-chip-list {
 	list-style: none;
 	margin: 0;

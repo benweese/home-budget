@@ -1933,9 +1933,12 @@ interactions.push(
 
 // Ask Bob (/bob): the first visit, a suggested question and its answer, a typed question (the demo answers suggested questions only), the Member's list, and the menu.
 const BOB = "bob?as=admin";
+// The suggested questions are one shut fold, on Ask Bob and in the docked box alike.
+const openSuggestions = (page) => page.locator("summary", { hasText: "Suggested questions" }).click();
 const onBob =
 	(...steps) =>
 	async (page) => {
+		await openSuggestions(page);
 		await page.getByRole("button", { name: "When is the next payday?" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
@@ -3341,7 +3344,6 @@ interactions.push(
 // The docked Ask Bob box (under the heading of Can I spend this?, the Dashboard, the Ledger and Envelopes): its suggested questions in the
 // fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, and the Member's box.
 const dockField = (page) => page.getByRole("textbox", { name: "Ask Bob", exact: true });
-const openDockFold = (page) => page.getByText("Suggested questions", { exact: true }).click();
 const onDock =
 	(...steps) =>
 	async (page) => {
@@ -3353,7 +3355,7 @@ interactions.push(
 		name: "dock: Can I spend this? with the box idle, the fold open",
 		path: "spend?as=admin",
 		forced: true,
-		run: onDock(openDockFold, (p) =>
+		run: onDock(openSuggestions, (p) =>
 			p.getByRole("button", { name: "What bills are coming up?" }).waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -3361,14 +3363,14 @@ interactions.push(
 		name: "dock: a suggested question is answered in place (Member)",
 		path: "spend?as=member",
 		forced: true,
-		run: onDock(openDockFold, press("When is the next payday?"), (p) =>
+		run: onDock(openSuggestions, press("When is the next payday?"), (p) =>
 			p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "dock: an answer of several lines on the Dashboard",
 		path: "dashboard?as=admin",
-		run: onDock(openDockFold, press("What is left in each envelope?"), (p) =>
+		run: onDock(openSuggestions, press("What is left in each envelope?"), (p) =>
 			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
 		),
 	},
