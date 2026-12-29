@@ -22,6 +22,7 @@ const row = (over: Partial<BankAccountRow> = {}): BankAccountRow => ({
 	balanceAt: "2026-12-10T08:00:00.000Z",
 	problem: null,
 	problemSince: null,
+	missingSince: null,
 	checkedAt: BEFORE,
 	...over,
 });
@@ -126,7 +127,9 @@ describe("nextBankAccounts", () => {
 
 	it("marks an account that stopped coming back as missing", () => {
 		const next = plan([row()], answer({ accounts: [] }));
-		expect(next.change).toEqual([row({ problem: "missing", problemSince: NOW, checkedAt: NOW })]);
+		expect(next.change).toEqual([
+			row({ problem: "missing", problemSince: NOW, missingSince: NOW, checkedAt: NOW }),
+		]);
 		expect(next.remove).toEqual([]);
 	});
 
@@ -158,13 +161,26 @@ describe("nextBankAccounts", () => {
 	});
 
 	it("forgets an account missing for more than 30 days, and not a day sooner", () => {
-		const since = (day: string) => row({ problem: "missing", problemSince: day });
+		const since = (day: string) => row({ problem: "missing", problemSince: day, missingSince: day });
 		const gone = answer({ accounts: [] });
 		expect(plan([since("2026-11-10T14:59:59.000Z")], gone).remove).toEqual(["row-1"]);
 		expect(plan([since("2026-11-10T15:00:00.000Z")], gone).remove).toEqual([]);
 		// A login left for a month still asks.
 		const login = answer({ accounts: [], troubleFor: () => "login" });
 		expect(plan([since("2026-10-01T00:00:00.000Z")], login).remove).toEqual([]);
+	});
+
+	it("counts the 30 days from when it stopped coming back, not from an earlier trouble", () => {
+		const old = row({ problem: "error", problemSince: "2026-10-01T00:00:00.000Z" });
+		const first = plan([old], answer({ accounts: [] }));
+		expect(first.change.at(0)).toMatchObject({ problem: "missing", missingSince: NOW });
+		const second = plan(first.change, answer({ accounts: [] }), "2026-12-10T21:00:00.000Z");
+		expect(second.remove).toEqual([]);
+		expect(second.change.at(0)?.missingSince).toBe(NOW);
+		// An error about it again, or the account itself, starts the count over.
+		for (const given of [answer({ accounts: [], troubleFor: () => "error" }), answer()]) {
+			expect(plan(second.change, given).change.at(0)?.missingSince).toBeNull();
+		}
 	});
 
 	it("holds a place for a bank that needs a login and sent no accounts", () => {
@@ -182,6 +198,7 @@ describe("nextBankAccounts", () => {
 				balanceAt: null,
 				problem: "login",
 				problemSince: NOW,
+				missingSince: null,
 				checkedAt: NOW,
 			},
 		]);
@@ -245,6 +262,24 @@ describe("bankAccountFacts", () => {
 		expect(state({ balanceAt: "2026-12-05T15:00:00.000Z" })).toEqual(["ok", null]);
 		// No date from the bank is no reason to call it stuck.
 		expect(state({ balanceAt: null })).toEqual(["ok", null]);
+	});
+
+	it("dates a stuck account from its last balance, whatever error comes and goes", () => {
+		const old = "2026-12-01T12:00:00.000Z";
+		expect(state({ balanceAt: old })).toEqual(["stuck", old]);
+		for (const problemSince of ["2026-12-08T15:00:00.000Z", "2026-12-10T15:00:00.000Z"]) {
+			expect(state({ balanceAt: old, problem: "error", problemSince })).toEqual(["stuck", old]);
+		}
+		// Not old yet, but gone for a day: still from the last balance.
+		const last = "2026-12-08T12:00:00.000Z";
+		const gone = { problem: "missing", problemSince: "2026-12-09T09:00:00.000Z" } as const;
+		expect(state({ balanceAt: last, ...gone })).toEqual(["stuck", last]);
+		expect(state({ balanceAt: null, ...gone })).toEqual(["stuck", gone.problemSince]);
+	});
+
+	it("dates an error from the error while new balances still come", () => {
+		const since = "2026-12-08T15:00:00.000Z";
+		expect(state({ problem: "error", problemSince: since })).toEqual(["stuck", since]);
 	});
 
 	it("lists logins first, then stuck ones, then by bank and name", () => {

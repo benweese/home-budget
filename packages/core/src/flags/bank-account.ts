@@ -25,7 +25,13 @@ export function bankTroublesOf(
 						// The held place of a bank that sent no accounts is no account's name.
 						...(a.name === BANK_UNNAMED_LOGIN ? {} : { name: a.name }),
 						institution: a.institution,
-						state: a.state,
+						// A balance newer than the trouble means it still updates: it is the error that wants a look.
+						state:
+							a.state === "stuck" &&
+							a.balanceAt !== null &&
+							Date.parse(a.balanceAt) > Date.parse(a.stuckSince)
+								? "error"
+								: a.state,
 						since: dayOf(a.stuckSince),
 					},
 				],
@@ -55,12 +61,14 @@ export function bankStuckReason(who: string | undefined, since: IsoDate): string
 
 function loginFlag(group: readonly FlagBankTrouble[], first: FlagBankTrouble): RawFlag {
 	const since = group.reduce((earliest, t) => (t.since < earliest ? t.since : earliest), first.since);
+	// The newest spell is in the id, so another of the bank's logins asking later raises the flag again.
+	const newest = group.reduce((latest, t) => (t.since > latest ? t.since : latest), first.since);
 	const names = group.flatMap((t) => (t.name === undefined ? [] : [t.name]));
 	const who = first.institution ?? names.at(0);
 	return rawFlag({
 		rule: "bank-account",
 		severity: "high",
-		id: flagId("bank-account", "login", first.institution ?? first.accountId, since),
+		id: flagId("bank-account", "login", first.institution ?? first.accountId, newest),
 		date: since,
 		amountCents: 0,
 		subject: { entryIds: [] },
@@ -71,7 +79,13 @@ function loginFlag(group: readonly FlagBankTrouble[], first: FlagBankTrouble): R
 	});
 }
 
-function stuckFlag(t: FlagBankTrouble): RawFlag {
+/** "Retirement Plan has had a problem at the bank since Wed, Dec 2." */
+export function bankErrorReason(who: string | undefined, since: IsoDate): string {
+	return `${who ?? "A connected account"} has had a problem at the bank since ${formatDay(since)}.`;
+}
+
+function stuckFlag(t: FlagBankTrouble & { readonly state: "stuck" | "error" }): RawFlag {
+	const reason = t.state === "error" ? bankErrorReason : bankStuckReason;
 	const bank = t.institution;
 	const who =
 		t.name === undefined || bank === null || t.name.includes(bank) ? t.name : `${t.name} at ${bank}`;
@@ -82,10 +96,10 @@ function stuckFlag(t: FlagBankTrouble): RawFlag {
 		date: t.since,
 		amountCents: 0,
 		subject: { entryIds: [] },
-		facts: { rule: "bank-account", state: "stuck", since: t.since, accounts: 1 },
+		facts: { rule: "bank-account", state: t.state, since: t.since, accounts: 1 },
 		name: who ?? "A connected account",
 		privateOwners: [],
-		reasonFor: () => bankStuckReason(who, t.since),
+		reasonFor: () => reason(who, t.since),
 	});
 }
 
@@ -103,6 +117,6 @@ export function bankAccountFlags(input: FlagsInput): RawFlag[] {
 			const [first] = group;
 			return first === undefined ? [] : [loginFlag(group, first)];
 		}),
-		...troubles.filter((t) => t.state === "stuck").map(stuckFlag),
+		...troubles.flatMap((t) => (t.state === "needs-login" ? [] : [stuckFlag({ ...t, state: t.state })])),
 	];
 }

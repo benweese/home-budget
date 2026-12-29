@@ -1621,6 +1621,7 @@ export const bankAccounts = sqliteTable(
 		balanceAt: text("balance_at"),
 		problem: text("problem", { enum: BANK_PROBLEMS }),
 		problemSince: text("problem_since"),
+		missingSince: text("missing_since"),
 		checkedAt: text("checked_at").notNull(),
 	},
 	(t) => [
@@ -1631,7 +1632,7 @@ export const bankAccounts = sqliteTable(
 		check("bank_accounts_problem_since", sql`(${t.problem} IS NULL) = (${t.problemSince} IS NULL)`),
 		check(
 			"bank_accounts_times",
-			sql`${isoTimestamp(t.balanceAt)} AND ${isoTimestamp(t.problemSince)} AND ${isoTimestamp(t.checkedAt)}`,
+			sql`${isoTimestamp(t.balanceAt)} AND ${isoTimestamp(t.problemSince)} AND ${isoTimestamp(t.missingSince)} AND ${isoTimestamp(t.checkedAt)}`,
 		),
 		uniqueIndex("bank_accounts_bank_unique").on(t.connectionId, t.bankAccountId),
 	],

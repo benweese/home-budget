@@ -376,6 +376,19 @@ function bankAccount(
 			],
 		};
 	}
+	if (facts.state === "error") {
+		return {
+			compared: [
+				`The bank has reported a problem with ${who} since ${formatDay(facts.since)}.`,
+				"New balances still come, so what the app shows may be current.",
+			],
+			rated: rated(flag, "It may sort itself out, so it is a step below a login that is needed."),
+			clears: [
+				"It goes by itself at the first pull where the bank reports no problem with it.",
+				"If it stays, check the account in SimpleFIN Bridge.",
+			],
+		};
+	}
 	return {
 		compared: [`${who} hasn't had a newer balance since ${formatDay(facts.since)}.`, kept],
 		rated: rated(flag, "It may sort itself out, so it is a step below a login that is needed."),

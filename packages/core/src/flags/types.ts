@@ -157,8 +157,9 @@ export type FlagFacts =
 	  }
 	| {
 			readonly rule: "bank-account";
-			readonly state: "needs-login" | "stuck";
-			/** The household's day it first asked for a login, or stopped updating. */
+			/** `error`: the bank reports a problem with it, though new balances still come. */
+			readonly state: "needs-login" | "stuck" | "error";
+			/** The household's day it first asked for a login, stopped updating, or had the error. */
 			readonly since: IsoDate;
 			/** How many accounts the flag is about. */
 			readonly accounts: number;
@@ -272,7 +273,7 @@ export interface FlagBankTrouble {
 	/** Absent when the bank sent no accounts, only that it needs a login. */
 	readonly name?: string | undefined;
 	readonly institution: string | null;
-	readonly state: "needs-login" | "stuck";
+	readonly state: "needs-login" | "stuck" | "error";
 	/** The household's day it started. */
 	readonly since: IsoDate;
 }

@@ -22,8 +22,14 @@ import type { AccountMatch } from "./accounts.ts";
 /** An account whose bank name has nothing that can be shown. */
 const UNNAMED_ACCOUNT = "Account";
 
-/** The four digits a bank ends an account's name with ("Card (3141)", "x3141"), when it does. */
-const endDigits = (name: string): string | undefined => /(\d{4})[)\]\s]*$/.exec(name)?.[1];
+/** A year a fund's name ends with ("Target 2045") is not an account's number, unless it is marked as one. */
+const endDigits = (name: string): string | undefined => {
+	const found = /(\d{4})[)\]\s]*$/.exec(name);
+	const digits = found?.[1];
+	if (found === null || digits === undefined) return undefined;
+	const marked = /[([xX*#.\u2022\u2026-]\s?$/.test(name.slice(0, found.index));
+	return marked || !/^(19|20)/.test(digits) ? digits : undefined;
+};
 
 /** One answer as core reads it. */
 function seenIn(bank: Extract<BankFetch, { ok: true }>, matches: readonly AccountMatch[]): BankAnswerSeen {
@@ -33,6 +39,9 @@ function seenIn(bank: Extract<BankFetch, { ok: true }>, matches: readonly Accoun
 	);
 	// An error that names no account and no connection says nothing about any one of them: the pull's own outcome carries it.
 	const named = bank.errors.filter((e) => e.accountId !== undefined || e.connectionId !== undefined);
+	// A list that is empty, or comes with an error about nothing in particular, can't say a login is gone: forgetting on it
+	// would lose every balance to one bad answer.
+	const whole = named.length === bank.errors.length && (bank.connections?.length ?? 0) > 0;
 	return {
 		accounts: bank.accounts.map((a) => ({
 			bankAccountId: a.id,
@@ -42,10 +51,7 @@ function seenIn(bank: Extract<BankFetch, { ok: true }>, matches: readonly Accoun
 			balanceCents: a.balanceCents,
 			balanceAt: a.balanceAt ?? null,
 		})),
-		connections:
-			bank.connections === undefined
-				? undefined
-				: new Map(bank.connections.map((c) => [c.id, c.name ?? null])),
+		connections: whole ? new Map(bank.connections?.map((c) => [c.id, c.name ?? null])) : undefined,
 		logins: named.flatMap((e) =>
 			isLoginError(e) && e.connectionId !== undefined
 				? [{ connectionId: e.connectionId, institution: e.connectionName ?? null }]

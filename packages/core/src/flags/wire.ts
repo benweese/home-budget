@@ -109,7 +109,7 @@ const facts: z.ZodType<FlagFacts> = z.union([
 	}),
 	z.strictObject({
 		rule: z.literal("bank-account"),
-		state: z.enum(["needs-login", "stuck"]),
+		state: z.enum(["needs-login", "stuck", "error"]),
 		since: day,
 		accounts: days,
 	}),

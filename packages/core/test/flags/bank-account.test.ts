@@ -113,7 +113,23 @@ describe("the fix-this-account flag", () => {
 		const first = login({ accountId: "c1" });
 		const second = login({ accountId: "c2", name: "Store Card" });
 		expect(id(second, first)).toBe(id(first));
+		// Another of the bank's logins asking later is a new spell, still shown from the first day.
+		const later = login({ accountId: "c2", since: day("2026-12-09") });
+		expect(id(first, later)).not.toBe(id(first));
+		expect(flagsOf(first, later)[0]?.date).toBe("2026-12-02");
 		expect(id(login({ accountId: "c1", since: day("2026-12-05") }))).not.toBe(id(first));
+	});
+
+	it("words an error on an account that still updates, not as a balance that stopped", () => {
+		const [raw] = flagsOf(trouble({ state: "error" }));
+		expect(raw?.reason).toBe(
+			"Retirement Plan at Nevermore Investments has had a problem at the bank since Wed, Dec 2.",
+		);
+		expect(raw?.severity).toBe("medium");
+		if (raw === undefined) throw new Error("no flag");
+		const explained = explainFlag(flagForViewer(raw, "x"));
+		expect(explained.compared.join(" ")).toContain("New balances still come");
+		expect(explained.clears.join(" ")).toContain("reports no problem");
 	});
 
 	it("goes to the admin only", () => {
@@ -148,6 +164,27 @@ describe("the fix-this-account flag", () => {
 });
 
 describe("bankTroublesOf", () => {
+	it("tells an error from a balance that stopped by which is newer", () => {
+		const of = (balanceAt: string) =>
+			bankTroublesOf(
+				[
+					{
+						id: "a1",
+						name: "Retirement Plan",
+						institution: null,
+						last4: null,
+						balanceCents: 1,
+						balanceAt,
+						state: "stuck",
+						stuckSince: "2026-12-02T03:00:00.000Z",
+					},
+				],
+				(moment) => day(moment.slice(0, 10)),
+			)[0]?.state;
+		expect(of("2026-12-02T03:00:00.000Z")).toBe("stuck");
+		expect(of("2026-12-04T00:00:00.000Z")).toBe("error");
+	});
+
 	const fact = (over: Partial<BankAccountFacts>): BankAccountFacts => ({
 		id: "a1",
 		name: "Retirement Plan",

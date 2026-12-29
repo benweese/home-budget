@@ -806,6 +806,41 @@ describe("what a pull keeps about every account (MR-600)", () => {
 		expect((await rows()).filter((r) => r.problem !== null)).toEqual([]);
 	});
 
+	test("an empty or doubtful list of logins forgets nothing", async () => {
+		await db().delete(t.bankAccounts);
+		await pull("live", "2026-12-09T04:00:00Z", { connections, accounts: [...home, card] });
+		const count = (await rows()).length;
+		for (const [iso, body] of [
+			["2026-12-09T04:10:00Z", { connections: [], accounts: home }],
+			[
+				"2026-12-09T04:20:00Z",
+				{ connections: connections.slice(0, 1), errlist: [{ code: "gen." }], accounts: home },
+			],
+		] as const) {
+			await pull("live", iso, body).catch(() => "stopped");
+			expect(await rows()).toHaveLength(count);
+		}
+		await pull("live", "2026-12-09T04:30:00Z", { connections: connections.slice(0, 1), accounts: home });
+		expect((await rows()).map((r) => r.name)).not.toContain("Rewards Card");
+	});
+
+	test("a year at the end of a fund's name is not its number", async () => {
+		await db().delete(t.bankAccounts);
+		const fund = (id: string, name: string) => ({ ...card, id, name });
+		await pull("live", "2026-12-09T05:00:00Z", {
+			connections,
+			accounts: [
+				...home,
+				fund("f1", "Target Retirement " + "2045"),
+				fund("f2", "Plan (" + "2045)"),
+				fund("f3", "Brokerage " + "8812"),
+				fund("f4", "Card x" + "1999"),
+			],
+		});
+		const last4 = new Map((await db().select().from(t.bankAccounts)).map((r) => [r.bankAccountId, r.last4]));
+		expect(["f1", "f2", "f3", "f4"].map((id) => last4.get(id))).toEqual([null, "2045", "8812", "1999"]);
+	});
+
 	test("a status that can't be saved is said, and the pull goes on", async () => {
 		await db().delete(t.bankAccounts);
 		await env.DB.prepare(

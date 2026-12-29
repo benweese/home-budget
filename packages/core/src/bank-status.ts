@@ -31,6 +31,8 @@ export interface BankAccountRow {
 	readonly balanceAt: string | null;
 	readonly problem: BankProblem | null;
 	readonly problemSince: string | null;
+	/** When it stopped coming back with no error about it; what forgetting it counts from. */
+	readonly missingSince: string | null;
 	/** The last pull that got an answer. */
 	readonly checkedAt: string;
 }
@@ -106,6 +108,7 @@ export function nextBankAccounts(
 			balanceAt: keep ? old.balanceAt : seen.balanceAt,
 			problem,
 			problemSince: problem === null ? null : (old?.problemSince ?? now),
+			missingSince: null,
 			checkedAt: now,
 		};
 		(old === undefined ? add : change).push(next);
@@ -136,10 +139,12 @@ export function nextBankAccounts(
 			old.connectionId !== "" &&
 			answer.connections !== undefined &&
 			!answer.connections.has(old.connectionId);
+		// Trouble that is about it explains the absence: the count to forgetting starts when nothing does.
+		const missingSince = trouble === undefined ? (old.missingSince ?? now) : null;
 		const forgotten =
-			old.problem === "missing" && olderThan(problemSince, now, BANK_FORGET_AFTER_DAYS * 24 * HOUR_MS);
+			missingSince !== null && olderThan(missingSince, now, BANK_FORGET_AFTER_DAYS * 24 * HOUR_MS);
 		if (trouble === undefined && (disconnected || forgotten)) remove.push(old.id);
-		else change.push({ ...old, problem, problemSince, checkedAt: now });
+		else change.push({ ...old, problem, problemSince, missingSince, checkedAt: now });
 	}
 
 	for (const [connectionId, institution] of logins) {
@@ -155,25 +160,28 @@ export function nextBankAccounts(
 			balanceAt: null,
 			problem: "login",
 			problemSince: now,
+			missingSince: null,
 			checkedAt: now,
 		});
 	}
 	return { add, change, remove };
 }
 
-/** How one row stands, and since when it has stood that way. */
+/**
+ * How one row stands, and since when. A stuck account dates from its last balance, so the day stays put however the reasons come
+ * and go; one that still sends new balances under an error dates from the error.
+ */
 function standing(row: BankAccountRow): { state: BankAccountState; stuckSince: string | null } {
 	const { problem, problemSince, balanceAt, checkedAt } = row;
 	if (problem === "login") return { state: "needs-login", stuckSince: problemSince };
-	if (
-		problem !== null &&
+	const stale = balanceAt !== null && olderThan(balanceAt, checkedAt, BANK_STALE_AFTER_DAYS * 24 * HOUR_MS);
+	const lasting =
 		problemSince !== null &&
-		Date.parse(checkedAt) - Date.parse(problemSince) >= BANK_STUCK_AFTER_HOURS * HOUR_MS
-	)
-		return { state: "stuck", stuckSince: problemSince };
-	if (balanceAt !== null && olderThan(balanceAt, checkedAt, BANK_STALE_AFTER_DAYS * 24 * HOUR_MS))
-		return { state: "stuck", stuckSince: balanceAt };
-	return { state: "ok", stuckSince: null };
+		Date.parse(checkedAt) - Date.parse(problemSince) >= BANK_STUCK_AFTER_HOURS * HOUR_MS;
+	if (!stale && !lasting) return { state: "ok", stuckSince: null };
+	const stillSending =
+		!stale && problemSince !== null && balanceAt !== null && Date.parse(balanceAt) > Date.parse(problemSince);
+	return { state: "stuck", stuckSince: stillSending ? problemSince : (balanceAt ?? problemSince) };
 }
 
 const STATE_ORDER: Readonly<Record<BankAccountState, number>> = { "needs-login": 0, stuck: 1, ok: 2 };
