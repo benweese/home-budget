@@ -21,6 +21,7 @@ import type {
 	BobAnswer,
 	CardsSnapshot,
 	InsightsView,
+	NetWorthView,
 	YearReviewView,
 	RecapView,
 	TagsSnapshot,
@@ -1136,6 +1137,11 @@ export interface DataSource {
 	 * (a year the server refuses included); "not enough history yet" and "needs a setting" are answers, not errors.
 	 */
 	getYearReview(year?: number): Promise<YearReviewView>;
+	/**
+	 * The Net worth card's one read (MR-640 to MR-643), both roles: today's total and its trend, summed and worded by core. A
+	 * balance nobody knows is named, never counted as nothing. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	getNetWorth(): Promise<NetWorthView>;
 	/**
 	 * The Monthly recap page's one read (MR-410 to MR-416), both roles: one calendar month's spending against the average of the
 	 * months before it, and who spent it, summed and worded by core on the server (or, on the demo, from the Addams household).

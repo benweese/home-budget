@@ -19,6 +19,7 @@ import { fourDigits, isFlag, isoDate, isoTimestamp, oneOf, wholeCents } from "./
 import {
 	ACCOUNT_ROLES,
 	ACTOR_KINDS,
+	BALANCE_HISTORY_KINDS,
 	BOB_ASK_KINDS,
 	BOB_CHANNELS,
 	CADENCE_KINDS,
@@ -53,6 +54,7 @@ import {
 } from "./enums.ts";
 import type {
 	ActorKind,
+	BalanceHistoryKind,
 	BobAskKind,
 	FlagDismissalKind,
 	MovementKind,
@@ -1324,6 +1326,31 @@ export const accounts = sqliteTable(
 	],
 );
 
+/**
+ * What each account, debt and college fund held at the end of a household day (MR-642), written by the hourly job so net worth has
+ * a past. One row a day each; a later tick that day rewrites the figure. `as_of` is the day the balance itself dates from, which can
+ * be long before `day`. No foreign key: `item_id` is an id in the table `kind` names. Nothing is deleted.
+ */
+export const balanceHistory = sqliteTable(
+	"balance_history",
+	{
+		kind: text("kind").$type<BalanceHistoryKind>().notNull(),
+		itemId: text("item_id").notNull(),
+		day: text("day").notNull(),
+		cents: integer("cents").notNull(),
+		asOf: text("as_of").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.kind, t.itemId, t.day] }),
+		check("balance_history_kind", oneOf(t.kind, BALANCE_HISTORY_KINDS)),
+		check("balance_history_day", sql`${isoDate(t.day)} AND ${t.day} IS NOT NULL`),
+		check("balance_history_as_of", sql`${isoDate(t.asOf)} AND ${t.asOf} IS NOT NULL`),
+		check("balance_history_cents", wholeCents(t.cents)),
+		check("balance_history_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+	],
+);
+
 /** One reconcile run: when, in which mode, how it ended, its counts and the balance check. Read side only. */
 export const reconcileRuns = sqliteTable(
 	"reconcile_runs",
@@ -2166,4 +2193,5 @@ export const TABLES = [
 	retirementAssumptions,
 	collegeKids,
 	collegeAssumptions,
+	balanceHistory,
 ] as const;

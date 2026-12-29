@@ -1054,3 +1054,77 @@
 .dash-week-low--warn {
 	font-weight: 700;
 }
+
+/* Net worth: the total, what it is made of, and each month end with a bar that only repeats its amount. */
+.dash-nw p {
+	margin-block: var(--hb-space-2) 0;
+}
+/* Two classes, so the card's own reset of headings doesn't take the space above it away. */
+.dash-nw .dash-nw-trend-title {
+	margin-block: var(--hb-space-4) 0;
+	font-size: var(--hb-text-base);
+	font-weight: 700;
+}
+.dash-nw-groups,
+.dash-nw-points {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	margin: var(--hb-space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+/* The amount drops to its own line rather than squeezing the label (large text). */
+.dash-nw-groups > div,
+.dash-nw-points > li {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 var(--hb-space-3);
+}
+.dash-nw-groups dt {
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+.dash-nw-groups dd {
+	margin: 0 0 0 auto;
+}
+.dash-nw-amount {
+	margin-inline-start: auto;
+}
+.dash-nw-note {
+	overflow-wrap: break-word;
+}
+/* An amount takes its own line first; only one wider than the whole card (the largest text) may break, never push the page. */
+.dash-nw .hb-money {
+	overflow-wrap: anywhere;
+}
+.dash-nw-bar {
+	display: block;
+	flex: 1 0 100%;
+	inline-size: 100%;
+	block-size: 0.5rem;
+}
+.dash-nw-bar-track {
+	fill: var(--hb-color-surface-inner);
+}
+.dash-nw-bar-fill {
+	fill: var(--hb-color-brand);
+}
+.dash-nw-bar-below {
+	fill: var(--hb-color-bad);
+}
+.dash-nw-point-note {
+	flex: 1 0 100%;
+	color: var(--hb-color-text-muted);
+	overflow-wrap: break-word;
+}
+@media (forced-colors: active) {
+	.dash-nw-bar-track {
+		fill: Canvas;
+	}
+	.dash-nw-bar-fill,
+	.dash-nw-bar-below {
+		fill: CanvasText;
+	}
+}

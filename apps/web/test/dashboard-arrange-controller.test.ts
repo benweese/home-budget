@@ -215,7 +215,7 @@ describe("customizing the cards", () => {
 		ctrl.moveCard("phone", "savings", 1);
 		const after = orderOf(ctrl, "phone");
 		expect(after.indexOf("savings")).toBe(after.indexOf("chart") + 1);
-		expect(ctrl.arrangeSay.value).toMatch(/^Moved Savings down\. It is now \d of \d\.$/);
+		expect(ctrl.arrangeSay.value).toMatch(/^Moved Savings down\. It is now \d of \d+\.$/);
 		// The wide screen's layout is untouched.
 		expect(homeOf(ctrl).customized).toEqual({ wide: false, phone: true });
 		expect(orderOf(ctrl, "wide")).toEqual(wideBefore);
@@ -488,7 +488,7 @@ describe("width, hide and add, and what a card shows", () => {
 		ctrl.addCard("wide", "savings");
 		expect(widgetOf(ctrl, "wide", "savings").hidden).toBe(false);
 		// A wide screen puts it in the first free place and selects it; focus goes to its card.
-		expect(ctrl.arrangeSay.value).toBe("Added Savings. It is now 5 of 10, in column 1.");
+		expect(ctrl.arrangeSay.value).toBe("Added Savings. It is now 5 of 11, in column 1.");
 		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "card", id: "savings" });
 		expect(ctrl.selected.value).toBe("savings");
 	});
@@ -574,7 +574,7 @@ describe("width, hide and add, and what a card shows", () => {
 		await settle();
 		ctrl.resetLayout("phone");
 		await settle();
-		expect(sent).toEqual(["wide:17", "phone:17", "phone:usual"]);
+		expect(sent).toEqual(["wide:18", "phone:18", "phone:usual"]);
 	});
 
 	it("does nothing before the page has loaded", () => {

@@ -84,6 +84,7 @@ import type { AddedFact } from "./recently-added.ts";
 import type { Schedule } from "./schedule.ts";
 import { UNDO_REFUSALS, type UndoResult } from "./undo.ts";
 
+import { NET_WORTH_GROUPS, type NetWorthView } from "./net-worth.ts";
 import type { TagVocabulary } from "./tags.ts";
 
 export type { UndoResult };
@@ -1193,3 +1194,25 @@ export * from "./tax/wire.ts";
 export * from "./recap/wire.ts";
 export * from "./retirement/wire.ts";
 export * from "./college-wire.ts";
+
+// ---------------------------------------------------------------------------------------------------------------
+// Net worth (MR-640 to MR-643)
+
+/** Checks a {@link NetWorthView}. */
+export const netWorthViewSchema: z.ZodType<NetWorthView> = z.strictObject({
+	state: z.enum(["empty", "figures"]),
+	totalCents: centsSchema,
+	groups: z.array(z.strictObject({ group: z.enum(NET_WORTH_GROUPS), label: text, cents: centsSchema })),
+	missing: opt(text),
+	old: opt(text),
+	change: opt(z.strictObject({ cents: centsSchema, sinceLabel: text, leftOut: opt(text) })),
+	points: z.array(
+		z.strictObject({
+			day: isoDateSchema,
+			label: text,
+			totalCents: centsSchema,
+			barPercent: z.number().int().min(0).max(100),
+			note: opt(text),
+		}),
+	),
+});

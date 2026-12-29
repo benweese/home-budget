@@ -26,6 +26,7 @@ import type { Bindings } from "../api/env.ts";
 import { sendNotice } from "../notify/discord.ts";
 import { joinNotices } from "../notify/overdue.ts";
 import { tickNotice } from "../notify/tick.ts";
+import { recordBalances } from "./balances.ts";
 import { liveBodies } from "./bodies.ts";
 import { postDailyBrief } from "./brief.ts";
 import { postLowBalanceAlert } from "./low-balance.ts";
@@ -65,6 +66,12 @@ export async function scheduled(controller: Tick, env: Bindings): Promise<void> 
 		await endMortgageSetAsides(db, new Date(controller.scheduledTime));
 	} catch {
 		// Nothing to do: the next tick looks again.
+	}
+	// The day's balances for the net worth trend (MR-642). After the jobs, so a late pull is in; it never hides what the tick did.
+	try {
+		await recordBalances(db, new Date(controller.scheduledTime));
+	} catch {
+		// Nothing to do: the next tick tries again.
 	}
 	// The missed-run check: a pull that never ran leaves no line of its own, so look at the clock. Its alert rides in the tick's
 	// one message and is remembered only once Discord has taken it (a failed post is tried again at the next tick).

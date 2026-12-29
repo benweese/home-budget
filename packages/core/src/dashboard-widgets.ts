@@ -151,6 +151,15 @@ export const MOVABLE_WIDGETS = [
 		phoneHidden: false,
 	},
 	{
+		id: "net-worth",
+		title: "Net worth",
+		audience: "both",
+		cols: { min: 1, def: 3, max: 3 },
+		cols5: { min: 1, def: 5, max: 5 },
+		rows: { min: 8, def: 18, max: 40 },
+		phoneHidden: false,
+	},
+	{
 		id: "insights-highlights",
 		title: "Highlights",
 		audience: "both",

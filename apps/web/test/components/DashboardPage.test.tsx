@@ -77,7 +77,7 @@ test("home: the title, the verdict, the tiles, the job-health line, Savings, the
 	await expect.element(page.getByText(/^Bank: last good pull today, /)).toBeVisible();
 	await expect.element(page.getByText(/^2 Venmo payments need a note/)).toBeVisible();
 	await expect.element(heading("Savings")).toBeVisible();
-	await expect.element(page.getByText("$8,400.00")).toBeVisible();
+	await expect.element(page.getByText("$8,400.00").first()).toBeVisible();
 	await expect.element(page.getByText(/^As of today, 7:00 AM$/)).toBeVisible();
 	await expect.element(heading("Envelopes this week")).toBeVisible();
 	// On a phone the envelopes start collapsed, with core's Open total as text; the toggle opens them.
@@ -107,6 +107,8 @@ test("desktop width: the dashboard shows the envelope cards at once, with no tog
 test("headings go h1, then h2s in the layout's order; no level is skipped (phone: no Owed to family)", async () => {
 	await page.viewport(390, 844);
 	const { root } = await open();
+	// Net worth reads on its own: wait for its figures, or its trend heading isn't there yet.
+	await expect.element(page.getByRole("heading", { level: 3, name: "Over time" })).toBeVisible();
 	// The flags' own titles are h3s under the Flags card (checked in FlagsCard.test.tsx).
 	const levels = [...root.querySelectorAll("h1, h2, h3, h4")]
 		.filter(visible)
@@ -121,6 +123,8 @@ test("headings go h1, then h2s in the layout's order; no level is skipped (phone
 		"H2 Checking balance, next 90 days",
 		"H2 Envelopes this week",
 		"H2 Add a charge",
+		"H2 Net worth",
+		"H3 Over time",
 		"H2 Highlights",
 	]);
 	// "At a glance" is the visible heading of its card (it used to be for screen readers only).
@@ -151,6 +155,7 @@ test("only the big cards are named regions (At a glance, chart, envelopes, Add a
 		"Checking balance, next 90 days",
 		"Envelopes this week",
 		"Add a charge",
+		"Net worth",
 		"Highlights",
 	]);
 });

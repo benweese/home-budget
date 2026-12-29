@@ -57,6 +57,7 @@ export const GALLERY_PARTS = {
 	receipts: { title: "Receipts", sections: ["g-receipts"] },
 	whatif: { title: "What if", sections: ["g-what-if"] },
 	yearReview: { title: "Year in review", sections: ["g-year-review"] },
+	netWorth: { title: "Net worth", sections: ["g-net-worth"] },
 	recap: { title: "Monthly recap", sections: ["g-recap"] },
 	breakdown: { title: "Spending breakdown", sections: ["g-breakdown"] },
 	billCalendar: { title: "Bill calendar", sections: ["g-bill-calendar"] },

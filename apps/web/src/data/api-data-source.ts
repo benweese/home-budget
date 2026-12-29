@@ -92,6 +92,7 @@ import {
 	dashboardSnapshotSchema,
 	insightsViewSchema,
 	borrowCommitResultSchema,
+	netWorthViewSchema,
 	yearReviewViewSchema,
 	recapViewSchema,
 	movementRemoveResultSchema,
@@ -315,6 +316,7 @@ import type {
 	EnvelopesSnapshot,
 	DashboardSnapshot,
 	InsightsView,
+	NetWorthView,
 	YearReviewView,
 	RecapView,
 	IsoDate,
@@ -1455,6 +1457,10 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					yearReviewViewSchema,
 				),
 			),
+
+		// The Net worth card: one read, summed and worded by core on the server.
+		getNetWorth: (): Promise<NetWorthView> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/net-worth`), netWorthViewSchema)),
 
 		// The Monthly recap page: one read, summed and worded by core on the server. A month is `YYYY-MM`, an owner an id the page offered.
 		getRecap: (ask?: RecapAsk): Promise<RecapView> =>

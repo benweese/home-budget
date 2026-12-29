@@ -175,6 +175,7 @@ import { createMockFlags } from "./mock-flags.ts";
 import { createMockInsights } from "./mock-insights.ts";
 import { createMockRecap } from "./mock-recap.ts";
 import { createMockYearReview } from "./mock-year-review.ts";
+import { createMockNetWorth } from "./mock-net-worth.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import {
@@ -1593,6 +1594,14 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			timeZone: reconcileStart.timeZone,
 			start: options.yearReview,
 			...(showcase ? { records: showcaseRecurringRecords() } : {}),
+			fail: () => (broken ? unreachable() : undefined),
+		}),
+		...createMockNetWorth({
+			dashboard: () => readDashboard(),
+			debts: () => liveMock().debts(0),
+			retirement: () => liveMock().retirement(),
+			college: () => liveMock().college(),
+			today: () => dateInZone(clock, reconcileStart.timeZone),
 			fail: () => (broken ? unreachable() : undefined),
 		}),
 		...createMockRecap({

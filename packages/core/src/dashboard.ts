@@ -160,6 +160,7 @@ export type DashboardWidgetId =
 	| "insights-tags"
 	| "year-review"
 	| "week-ahead"
+	| "net-worth"
 	| "ask-bob";
 
 /** One card in a person's layout (MR-120), as the page should draw it. */
@@ -225,7 +226,8 @@ export function dashboardLayout(
 		[
 			...only("verdict", "job-health", "flags"),
 			...only("needs-note", "tiles", "savings", "owed-to-family"),
-			...only(...tail, ...insights),
+			// Net worth is on for everyone, under the envelopes.
+			...only(...tail, "net-worth", ...insights),
 			spot("ask-bob"),
 		],
 		mode,

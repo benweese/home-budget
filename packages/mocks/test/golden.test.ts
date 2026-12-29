@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	type PullInput,
+	netWorthView,
+	type NetWorthItem,
 	backupFundView,
 	breakdownAmountText,
 	breakdownPage,
@@ -3550,7 +3552,7 @@ describe("customizing the dashboard (MR-120)", () => {
 			expect(rough.layouts.wide.find((w) => w.id === "chart")?.span).toBe(3);
 			// A step skips a hidden card, an end says so, and the phone starts without Owed to family.
 			const down = moveWidgetStep(usual.layouts.phone, "phone", "savings", 1);
-			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now 6 of 9\.$/);
+			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now 6 of 10\.$/);
 			const top = moveWidgetStep(usual.layouts.wide, "wide", "verdict", -1);
 			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
 			expect(drawn(usual.layouts.phone)).not.toContain("owed-to-family");
@@ -3562,7 +3564,7 @@ describe("customizing the dashboard (MR-120)", () => {
 				drawn(dashboardHome(morticia, demoNow).layouts.wide).filter((id) => id.startsWith("insights-")),
 			).toEqual(["insights-highlights"]);
 			const added = addWidget(usual.layouts.phone, "phone", "owed-to-family");
-			expect(added.ok && added.words).toBe("Added Owed to family. It is now 10 of 10.");
+			expect(added.ok && added.words).toBe("Added Owed to family. It is now 11 of 11.");
 		},
 	);
 });
@@ -9298,5 +9300,81 @@ describe("gifts from a receipt (MR-507)", () => {
 		expect(result.ok && result.changes.map((c) => [c.id, c.after.purchasedOn, c.after.store])).toEqual([
 			["xmas-2", receipt.boughtOn, receipt.store],
 		]);
+	});
+});
+
+describe("Net worth (MR-640 to MR-643)", () => {
+	const day = parseIsoDate;
+	const today = day("2027-03-15");
+	const thing = (
+		key: string,
+		group: NetWorthItem["group"],
+		name: string,
+		cents: number | undefined,
+		records: readonly (readonly [string, number])[] = [],
+		asOf = today,
+	): NetWorthItem => ({
+		key,
+		group,
+		name,
+		from: day("2026-01-01"),
+		...(cents === undefined ? {} : { now: { cents, asOf } }),
+		records: records.map(([on, held]) => ({ day: day(on), asOf: day(on), cents: held })),
+	});
+
+	rule("MR-640", "adds what is owned and takes away what is owed", () => {
+		const view = netWorthView({
+			today,
+			items: [
+				thing("c", "checking", "Checking", 100_000),
+				thing("s", "savings", "Savings", 500_000),
+				thing("d", "debt", "Card", 150_000),
+			],
+		});
+		expect(view.totalCents).toBe(450_000);
+	});
+
+	rule("MR-641", "names a missing balance and an old one", () => {
+		const view = netWorthView({
+			today,
+			items: [
+				thing("c", "checking", "Checking", 100_000),
+				thing("r", "retirement", "Gomez's IRA", undefined),
+				thing("s", "savings", "Savings", 100, [], day("2027-03-10")),
+			],
+		});
+		expect(view.totalCents).toBe(100_100);
+		expect(view.missing).toBe("Not counted, no balance yet: Gomez's IRA.");
+		expect(view.old).toBe("Old balances, still counted: Savings (from Mar 10).");
+		const fresh = netWorthView({
+			today,
+			items: [thing("s", "savings", "Savings", 100, [], day("2027-03-11"))],
+		});
+		expect(fresh.old).toBeUndefined();
+	});
+
+	rule("MR-642", "shows the first recorded day, each month end and today", () => {
+		const view = netWorthView({
+			today,
+			items: [thing("c", "checking", "Checking", 100_000, [["2026-12-10", 50_000]])],
+			recordingSince: day("2026-12-10"),
+		});
+		expect(view.points.map((p) => p.label)).toEqual(["Dec 10", "Dec 31", "Jan 31", "Feb 28", "Today"]);
+	});
+
+	rule("MR-643", "compares only what was known at both ends", () => {
+		const view = netWorthView({
+			today,
+			items: [
+				thing("c", "checking", "Checking", 100_000, [["2027-01-31", 10_000]]),
+				thing("s", "savings", "Savings", 700_000),
+			],
+			recordingSince: day("2027-01-31"),
+		});
+		expect(view.change).toEqual({
+			cents: 90_000,
+			sinceLabel: "Jan 31",
+			leftOut: "Savings had no balance then or was removed since, so it isn't in this change.",
+		});
 	});
 });

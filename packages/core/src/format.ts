@@ -73,6 +73,12 @@ export function formatDay(date: IsoDate): string {
 	return `${WEEKDAYS.at(weekday(date)) ?? ""}, ${month} ${String(Number(date.slice(8, 10)))}`;
 }
 
+/** '2026-12-15' → "Dec 15". */
+export function formatMonthDay(date: IsoDate): string {
+	const month = MONTHS.at(Number(date.slice(5, 7)) - 1) ?? "";
+	return `${month} ${String(Number(date.slice(8, 10)))}`;
+}
+
 /** 9:02 → "9:02 AM"; 0:05 → "12:05 AM"; 13:30 → "1:30 PM". */
 export function formatTime(hour: number, minute: number): string {
 	return `${String(hour % 12 || 12)}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;

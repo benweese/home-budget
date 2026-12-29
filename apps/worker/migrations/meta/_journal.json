@@ -351,6 +351,13 @@
       "when": 1798138337281,
       "tag": "0066_college",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "6",
+      "when": 1798554152823,
+      "tag": "0071_balance_history",
+      "breakpoints": true
     }
   ]
 }

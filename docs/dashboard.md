@@ -173,6 +173,20 @@ cards like the others: add, hide, move and size them the same way. Highlights is
 five are under **Hidden cards**. A page with none of them never asks for them. They share one
 read, so five on the page are one request. See [Insights](./insights).
 
+**The Net worth card** (`net-worth`, both roles, on from the start) is what you have less what you owe: checking, savings, retirement and
+college savings, minus the debts. No house or car. Checking is what has posted by today; the mortgage trust account is not counted.
+
+- **What it counts.** The balances the other pages already hold, whether the bank sends them or you type them. Retirement and college come
+  from those pages, debts from **Debts**.
+- **Missing and old.** Something with no balance is named ("Not counted, no balance yet"), never counted as nothing. An old balance still
+  counts and is named too: more than 4 days for checking and savings, more than 35 for the rest.
+- **Over time.** Today, then each month end, with how it moved since a point at least four weeks back (or the first day recorded). Only what
+  is known at both ends is compared, so adding an account does not look like getting richer. A debt paid off counts as a gain.
+- The trend starts the day this first runs. It cannot look further back, though retirement balances typed for past days fill in from
+  that day on.
+
+Money math is core's `netWorthView` (MR-640 to MR-643). Add, hide, move and resize the card like any other.
+
 **The Year in review card** (`year-review`, both roles, off to start with: it waits under **Hidden cards**) is the year in three lines from
 the same figures as the [Year in review](./year-review) page: what was spent so far this year, the biggest leak (or, with the hours a week
 set, what spending cost in hours of work) and the runway if income stopped. Each line is a sentence from core. It says "not enough history

@@ -187,6 +187,13 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 
 - Migration 0066, tables `college_kids` (archived, never deleted) and `college_assumptions` (one row, `id = 'household'`; no row = core's starting figures, and its basis reads `none`). `GET /api/college` is the same for both roles; `POST /api/college/kids`, `PATCH /api/college/kids/:id`, `POST /api/college/kids/:id/remove` and `PUT /api/college/assumptions` are the admin's (`requireAdmin("college")`). Core's checks run on the Worker's side, and the Worker sets each cost's price year from the row it reads (`collegeKidPriced`, `collegeAssumptionsPriced`, on the household's day); `refused`, `stale` and `gone` are 200 answers that write nothing. Each write is one `db.batch` with a guarded audit line that holds the request id, a hash of the request and the answer, never a name, a birth month or an amount. A new kid's id is made from the request id, and the 12-kid limit is checked again inside the batch.
 
+## Net worth (`api/net-worth-data.ts`, `api/routes/net-worth.ts`, `jobs/balances.ts`; `docs/dashboard.md`, MR-640 to MR-643)
+
+- Migration 0071, table `balance_history` (`kind` account, debt or college; `item_id`; `day`; `cents`; `as_of`). Triggers refuse delete, replace and a change of what a row is for; the figure of a row may be rewritten.
+- **`GET /api/net-worth`** (both roles, read-only) -> core's `NetWorthView` through `netWorthViewSchema`. `loadNetWorthItems` reads today's balances from where each page keeps them (debts through `debtsSnapshotFrom`, so tagged lines count) and the last 400 days of records; retirement's records are `retirement_balances`. The trust account is never read.
+- `recordBalances` runs at the end of `scheduled`, from 22:00 household time, or at once while the table is empty.
+- Tests: `test/api/net-worth.test.ts`, `test/jobs/balances.test.ts`, `test/db/balance-history-constraints.test.ts`.
+
 ## Warning flags (`api/flags-data.ts`, `api/routes/flags.ts`; `docs/flags.md`, MR-240 to MR-250)
 
 - **Routes (both roles, `access: "any"`):** `GET /api/flags` -> core's `FlagsView` (through `flagsViewSchema`), `POST /api/flags/dismiss` (`{ flagId, requestId, snoozeUntil? }`) and `POST /api/flags/undo` (`{ flagId, requestId }`) -> `done` (`repeat` on the same press) | `unknown`. Core decides everything (`computeFlags`, `flagsFor`); this file feeds it and records the answer. A Member and the Admin read the same list; what is private to someone else loses its name in `flagsFor`.

@@ -60,6 +60,7 @@ import {
 	yearReviewViewSchema,
 	recapViewSchema,
 	ledgerSnapshotSchema,
+	netWorthViewSchema,
 	partnerSnapshotSchema,
 	auditHistoryPageSchema,
 	pullNowResultSchema,
@@ -4941,6 +4942,37 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("the Net worth card: both people read the same figures (MR-640)", () => {
+			it("adds up the balances the other pages show", async () => {
+				const source = await world.open("gomez");
+				const view = netWorthViewSchema.parse(await source.getNetWorth());
+				const [dashboard, debts, retirement, college] = await Promise.all([
+					source.dashboardSnapshot(),
+					source.debts(0),
+					source.retirement(),
+					source.college(),
+				]);
+				const group = (name: string) => view.groups.find((g) => g.group === name)?.cents ?? 0;
+				const sum = (values: readonly number[]) => values.reduce((total, cents) => total + cents, 0);
+				expect(view.state).toBe("figures");
+				expect(group("checking")).toBe(dashboard.ledger.openingCents);
+				expect(group("debt")).toBe(
+					-sum(debts.snapshot.debts.filter((d) => d.status === "active").map((d) => d.balanceCents)),
+				);
+				expect(group("retirement")).toBe(sum(retirement.snapshot.accounts.map((a) => a.balance?.cents ?? 0)));
+				expect(group("college")).toBe(sum(college.snapshot.kids.map((k) => k.balanceCents)));
+				expect(view.totalCents).toBe(sum(view.groups.map((g) => g.cents)));
+				expect(view.points.at(-1)).toMatchObject({ label: "Today", totalCents: view.totalCents });
+			});
+
+			it("is the same for the Member", async () => {
+				const admin = await (await world.open("gomez")).getNetWorth();
+				const member = await (await world.open("morticia")).getNetWorth();
+				expect(member.totalCents).toBe(admin.totalCents);
+				expect(member.groups).toEqual(admin.groups);
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -4950,6 +4982,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					getInsights: () => source.getInsights(),
 					getYearReview: () => source.getYearReview(),
 					getRecap: () => source.getRecap(),
+					getNetWorth: () => source.getNetWorth(),
 					saveDashboardLayout: () => source.saveDashboardLayout("wide", [{ id: "chart" }]),
 					addEntry: () =>
 						source.addEntry({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
