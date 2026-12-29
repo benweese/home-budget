@@ -866,8 +866,8 @@ interactions.push(
 					sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
 				};
 			});
-			if (bar.tabs !== 5 || bar.rows !== 1)
-				throw new Error(`the tab bar is not one row of five (${JSON.stringify(bar)})`);
+			if (bar.tabs !== 4 || bar.rows !== 1)
+				throw new Error(`the tab bar is not one row of four (${JSON.stringify(bar)})`);
 			if ((bar.barHeight ?? 999) > bar.height * 0.25)
 				throw new Error(`the tab bar takes too much of the screen (${JSON.stringify(bar)})`);
 			if ((bar.footerBottom ?? 9999) > (bar.barTop ?? 0) + 0.5)
