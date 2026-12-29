@@ -134,6 +134,12 @@ export const RECONCILE_MODE_CHOICES: readonly SettingChoice[] = [
 	{ value: "off", label: "Off: the app doesn't read the bank" },
 ];
 
+/** Whether setup asks about envelopes: a household that is done with them picks "Don't ask", once, for every device. */
+export const SETUP_ENVELOPES_CHOICES: readonly SettingChoice[] = [
+	{ value: "ask", label: "Ask while envelopes are missing" },
+	{ value: "skip", label: "Don't ask" },
+];
+
 const spec = (
 	s: Omit<SettingSpec, "required" | "sensitive" | "featured"> & Partial<SettingSpec>,
 ): SettingSpec => ({
@@ -406,6 +412,18 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		help: "The household's own time zone. Every page's idea of today, the lock days and the hours of the daily jobs follow it. Change it only if the household really moves.",
 		fieldLabel: "Time zone",
 		fieldHint: "A name like America/New_York.",
+	}),
+	spec({
+		key: "setup_envelopes",
+		label: "Envelope setup reminder",
+		group: "household",
+		type: "choice",
+		choices: SETUP_ENVELOPES_CHOICES,
+		required: false,
+		help: 'Whether Household setup and the "Finish setting up" notice ask about envelopes. Pick "Don\'t ask" to stop it on every device. It changes no money.',
+		fieldLabel: "Envelope reminder",
+		fieldHint: "Applies to the whole household.",
+		fallback: "Setup asks while envelopes are missing.",
 	}),
 ];
 

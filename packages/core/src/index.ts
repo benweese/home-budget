@@ -1979,6 +1979,7 @@ export {
 } from "./varying-spend.ts";
 export {
 	PAY_REPEATS,
+	SETUP_ENVELOPES_KEY,
 	SETUP_OPTIONAL_SETTINGS,
 	SETUP_PHONE_KEY,
 	SETUP_REQUIRED_SETTINGS,
@@ -1993,6 +1994,7 @@ export {
 	neighbourStep,
 	paydayCheck,
 	paydayErrorsOf,
+	envelopeSkipRequest,
 	setupBannerWords,
 	setupFactsOf,
 	setupProgress,

@@ -41,8 +41,14 @@ beforeAll(async () => {
 	);
 });
 
-const envelopeWords = async () =>
-	setupBannerWords({ recurring: undefined, envelopes: await (await gomez()).envelopesEditorSnapshot() });
+const envelopeWords = async () => {
+	const source = await gomez();
+	return setupBannerWords({
+		recurring: undefined,
+		envelopes: await source.envelopesEditorSnapshot(),
+		settings: await source.settingsSnapshot(),
+	});
+};
 
 // The other thing the flag gates: the admin changing a weekly envelope's amount.
 const changeAmount = async (requestId: string) => {

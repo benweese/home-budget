@@ -132,12 +132,14 @@ describe("the catalog", () => {
 		expect(SETTING_SPECS.some((s) => SEALED_SETTING_KEYS.includes(s.key))).toBe(false);
 	});
 
-	it("gives a fixed list to reconcile_mode and the sales tax place, and none to the rest", () => {
+	it("gives a fixed list to reconcile_mode, the sales tax place and the envelope reminder, and none to the rest", () => {
 		expect(settingSpec("reconcile_mode")?.choices?.map((c) => c.value)).toEqual(["live", "dry-run", "off"]);
 		expect(SETTING_SPECS.filter((s) => s.choices !== undefined).map((s) => s.key)).toEqual([
 			"sales_tax_place",
 			"reconcile_mode",
+			"setup_envelopes",
 		]);
+		expect(settingSpec("setup_envelopes")?.choices?.map((c) => c.value)).toEqual(["ask", "skip"]);
 	});
 });
 

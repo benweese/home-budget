@@ -10,7 +10,8 @@ import {
 	paydayCheck,
 	settingsSnapshotOf,
 	settingsStepCheck,
-	setupBannerWords,
+	envelopeSkipRequest,
+	setupBannerWords as bannerWords,
 	setupFactsOf,
 	setupProgress,
 	setupSettingFields,
@@ -418,6 +419,10 @@ describe("progress", () => {
 	});
 });
 
+// The notice's cases read a household that has said nothing about envelopes, unless a case says otherwise.
+const setupBannerWords = (input: Omit<Parameters<typeof bannerWords>[0], "settings">) =>
+	bannerWords({ settings: settings(SET_ALL), ...input });
+
 describe("the Finish setting up notice", () => {
 	const noPay = RECURRING_EMPTY;
 	const withPay: RecurringSnapshot = {
@@ -444,10 +449,12 @@ describe("the Finish setting up notice", () => {
 		expect(setupBannerWords({ recurring: noPay, envelopes: blank })).toEqual({
 			title: "Finish setting up",
 			body: "Still to do: paydays and envelopes. The spend check is only as good as these.",
+			asksEnvelopes: true,
 		});
 		expect(setupBannerWords({ recurring: noPay, envelopes: amounts })).toEqual({
 			title: "Finish setting up",
 			body: "Still to do: paydays. The spend check is only as good as these.",
+			asksEnvelopes: false,
 		});
 		expect(setupBannerWords({ recurring: withPay, envelopes: blank })?.body).toBe(
 			"Still to do: envelopes. The spend check is only as good as these.",
@@ -951,5 +958,62 @@ describe("a refusal from the server, on the wizard's fields", () => {
 		expect(envelopeStepErrorsOf({ tag: "Enter a tag" }, "123")).toEqual({
 			name: "Use some letters in the name: the envelope's tag is made from them.",
 		});
+	});
+});
+
+describe("the household's Don't ask about envelopes", () => {
+	const declined = settings([...SET_ALL, row("setup_envelopes", "skip")]);
+	const none = envelopes([]);
+
+	it("stops the notice asking about envelopes, and only envelopes", () => {
+		expect(bannerWords({ recurring: RECURRING_EMPTY, envelopes: none, settings: declined })).toEqual({
+			title: "Finish setting up",
+			body: "Still to do: paydays. The spend check is only as good as these.",
+			asksEnvelopes: false,
+		});
+		expect(bannerWords({ recurring: undefined, envelopes: none, settings: declined })).toBeUndefined();
+	});
+
+	it("is asked again when it is set back to Ask, or its day has not come", () => {
+		const asks = [
+			settings([row("setup_envelopes", "skip"), row("setup_envelopes", "ask", "2026-06-01")]),
+			settings([row("setup_envelopes", "skip", "2026-12-04")]),
+		];
+		for (const s of asks) {
+			expect(bannerWords({ recurring: undefined, envelopes: none, settings: s })?.asksEnvelopes).toBe(true);
+		}
+	});
+
+	it("never calls envelopes missing when Settings could not be read", () => {
+		expect(bannerWords({ recurring: undefined, envelopes: none, settings: undefined })).toBeUndefined();
+	});
+
+	it("marks the wizard's envelope step done, in words that say why", () => {
+		const step = (f: SetupFacts) => setupProgress(f).steps.find((s) => s.id === "envelopes");
+		expect(step(facts({ envelopes: none }))).toMatchObject({ state: "todo" });
+		const said = facts({ envelopes: none, settings: declined });
+		expect(said.envelopesDeclined).toBe(true);
+		expect(step(said)).toMatchObject({
+			state: "done",
+			summary: "Not asking about envelopes. You can change this on the Settings page.",
+		});
+		// With envelopes filled in, the summary still counts them.
+		const filled = facts({
+			envelopes: envelopes([weekly("groceries", "Groceries", 100)]),
+			settings: declined,
+		});
+		expect(step(filled)?.summary).toBe("All 1 weekly envelopes have an amount.");
+	});
+
+	it("is saved as a setting from today, against the version shown, and not twice", () => {
+		const before = settings(SET_ALL);
+		expect(envelopeSkipRequest(before)).toEqual({
+			key: "setup_envelopes",
+			value: "skip",
+			effectiveFrom: TODAY,
+			expected: "0@none",
+		});
+		expect(envelopeSkipRequest(declined)).toBeUndefined();
+		expect(envelopeSkipRequest({ ...before, settings: [] })).toBeUndefined();
 	});
 });

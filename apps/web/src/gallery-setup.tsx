@@ -128,6 +128,7 @@ const UI: SetupUi = {
 	onAddPayday: () => {},
 	onSaveWeekly: () => {},
 	onAddEnvelope: () => {},
+	onSkipEnvelopes: () => {},
 	onStarter: () => {},
 	onPhone: () => {},
 	onPayday: () => {},
@@ -390,6 +391,7 @@ export const setupBannerStates = (): readonly (readonly [string, ComponentChildr
 		setupBannerWords({
 			recurring: house.recurring ?? NO_PAYCHECK,
 			envelopes: envelopesOf(house.weeklyAmounts ?? [null, null, null]),
+			settings: settingsOf(rowsOf(house)),
 		});
 	const both = words({});
 	const payday = words({ weeklyAmounts: [1, 1, 1] });

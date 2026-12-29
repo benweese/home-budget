@@ -98,6 +98,31 @@ export const SETUP_OPTIONAL_SETTINGS = [
 /** The admin's phone number is asked for on the first step (it is only the Text link), and is sensitive: it is never shown back. */
 export const SETUP_PHONE_KEY = "admin_phone";
 
+/** The setting that holds the household's "Don't ask about envelopes". */
+export const SETUP_ENVELOPES_KEY = "setup_envelopes";
+
+/** True when the household has said not to be asked about envelopes. */
+const envelopesDeclinedIn = (settings: SettingsSnapshot): boolean => {
+	const record = settings.settings.find((r) => r.key === SETUP_ENVELOPES_KEY);
+	return record !== undefined && valueInForce(record.rows, settings.today)?.value === "skip";
+};
+
+/**
+ * The save that records "Don't ask about envelopes", through the Settings page's own check; none when it is already saved (or the
+ * check refuses it).
+ */
+export function envelopeSkipRequest(settings: SettingsSnapshot): SettingSaveRequest | undefined {
+	const record = settings.settings.find((r) => r.key === SETUP_ENVELOPES_KEY);
+	if (record === undefined || envelopesDeclinedIn(settings)) return undefined;
+	const checked = settingFormCheck(settings, {
+		key: SETUP_ENVELOPES_KEY,
+		value: "skip",
+		effectiveFrom: settings.today,
+		expected: record.version,
+	});
+	return checked.ok ? checked.request : undefined;
+}
+
 /** One paycheck the household already has. */
 export interface SetupPaycheck {
 	readonly id: string;
@@ -122,6 +147,8 @@ export interface SetupFacts {
 	readonly customEnvelopes: number;
 	/** The household has made a custom or fund envelope at some point (open or closed). */
 	readonly customEver: boolean;
+	/** The household said not to be asked about envelopes. */
+	readonly envelopesDeclined: boolean;
 	/** The settings the wizard asks for that have a value in force today. */
 	readonly settingsSet: readonly string[];
 	/** Required settings outside the wizard's list that still have no value, by name. */
@@ -181,6 +208,7 @@ export function setupFactsOf(input: {
 		weekly: weeklyOf(envelopes),
 		customEnvelopes: customCountOf(envelopes),
 		customEver: customEverOf(envelopes),
+		envelopesDeclined: envelopesDeclinedIn(settings),
 		settingsSet: wanted.filter(has),
 		otherMissing: SETTING_SPECS.filter((s) => s.required && !wanted.includes(s.key) && !has(s.key)).map(
 			(s) => s.label,
@@ -247,8 +275,9 @@ export function missingRequiredSettings(facts: SetupFacts): readonly string[] {
 export function setupProgress(facts: SetupFacts): SetupProgress {
 	const missing = missingRequiredSettings(facts);
 	const unset = facts.weekly.filter((e) => e.cents === null);
-	const envelopesDone =
+	const envelopesFilled =
 		facts.weekly.length > 0 ? unset.length === 0 : facts.customEnvelopes > 0 || facts.customEver;
+	const envelopesDone = envelopesFilled || facts.envelopesDeclined;
 	const bankState: SetupState = facts.bank.connected ? "done" : facts.bank.problem ? "attention" : "todo";
 	const states: Readonly<Record<Exclude<SetupStepId, "done">, { state: SetupState; summary: string }>> = {
 		welcome: {
@@ -276,13 +305,15 @@ export function setupProgress(facts: SetupFacts): SetupProgress {
 		envelopes: {
 			state: envelopesDone ? "done" : "todo",
 			summary:
-				facts.weekly.length === 0
-					? facts.customEnvelopes === 0 && facts.customEver
-						? "No open custom envelopes (earlier ones are closed)."
-						: `${plural(facts.customEnvelopes, "custom envelope", "custom envelopes")}.`
-					: unset.length === 0
-						? `All ${String(facts.weekly.length)} weekly envelopes have an amount.`
-						: `${String(facts.weekly.length - unset.length)} of ${String(facts.weekly.length)} weekly envelopes have an amount.`,
+				!envelopesFilled && facts.envelopesDeclined
+					? "Not asking about envelopes. You can change this on the Settings page."
+					: facts.weekly.length === 0
+						? facts.customEnvelopes === 0 && facts.customEver
+							? "No open custom envelopes (earlier ones are closed)."
+							: `${plural(facts.customEnvelopes, "custom envelope", "custom envelopes")}.`
+						: unset.length === 0
+							? `All ${String(facts.weekly.length)} weekly envelopes have an amount.`
+							: `${String(facts.weekly.length - unset.length)} of ${String(facts.weekly.length)} weekly envelopes have an amount.`,
 		},
 		settings: {
 			state: missing.length === 0 ? "done" : "todo",
@@ -337,28 +368,33 @@ export function setupProgress(facts: SetupFacts): SetupProgress {
 
 /**
  * The "Finish setting up" notice on Can I spend this? and the dashboard, for the admin only: shown while the two things the spend
- * check needs (a payday and a weekly amount) are missing. It reads only the Recurring and Envelopes snapshots, each of which may be
- * undefined (that read failed): a part that could not be read is never called missing, so one bad read cannot hide the other. The
- * bank and the settings are left out on purpose (the bank is optional and its own status says when it is old). A household that
+ * check needs (a payday and a weekly amount) are missing. It reads only the Recurring, Envelopes and Settings snapshots, each of
+ * which may be undefined (that read failed): a part that could not be read is never called missing, so one bad read cannot hide the
+ * other. Envelopes are asked about only when Settings could be read too, since that is where a household's "Don't ask" is kept. The
+ * bank and the other settings are left out on purpose (the bank is optional and its own status says when it is old). A household that
  * leaves one weekly envelope blank on purpose is not nagged: one amount is enough here (the wizard's own step still wants every one).
  * Returns the words, or undefined when nothing needs saying.
  */
 export function setupBannerWords(input: {
 	readonly recurring: RecurringSnapshot | undefined;
 	readonly envelopes: EnvelopesSnapshot | undefined;
-}): { readonly title: string; readonly body: string } | undefined {
-	const { recurring, envelopes } = input;
+	readonly settings: SettingsSnapshot | undefined;
+}): { readonly title: string; readonly body: string; readonly asksEnvelopes: boolean } | undefined {
+	const { recurring, envelopes, settings } = input;
 	const todo: string[] = [];
 	if (recurring !== undefined && paychecksOf(recurring).length === 0) todo.push("paydays");
-	if (envelopes !== undefined) {
+	let asksEnvelopes = false;
+	if (envelopes !== undefined && settings !== undefined && !envelopesDeclinedIn(settings)) {
 		const weekly = weeklyOf(envelopes);
 		const done = weekly.length > 0 ? weekly.some((e) => e.cents !== null) : customEverOf(envelopes);
-		if (!done) todo.push("envelopes");
+		asksEnvelopes = !done;
+		if (asksEnvelopes) todo.push("envelopes");
 	}
 	if (todo.length === 0) return undefined;
 	return {
 		title: "Finish setting up",
 		body: `Still to do: ${listOf(todo)}. The spend check is only as good as these.`,
+		asksEnvelopes,
 	};
 }
 
