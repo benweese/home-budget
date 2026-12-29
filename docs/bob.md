@@ -374,9 +374,12 @@ shell, and the page draws `<AskBobDock />` under its `h1` (it draws nothing when
   never crowd the page's own first card or share a name with its buttons). Both people get every question.
 - **The answer is inline**, under the box, in a `role="status"` region that is in the page before it has words: a compact message
   (the question, then Bob's words, with the same kind lines and "Back at" time) and a "Close" button. A suggestion that would write
-  is drawn there too, with Confirm and Cancel; after a saved change (or its Undo) the page under the box reads again.
+  is drawn right under it (outside the live region), with Confirm and Cancel; after a saved change (or its Undo) the page under
+  the box reads again.
 - **One conversation:** every box shares one in-memory controller per data source (`bob-chat.ts`), so it survives a change of page.
-  It is never saved. The box shows only the answer it last asked, until Close.
+  It is never saved. The box shows the latest answer until Close or the next question, on whichever page you are,
+  and a suggestion (with its Undo) stays with it. After Close or another question an unconfirmed suggestion is left to expire,
+  and Undo is no longer offered.
 - **Focus:** the box never takes focus when a page loads. After Ask, focus is on the field (the field is cleared for the next
   question) or stays on the suggested question that was pressed; Ask with nothing typed puts the reason on the field
   (`aria-invalid`, described by it) and focus in it; a suggestion moves focus to its card; Close returns focus to the field; Ask

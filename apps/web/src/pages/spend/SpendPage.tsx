@@ -166,7 +166,7 @@ export function SpendPage({ source }: { source: DataSource }) {
 			<AskBobDock
 				source={source}
 				onSaved={() => {
-					void ctrl.reloadRecent();
+					void ctrl.changedElsewhere();
 				}}
 			/>
 			<SetupBanner source={source} />

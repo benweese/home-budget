@@ -670,7 +670,12 @@ export function createDashboardController(
 		columns,
 		setColumns,
 		start,
-		refresh,
+		/** Something was saved from outside the page's own form (Bob's box): everything a charge changes is read again. */
+		changedElsewhere: async (): Promise<void> => {
+			await refresh();
+			void refreshInsights();
+			void refreshYearReview();
+		},
 		insights,
 		loadInsights,
 		insightsRead,

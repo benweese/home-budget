@@ -274,3 +274,107 @@ test("a charge confirmed in the box on /envelopes makes the page under it read a
 		history.replaceState(null, "", "/");
 	}
 });
+
+/** The real app on a page, for what has to survive a change of page. */
+async function app(path: string, as: Role = "admin"): Promise<HTMLElement> {
+	await page.viewport(1280, 900);
+	history.replaceState(null, "", `${path}?as=${as}`);
+	navigate(path, { replace: true });
+	const root = mount(<App />);
+	await expect.element(field()).toBeVisible();
+	await expect.poll(() => root.querySelectorAll("main h2").length).toBeGreaterThan(0);
+	return root;
+}
+const heading = () => page.getByRole("heading", { level: 2, name: W.proposal.heading });
+/** Changes page and waits for that page's own box (the old one is gone once the new heading is up). */
+async function goTo(path: string, title: string): Promise<void> {
+	navigate(path);
+	await expect.element(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+	await expect.element(field()).toBeVisible();
+}
+
+test("a suggestion still waits for Confirm after a change of page, its Undo stays too, and neither takes focus", async () => {
+	const root = await app("/spend", "member");
+	try {
+		await ask("I put $25 toward the greenhouse");
+		await expect.element(button(W.proposal.confirm)).toBeVisible();
+		await goTo("/envelopes", "Envelopes");
+		await expect.element(button(W.proposal.confirm)).toBeVisible();
+		expect(root.querySelector(".bob-dock")?.contains(document.activeElement)).toBe(false);
+		await button(W.proposal.confirm).click();
+		await expect.element(page.getByText(W.proposal.saved, { exact: true })).toBeVisible();
+		expect(document.activeElement).toBe(result().element());
+		await goTo("/spend", "Can I spend this?");
+		await expect.element(button(W.proposal.undo)).toBeVisible();
+		expect(root.querySelector(".bob-dock")?.contains(document.activeElement)).toBe(false);
+		await button(W.proposal.undo).click();
+		await expect.element(page.getByText(W.proposal.undone, { exact: true })).toBeVisible();
+	} finally {
+		history.replaceState(null, "", "/");
+	}
+});
+
+test("Close is what puts a suggestion away: the next page has no card", async () => {
+	const root = await app("/spend", "member");
+	try {
+		await ask("I put $25 toward the greenhouse");
+		await expect.element(heading()).toBeVisible();
+		await button(D.closeLabel).click();
+		await goTo("/envelopes", "Envelopes");
+		expect(root.querySelector(".bob-proposal")).toBeNull();
+	} finally {
+		history.replaceState(null, "", "/");
+	}
+});
+
+test("a save still on its way when the page changes is read back by the page you land on", async () => {
+	await app("/spend");
+	const source = await getDataSource();
+	const confirm = source.bobProposalConfirm.bind(source);
+	let release = (): void => undefined;
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const slow = vi.spyOn(source, "bobProposalConfirm").mockImplementation(async (id) => {
+		await held;
+		return confirm(id);
+	});
+	try {
+		await ask("add a charge of $12.50 at Corner Market on Groceries");
+		await button(W.proposal.confirm).click();
+		await goTo("/envelopes", "Envelopes");
+		await expect.element(page.getByText(W.proposal.working)).toBeVisible();
+		const reads = vi.spyOn(source, "envelopesEditorSnapshot");
+		release();
+		await expect.element(page.getByText(W.proposal.saved, { exact: true })).toBeVisible();
+		await expect.poll(() => reads.mock.calls.length).toBe(1);
+		reads.mockRestore();
+	} finally {
+		slow.mockRestore();
+		history.replaceState(null, "", "/");
+	}
+});
+
+test("the card is outside the box's live region, so a press does not read the whole card out again", async () => {
+	const { root } = await open();
+	await ask("I put $25 toward the greenhouse");
+	await expect.element(heading()).toBeVisible();
+	const card = root.querySelector(".bob-proposal");
+	expect(card).not.toBeNull();
+	expect(card?.parentElement?.closest("[role=status], [aria-live]")).toBeNull();
+});
+
+test("a Yes on Can I spend this? goes away when the box saves something, as the numbers under it changed", async () => {
+	const root = await app("/spend");
+	try {
+		await page.getByRole("textbox", { name: "Amount" }).first().fill("5");
+		await page.getByRole("button", { name: "Check", exact: true }).click();
+		await expect.poll(() => root.querySelector(".spend-result, [data-answer]")).not.toBeNull();
+		await ask("add a charge of $12.50 at Corner Market on Groceries");
+		await button(W.proposal.confirm).click();
+		await expect.element(page.getByText(W.proposal.saved, { exact: true })).toBeVisible();
+		await expect.poll(() => root.querySelector(".spend-result, [data-answer]")).toBeNull();
+	} finally {
+		history.replaceState(null, "", "/");
+	}
+});

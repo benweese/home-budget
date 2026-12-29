@@ -18,6 +18,8 @@ export const BOB_COUNTER_FROM = 50;
 /** The words around Bob's messages and suggestions. */
 export const BOB_WORDS = {
 	chipsHeading: "Suggested questions",
+	canAsk:
+		'Ask about your envelopes, paydays, bills or the checking balance, or whether you can spend something, like "Can I spend $12.50?". Bob can also suggest a charge or a savings plan for you to confirm.',
 	thinking: "Bob is thinking…",
 	you: "You asked",
 	bob: "Bob",

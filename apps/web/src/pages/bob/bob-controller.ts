@@ -50,6 +50,10 @@ export function createBobController(source: DataSource) {
 	const pending = signal<string | undefined>(undefined);
 	const failed = signal<Failed | undefined>(undefined);
 	const focusTarget = signal<FocusTarget>({ id: "none", seq: 0 });
+	/** The turn the box shows, until Close or the next question: kept here so it, and its card, survive a change of page. */
+	const shown = signal<number | undefined>(undefined);
+	/** Counts the suggestions (and Undos) that saved something, so whichever page is up then reads its numbers again. */
+	const saves = signal(0);
 	let made = 0;
 
 	const focusOn = (id: FocusTarget["id"]): void => {
@@ -65,6 +69,18 @@ export function createBobController(source: DataSource) {
 		},
 		focusOn,
 	);
+
+	/** Runs a press on a suggestion's card, and counts it when the answer it brought back says something was saved. */
+	async function counted(
+		turnId: number,
+		key: "outcome" | "undone",
+		press: () => Promise<void>,
+	): Promise<void> {
+		const before = proposals.states.value.get(turnId)?.[key];
+		await press();
+		const after = proposals.states.value.get(turnId)?.[key];
+		if (after !== before && after?.result === "saved") saves.value += 1;
+	}
 
 	/** When a resting Bob is back, in the household's own time (read from the household's snapshot; no words when it can't be read). */
 	async function backWords(resetsAt: string): Promise<string | undefined> {
@@ -87,6 +103,7 @@ export function createBobController(source: DataSource) {
 		batch(() => {
 			pending.value = asked;
 			failed.value = undefined;
+			shown.value = undefined;
 		});
 		try {
 			const answer = await source.askBob(asked);
@@ -96,6 +113,7 @@ export function createBobController(source: DataSource) {
 			batch(() => {
 				turns.value = [...turns.value, turn];
 				pending.value = undefined;
+				shown.value = turn.id;
 			});
 			if (answer.kind === "proposal") proposals.open(made, answer);
 			return turn;
@@ -127,6 +145,14 @@ export function createBobController(source: DataSource) {
 		failed,
 		focusTarget,
 		proposals,
+		shown,
+		saves,
+		confirm: (turnId: number): Promise<void> => counted(turnId, "outcome", () => proposals.confirm(turnId)),
+		undo: (turnId: number): Promise<void> => counted(turnId, "undone", () => proposals.undo(turnId)),
+		/** Close: puts the answer (and any card with it) away. */
+		dismiss(): void {
+			shown.value = undefined;
+		},
 		start,
 		/**
 		 * The suggested questions, read once: nothing happens when they are already there or on their way (a page change

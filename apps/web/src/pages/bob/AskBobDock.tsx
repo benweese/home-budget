@@ -81,6 +81,8 @@ function Suggestions({
 }
 
 /** A suggestion whose turn has no state yet is shown as just arrived. */
+/** No card moves focus. */
+const NO_FOCUS: FocusTarget = { id: "none", seq: 0 };
 const FRESH: ProposalState = {
 	picked: undefined,
 	working: undefined,
@@ -172,25 +174,27 @@ export function AskBobDockView(props: AskBobDockViewProps) {
 							{shown.answer.kind === "answer" && shown.answer.link !== undefined && (
 								<BobAnswerLink link={shown.answer.link} />
 							)}
-							{shown.answer.kind === "proposal" && (
-								<ProposalCard
-									turnId={shown.id}
-									answer={shown.answer}
-									state={
-										proposal.state ?? {
-											...FRESH,
-											picked: shown.answer.choices.length === 1 ? shown.answer.choices[0]?.id : undefined,
-										}
-									}
-									focus={proposal.focus}
-									handlers={proposal.handlers}
-								/>
-							)}
 							{shown.back !== undefined && <p class="bob-back">{shown.back}</p>}
 						</Message>
 					</div>
 				)}
 			</div>
+			{/* Outside the status region (which is read out whole): the card has a status box of its own for what a press did. */}
+			{shown?.answer.kind === "proposal" && pending === undefined && (
+				<ProposalCard
+					key={shown.id}
+					turnId={shown.id}
+					answer={shown.answer}
+					state={
+						proposal.state ?? {
+							...FRESH,
+							picked: shown.answer.choices.length === 1 ? shown.answer.choices[0]?.id : undefined,
+						}
+					}
+					focus={proposal.focus}
+					handlers={proposal.handlers}
+				/>
+			)}
 			{shown !== undefined && pending === undefined && (
 				<div class="bob-dock-actions">
 					<Button variant="secondary" label={D.closeLabel} onPress={props.onClose}>
@@ -215,11 +219,23 @@ function WiredDock({ source, onSaved }: { source: DataSource; onSaved: () => voi
 	const [chat] = useState(() => bobChatFor(source));
 	const [draft, setDraft] = useState("");
 	const [fieldError, setFieldError] = useState<string | undefined>(undefined);
-	const [shownId, setShownId] = useState<number | undefined>(undefined);
 	const field = useRef<HTMLInputElement>(null);
 	const chipEls = useRef(new Map<string, HTMLButtonElement>());
 	/** Where the last question came from: the field, or a suggested question (its id). Ask again returns focus there. */
 	const origin = useRef<string>("field");
+	// Focus follows only what was done in THIS box: a box that mounts onto an older card, or one an answer reaches after a
+	// change of page, takes none.
+	const [mountSeq] = useState(() => chat.focusTarget.value.seq);
+	const mine = useRef(false);
+	const target = chat.focusTarget.value;
+	const focus = mine.current && target.seq > mountSeq ? target : NO_FOCUS;
+	const saves = chat.saves.value;
+	const seenSaves = useRef(saves);
+	useEffect(() => {
+		if (saves === seenSaves.current) return;
+		seenSaves.current = saves;
+		onSaved();
+	}, [saves]);
 	useEffect(() => {
 		void chat.ensureChips();
 	}, [chat]);
@@ -231,29 +247,23 @@ function WiredDock({ source, onSaved }: { source: DataSource; onSaved: () => voi
 	};
 	const ask = async (question: string, from: string): Promise<void> => {
 		origin.current = from;
-		setShownId(undefined);
+		mine.current = true;
 		setFieldError(undefined);
 		if (from === "field") {
 			setDraft("");
 			// Pressing the Ask button leaves focus on the button; the field is where the next question goes (Enter already is there).
 			field.current?.focus();
 		}
-		const turn = await chat.ask(question);
-		if (turn !== undefined) setShownId(turn.id);
+		await chat.ask(question);
 	};
 
 	const failed = chat.failed.value;
-	const shown = chat.turns.value.find((turn) => turn.id === shownId);
-	/** A saved suggestion (or its Undo) changed what the page under the box shows, so the page reads again. */
-	const press = async (
-		turnId: number,
-		run: () => Promise<void>,
-		key: "outcome" | "undone",
-	): Promise<void> => {
-		const before = chat.proposals.states.value.get(turnId)?.[key];
-		await run();
-		const after = chat.proposals.states.value.get(turnId)?.[key];
-		if (after !== before && after?.result === "saved") onSaved();
+	const shown = chat.turns.value.find((turn) => turn.id === chat.shown.value);
+	/** A press on the card: from here on this box moves focus to what it brings back. */
+	const press = (run: (turnId: number) => unknown): void => {
+		if (shown === undefined) return;
+		mine.current = true;
+		void run(shown.id);
 	};
 	return (
 		<AskBobDockView
@@ -265,19 +275,19 @@ function WiredDock({ source, onSaved }: { source: DataSource; onSaved: () => voi
 			shown={shown}
 			proposal={{
 				state: shown === undefined ? undefined : chat.proposals.states.value.get(shown.id),
-				focus: chat.focusTarget.value,
+				focus,
 				handlers: {
 					onPick: (id) => {
 						if (shown !== undefined) chat.proposals.pick(shown.id, id);
 					},
 					onConfirm: () => {
-						if (shown !== undefined) void press(shown.id, () => chat.proposals.confirm(shown.id), "outcome");
+						press((id) => chat.confirm(id));
 					},
 					onCancel: () => {
-						if (shown !== undefined) void chat.proposals.cancel(shown.id);
+						press((id) => chat.proposals.cancel(id));
 					},
 					onUndo: () => {
-						if (shown !== undefined) void press(shown.id, () => chat.proposals.undo(shown.id), "undone");
+						press((id) => chat.undo(id));
 					},
 				},
 			}}
@@ -304,12 +314,11 @@ function WiredDock({ source, onSaved }: { source: DataSource; onSaved: () => voi
 			}}
 			onRetry={() => {
 				focusOrigin();
-				void chat.retry().then((turn) => {
-					if (turn !== undefined) setShownId(turn.id);
-				});
+				mine.current = true;
+				void chat.retry();
 			}}
 			onClose={() => {
-				setShownId(undefined);
+				chat.dismiss();
 				field.current?.focus();
 			}}
 			onChipsRetry={() => {

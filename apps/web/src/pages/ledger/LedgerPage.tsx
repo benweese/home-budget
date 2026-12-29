@@ -275,7 +275,7 @@ export function LedgerPage({ source }: { source: DataSource }) {
 					<AskBobDock
 						source={source}
 						onSaved={() => {
-							void ctrl.refresh(true);
+							void ctrl.refresh();
 						}}
 					/>
 					<LoadStatus

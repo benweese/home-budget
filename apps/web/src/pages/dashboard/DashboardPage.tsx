@@ -139,7 +139,7 @@ export function DashboardPage({ source }: { source: DataSource }) {
 			<AskBobDock
 				source={source}
 				onSaved={() => {
-					void ctrl.refresh();
+					void ctrl.changedElsewhere();
 				}}
 			/>
 			<SetupBanner source={source} />

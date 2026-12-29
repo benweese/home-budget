@@ -17,6 +17,9 @@
 	cursor: pointer;
 	overflow-wrap: anywhere;
 }
+.bob-suggest > .bob-can-ask {
+	margin: var(--hb-space-2) 0 0;
+}
 .bob-suggest > .bob-chip-list {
 	margin-block-start: var(--hb-space-2);
 }
@@ -136,7 +139,7 @@
 	margin: 0;
 	min-width: 0;
 }
-.bob-proposal-heading {
+.bob-proposal > .bob-proposal-heading {
 	font-size: var(--hb-text-md);
 	font-weight: 700;
 }

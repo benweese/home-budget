@@ -27,6 +27,8 @@ export function SuggestedQuestions({
 	return (
 		<details class="bob-suggest" open={open}>
 			<summary>{W.chipsHeading}</summary>
+			{/* What can be typed, kept in the fold so it costs the page no room until someone asks. */}
+			<p class="hb-hint bob-can-ask">{W.canAsk}</p>
 			<ul class="bob-chip-list">
 				{chips.map((chip) => (
 					<li key={chip.id}>
