@@ -56,6 +56,11 @@ A **sixth** flag is not about money: **A canary token was caught** (MR-246). It 
 guard ([Bob](./bob#the-canary-guard)), not by the household's entries: one flag per day on which a model call was stopped, kept for 30 days. An answer ("It's fine" or a reminder) hides what was caught so far: another catch that day is a new flag.
 It says how many calls were stopped and the first 3 characters of each different token, never more.
 
+**Fix this account** (MR-601) is about the bank connections ([MR-600](./money-rules)), **sent to the admin only**, with no amount. A
+bank that needs a new login in SimpleFIN Bridge is one flag, **Check soon**, naming up to three of its accounts. An account that has
+stopped updating (an error for 24 hours, not coming back, or a balance more than 5 days old) is one flag each, **Worth a look**.
+It goes by itself once the account updates.
+
 A **seventh** flag is not worked out either: **Marked to look at later** (MR-248 to MR-250), set by a person (see [Look at this later](#look-at-this-later)).
 
 An **eighth** rule, **The price went up** (MR-280), is a comparison like the first five but reads the Recurring list: for each subscription or fixed bill it compares the newest posted charge standing for the item (linked to it, or at its store and linked to none: `chargeStandsForItem`) with the one before it.

@@ -713,6 +713,115 @@ describe("another connection in trouble never stops checking", () => {
 	});
 });
 
+describe("what a pull keeps about every account (MR-600)", () => {
+	const home = goodAnswer.accounts.map((a) => ({ ...a, conn_id: "c-home" }));
+	const connections = [
+		{ conn_id: "c-home", name: "Home Bank" },
+		{ conn_id: "c-card", name: "Crypt Card" },
+		{ conn_id: "c-quiet", name: "Quiet Bank" },
+	];
+	const card = {
+		id: "acct-card",
+		conn_id: "c-card",
+		name: `Rewards Card (xxxx${"31" + "41"})`,
+		balance: "-10.00",
+		"balance-date": epoch("2026-12-08T13:00:00Z"),
+		transactions: [],
+	};
+	const logins = [
+		{ code: "con.auth", msg: "secret words", conn_id: "c-card" },
+		{ code: "con.auth", msg: "secret words", conn_id: "c-quiet" },
+	];
+	const rows = async () =>
+		(await db().select().from(t.bankAccounts)).toSorted((a, b) => a.name.localeCompare(b.name));
+	const pull = (mode: "live" | "dry-run", iso: string, body: unknown) =>
+		runPull(db(), mode, new Date(iso), { settingsKey: TEST_KEY, send: bank(body).send });
+
+	test("a dry run keeps them too: names made safe, the household's last 4, and who needs a login", async () => {
+		await db().delete(t.bankAccounts);
+		const line = await pull("dry-run", "2026-12-08T15:00:00Z", {
+			connections,
+			errlist: logins,
+			accounts: [...home, card],
+		});
+		expect(line).not.toContain("Account status");
+		const kept = await rows();
+		expect(kept.map((r) => [r.name, r.institution, r.last4, r.problem])).toEqual([
+			["Accounts at this bank", "Quiet Bank", null, "login"],
+			["Everyday Checking", "Home Bank", expect.stringMatching(/^\d{4}$/), null],
+			["Rewards Card", "Crypt Card", "3141", "login"],
+			["Vault Savings", "Home Bank", "7702", null],
+			["Vault Savings", "Home Bank", "9903", null],
+		]);
+		expect(kept.at(2)).toMatchObject({ balanceCents: -1000, problemSince: "2026-12-08T15:00:00.000Z" });
+		expect(JSON.stringify(kept)).not.toMatch(/secret words/);
+	});
+
+	test("the next pull updates them in place, keeps the old balance behind a login and clears what mended", async () => {
+		const before = await rows();
+		await pull("live", "2026-12-08T21:00:00Z", {
+			connections,
+			errlist: [logins[0]],
+			accounts: [...home, { ...card, balance: "0.00" }],
+		});
+		const after = await rows();
+		expect(after.map((r) => r.id)).toEqual(
+			before.filter((r) => r.institution !== "Quiet Bank").map((r) => r.id),
+		);
+		expect(after.find((r) => r.name === "Rewards Card")).toMatchObject({
+			balanceCents: -1000,
+			problemSince: "2026-12-08T15:00:00.000Z",
+			checkedAt: "2026-12-08T21:00:00.000Z",
+		});
+	});
+
+	test("they are kept when checking's own trouble stops the pull", async () => {
+		await expect(
+			pull("live", "2026-12-09T01:00:00Z", {
+				connections,
+				errlist: [{ code: "con.auth", msg: "x", conn_id: "c-home" }],
+				accounts: home,
+			}),
+		).rejects.toMatchObject({ code: "needs-relogin" });
+		expect((await rows()).find((r) => r.name === "Everyday Checking")).toMatchObject({ problem: "login" });
+	});
+
+	test("an error marks the account it names, and one that names nothing marks none", async () => {
+		await db().delete(t.bankAccounts);
+		await pull("live", "2026-12-09T02:00:00Z", {
+			connections,
+			errlist: [{ code: "act.failed", msg: "x", conn_id: "c-card", account_id: "acct-card" }],
+			accounts: [...home, card],
+		});
+		expect((await rows()).filter((r) => r.problem !== null).map((r) => [r.name, r.problem])).toEqual([
+			["Rewards Card", "error"],
+		]);
+		await expect(
+			pull("live", "2026-12-09T02:30:00Z", {
+				connections,
+				errlist: [{ code: "gen.", msg: "x" }],
+				accounts: [...home, card],
+			}),
+		).rejects.toMatchObject({ code: "bank-error" });
+		expect((await rows()).filter((r) => r.problem !== null)).toEqual([]);
+	});
+
+	test("a status that can't be saved is said, and the pull goes on", async () => {
+		await db().delete(t.bankAccounts);
+		await env.DB.prepare(
+			"CREATE TRIGGER no_status BEFORE INSERT ON bank_accounts BEGIN SELECT RAISE(ABORT, 'no'); END",
+		).run();
+		try {
+			const line = await pull("live", "2026-12-09T03:00:00Z", { connections, accounts: home });
+			expect(line).toMatch(/^Pulled the bank \(live\).*Account status wasn't updated\./);
+		} finally {
+			await env.DB.prepare("DROP TRIGGER no_status").run();
+		}
+		expect(await rows()).toEqual([]);
+		expect(await runAt("2026-12-09T03:00:00.000Z")).toMatchObject({ outcome: "ok" });
+	});
+});
+
 describe("a pull the bank only half answered, or the database refused", () => {
 	test("an error the bank reports for the checking account stops the pull before anything is reconciled or the window moves", async () => {
 		const before = (await db().select().from(t.jobHealth)).at(0);

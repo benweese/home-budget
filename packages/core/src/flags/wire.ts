@@ -107,6 +107,12 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		lastDueDate: day,
 		daysSinceLast: days,
 	}),
+	z.strictObject({
+		rule: z.literal("bank-account"),
+		state: z.enum(["needs-login", "stuck"]),
+		since: day,
+		accounts: days,
+	}),
 ]);
 
 const id64 = z.string().min(1).max(64);

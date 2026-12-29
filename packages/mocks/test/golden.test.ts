@@ -9,6 +9,9 @@ import { describe, expect, it } from "vitest";
 import {
 	type PullInput,
 	backupFundView,
+	bankAccountFacts,
+	bankTroublesOf,
+	nextBankAccounts,
 	breakdownAmountText,
 	breakdownPage,
 	fundsHeldCents,
@@ -4121,6 +4124,75 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			expect(raised.some((f) => f.rule === "canary-hit")).toBe(false);
 		},
 	);
+
+	rule("MR-600", "an account needs a login at once, and is stuck after a day or a 5-day-old balance", () => {
+		const now = "2026-12-10T15:00:00.000Z";
+		const seen = (bankAccountId: string, connectionId: string, balanceAt: string) => ({
+			bankAccountId,
+			connectionId,
+			name: bankAccountId,
+			last4: null,
+			balanceCents: 1_000,
+			balanceAt,
+		});
+		const { add } = nextBankAccounts(
+			[],
+			{
+				accounts: [
+					seen("Card", "c1", "2026-12-10T14:00:00.000Z"),
+					seen("Old savings", "c2", "2026-12-02T14:00:00.000Z"),
+					seen("Weekend savings", "c2", "2026-12-06T14:00:00.000Z"),
+				],
+				connections: undefined,
+				logins: [],
+				troubleFor: (a) => (a.connectionId === "c1" ? "login" : undefined),
+			},
+			now,
+			() => crypto.randomUUID(),
+		);
+		expect(bankAccountFacts(add).map((a) => [a.name, a.state, a.stuckSince])).toEqual([
+			["Card", "needs-login", now],
+			["Old savings", "stuck", "2026-12-02T14:00:00.000Z"],
+			["Weekend savings", "ok", null],
+		]);
+	});
+
+	rule("MR-601", "one login flag per bank and one per stuck account, with no amount", () => {
+		const account = {
+			last4: null,
+			balanceCents: 0,
+			balanceAt: null,
+		};
+		const flags = computeFlags({
+			...flagsInput(),
+			bankTroubles: bankTroublesOf(
+				[
+					{
+						...account,
+						id: "1",
+						name: "Rewards Card",
+						institution: "Crypt Card",
+						state: "needs-login",
+						stuckSince: "2026-12-03T09:00:00.000Z",
+					},
+					{
+						...account,
+						id: "2",
+						name: "Retirement Plan",
+						institution: "Nevermore Investments",
+						state: "stuck",
+						stuckSince: "2026-12-02T09:00:00.000Z",
+					},
+				],
+				(moment) => parseIsoDate(moment.slice(0, 10)),
+			),
+		}).filter((f) => f.rule === "bank-account");
+		expect(flags.map((f) => [f.severity, f.amountCents, f.reason])).toEqual([
+			["high", 0, "Crypt Card needs a new login in SimpleFIN Bridge (Rewards Card)."],
+			["medium", 0, "Retirement Plan at Nevermore Investments hasn't updated since Wed, Dec 2."],
+		]);
+		expect(raised.some((f) => f.rule === "bank-account")).toBe(false);
+	});
 
 	rule(
 		"MR-247",
