@@ -218,10 +218,10 @@ describe("the last run", () => {
 		expect(view({ error: null }).history.rows[0]?.reasonText).toBeNull();
 		// A needs-relogin run is a failure too, and its saved sentence is shown.
 		expect(view({ outcome: "needs-relogin", error: why }).lastRun?.reasonText).toBe(`Why: ${why}`);
-		// A run that worked never shows a reason, even if a note was saved with it.
-		const worked = reconcilePage({ ...base, runs: [run("r1", at, { error: "The bank reported: x." })] }, now);
-		expect(worked.lastRun?.reasonText).toBeNull();
-		expect(worked.history.rows[0]?.reasonText).toBeNull();
+		// A run that worked can carry a note (another bank connection to sign in to): shown as a note, not a reason.
+		const worked = reconcilePage({ ...base, runs: [run("r1", at, { error: "Sign in again." })] }, now);
+		expect(worked.lastRun).toMatchObject({ outcomeText: "It worked.", reasonText: "Note: Sign in again." });
+		expect(worked.history.rows[0]?.reasonText).toBe("Note: Sign in again.");
 	});
 
 	it("a failed dry run is still a failure, not just a warning", () => {

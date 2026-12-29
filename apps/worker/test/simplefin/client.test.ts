@@ -4,6 +4,9 @@ import {
 	cleanBankText,
 	fetchBank,
 	mergeBankFetches,
+	connectionName,
+	errorTouches,
+	isLoginError,
 	parseCents,
 	readBankAnswer,
 	windows,
@@ -93,7 +96,7 @@ describe("readBankAnswer", () => {
 			},
 			ZONE,
 		);
-		expect(r).toMatchObject({ ok: true, needsRelogin: false, skipped: 0, errors: [] });
+		expect(r).toMatchObject({ ok: true, skipped: 0, errors: [] });
 		if (!r.ok) throw new Error("not ok");
 		const [a] = r.accounts;
 		expect(a).toMatchObject({ id: "a1", name: "Everyday Checking", balanceCents: 1000, availableCents: 850 });
@@ -144,7 +147,6 @@ describe("readBankAnswer", () => {
 		);
 		expect(r).toMatchObject({
 			ok: true,
-			needsRelogin: true,
 			errors: [
 				{ code: "con.auth" },
 				{ code: "act.thing", accountId: "a9" },
@@ -155,9 +157,36 @@ describe("readBankAnswer", () => {
 		expect(JSON.stringify(r)).not.toMatch(/secret|1234|details/);
 	});
 
+	test("accounts and errors keep their connection, and an error keeps the connection's name", () => {
+		const r = readBankAnswer(
+			{
+				connections: [{ conn_id: "c1", name: "Crypt Credit (4401) <@everyone> https://x.example/" }, 7],
+				errlist: [
+					{ code: "con.auth", msg: "secret words", conn_id: "c1" },
+					{ code: "con.auth", conn_id: "c2", account_id: null },
+					{ code: "act.failed", account_id: "a1", conn_id: "" },
+				],
+				accounts: [account({ conn_id: "c1" }), account({ id: "a2", conn_id: null })],
+			},
+			ZONE,
+		);
+		if (!r.ok) throw new Error("not ok");
+		expect(r.errors).toEqual([
+			{ code: "con.auth", connectionId: "c1", connectionName: "Crypt Credit everyone https x.example" },
+			{ code: "con.auth", connectionId: "c2" },
+			{ code: "act.failed", accountId: "a1" },
+		]);
+		expect(r.accounts.map((a) => a.connectionId)).toEqual(["c1", undefined]);
+		expect(JSON.stringify(r)).not.toMatch(/secret words|4401/);
+	});
+
+	test("a connections list that isn't a list never fails the answer", () => {
+		expect(readBankAnswer({ connections: "no", accounts: [] }, ZONE)).toMatchObject({ ok: true });
+	});
+
 	test("the older plain-message errors count as one general error without their text", () => {
 		const r = readBankAnswer({ errors: ["Please log in again at my bank 1234"], accounts: [] }, ZONE);
-		expect(r).toMatchObject({ ok: true, errors: [{ code: "gen." }], needsRelogin: false });
+		expect(r).toMatchObject({ ok: true, errors: [{ code: "gen." }] });
 		expect(JSON.stringify(r)).not.toMatch(/1234/);
 	});
 
@@ -167,17 +196,17 @@ describe("readBankAnswer", () => {
 });
 
 describe("windows", () => {
-	test("one window for a short range, and 60-day windows that cover a long one exactly once", () => {
+	test("one window for a short range, and 44-day windows that cover a long one exactly once", () => {
 		expect(windows(d("2026-12-01"), d("2026-12-03"))).toEqual([{ from: "2026-12-01", to: "2026-12-03" }]);
 		expect(windows(d("2026-12-03"), d("2026-12-03"))).toEqual([{ from: "2026-12-03", to: "2026-12-03" }]);
-		const long = windows(d("2026-01-01"), d("2026-04-20"));
-		expect(WINDOW_DAYS).toBe(60);
+		const long = windows(d("2026-01-01"), d("2026-03-20"));
+		expect(WINDOW_DAYS).toBe(44);
 		expect(long).toEqual([
-			{ from: "2026-01-01", to: "2026-03-01" },
-			{ from: "2026-03-02", to: "2026-04-20" },
+			{ from: "2026-01-01", to: "2026-02-13" },
+			{ from: "2026-02-14", to: "2026-03-20" },
 		]);
-		expect(windows(d("2026-01-01"), d("2026-03-01"))).toHaveLength(1);
-		expect(windows(d("2026-01-01"), d("2026-03-02"))).toHaveLength(2);
+		expect(windows(d("2026-01-01"), d("2026-02-13"))).toHaveLength(1);
+		expect(windows(d("2026-01-01"), d("2026-02-14"))).toHaveLength(2);
 	});
 
 	test("a range that ends before it starts has no window", () => {
@@ -199,7 +228,6 @@ describe("mergeBankFetches", () => {
 			},
 		],
 		errors: code === undefined ? [] : [{ code }],
-		needsRelogin: code === "con.auth",
 		skipped: 1,
 	});
 
@@ -217,16 +245,79 @@ describe("mergeBankFetches", () => {
 		]);
 		expect(merged.errors).toEqual([{ code: "act.a" }]);
 		expect(merged.skipped).toBe(2);
-		expect(merged.needsRelogin).toBe(false);
 	});
 
-	test("an older window can't replace a newer balance; a login problem in any window counts", () => {
+	test("an older window can't replace a newer balance; an error from any window counts", () => {
 		const merged = mergeBankFetches([
 			part("2", "2026-12-02T10:00:00.000Z", []),
 			part("1", "2026-12-01T10:00:00.000Z", [], "con.auth"),
 		]);
 		expect(merged.accounts[0]?.balanceCents).toBe(2);
-		expect(merged.needsRelogin).toBe(true);
+		expect(merged.errors).toEqual([{ code: "con.auth" }]);
+	});
+
+	test("errors about different connections stay apart, and so do accounts that share an id across connections", () => {
+		const one = (connectionId: string) => ({
+			ok: true as const,
+			accounts: [
+				{
+					id: "a1",
+					connectionId,
+					name: "Checking",
+					balanceCents: 0,
+					availableCents: null,
+					transactions: [{ id: connectionId, amountCents: -1, description: "x", pending: false }],
+				},
+			],
+			errors: [{ code: "con.auth", connectionId }],
+			skipped: 0,
+		});
+		const merged = mergeBankFetches([one("c1"), one("c2")]);
+		expect(merged.errors).toEqual([
+			{ code: "con.auth", connectionId: "c1" },
+			{ code: "con.auth", connectionId: "c2" },
+		]);
+		expect(merged.accounts.map((a) => [a.connectionId, a.transactions.map((t) => t.id)])).toEqual([
+			["c1", ["c1"]],
+			["c2", ["c2"]],
+		]);
+	});
+});
+
+describe("which account an error is about", () => {
+	const acct = { id: "a1", connectionId: "c1" };
+	test.each([
+		["its own id", { code: "act.failed", accountId: "a1" }, true],
+		[
+			"another account, even on the same connection",
+			{ code: "act.failed", accountId: "a2", connectionId: "c1" },
+			false,
+		],
+		["its connection", { code: "con.auth", connectionId: "c1" }, true],
+		["another connection", { code: "con.auth", connectionId: "c2" }, false],
+		["the same id on another connection", { code: "act.failed", accountId: "a1", connectionId: "c2" }, false],
+		["nothing at all", { code: "gen." }, true],
+	])("%s", (_name, error, expected) => {
+		expect(errorTouches(error, acct)).toBe(expected);
+	});
+
+	test("an account with no connection can't be ruled out by a connection", () => {
+		expect(errorTouches({ code: "con.auth", connectionId: "c2" }, { id: "a1" })).toBe(true);
+	});
+
+	test("only con.auth is a login problem", () => {
+		expect(
+			["con.auth", "con.auth.mfa", "con.", "con.authx", "gen.auth"].map((code) => isLoginError({ code })),
+		).toEqual([true, true, false, false, false]);
+	});
+
+	test("a connection's name is cut to plain words, and one with no letters is none", () => {
+		expect(connectionName("  My Bank - Gomez's (cards) ")).toBe("My Bank - Gomez's (cards)");
+		expect(connectionName("Crypt 529 [link](x) *bold*")).toBe("Crypt 529 link (x) bold");
+		expect(connectionName("x".repeat(80))).toHaveLength(60);
+		expect(connectionName("1234567 ()")).toBeUndefined();
+		expect(connectionName("Crypt 123-456-789 Union")).toBe("Crypt Union");
+		expect(connectionName(undefined)).toBeUndefined();
 	});
 });
 
@@ -242,12 +333,12 @@ describe("fetchBank", () => {
 			expect(init).toMatchObject({ method: "GET", redirect: "manual" });
 			return Promise.resolve(ok({ accounts: [] }));
 		};
-		const r = await fetchBank(access, { from: d("2026-01-01"), to: d("2026-04-20") }, ZONE, { send });
+		const r = await fetchBank(access, { from: d("2026-01-01"), to: d("2026-03-20") }, ZONE, { send });
 		expect(r.ok).toBe(true);
 		expect(urls).toHaveLength(2);
-		// Midnight New York on Jan 1 (UTC-5) to midnight after Mar 1 (UTC-5).
+		// Midnight New York on Jan 1 (UTC-5) to midnight after Feb 13 (UTC-5).
 		expect(urls[0]).toBe(
-			`https://bridge.example.com/simplefin/accounts?start-date=${String(epoch("2026-01-01T05:00:00Z"))}&end-date=${String(epoch("2026-03-02T05:00:00Z"))}&pending=1&version=2`,
+			`https://bridge.example.com/simplefin/accounts?start-date=${String(epoch("2026-01-01T05:00:00Z"))}&end-date=${String(epoch("2026-02-14T05:00:00Z"))}&pending=1&version=2`,
 		);
 	});
 
@@ -443,6 +534,30 @@ describe("fetchBank", () => {
 		expect(
 			await fetchBank(access, range, ZONE, { send: () => Promise.reject(new TypeError("fetch failed")) }),
 		).toEqual({ ok: false, reason: "unreachable" });
+	});
+
+	test("a household with many busy accounts still fits under the size limit", async () => {
+		const lines = Array.from({ length: 500 }, (_, i) => ({
+			id: `TRN-00000000-0000-0000-0000-${String(i)}`,
+			posted: 1_796_300_000,
+			transacted_at: 1_796_300_000,
+			amount: "-123.45",
+			description: "A RATHER LONG MERCHANT NAME 000 SPRINGFIELD ST",
+			payee: "A Rather Long Merchant Name",
+			memo: "purchase authorized on a day, with a long note from the bank",
+		}));
+		const accounts = Array.from({ length: 12 }, (_, i) => ({
+			id: `ACT-${String(i)}`,
+			name: `Account ${String(i)}`,
+			balance: "1.00",
+			"balance-date": 1_796_300_000,
+			transactions: lines,
+		}));
+		const r = await fetchBank(access, { from: d("2026-12-01"), to: d("2026-12-01") }, ZONE, {
+			send: () => Promise.resolve(ok({ accounts })),
+		});
+		expect(r).toMatchObject({ ok: true, skipped: 0 });
+		if (r.ok) expect(r.accounts).toHaveLength(12);
 	});
 
 	test("a network failure, text that isn't JSON and an answer over the size limit are failures", async () => {
