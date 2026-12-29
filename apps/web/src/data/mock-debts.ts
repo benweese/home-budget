@@ -20,6 +20,8 @@ import {
 	planBillWords,
 	planPulls,
 	type Debt,
+	debtAlerts,
+	type DebtBankWatches,
 	type DebtPlan,
 	type DebtsSnapshot,
 	type DebtTagEntry,
@@ -68,6 +70,8 @@ export interface MockDebts {
 	debtAudit(): readonly string[];
 	/** The debts' tags as the Ledger's note reader takes them (MR-484): a debt's tag in a note is a part of a split. */
 	debtTagWords(): readonly { readonly tag: string; readonly debtId: string }[];
+	/** The missed payments and closed-card charges the flags raise (MR-624). */
+	debtAlerts(): ReturnType<typeof debtAlerts>;
 }
 
 const USED = "That request id was already used for something else. Make a new request.";
@@ -159,6 +163,19 @@ export function createMockDebts(options: {
 		recurringId: null,
 		version: 1,
 	}));
+	const bank: DebtBankWatches | undefined =
+		seed.bank === undefined
+			? undefined
+			: Object.fromEntries(
+					Object.entries(seed.bank).map(([id, watch]) => [
+						id,
+						{
+							since: shiftDay(watch.since, days),
+							through: shiftDay(watch.through, days),
+							lines: watch.lines.map((line) => ({ ...line, day: shiftDay(line.day, days) })),
+						},
+					]),
+				);
 	let plans: readonly HeldPlan[] =
 		seed.plan === undefined
 			? []
@@ -227,6 +244,7 @@ export function createMockDebts(options: {
 			debts,
 			extraCents,
 			paychecksLeft,
+			...(bank === undefined ? {} : { bank }),
 			...(active === undefined
 				? {}
 				: {
@@ -699,6 +717,12 @@ export function createMockDebts(options: {
 				});
 			}),
 
+		debtAlerts: () =>
+			debtAlerts(
+				rows.map((r) => r.debt),
+				bank ?? {},
+				today,
+			),
 		debtAudit: () => audit,
 		debtTagWords: () => debtTagWords(rows.map((r) => r.debt)),
 	};

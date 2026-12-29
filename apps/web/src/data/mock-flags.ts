@@ -23,6 +23,7 @@ import {
 	snoozeAllowed,
 	type FlagAskedBy,
 	type FlagEntry,
+	type FlagsInput,
 	type FlagMark,
 	type FlagsView,
 	type IsoDate,
@@ -53,6 +54,8 @@ export interface MockFlagsParts {
 	 * was removed, or never existed). A mark can only be put on a line this knows.
 	 */
 	readonly lineOf?: (entryId: string) => FlagEntry | undefined;
+	/** The debts' missed payments and closed-card charges, from the mock debts store (MR-624). */
+	readonly debtAlerts?: () => Pick<FlagsInput, "missedPayments" | "closedCardCharges">;
 }
 
 /** The warning-flag and "Look at this later" calls of the mock data source. */
@@ -81,6 +84,7 @@ export function createMockFlags(parts: MockFlagsParts): MockFlags {
 		const marks = [...marksOn.values()].filter((mark) => known(mark.entryId));
 		return computeFlags({
 			...base,
+			...parts.debtAlerts?.(),
 			marks,
 			// The line as it is now, so an edit shows in the flag.
 			markedEntries: marks.flatMap((mark) => {

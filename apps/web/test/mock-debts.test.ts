@@ -541,3 +541,20 @@ describe("the mock's debt tags (MR-484 to MR-487)", () => {
 		expect(await words("card2")).toContain("lowercase letters and hyphens");
 	});
 });
+
+describe("the mock's debt flags (MR-624)", () => {
+	const rules = async (source: ReturnType<typeof admin>) =>
+		(await source.flagsSnapshot()).flags
+			.map((flag) => flag.rule)
+			.filter((rule) => rule === "debt-payment" || rule === "closed-card-charge");
+
+	it("raises the plan's missed payment and the charge on a closed card", async () => {
+		const raised = await rules(admin({ debts: "plan" }));
+		expect(raised).toContain("debt-payment");
+		expect(raised).toContain("closed-card-charge");
+	});
+
+	it("raises neither for the default debts, which have no bank lines", async () => {
+		expect(await rules(admin())).toEqual([]);
+	});
+});

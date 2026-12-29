@@ -42,6 +42,19 @@ debt takes that account's balance as what is owed, and its card says the balance
 - A bank balance already holds every payment, so tagged Ledger lines stop moving it until a balance is typed again.
 - Typing a balance always works.
 
+## What the bank account says
+
+A debt with a bank account also keeps that account's posted lines, from the same pull: no extra call to the bank. They are never
+Ledger lines and never change checking. The debt's card then says:
+
+- **Was the agency's payment made?** ([MR-620](./money-rules#debt-accounts)) For a plan debt with a payment day. A payment within 10 days
+  before the pay day or later counts, and it may be up to $1.00 short. With none 5 days past the pay day the card says so, the
+  [flags](./flags) raise it and Discord is told once.
+- **Interest and fees** this month and this year ([MR-621](./money-rules#debt-accounts)).
+- **New charges on a closed card** ([MR-622](./money-rules#debt-accounts)): any purchase on a debt in the plan in the last 30 days.
+- **Ahead of or behind the estimate** ([MR-623](./money-rules#debt-accounts)): the payoff plan's date, run on the real balance, against
+  the agency's payoff date. Within a month is on track.
+
 ## A debt's tag
 
 A debt may have a **tag**, so Ledger payments and charges tagged with it move that debt's live balance, the way the family loan's Money movements lines move its balance
@@ -115,6 +128,9 @@ lowered rates ([MR-480 to MR-483, MR-508 and MR-509](./money-rules), [ADR 0039](
   The split reader is `readNoteTags` with `vocabulary.debts` (`packages/core/src/tags.ts`).
 - `packages/core/src/debt-plans.ts`: `debtPlanCheck`, `planSummary`, `planBillWords`, `planPulls`, `planPullFields`, `newPlanPullsCheck`.
 - `packages/core/src/bank-link.ts`: which bank account fills which debt, retirement account or 529 (`bankLinkBalances`, `bankBalanceWins`).
+- `packages/core/src/debt-bank.ts`: `paymentCheck`, `cardLineKind`, `cardTotals`, `closedCardCharges`, `payoffProgress`;
+  `debt-watch.ts` puts them together for the page (`debtWatchRow`) and the flags (`debtAlerts`).
+- `apps/worker/src/pull/debt-lines.ts` keeps the lines, `api/debt-bank-data.ts` reads them and `jobs/debt-alerts.ts` posts the ping.
 - Decisions: [ADR 0038](./adr/0038-debts-and-the-payoff-plan-in-core), [ADR 0039](./adr/0039-debt-management-plan).
 
 ## Using the Debts page
@@ -218,3 +234,7 @@ Debts live in the `debts` table (migration 0048; the tag column, migration 0053;
   - A debt's tag can't be a word that a Settings spelling already gives an envelope or a person (it is refused in words), but the Settings spelling check doesn't know debt tags: a spelling added later that matches a debt's tag is read as the envelope's.
   - Two admins saving the same new tag at once: the unique index holds, but the loser sees an error, not the words.
 - **Family loan:** a Money movements line (without the debt's tag) dated on the day the balance was typed counts as already in that number, so a loan line added later for that same day isn't counted (also true after saving the debt again, which retypes the balance as of today). Saving from a stale form keeps the number it showed. An overpaid loan shows $0.00 here and is saved as $0.00 if the debt is edited. Two admins marking a family loan at once: the table's unique index holds, but the loser sees an error, not the words.
+- **Bank lines:** watching starts the day the account is first linked, so earlier pay days are never warned about and earlier purchases
+  are never new. Interest and fees are told apart from purchases by the bank's words, so an unusual description is read as a payment or a
+  purchase. Money to the debt is read as positive. A payment check needs the bank's data to be current past the warning day; if it stops
+  short, the card says so and nothing is flagged. A dry-run pull keeps nothing.

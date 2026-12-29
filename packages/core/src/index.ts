@@ -374,6 +374,13 @@ export {
 	type DebtTagMove,
 } from "./debt-tag.ts";
 export {
+	debtAlerts,
+	debtWatchRow,
+	type DebtBankWatch,
+	type DebtBankWatches,
+	type DebtWatchRow,
+} from "./debt-watch.ts";
+export {
 	cardLineKind,
 	cardTotals,
 	closedCardCharges,

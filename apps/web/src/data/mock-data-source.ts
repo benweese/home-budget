@@ -1534,6 +1534,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			now: base,
 			timeZone: reconcileStart.timeZone,
 			fail: () => (broken ? unreachable() : undefined),
+			debtAlerts: () => debtsMock.debtAlerts(),
 			lineOf: (entryId) => {
 				const state = rawState(entryId);
 				if (state === undefined) return undefined;

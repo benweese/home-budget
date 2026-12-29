@@ -59,9 +59,10 @@ describe("where the Discord bot's secrets are touched", () => {
 		]);
 		// The brief is built in discord/brief.ts (no network at all) and sent from jobs/brief.ts; the low-balance alert is worded in
 		// discord/low-balance.ts (no network either) and sent from jobs/low-balance.ts; the monthly recap is worded in discord/recap.ts and sent from
-		// jobs/recap.ts; the reminders' ping is sent from jobs/reminders.ts (its words are core's `reminderPingText`). Those four jobs are the only callers of sendText.
+		// jobs/recap.ts; the reminders' ping is sent from jobs/reminders.ts (its words are core's `reminderPingText`) and the missed debt payment's from jobs/debt-alerts.ts. Those five jobs are the only callers of sendText.
 		expect(codeFilesWith(/\bsendText\(/)).toEqual([
 			"jobs/brief.ts",
+			"jobs/debt-alerts.ts",
 			"jobs/low-balance.ts",
 			"jobs/recap.ts",
 			"jobs/reminders.ts",

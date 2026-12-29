@@ -23,6 +23,7 @@ import {
 	type PlanRolloverOrder,
 } from "./debts-payoff.ts";
 import { daysBetween, type IsoDate } from "./dates.ts";
+import { debtWatchRow, type DebtBankWatches, type DebtWatchRow } from "./debt-watch.ts";
 import { formatMoney } from "./format.ts";
 import { ordinal } from "./recurring-page.ts";
 
@@ -36,6 +37,8 @@ export interface DebtsSnapshot {
 	readonly paychecksLeft: Readonly<Record<string, number>>;
 	/** The household's debt management plan, when it has one (MR-480). Only an active plan is shown. */
 	readonly plan?: DebtPlan | undefined;
+	/** What has been read from the debts' bank accounts (MR-620), by debt id. */
+	readonly bank?: DebtBankWatches | undefined;
 }
 
 /** The plain name of a debt kind and a line on how it is paid. */
@@ -113,6 +116,8 @@ export interface DebtRow {
 	readonly tagHelp: string;
 	/** What the agency says about an active debt in the plan (MR-509): its payment day and payoff date; empty when it says neither. */
 	readonly agencyText: string;
+	/** What the bank account and the agency's estimate say (MR-620 to MR-623). */
+	readonly watch: DebtWatchRow;
 }
 
 /** One debt inside the plan: its rate in the plan, its monthly amount and when it is paid off. */
@@ -285,7 +290,8 @@ function billWords(plan: DebtPlan, pulls: number): string {
 		: "Two bills on the Recurring items list take this plan's money from checking.";
 }
 
-function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow {
+function rowOf(debt: Debt, snapshot: DebtsSnapshot, cleared: ReadonlyMap<string, IsoDate>): DebtRow {
+	const { today, plan } = snapshot;
 	const words = DEBT_KIND_WORDS[debt.kind];
 	const paidOff = debt.status === "paid_off";
 	// An active debt enrolled in the active plan: its rate and amount are the plan's.
@@ -358,6 +364,7 @@ function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow 
 		promoNear: !paidOff && daysToDeadline !== undefined && daysToDeadline <= PROMO_FIRST_REMINDER_DAYS,
 		tracksFamilyLoan: !paidOff && debt.tracksFamilyLoan === true,
 		planText: inPlan ? `In the ${plan.name} plan` : "",
+		watch: debtWatchRow(debt, snapshot.bank?.[debt.id], today, cleared.get(debt.id)),
 		agencyText: inPlan ? agencyWords(debt) : "",
 		tagText: tagged ? `#${debt.tag ?? ""}` : "",
 		tagHelp: tagged
@@ -549,6 +556,7 @@ export function debtsPage(snapshot: DebtsSnapshot, role: "admin" | "member"): De
 		};
 	}
 	const payoff = summaryOf(snapshot, active);
+	const cleared = new Map((payoff?.plan.order ?? []).map((c) => [c.debtId, c.date]));
 	return {
 		empty: active.length === 0 && paidOff.length === 0,
 		canEdit: role === "admin",
@@ -560,10 +568,10 @@ export function debtsPage(snapshot: DebtsSnapshot, role: "admin" | "member"): De
 			role === "admin"
 				? "No debts yet. Add a card, a loan or a store deal to see when each is paid off."
 				: "No debts have been added yet.",
-		active: sorted.map((d) => rowOf(d, snapshot.today, snapshot.plan)),
+		active: sorted.map((d) => rowOf(d, snapshot, cleared)),
 		paidOff: [...paidOff]
 			.sort((a, b) => (b.endedAt ?? "").localeCompare(a.endedAt ?? "") || a.name.localeCompare(b.name))
-			.map((d) => rowOf(d, snapshot.today, snapshot.plan)),
+			.map((d) => rowOf(d, snapshot, cleared)),
 		totals: {
 			balanceCents,
 			minimumCents,

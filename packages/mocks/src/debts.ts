@@ -4,7 +4,14 @@
  * builds a fresh copy; the Worker's seed loads the same rows into the debts table so the demo and the local database show them.
  */
 
-import { addDays, parseIsoDate, type Debt, type DebtPlan, type DebtsSnapshot } from "@home-budget/core";
+import {
+	addDays,
+	parseIsoDate,
+	type Debt,
+	type DebtBankWatches,
+	type DebtPlan,
+	type DebtsSnapshot,
+} from "@home-budget/core";
 import { demoToday, settings } from "./addams.ts";
 
 const d = parseIsoDate;
@@ -112,12 +119,41 @@ export const demoDebtPlan = (): DebtPlan => ({
 	billLinked: false,
 });
 
+/**
+ * The plan's bank lines (MR-620 to MR-622): the store card is paid and has interest and a purchase it shouldn't have, the medical
+ * card's payment has not shown up, and the loan's next payment is still to come.
+ */
+function demoDebtBank(): DebtBankWatches {
+	const watch = (...lines: [string, number, string][]) => ({
+		since: d("2026-11-01"),
+		through: demoToday,
+		lines: lines.map(([day, amountCents, description]) => ({
+			id: `demo-${day}-${String(amountCents)}`,
+			day: d(day),
+			amountCents,
+			description,
+		})),
+	});
+	return {
+		"debt-007": watch(
+			["2026-11-01", 12_000, "PAYMENT RECEIVED"],
+			["2026-11-27", -2_397, "INTEREST CHARGE"],
+			["2026-11-30", -1_299, "DEMO STREAMING CLUB"],
+			["2026-12-01", 12_000, "PAYMENT RECEIVED"],
+		),
+		"debt-008": watch(["2026-11-02", -3_500, "LATE FEE"]),
+		"debt-009": watch(["2026-11-10", 18_000, "PAYMENT RECEIVED"]),
+	};
+}
+
 /** The debts and the paychecks left before each store deal's deadline, for one scenario. Each call builds a fresh copy. */
 export function debtsScenario(scenario: DebtsScenario = "list"): {
 	readonly debts: readonly Debt[];
 	readonly paychecksLeft: Readonly<Record<string, number>>;
 	/** The household's debt management plan, in the `plan` scenario only. */
 	readonly plan?: DebtPlan;
+	/** What the bank pull read from the plan's accounts, in the `plan` scenario only. */
+	readonly bank?: DebtBankWatches;
 } {
 	const base = debtFixtures();
 	switch (scenario) {
@@ -175,6 +211,8 @@ export function debtsScenario(scenario: DebtsScenario = "list"): {
 					status: "active",
 					planId: DEMO_PLAN_ID,
 					tag: "storecard",
+					agencyDay: 1,
+					agencyPayoffDate: d("2029-05-01"),
 				},
 				{
 					id: "debt-008",
@@ -188,6 +226,8 @@ export function debtsScenario(scenario: DebtsScenario = "list"): {
 					status: "active",
 					planId: DEMO_PLAN_ID,
 					tag: "medicalcard",
+					agencyDay: 20,
+					agencyPayoffDate: d("2029-01-01"),
 				},
 				{
 					id: "debt-009",
@@ -202,9 +242,16 @@ export function debtsScenario(scenario: DebtsScenario = "list"): {
 					status: "active",
 					planId: DEMO_PLAN_ID,
 					tag: "personalloan",
+					agencyDay: 10,
+					agencyPayoffDate: d("2028-11-01"),
 				},
 			];
-			return { debts: [...outside, ...enrolled], paychecksLeft: {}, plan: demoDebtPlan() };
+			return {
+				debts: [...outside, ...enrolled],
+				paychecksLeft: {},
+				plan: demoDebtPlan(),
+				bank: demoDebtBank(),
+			};
 		}
 		case "kinds": {
 			// The appliance plan is still running, so all six kinds are active.

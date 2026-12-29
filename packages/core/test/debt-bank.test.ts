@@ -189,17 +189,16 @@ describe("cardTotals (MR-621)", () => {
 		line("2027-02-28", -700, "ANNUAL FEE"),
 	];
 
-	it("adds up interest and fees for this month, this year and everything kept", () => {
+	it("adds up interest and fees for this month and this year", () => {
 		expect(cardTotals(lines, d("2027-02-10"))).toEqual({
 			month: { interestCents: 1_500, feeCents: 700 },
 			year: { interestCents: 3_500, feeCents: 700 },
-			all: { interestCents: 4_500, feeCents: 700 },
 		});
 	});
 
 	it("is all zero with no lines", () => {
 		const none = { interestCents: 0, feeCents: 0 };
-		expect(cardTotals([], d("2027-02-10"))).toEqual({ month: none, year: none, all: none });
+		expect(cardTotals([], d("2027-02-10"))).toEqual({ month: none, year: none });
 	});
 });
 

@@ -31,6 +31,7 @@ import { loadAccess } from "../simplefin/access.ts";
 import { BANK_FAILURE_WORDS, fetchBank, type BankAccount, type Fetch } from "../simplefin/client.ts";
 import { matchAccounts, type AccountMatch } from "./accounts.ts";
 import { savePull, type HealthUpdate, type PullLogLine, type RunOutcome, type RunRecord } from "./persist.ts";
+import { saveDebtBankLines } from "./debt-lines.ts";
 import { pullLinkedBalances } from "./linked.ts";
 
 /** A pull that did not work. `code` is a short fixed word (never bank text); the message is a plain sentence. */
@@ -302,6 +303,12 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 					errored: new Set(bank.errors.flatMap((e) => (e.accountId === undefined ? [] : [e.accountId]))),
 					today,
 					at,
+				});
+				await saveDebtBankLines(db, {
+					accounts: bank.accounts,
+					errored: new Set(bank.errors.flatMap((e) => (e.accountId === undefined ? [] : [e.accountId]))),
+					from,
+					today,
 				});
 			} catch {
 				linked = LINKED_NOT_UPDATED;

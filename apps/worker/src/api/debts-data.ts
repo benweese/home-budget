@@ -14,6 +14,7 @@ import {
 	paydaysBetween,
 	planPulls,
 	type Debt,
+	type DebtBankWatches,
 	type DebtPlan,
 	type DebtsSnapshot,
 	type IsoDate,
@@ -24,6 +25,7 @@ import { asc, eq } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
+import { loadDebtBank } from "./debt-bank-data.ts";
 import { debtOfRow, loadHousehold, type Household } from "./load.ts";
 import { debtTagMovesOf, familyLoanMovesOf } from "./model.ts";
 import { earlierRows } from "./recurring-writes.ts";
@@ -109,6 +111,7 @@ export function debtsSnapshotFrom(
 	plan?: PlanRow,
 	/** The bills the plan lists as its pulls (`pullIdsOf`); the linked ones when left out. */
 	pullIds?: readonly (string | null)[],
+	bank?: DebtBankWatches,
 ): DebtsSnapshot {
 	const moves = familyLoanMovesOf(household);
 	const tagMoves = debtTagMovesOf(household);
@@ -133,6 +136,7 @@ export function debtsSnapshotFrom(
 		extraCents,
 		paychecksLeft: paychecksLeftBefore(household, debts, clock.today),
 		...(plan === undefined ? {} : { plan: planOfRow(plan, household.recurring, clock.today, pullIds) }),
+		...(bank === undefined ? {} : { bank }),
 	};
 }
 
@@ -164,7 +168,15 @@ export async function loadDebtsResponse(
 	]);
 	const pullIds =
 		plan === undefined ? undefined : await pullIdsOf(db, plan, household.recurring, clock.today);
-	const snapshot = debtsSnapshotFrom(household, rows, clock, extraCents, plan, pullIds);
+	const snapshot = debtsSnapshotFrom(
+		household,
+		rows,
+		clock,
+		extraCents,
+		plan,
+		pullIds,
+		await loadDebtBank(db, clock.today),
+	);
 	return {
 		snapshot,
 		page: debtsPage(snapshot, viewer.role === "admin" ? "admin" : "member"),

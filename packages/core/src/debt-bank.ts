@@ -171,11 +171,11 @@ export interface ChargeTotals {
 	readonly feeCents: number;
 }
 
-/** MR-621. The interest and fees of a debt's lines: this month, this year and everything kept. */
+/** MR-621. The interest and fees of a debt's lines, this month and this year. */
 export function cardTotals(
 	lines: readonly DebtBankLine[],
 	today: IsoDate,
-): { readonly month: ChargeTotals; readonly year: ChargeTotals; readonly all: ChargeTotals } {
+): { readonly month: ChargeTotals; readonly year: ChargeTotals } {
 	const total = (prefix: string): ChargeTotals => {
 		let interestCents = 0;
 		let feeCents = 0;
@@ -187,7 +187,7 @@ export function cardTotals(
 		}
 		return { interestCents, feeCents };
 	};
-	return { month: total(today.slice(0, 7)), year: total(today.slice(0, 4)), all: total("") };
+	return { month: total(today.slice(0, 7)), year: total(today.slice(0, 4)) };
 }
 
 /** MR-622. Purchases on a card that should be closed, from the last {@link NEW_CHARGE_DAYS} days, newest first. */
