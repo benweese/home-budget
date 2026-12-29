@@ -273,7 +273,7 @@ function agencyWords(debt: Debt): string {
 
 const pullRow = (pull: PlanPull): PlanPullRow => ({
 	cents: pull.cents,
-	text: `${midSentence(pull.when)}${pull.from === undefined ? "" : `, from ${dayWords(pull.from)}`}${pull.ended === undefined ? "" : `, ended ${dayWords(pull.ended)}`}`,
+	text: `${midSentence(pull.when)}${pull.from === undefined ? "" : `, from ${dayWords(pull.from)}`}${pull.until === undefined ? "" : `, until ${dayWords(pull.until)}`}${pull.ended === undefined ? "" : `, ended ${dayWords(pull.ended)}`}`,
 });
 
 /** The line about the plan's bills, by how many it links and how many are still on the list. */

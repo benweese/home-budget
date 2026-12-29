@@ -22,7 +22,7 @@ changes it. In **Goals** the page is **College** (`/college`), after Retirement.
   pay. A year with two or more kids in college at once says so in words. A kid who has finished is left out, and a year the balance already
   counts shows a note instead of figures.
 - **The balance can come from the bank:** type the **last 4 digits** of the 529 account and the bank pull fills the balance and its day when exactly one
-  account ends in them ([MR-567](./money-rules#college)). A figure you type holds for its day.
+  account ends in them ([MR-567](./money-rules#college)). A figure you type holds for its day (a first pull after you add the last 4 may replace it).
 - **Assumptions** (the admin can change them): how fast savings grow (5.00%), how fast college costs rise (3.00%), and a year's cost for
   a four-year college ($26,720.00) and a community college ($15,470.00), both in 2026–27 prices.
 

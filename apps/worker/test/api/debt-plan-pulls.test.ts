@@ -190,7 +190,9 @@ describe("the plan's two pulls from checking (MR-508)", () => {
 			expect(await planBasis()).not.toBe(basisBefore);
 		}
 		expect((await read()).snapshot.plan?.pulls).toEqual([
+			{ cents: 20_000, when: "On the 5th of every month", until: "2026-12-31" },
 			{ cents: 21_000, when: "On the 5th of every month", from: "2027-01-01" },
+			{ cents: 16_500, when: "On the 20th of every month", until: "2026-12-31" },
 			{ cents: 21_001, when: "On the 20th of every month", from: "2027-01-01" },
 		]);
 	});
@@ -321,5 +323,38 @@ describe("ending the plan ends both bills (MR-483, MR-508)", () => {
 		expect(await item(one ?? "")).toBeUndefined();
 		expect((await item(two ?? ""))?.schedule.end).toBe("2026-12-03");
 		expect((await rows(`SELECT status FROM debt_plans`)).at(0)).toEqual({ status: "ended" });
+	});
+});
+
+describe("a pull whose new amount has not started yet (MR-508)", () => {
+	test("still shows what leaves checking now, and ending the plan ends that rule too", async () => {
+		await planAnswer(await createPlan({ newPull1: { amountCents: 30_000, day: 8 } }));
+		const old = (await links())[0] ?? "";
+		const current = await item(old);
+		if (current === undefined) throw new Error("no bill");
+		const res = await call("/api/recurring", {
+			as: "gomez",
+			method: "POST",
+			now: "2026-12-03T20:00:00Z",
+			body: {
+				requestId: requestId(),
+				id: old,
+				basis: recurringBasis(current),
+				name: current.name,
+				amountCents: -31_000,
+				kind: "fixed",
+				schedule: { ...current.schedule, start: parseIsoDate("2027-06-01") },
+			},
+		});
+		expect(recurringSaveResultSchema.parse(await res.json())).toMatchObject({ change: "changed" });
+		const next = (await links())[0] ?? "";
+
+		expect((await read()).snapshot.plan?.pulls).toEqual([
+			{ cents: 30_000, when: "On the 8th of every month", until: "2027-05-31" },
+			{ cents: 31_000, when: "On the 8th of every month", from: "2027-06-01" },
+		]);
+		expect(await planAnswer(await endPlan())).toMatchObject({ result: "saved", billEnded: true });
+		expect((await item(old))?.schedule.end).toBe("2026-12-03");
+		expect(await item(next)).toBeUndefined();
 	});
 });

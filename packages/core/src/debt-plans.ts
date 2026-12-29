@@ -44,6 +44,8 @@ export interface PlanPull {
 	readonly when: string;
 	/** The first day of a rule that has not started yet. */
 	readonly from?: IsoDate | undefined;
+	/** The last day of a bill that is still running and has one. */
+	readonly until?: IsoDate | undefined;
 	/** The last day of a bill that is over. */
 	readonly ended?: IsoDate | undefined;
 }
@@ -66,7 +68,7 @@ export function planPulls(
 				cents: Math.abs(item.amountCents),
 				when: scheduleWords(item.schedule),
 				...(compareDates(start, today) > 0 ? { from: start } : {}),
-				...(end !== undefined && compareDates(end, today) < 0 ? { ended: end } : {}),
+				...(end === undefined ? {} : compareDates(end, today) < 0 ? { ended: end } : { until: end }),
 			},
 		];
 	});

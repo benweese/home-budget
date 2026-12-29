@@ -7,6 +7,7 @@
  */
 
 import {
+	compareDates,
 	debtLiveCents,
 	debtsPage,
 	familyLoanDebtOwed,
@@ -25,6 +26,7 @@ import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { debtOfRow, loadHousehold, type Household } from "./load.ts";
 import { debtTagMovesOf, familyLoanMovesOf } from "./model.ts";
+import { earlierRows } from "./recurring-writes.ts";
 
 type DebtRow = typeof t.debts.$inferSelect;
 
@@ -38,13 +40,36 @@ type PlanRow = typeof t.debtPlans.$inferSelect;
 export const loadActivePlanRow = (db: Db): Promise<PlanRow | undefined> =>
 	db.select().from(t.debtPlans).where(eq(t.debtPlans.status, "active")).get();
 
+/**
+ * The bills the plan page lists: each linked one, after any row it replaced that is still running (a new rule that has not started).
+ */
+async function pullIdsOf(db: Db, row: PlanRow, items: Household["recurring"], today: IsoDate) {
+	const ids: (string | null)[] = [];
+	for (const linked of [row.recurringId, row.secondRecurringId]) {
+		const start = items.find((i) => i.id === linked)?.schedule.start;
+		if (linked !== null && start !== undefined && compareDates(start, today) > 0) {
+			for (const id of await earlierRows(db, linked)) {
+				const end = items.find((i) => i.id === id)?.schedule.end;
+				if (end !== undefined && compareDates(end, today) >= 0) ids.push(id);
+			}
+		}
+		ids.push(linked);
+	}
+	return ids;
+}
+
 /** The plan as core reads it, with what each linked bill takes (MR-508). A bill's name is never here: only the admin reads that list. */
-export const planOfRow = (row: PlanRow, items: Household["recurring"], today: IsoDate): DebtPlan => ({
+export const planOfRow = (
+	row: PlanRow,
+	items: Household["recurring"],
+	today: IsoDate,
+	pullIds: readonly (string | null)[] = [row.recurringId, row.secondRecurringId],
+): DebtPlan => ({
 	id: row.id,
 	name: row.name,
 	status: row.status,
 	billLinked: row.recurringId !== null || row.secondRecurringId !== null,
-	pulls: planPulls([row.recurringId, row.secondRecurringId], items, today),
+	pulls: planPulls(pullIds, items, today),
 	rolloverOrder: row.rolloverOrder,
 	...(row.endedAt === null ? {} : { endedAt: parseIsoDate(row.endedAt) }),
 });
@@ -82,6 +107,8 @@ export function debtsSnapshotFrom(
 	clock: Clock,
 	extraCents: number,
 	plan?: PlanRow,
+	/** The bills the plan lists as its pulls (`pullIdsOf`); the linked ones when left out. */
+	pullIds?: readonly (string | null)[],
 ): DebtsSnapshot {
 	const moves = familyLoanMovesOf(household);
 	const tagMoves = debtTagMovesOf(household);
@@ -105,7 +132,7 @@ export function debtsSnapshotFrom(
 		debts,
 		extraCents,
 		paychecksLeft: paychecksLeftBefore(household, debts, clock.today),
-		...(plan === undefined ? {} : { plan: planOfRow(plan, household.recurring, clock.today) }),
+		...(plan === undefined ? {} : { plan: planOfRow(plan, household.recurring, clock.today, pullIds) }),
 	};
 }
 
@@ -135,7 +162,9 @@ export async function loadDebtsResponse(
 		loadDebtRows(db),
 		loadActivePlanRow(db),
 	]);
-	const snapshot = debtsSnapshotFrom(household, rows, clock, extraCents, plan);
+	const pullIds =
+		plan === undefined ? undefined : await pullIdsOf(db, plan, household.recurring, clock.today);
+	const snapshot = debtsSnapshotFrom(household, rows, clock, extraCents, plan, pullIds);
 	return {
 		snapshot,
 		page: debtsPage(snapshot, viewer.role === "admin" ? "admin" : "member"),
