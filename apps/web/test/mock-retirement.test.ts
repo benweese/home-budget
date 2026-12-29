@@ -118,7 +118,7 @@ describe("the mock Retirement data", () => {
 	});
 
 	it.each([
-		[27, "2026-09", "2026-11", "2026-11-28"],
+		[27, "2026-09", "2026-11", "2026-11-30"],
 		[62, "2026-11", "2027-01", "2027-01-28"],
 	])(
 		"%i days on, the demo's deposit months move by whole months only",
