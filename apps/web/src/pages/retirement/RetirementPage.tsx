@@ -171,10 +171,13 @@ function payItems({ pay }: RetirementAccountView): SummaryItem[] {
 }
 
 /** The newest lines the bank listed, so it can be seen what counts and what doesn't (MR-590). */
-function BankLines({ lines }: { lines: RetirementAccountView["bankLines"] }) {
+function BankLines({ name, lines }: { name: string; lines: RetirementAccountView["bankLines"] }) {
 	return (
 		<details class="retirement-lines">
-			<summary>{W.bankLines(lines.length)}</summary>
+			<summary>
+				{W.bankLines(lines.length)}
+				<span class="visually-hidden">{`, ${name}`}</span>
+			</summary>
 			<ul>
 				{lines.map((line, i) => (
 					<li key={`${String(i)}:${line.dayText}`}>
@@ -239,7 +242,7 @@ function AccountCard({
 			<p class="retirement-muted">{account.asOfText}</p>
 			{account.linkText !== "" && <p class="retirement-muted">{account.linkText}</p>}
 			{account.depositsText !== "" && <p class="retirement-muted">{account.depositsText}</p>}
-			{account.bankLines.length > 0 && <BankLines lines={account.bankLines} />}
+			{account.bankLines.length > 0 && <BankLines name={account.name} lines={account.bankLines} />}
 			{canEdit &&
 				(confirming ? (
 					<div class="retirement-confirm" role="group" aria-labelledby={askId}>

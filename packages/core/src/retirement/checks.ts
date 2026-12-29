@@ -155,7 +155,8 @@ export function retirementAccountCheck(
 		errors.employer = "An IRA has no employer money. Leave this blank.";
 	if (input.last4 !== "" && !/^[0-9]{4}$/.test(input.last4))
 		errors.last4 = "Enter the last 4 digits, or leave this blank.";
-	const pay = input.kind === "ira" && input.pay !== undefined ? {} : input.pay;
+	// An IRA is always cleared, so a plan switched to one doesn't keep its old percents and salary.
+	const pay = input.kind === "ira" ? {} : input.pay;
 	if (pay?.ownPercentBp !== undefined && !isWholeIn(pay.ownPercentBp, 0, RETIREMENT_MAX_PAY_PERCENT_BP))
 		errors.ownPercent = percentWords;
 	if (

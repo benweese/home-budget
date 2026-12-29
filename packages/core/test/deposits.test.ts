@@ -78,51 +78,66 @@ describe("the usual month (MR-591)", () => {
 	];
 
 	test("is the average of the last three full months, half a cent up", () => {
-		expect(accountDeposits(months, year).monthly).toEqual({
+		expect(accountDeposits(months, year, d("2026-04-10")).monthly).toEqual({
 			cents: 20_000,
 			fromMonth: "2026-01",
 			toMonth: "2026-03",
 		});
 		const odd = [line("2026-02-02", 1), line("2026-03-02", 2)];
-		expect(accountDeposits(odd, { since: d("2026-02-01"), through: d("2026-04-01") }).monthly?.cents).toBe(2);
+		expect(
+			accountDeposits(odd, { since: d("2026-02-01"), through: d("2026-04-01") }, d("2026-04-10")).monthly
+				?.cents,
+		).toBe(2);
 	});
 
 	test("never counts the month still running, or a month only partly watched", () => {
 		const running = [...months, line("2026-04-01", 900_000)];
-		expect(accountDeposits(running, year).monthly?.cents).toBe(20_000);
+		expect(accountDeposits(running, year, d("2026-04-10")).monthly?.cents).toBe(20_000);
 		// Watched from Jan 2: January is partial, so two months count.
-		expect(accountDeposits(months, { ...year, since: d("2026-01-02") }).monthly?.fromMonth).toBe("2026-02");
+		expect(
+			accountDeposits(months, { ...year, since: d("2026-01-02") }, d("2026-04-10")).monthly?.fromMonth,
+		).toBe("2026-02");
 		// Through the last day of March: March is still running.
-		expect(accountDeposits(months, { ...year, through: d("2026-03-31") }).monthly?.toMonth).toBe("2026-02");
-		expect(accountDeposits(months, { ...year, through: d("2026-04-01") }).monthly?.toMonth).toBe("2026-03");
+		expect(
+			accountDeposits(months, { ...year, through: d("2026-03-31") }, d("2026-04-10")).monthly?.toMonth,
+		).toBe("2026-02");
+		expect(
+			accountDeposits(months, { ...year, through: d("2026-04-01") }, d("2026-04-10")).monthly?.toMonth,
+		).toBe("2026-03");
 	});
 
 	test("takes three months at most", () => {
-		const found = accountDeposits([line("2025-12-15", 900_000), ...months], {
-			since: d("2025-12-01"),
-			through: d("2026-04-10"),
-		});
+		const found = accountDeposits(
+			[line("2025-12-15", 900_000), ...months],
+			{
+				since: d("2025-12-01"),
+				through: d("2026-04-10"),
+			},
+			d("2026-04-10"),
+		);
 		expect(found.monthly).toEqual({ cents: 20_000, fromMonth: "2026-01", toMonth: "2026-03" });
 	});
 
 	test("needs deposits on two different days", () => {
 		const oneDay = [line("2026-02-10", 700_000), line("2026-02-10", 100)];
-		expect(accountDeposits(oneDay, year).monthly).toBeUndefined();
-		expect(accountDeposits([...oneDay, line("2026-03-10", 100)], year).monthly).toBeDefined();
+		expect(accountDeposits(oneDay, year, d("2026-04-10")).monthly).toBeUndefined();
+		expect(
+			accountDeposits([...oneDay, line("2026-03-10", 100)], year, d("2026-04-10")).monthly,
+		).toBeDefined();
 	});
 
 	test("counts a month at twice the usual at most, so a one-off lump sum can't run the projection", () => {
 		const lumpy = [line("2026-01-15", 50_000), line("2026-02-15", 50_000), line("2026-03-15", 550_000)];
 		// The usual month is $500, so March counts as $1,000: (500 + 500 + 1,000) / 3.
-		expect(accountDeposits(lumpy, year).monthly?.cents).toBe(66_667);
+		expect(accountDeposits(lumpy, year, d("2026-04-10")).monthly?.cents).toBe(66_667);
 		// Exactly twice the usual is counted whole.
 		const twice = [line("2026-01-15", 100), line("2026-02-15", 100), line("2026-03-15", 200)];
-		expect(accountDeposits(twice, year).monthly?.cents).toBe(133);
+		expect(accountDeposits(twice, year, d("2026-04-10")).monthly?.cents).toBe(133);
 	});
 
 	test("an empty month inside the three counts as nothing", () => {
 		const gap = [line("2026-01-15", 30_000), line("2026-03-15", 30_000)];
-		expect(accountDeposits(gap, year).monthly?.cents).toBe(20_000);
+		expect(accountDeposits(gap, year, d("2026-04-10")).monthly?.cents).toBe(20_000);
 	});
 
 	test("the person's own share is told apart only when every line says whose it is", () => {
@@ -133,25 +148,35 @@ describe("the usual month (MR-591)", () => {
 			line("2026-03-15", 300, "Employer match"),
 		];
 		const two = { since: d("2026-02-01"), through: d("2026-04-10") };
-		expect(accountDeposits(labelled, two).monthly).toMatchObject({ cents: 1200, ownCents: 900 });
-		expect(accountDeposits([...labelled, line("2026-03-20", 1)], two).monthly).not.toHaveProperty("ownCents");
+		expect(accountDeposits(labelled, two, d("2026-04-10")).monthly).toMatchObject({
+			cents: 1200,
+			ownCents: 900,
+		});
+		expect(
+			accountDeposits([...labelled, line("2026-03-20", 1)], two, d("2026-04-10")).monthly,
+		).not.toHaveProperty("ownCents");
 		const employerOnly = labelled.filter((l) => l.text === "Employer match");
-		expect(accountDeposits(employerOnly, two).monthly?.ownCents).toBe(0);
+		expect(accountDeposits(employerOnly, two, d("2026-04-10")).monthly?.ownCents).toBe(0);
 	});
 
 	test("says what has been seen so far, from the first day watched", () => {
 		const seen = accountDeposits(
 			[line("2026-03-20", 500), line("2026-04-02", 700), line("2026-04-03", -100)],
 			{ since: d("2026-03-18"), through: d("2026-04-10") },
+			d("2026-04-10"),
 		);
 		expect(seen).toEqual({ since: "2026-03-18", soFarCents: 1200 });
 	});
 
 	test("what was seen so far goes back to the start of the third month at most", () => {
-		const seen = accountDeposits([line("2025-12-31", 1), line("2026-01-01", 2)], {
-			since: d("2025-06-01"),
-			through: d("2026-04-10"),
-		});
+		const seen = accountDeposits(
+			[line("2025-12-31", 1), line("2026-01-01", 2)],
+			{
+				since: d("2025-06-01"),
+				through: d("2026-04-10"),
+			},
+			d("2026-04-10"),
+		);
 		expect(seen).toMatchObject({ since: "2026-01-01", soFarCents: 2 });
 	});
 });
@@ -196,6 +221,7 @@ describe("the person's own share (MR-591)", () => {
 				{ day: d("2026-11-15"), cents: 10_000, text: "Employer match" },
 			],
 			{ since: d("2026-09-01"), through: d("2026-12-02") },
+			d("2026-12-02"),
 		).monthly;
 		expect(monthly?.cents).toBe(13_333);
 		expect(monthly?.ownCents).toBe(6_667);
@@ -210,19 +236,44 @@ describe("the usual month's edges (MR-591)", () => {
 		);
 
 	test("a lump in the middle month is held, whatever order the months come in", () => {
-		expect(accountDeposits(months(500, 5_000, 500), watched).monthly?.cents).toBe(667);
+		expect(accountDeposits(months(500, 5_000, 500), watched, d("2026-12-02")).monthly?.cents).toBe(667);
 	});
 
 	test("of two months with money the lower is the usual", () => {
-		expect(accountDeposits(months(0, 500, 5_000), watched).monthly?.cents).toBe(500);
+		expect(accountDeposits(months(0, 500, 5_000), watched, d("2026-12-02")).monthly?.cents).toBe(500);
 	});
 
 	test("empty months don't pull the usual to nothing", () => {
 		const lines = [line("2026-11-13", 300), line("2026-11-30", 300)];
-		expect(accountDeposits(lines, watched).monthly?.cents).toBe(200);
+		expect(accountDeposits(lines, watched, d("2026-12-02")).monthly?.cents).toBe(200);
 	});
 
 	test("a line dated after the last day watched isn't counted", () => {
-		expect(accountDeposits([line("2026-12-03", 700)], watched).soFarCents).toBe(0);
+		expect(accountDeposits([line("2026-12-03", 700)], watched, d("2026-12-02")).soFarCents).toBe(0);
+	});
+});
+
+describe("review findings: stale feeds and look-alike words", () => {
+	const lines = [line("2026-06-15", 90_000), line("2026-07-15", 90_000), line("2026-08-15", 90_000)];
+	const covered = { since: d("2026-01-01"), through: d("2026-09-15") };
+
+	test("a feed read in the last 35 days keeps its figure", () => {
+		expect(accountDeposits(lines, covered, d("2026-10-20")).monthly?.cents).toBe(90_000);
+	});
+
+	test("a feed not read for longer gives no figure and says how far it was read", () => {
+		const seen = accountDeposits(lines, covered, d("2026-10-21"));
+		expect(seen.monthly).toBeUndefined();
+		expect(seen.readThrough).toBe("2026-09-15");
+	});
+
+	test.each([
+		["ADDAMS COMPANY PAYROLL DEPOSIT", "unsaid"],
+		["Company 401k employee deferral", "own"],
+		["Company match", "employer"],
+		["Company contribution", "employer"],
+		["FDIC Insured Deposit Sweep", undefined],
+	])("%s is %s", (text, by) => {
+		expect(depositBy({ cents: 1, text })).toBe(by);
 	});
 });

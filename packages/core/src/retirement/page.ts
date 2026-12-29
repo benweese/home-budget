@@ -161,7 +161,9 @@ const ownMonthlyOf = (account: RetirementAccount): number => {
 function depositsText(account: RetirementAccount): string {
 	const { deposits } = account;
 	if (deposits === undefined) return "";
-	const { monthly, since, soFarCents } = deposits;
+	const { monthly, since, soFarCents, readThrough } = deposits;
+	if (readThrough !== undefined)
+		return `The bank's lines haven't been read since ${dayWithYear(readThrough)}, so the typed figures are used.`;
 	if (monthly !== undefined) {
 		const from = monthYearText(monthly.fromMonth);
 		const months =

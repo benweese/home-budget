@@ -3,6 +3,7 @@ import { retirementResponseSchema } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
 import { DataSourceError } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
+import { createMockRetirement } from "../src/data/mock-retirement.ts";
 
 const account = {
 	name: "Test IRA",
@@ -115,4 +116,24 @@ describe("the mock Retirement data", () => {
 	it("the error scenario rejects the read", async () => {
 		await expect(createMockDataSource({ as: "admin", scenario: "error" }).retirement()).rejects.toThrow();
 	});
+
+	it.each([
+		[27, "2026-09", "2026-11", "2026-11-28"],
+		[62, "2026-11", "2027-01", "2027-01-28"],
+	])(
+		"%i days on, the demo's deposit months move by whole months only",
+		async (days, fromMonth, toMonth, newest) => {
+			const answer = await createMockRetirement({
+				role: "admin",
+				start: undefined,
+				clock: new Date(Date.UTC(2026, 11, 2 + days, 18)),
+				timeZone: "America/Chicago",
+				days,
+				fail: () => undefined,
+			}).retirement();
+			const found = answer.snapshot.accounts.find((a) => a.id === "ret-001");
+			expect(found?.deposits?.monthly).toMatchObject({ fromMonth, toMonth });
+			expect(found?.bankLines?.at(0)?.day).toBe(newest);
+		},
+	);
 });

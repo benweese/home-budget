@@ -57,7 +57,6 @@ export async function loadRetirementResponse(
 	const fed = await loadDeposits(
 		db,
 		accounts.map((a) => ({ holderId: a.id, bankAccountId: a.bankAccountId })),
-		clock.today,
 	);
 	const payRows = viewer.role === "admin" ? await db.select().from(t.retirementPay) : [];
 	const payOf = new Map(payRows.map((row) => [row.accountId, row]));
@@ -82,7 +81,7 @@ export async function loadRetirementResponse(
 			employerMonthlyCents: row.employerMonthlyCents,
 			...(admin && row.last4 !== null ? { last4: row.last4 } : {}),
 			linked: row.bankAccountId !== "",
-			...(feed === undefined ? {} : { deposits: accountDeposits(feed.lines, feed.coverage) }),
+			...(feed === undefined ? {} : { deposits: accountDeposits(feed.lines, feed.coverage, clock.today) }),
 			...(pay === undefined
 				? {}
 				: {

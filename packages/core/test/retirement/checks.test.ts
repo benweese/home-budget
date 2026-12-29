@@ -209,12 +209,14 @@ describe("an account's percents and salary (MR-593)", () => {
 		expect(errorsOf(retirementAccountCheck({ ...account, pay }))).toEqual([field]);
 	});
 
-	it("clears them for an IRA, and leaves them alone when none are sent", () => {
+	it("always clears them for an IRA, and leaves a workplace plan's alone when none are sent", () => {
 		const ira = retirementAccountCheck({ ...account, kind: "ira", pay: { ownPercentBp: 99_999 } });
 		expect(ira).toEqual({ ok: true, value: { ...account, kind: "ira", pay: {} } });
+		// A plan switched to an IRA by a client that sends no `pay` must not keep them.
 		expect(retirementAccountCheck({ ...account, kind: "ira" })).toEqual({
 			ok: true,
-			value: { ...account, kind: "ira" },
+			value: { ...account, kind: "ira", pay: {} },
 		});
+		expect(retirementAccountCheck(account)).toEqual({ ok: true, value: account });
 	});
 });

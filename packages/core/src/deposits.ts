@@ -22,14 +22,18 @@ export type DepositBy = "own" | "employer" | "unsaid";
 export const DEPOSIT_MONTHS = 3;
 /** Deposits on fewer different days than this say nothing about a usual month. */
 export const DEPOSIT_MIN_DAYS = 2;
+/** An account whose lines haven't been read for more than this many days gives no usual month. */
+export const DEPOSIT_STALE_DAYS = 35;
 
-const EMPLOYER = /\b(?:employer|company|match(?:ing)?|safe harbor|profit sharing)\b/i;
+// "Company" alone is often just the payer's name, so it only counts beside "match" or "contribution".
+const EMPLOYER =
+	/\b(?:employer|company (?:match(?:ing)?|contributions?)|match(?:ing)?|safe harbor|profit sharing)\b/i;
 const OWN = /\b(?:employee|deferrals?|elective|pre-?tax|roth|salary)\b/i;
 const MONEY_IN =
 	/\b(?:contributions?|contrib|deferrals?|deposits?|payroll|employee|employer|match(?:ing)?|auto(?:matic)? invest(?:ment)?|profit sharing|safe harbor)\b/i;
 /** Words that mean the money was not newly put in, whatever else the line says. */
 const NOT_NEW =
-	/\b(?:dividends?|div|interest|gains?|earnings?|reinvest\w*|roll[- ]?over|conversion|refund|revers\w*|correction|adjustment|fees?|exchange|distribution|withdrawal|loan)\b/i;
+	/\b(?:dividends?|div|interest|gains?|earnings?|reinvest\w*|roll[- ]?over|conversion|refund|revers\w*|correction|adjustment|fees?|exchange|distribution|withdrawal|loan|sweep)\b/i;
 
 /** MR-590: whose deposit a line is, or undefined when it isn't new money put in. */
 export function depositBy(line: Pick<DepositLine, "cents" | "text">): DepositBy | undefined {
@@ -73,6 +77,8 @@ export interface AccountDeposits {
 	readonly soFarCents: number;
 	/** There once a full month has been watched with deposits on two different days (MR-591). */
 	readonly monthly?: MonthlyDeposits;
+	/** Only when the lines are too old to say anything: the last day they were read. */
+	readonly readThrough?: IsoDate;
 }
 
 /** Months counted from year 0, so they can be walked. */
@@ -91,7 +97,11 @@ const average = (totals: readonly number[]): number =>
 	Math.floor((2 * totals.reduce((sum, total) => sum + total, 0) + totals.length) / (2 * totals.length));
 
 /** MR-591: what an account's lines say goes in, over the days it has been watched. */
-export function accountDeposits(lines: readonly DepositLine[], coverage: DepositCoverage): AccountDeposits {
+export function accountDeposits(
+	lines: readonly DepositLine[],
+	coverage: DepositCoverage,
+	today: IsoDate,
+): AccountDeposits {
 	const { since, through } = coverage;
 	const running = monthIndex(through);
 	const oldest = running - DEPOSIT_MONTHS;
@@ -103,6 +113,7 @@ export function accountDeposits(lines: readonly DepositLine[], coverage: Deposit
 	});
 	const soFarCents = deposits.reduce((sum, line) => sum + line.cents, 0);
 	const seen: AccountDeposits = { since: from, soFarCents };
+	if (daysBetween(through, today) > DEPOSIT_STALE_DAYS) return { ...seen, readThrough: through };
 
 	// A month is full when it was watched from its 1st and a later month has begun.
 	const start = Math.max(oldest, monthIndex(since) + (since.endsWith("-01") ? 0 : 1));

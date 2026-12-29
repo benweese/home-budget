@@ -6644,7 +6644,7 @@ describe("deposits read from the bank (MR-590 to MR-593)", () => {
 	});
 
 	rule("MR-591", "the usual month is three full months' average, a lump held to twice the usual", () => {
-		expect(accountDeposits(lines, RETIREMENT_FEED).monthly).toEqual({
+		expect(accountDeposits(lines, RETIREMENT_FEED, RETIREMENT_FEED.through).monthly).toEqual({
 			cents: 120_000,
 			ownCents: 90_000,
 			fromMonth: "2026-09",
@@ -6655,7 +6655,7 @@ describe("deposits read from the bank (MR-590 to MR-593)", () => {
 			{ day: d("2026-10-15"), cents: 50_000, text: "Contribution" },
 			{ day: d("2026-11-15"), cents: 550_000, text: "Contribution" },
 		];
-		expect(accountDeposits(lumpy, RETIREMENT_FEED).monthly?.cents).toBe(66_667);
+		expect(accountDeposits(lumpy, RETIREMENT_FEED, RETIREMENT_FEED.through).monthly?.cents).toBe(66_667);
 	});
 
 	rule("MR-592", "the bank's usual month stands in for the typed figures", () => {

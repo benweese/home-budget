@@ -296,15 +296,19 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 		// The pull is saved. Retirement balances come after, on their own: a failure here is said in words and changes nothing else.
 		let retirement = "";
 		if (mode === "live") {
+			const answer = {
+				accounts: bank.accounts,
+				claimed: new Set(matches.flatMap((m) => (m.bank === undefined ? [] : [m.bank.id]))),
+				errored: new Set(bank.errors.flatMap((e) => (e.accountId === undefined ? [] : [e.accountId]))),
+				at,
+			};
 			try {
-				const answer = {
-					accounts: bank.accounts,
-					claimed: new Set(matches.flatMap((m) => (m.bank === undefined ? [] : [m.bank.id]))),
-					errored: new Set(bank.errors.flatMap((e) => (e.accountId === undefined ? [] : [e.accountId]))),
-					at,
-				};
 				await pullRetirementBalances(db, { ...answer, today });
-				// The balances first: that is what links an account, so its lines are read the same pull.
+			} catch {
+				retirement = RETIREMENT_NOT_UPDATED;
+			}
+			// After the balances, which link an account, so its lines are read the same pull. A try of their own.
+			try {
 				await saveDepositLines(db, {
 					...answer,
 					holders: await retirementDepositHolders(db),

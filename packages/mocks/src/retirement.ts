@@ -50,7 +50,7 @@ export function retirementFixture(): RetirementSnapshot {
 				last4: "0042",
 				linked: true,
 				balance: { asOf: d("2026-12-02"), cents: 12_800_000, source: "bank" },
-				deposits: accountDeposits(lines, RETIREMENT_FEED),
+				deposits: accountDeposits(lines, RETIREMENT_FEED, RETIREMENT_FEED.through),
 				pay: { ownPercentBp: 600, employerPercentBp: 200, salaryCents: 18_000_000 },
 				bankLines: lines
 					.slice(0, RETIREMENT_BANK_LINES_SHOWN)

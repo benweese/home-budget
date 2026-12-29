@@ -1,7 +1,7 @@
 /** The bank pull's retirement step (MR-549): after a live pull is saved, and never able to break or change it. */
 
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, test } from "vitest";
 import { createDb } from "../../src/db/index.ts";
 import * as t from "../../src/db/schema.ts";
@@ -182,6 +182,16 @@ describe("the deposits a pull reads (MR-590, MR-591)", () => {
 		);
 		expect((await stored()).map((l) => l.cents)).toEqual([45_000, 15_000, -1200]);
 		expect((await feed())?.sinceDay).toBe(first?.sinceDay);
+	});
+
+	test("an account whose lines can't be saved leaves the pull saved and says so", async () => {
+		await db().run(
+			sql`CREATE TRIGGER deposit_boom BEFORE INSERT ON deposit_lines WHEN NEW.bank_line_id = 'd-boom' BEGIN SELECT RAISE(ABORT, 'boom'); END`,
+		);
+		const run = await pull(bank(withLines([tx("d-boom", "2027-01-10", "450.00")])), "2027-01-10T19:00:00Z");
+		await db().run(sql`DROP TRIGGER deposit_boom`);
+		expect(run).toContain("Retirement balances or deposits weren't updated.");
+		expect((await stored()).map((l) => l.bankLineId)).not.toContain("d-boom");
 	});
 
 	test("a dry run reads none, and neither does an account the bank reported a problem with", async () => {

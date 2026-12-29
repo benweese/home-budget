@@ -21,9 +21,12 @@ export interface HeldDeposits {
 	readonly lines: readonly DepositLine[];
 }
 
-/** The first day of the month `months` before today's: nothing older is ever counted or listed. */
-const firstNeededDay = (today: IsoDate, months: number): string => {
-	const index = Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7)) - 1 - months;
+/**
+ * The 1st of the month core counts from: `DEPOSIT_MONTHS` before the last day watched. It follows the feed, not today, so a feed that
+ * stopped a while ago still has all of its months.
+ */
+const firstNeededDay = (through: IsoDate): string => {
+	const index = Number(through.slice(0, 4)) * 12 + Number(through.slice(5, 7)) - 1 - DEPOSIT_MONTHS;
 	return `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}-01`;
 };
 
@@ -31,34 +34,30 @@ const firstNeededDay = (today: IsoDate, months: number): string => {
 export async function loadDeposits(
 	db: Db,
 	holders: readonly DepositHolder[],
-	today: IsoDate,
 ): Promise<Map<string, HeldDeposits>> {
 	const linked = holders.filter((holder) => holder.bankAccountId !== "");
 	const found = new Map<string, HeldDeposits>();
-	// One month more than core counts: a feed last read at the end of last month still has its three.
-	const from = firstNeededDay(today, DEPOSIT_MONTHS + 1);
 	for (const { holderId, bankAccountId } of linked) {
-		const [feeds, lines] = await db.batch([
-			db
-				.select()
-				.from(t.depositFeeds)
-				.where(and(eq(t.depositFeeds.holderId, holderId), eq(t.depositFeeds.bankAccountId, bankAccountId))),
-			db
-				.select()
-				.from(t.depositLines)
-				.where(
-					and(
-						eq(t.depositLines.holderId, holderId),
-						eq(t.depositLines.bankAccountId, bankAccountId),
-						gte(t.depositLines.postedOn, from),
-					),
-				)
-				.orderBy(desc(t.depositLines.postedOn), desc(t.depositLines.bankLineId)),
-		]);
-		const feed = feeds.at(0);
+		const feed = await db
+			.select()
+			.from(t.depositFeeds)
+			.where(and(eq(t.depositFeeds.holderId, holderId), eq(t.depositFeeds.bankAccountId, bankAccountId)))
+			.get();
 		if (feed === undefined) continue;
+		const coverage = { since: parseIsoDate(feed.sinceDay), through: parseIsoDate(feed.throughDay) };
+		const lines = await db
+			.select()
+			.from(t.depositLines)
+			.where(
+				and(
+					eq(t.depositLines.holderId, holderId),
+					eq(t.depositLines.bankAccountId, bankAccountId),
+					gte(t.depositLines.postedOn, firstNeededDay(coverage.through)),
+				),
+			)
+			.orderBy(desc(t.depositLines.postedOn), desc(t.depositLines.bankLineId));
 		found.set(holderId, {
-			coverage: { since: parseIsoDate(feed.sinceDay), through: parseIsoDate(feed.throughDay) },
+			coverage,
 			lines: lines.map((line) => ({
 				day: parseIsoDate(line.postedOn),
 				cents: line.cents,

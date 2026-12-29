@@ -276,7 +276,8 @@ describe("deposits read from the bank", () => {
 		expect(text).toContain("$180,000.00 a year");
 		const fold = root.querySelector<HTMLDetailsElement>(".retirement-lines");
 		expect(fold?.open).toBe(false);
-		await page.getByText(W.bankLines(6)).click();
+		// The fold's name ends with its account's, so a screen reader's list of them can be told apart.
+		await page.getByText(`${W.bankLines(6)}, Sample 401(k)`).click();
 		expect(fold?.open).toBe(true);
 		await expect.element(page.getByText("Employer match").first()).toBeVisible();
 		await expect.element(page.getByText(W.counted).first()).toBeVisible();

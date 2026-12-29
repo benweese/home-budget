@@ -65,6 +65,7 @@ const deposits: z.ZodType<AccountDeposits> = z.object({
 	since: day,
 	soFarCents: cents,
 	monthly: opt(z.object({ cents, ownCents: opt(cents), fromMonth: month, toMonth: month })),
+	readThrough: opt(day),
 });
 
 const pay: z.ZodType<RetirementPay> = z.object({
