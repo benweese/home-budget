@@ -938,6 +938,7 @@ interactions.push(
 		path: `${RECON}&mock=undone`,
 		run: onReconcile(openUndo, (p) =>
 			p
+				.locator("details.rec-undo")
 				.getByText(/^Undone /)
 				.first()
 				.waitFor({ timeout: 5_000 }),

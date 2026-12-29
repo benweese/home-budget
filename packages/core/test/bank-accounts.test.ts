@@ -131,6 +131,16 @@ describe("the accounts in trouble", () => {
 		]);
 	});
 
+	it("counts from when the trouble began, not from the last balance", () => {
+		const item = bankAccountsView([{ ...stuck, stuckSince: "2026-12-26T09:00:00Z" }], AT).trouble.at(0);
+		expect(item?.text).toBe("No new balance since Sat, Dec 26. The last good one is shown.");
+	});
+
+	it("falls back to the balance's own day", () => {
+		const item = bankAccountsView([{ ...stuck, stuckSince: null }], AT).trouble.at(0);
+		expect(item?.text).toBe("No new balance since Tue, Dec 22. The last good one is shown.");
+	});
+
 	it("does without a bank name", () => {
 		const item = bankAccountsView([{ ...login, institution: null }], AT).trouble.at(0);
 		expect(item?.text).toBe("The bank signed SimpleFIN out. The balance shown is from Tue, Dec 22.");
@@ -170,6 +180,13 @@ describe("the list", () => {
 	it("says there are none yet", () => {
 		expect(bankAccountsView([], AT)).toMatchObject({ tiles: [], trouble: [], emptyText: NO_BANK_ACCOUNTS });
 		expect(bankAccountsView([account()], AT).emptyText).toBeUndefined();
+	});
+
+	it("marks the line with a tick only when all is well", () => {
+		expect(bankAccountsView([account()], AT).summaryIcon).toBe("check");
+		expect(bankAccountsView([login], AT).summaryIcon).toBe("alert");
+		expect(bankAccountsView([stuck], AT).summaryIcon).toBe("alert");
+		expect(bankAccountsView([account()], { ...AT, pullFailed: true }).summaryIcon).toBe("alert");
 	});
 
 	it("says all are up to date", () => {
