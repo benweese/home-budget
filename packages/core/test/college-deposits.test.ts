@@ -10,6 +10,7 @@ import {
 	type CollegeKid,
 } from "../src/college.ts";
 import { parseIsoDate as d } from "../src/dates.ts";
+import { listedLines } from "../src/deposits.ts";
 
 const today = d("2026-12-03");
 const typed: CollegeKid = {
@@ -73,5 +74,31 @@ describe("a 529 with deposits read from the bank", () => {
 		);
 		expect(cardOf(typed).kids.at(0)?.depositsText).toBe("");
 		expect(cardOf(typed).kids.at(0)?.bankLines).toEqual([]);
+	});
+});
+
+describe("the edges of the bank's figure", () => {
+	const older = { ...typed, balanceAsOf: d("2026-09-01") };
+
+	it("is used for the months already gone by as well as the ones to come", () => {
+		const bank: CollegeKid = { ...seen(30_000), balanceAsOf: older.balanceAsOf };
+		expect(run(bank)).toEqual(run({ ...older, monthlyCents: 30_000 }));
+	});
+
+	it("isn't claimed for an account whose lines give no usual month", () => {
+		expect(words(cardOf(seen()).kids.at(0)?.savingParts ?? [])).toContain('" a month."');
+		expect(words(cardOf(seen()).kids.at(0)?.savingParts ?? [])).not.toContain("by the bank's deposits");
+	});
+
+	it("lists only the newest lines, each marked for whether it counts", () => {
+		const lines = [
+			{ day: d("2026-11-30"), cents: 500, text: "Dividend" },
+			{ day: d("2026-11-15"), cents: 700, text: "Contribution" },
+			{ day: d("2026-10-15"), cents: 900, text: "Contribution" },
+		];
+		expect(listedLines(lines, 2).map((l) => [l.cents, l.counted])).toEqual([
+			[500, false],
+			[700, true],
+		]);
 	});
 });
