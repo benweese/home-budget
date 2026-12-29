@@ -176,3 +176,47 @@ describe("the default retirement age", () => {
 		).toBe(true);
 	});
 });
+
+describe("an account's percents and salary (MR-593)", () => {
+	const account = {
+		name: "Sample 401(k)",
+		kind: "workplace" as const,
+		ownMonthlyCents: 0,
+		employerMonthlyCents: 0,
+		last4: "",
+	};
+
+	it("takes 0% to 100% and a salary to $10,000,000, or nothing", () => {
+		for (const pay of [
+			{},
+			{ ownPercentBp: 0, employerPercentBp: 0, salaryCents: 0 },
+			{ ownPercentBp: 10_000, employerPercentBp: 10_000, salaryCents: 1_000_000_000 },
+		]) {
+			expect(retirementAccountCheck({ ...account, pay })).toEqual({ ok: true, value: { ...account, pay } });
+		}
+		expect(retirementAccountCheck(account)).toEqual({ ok: true, value: account });
+	});
+
+	it.each([
+		["ownPercent", { ownPercentBp: -1 }],
+		["ownPercent", { ownPercentBp: 10_001 }],
+		["employerPercent", { employerPercentBp: -1 }],
+		["employerPercent", { employerPercentBp: 10_001 }],
+		["salary", { salaryCents: -1 }],
+		["salary", { salaryCents: 1_000_000_001 }],
+		["salary", { salaryCents: 1.5 }],
+	])("refuses %s %o", (field, pay) => {
+		expect(errorsOf(retirementAccountCheck({ ...account, pay }))).toEqual([field]);
+	});
+
+	it("always clears them for an IRA, and leaves a workplace plan's alone when none are sent", () => {
+		const ira = retirementAccountCheck({ ...account, kind: "ira", pay: { ownPercentBp: 99_999 } });
+		expect(ira).toEqual({ ok: true, value: { ...account, kind: "ira", pay: {} } });
+		// A plan switched to an IRA by a client that sends no `pay` must not keep them.
+		expect(retirementAccountCheck({ ...account, kind: "ira" })).toEqual({
+			ok: true,
+			value: { ...account, kind: "ira", pay: {} },
+		});
+		expect(retirementAccountCheck(account)).toEqual({ ok: true, value: account });
+	});
+});

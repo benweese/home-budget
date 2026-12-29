@@ -2419,6 +2419,15 @@ interactions.push(
 		),
 	},
 	{
+		name: "retirement: the latest bank lines opened",
+		path: RETIREMENT,
+		forced: true,
+		run: onRetirement(
+			(p) => p.locator(".retirement-lines summary").first().click(),
+			(p) => p.getByText("Counted as a deposit").first().waitFor(),
+		),
+	},
+	{
 		name: "retirement: Remove asks first",
 		path: RETIREMENT,
 		forced: true,

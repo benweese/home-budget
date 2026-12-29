@@ -1,4 +1,5 @@
 import { parseIsoDate, RETIREMENT_DEFAULT_ASSUMPTIONS } from "@home-budget/core";
+import { retirementFixture } from "@home-budget/mocks";
 import { describe, expect, it } from "vitest";
 import {
 	accountFormOf,
@@ -22,6 +23,9 @@ const account = (over: Partial<AccountForm> = {}): AccountForm => ({
 	own: "900",
 	employer: "300.50",
 	last4: " 0042 ",
+	ownPercent: "",
+	employerPercent: "",
+	salary: "",
 	balance: "",
 	asOf: "2026-12-03",
 	...over,
@@ -67,6 +71,40 @@ describe("the birth month form", () => {
 });
 
 describe("the account form", () => {
+	it("reads percents and a salary for a workplace plan, and none for an IRA", () => {
+		const typed = { ownPercent: "6%", employerPercent: " 4.5 ", salary: "$60,000" };
+		const read = readAccount(account(typed), today);
+		expect(read.ok && read.value.account.pay).toEqual({
+			ownPercentBp: 600,
+			employerPercentBp: 450,
+			salaryCents: 6_000_000,
+		});
+		const ira = readAccount(account({ ...typed, kind: "ira" }), today);
+		expect(ira.ok && ira.value.account.pay).toEqual({});
+	});
+
+	it("says what is wrong with a percent or a salary", () => {
+		const read = readAccount(account({ ownPercent: "six", employerPercent: "101", salary: "lots" }), today);
+		expect(read).toMatchObject({
+			ok: false,
+			first: "ownPercent",
+			errors: {
+				ownPercent: "Enter a percent, like 6 or 4.5.",
+				employerPercent: "Enter a percent from 0 to 100, or leave this blank.",
+				salary: "Enter an amount in dollars and cents, like 12.50.",
+			},
+		});
+	});
+
+	it("starts a saved account with its percents and salary", () => {
+		const saved = retirementFixture().accounts[0];
+		expect(accountFormOf(saved, today)).toMatchObject({
+			ownPercent: "6",
+			employerPercent: "2",
+			salary: "180000.00",
+		});
+	});
+
 	it("reads the amounts into cents and trims the last four", () => {
 		expect(readAccount(account(), today)).toEqual({
 			ok: true,
@@ -77,6 +115,7 @@ describe("the account form", () => {
 					ownMonthlyCents: 90_000,
 					employerMonthlyCents: 30_050,
 					last4: "0042",
+					pay: {},
 				},
 			},
 		});
@@ -131,6 +170,9 @@ describe("the account form", () => {
 			own: "500.00",
 			employer: "",
 			last4: "",
+			ownPercent: "",
+			employerPercent: "",
+			salary: "",
 			balance: "",
 			asOf: "2026-12-03",
 		});

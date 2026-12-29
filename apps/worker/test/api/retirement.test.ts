@@ -344,3 +344,72 @@ describe("the change history", () => {
 		}
 	});
 });
+
+describe("percents, salary and bank deposits (MR-590 to MR-593)", () => {
+	const account = {
+		name: "Sample 403(b)",
+		kind: "workplace" as const,
+		ownMonthlyCents: 60_000,
+		employerMonthlyCents: 20_000,
+		last4: "",
+	};
+	const save = async (pay: object | undefined) =>
+		answer(
+			await send("PATCH", "/api/retirement/accounts/ret-003", {
+				requestId: requestId(),
+				basis: await basisOfAccount("ret-003"),
+				account: { ...account, ...(pay === undefined ? {} : { pay }) },
+			}),
+		);
+
+	test("saves the percents and salary, keeps them when none are sent, and clears them when blank", async () => {
+		const pay = { ownPercentBp: 500, employerPercentBp: 300, salaryCents: 5_000_000 };
+		expect((await save(pay)).result).toBe("saved");
+		expect((await accountOf("ret-003")).pay).toEqual(pay);
+		await save(undefined);
+		expect((await accountOf("ret-003")).pay).toEqual(pay);
+		await save({ ownPercentBp: 600 });
+		expect((await accountOf("ret-003")).pay).toEqual({ ownPercentBp: 600 });
+		await save({});
+		expect((await accountOf("ret-003")).pay).toEqual({});
+	});
+
+	test("never writes them to the history, and never sends them or a bank line to a member", async () => {
+		const audits = await env.DB.prepare("SELECT after FROM audit_log").all<{ after: string | null }>();
+		expect(audits.results.map((r) => r.after).join()).not.toContain("5000000");
+		await env.DB.prepare(
+			"UPDATE retirement_accounts SET bank_account_id = 'bank-ret' WHERE id = 'ret-002'",
+		).run();
+		await env.DB.batch([
+			env.DB.prepare(
+				"INSERT INTO deposit_feeds VALUES ('ret-002', 'bank-ret', '2026-09-01', '2026-12-03', '2026-12-03T00:00:00.000Z', '2026-12-03T00:00:00.000Z')",
+			),
+			...["2026-09-15", "2026-10-15", "2026-11-15"].map((day, i) =>
+				env.DB.prepare(
+					`INSERT INTO deposit_lines VALUES ('ret-002', 'l${String(i)}', 'bank-ret', '${day}', 25000, 'Private bank words contribution', '2026-12-03T00:00:00.000Z')`,
+				),
+			),
+		]);
+		const admin = await accountOf("ret-002");
+		expect(admin.deposits?.monthly).toEqual({ cents: 25_000, fromMonth: "2026-09", toMonth: "2026-11" });
+		expect(admin.bankLines?.[0]).toEqual({
+			day: "2026-11-15",
+			cents: 25_000,
+			text: "Private bank words contribution",
+			counted: true,
+		});
+		const text = await (await call("/api/retirement", { as: "morticia" })).text();
+		expect(text).toContain("deposits");
+		for (const hidden of ["bankLines", "Private bank words", '"pay"', "salaryCents"])
+			expect(text).not.toContain(hidden);
+	});
+
+	test("reads only the lines of the account it is linked to now", async () => {
+		await env.DB.prepare(
+			"UPDATE retirement_accounts SET bank_account_id = 'bank-other' WHERE id = 'ret-002'",
+		).run();
+		const moved = await accountOf("ret-002");
+		expect(moved.deposits).toBeUndefined();
+		expect(moved.bankLines).toBeUndefined();
+	});
+});

@@ -67,12 +67,14 @@ const household = (): RetirementSnapshot => ({
 	assumptions: RETIREMENT_DEFAULT_ASSUMPTIONS,
 });
 
-/** A member is never sent the last four (the server leaves them out). */
+/** A member is never sent the last four, the percents and salary or the bank lines (the server leaves them out). */
 const withoutLastFour = (s: RetirementSnapshot): RetirementSnapshot => ({
 	...s,
 	accounts: s.accounts.map((a) => {
 		const account = { ...a };
 		delete account.last4;
+		delete account.pay;
+		delete account.bankLines;
 		return account;
 	}),
 });
@@ -165,6 +167,9 @@ const newAccount: Extract<OpenForm, { kind: "account" }> = {
 		own: "",
 		employer: "",
 		last4: "",
+		ownPercent: "",
+		employerPercent: "",
+		salary: "",
 		balance: "",
 		asOf: "2026-12-03",
 	},
@@ -224,6 +229,35 @@ export function retirementStates(): readonly { readonly title: string; readonly 
 						return rest;
 					}),
 					estimates: base.estimates.filter((e) => e.personId !== "gomez"),
+				},
+			}),
+		},
+		{
+			title: "Retirement: a 401(k) read from the bank, with its lines, percents and salary",
+			node: page({
+				snapshot: {
+					...base,
+					accounts: base.accounts.map((a) =>
+						a.id === "a1"
+							? {
+									...a,
+									deposits: {
+										since: d("2026-09-01"),
+										soFarCents: 360_000,
+										monthly: { cents: 120_000, ownCents: 90_000, fromMonth: "2026-09", toMonth: "2026-11" },
+									},
+									pay: { ownPercentBp: 600, employerPercentBp: 200, salaryCents: 18_000_000 },
+									bankLines: [
+										{ day: d("2026-11-30"), cents: 45_000, text: "Employee contribution", counted: true },
+										{ day: d("2026-11-30"), cents: 15_000, text: "Employer match", counted: true },
+										{ day: d("2026-11-20"), cents: 3_210, text: "Dividend reinvestment", counted: false },
+										{ day: d("2026-11-02"), cents: -1_200, text: "Plan fee", counted: false },
+									],
+								}
+							: a.id === "a3"
+								? { ...a, deposits: { since: d("2026-12-01"), soFarCents: 0 } }
+								: a,
+					),
 				},
 			}),
 		},
@@ -319,6 +353,9 @@ export function retirementStates(): readonly { readonly title: string; readonly 
 					own: "500.00",
 					employer: "",
 					last4: "",
+					ownPercent: "",
+					employerPercent: "",
+					salary: "",
 					balance: "",
 					asOf: "",
 				},
