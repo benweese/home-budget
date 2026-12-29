@@ -274,9 +274,10 @@ describe("what each linked bill takes (MR-508)", () => {
 		expect(planPulls(["removed", null], items, today)).toEqual([]);
 	});
 
-	it("says when a rule starts later or has ended; a start or an end today says neither", () => {
+	it("says when a rule starts later, stops later or has ended; a start today says nothing", () => {
 		expect(planPulls(["later"], items, today)).toMatchObject([{ from: "2026-12-04" }]);
 		expect(planPulls(["over"], items, today)).toMatchObject([{ ended: "2026-12-02" }]);
+		expect(planPulls(["lastDay"], items, today).at(0)).toMatchObject({ until: today });
 		expect(planPulls(["lastDay"], items, today).at(0)?.ended).toBeUndefined();
 		expect(planPulls(["second"], items, today).at(0)?.from).toBeUndefined();
 	});

@@ -268,6 +268,29 @@ export async function persistRuleChange(db: Db, write: ChangeRuleWrite): Promise
 	return Array.isArray(ended) && ended.length > 0;
 }
 
+/**
+ * The rows a bill's rule changes replaced (MR-022), oldest first: a change ends the old row and starts a new one, and the old row's
+ * audit line says which. An old row can still be running, when the new rule starts later.
+ */
+export async function earlierRows(db: Db, id: string): Promise<string[]> {
+	const found: string[] = [];
+	for (let next = id; ;) {
+		const line = await db
+			.select({ id: t.auditLog.recordId })
+			.from(t.auditLog)
+			.where(
+				and(
+					eq(t.auditLog.tableName, "recurring"),
+					sql`json_extract(${t.auditLog.after}, '$.replacedBy') = ${next}`,
+				),
+			)
+			.get();
+		if (line === undefined || found.includes(line.id)) return found;
+		found.unshift(line.id);
+		next = line.id;
+	}
+}
+
 /** Setting or clearing a recurring item's last day (Admin only). */
 export interface EndItemWrite extends Common {
 	readonly id: string;
