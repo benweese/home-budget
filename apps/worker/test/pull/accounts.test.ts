@@ -70,7 +70,7 @@ describe("matchAccounts", () => {
 		expect(out[0]?.rebind).toBe("x2");
 	});
 
-	test("a row that had an account is never re-guessed by name while the bank reports an error", () => {
+	test("while the bank reports an error, a name alone finds nothing", () => {
 		const out = matchAccounts(
 			[row("c", "checking", "4401", "gone"), row("s", "savings", "7702", "gone2")],
 			[bank("x1", "Other Bank Checking"), bank("x2", "Card 7702")],
@@ -79,11 +79,28 @@ describe("matchAccounts", () => {
 		expect(out.map((m) => m.bank)).toEqual([undefined, undefined]);
 	});
 
-	test("a row that never had an account is still found while the bank reports an error", () => {
-		const out = matchAccounts([row("c", "checking", "4401", "")], [bank("x1", "Checking")], {
+	test("while the bank reports an error, checking is still found by a name that holds its last 4", () => {
+		const out = matchAccounts(
+			[row("c", "checking", "4401", "gone")],
+			[bank("x1", "Other Bank Checking"), bank("x2", "Checking (4401)")],
+			{ answerHasErrors: true },
+		);
+		expect(out[0]?.rebind).toBe("x2");
+	});
+
+	test("with no last 4 on the row, an error means no guess at all", () => {
+		const out = matchAccounts([row("c", "checking", "", "")], [bank("x1", "Checking")], {
 			answerHasErrors: true,
 		});
-		expect(out[0]?.rebind).toBe("x1");
+		expect(out[0]?.bank).toBeUndefined();
+	});
+
+	test("an id two connections both use is no match when the names can't tell them apart", () => {
+		const out = matchAccounts(
+			[row("c", "checking", "4401", "a")],
+			[bank("a", "Everyday Checking"), bank("a", "Other Checking")],
+		);
+		expect(out[0]?.bank).toBeUndefined();
 	});
 
 	test("an id two connections both use goes to the one the name fits", () => {

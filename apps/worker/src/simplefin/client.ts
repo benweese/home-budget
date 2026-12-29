@@ -19,12 +19,12 @@ import type { AccessParts } from "./setup-token.ts";
 
 /**
  * The most days one request asks for. The protocol sets no limit, but SimpleFIN Bridge is reported to warn above 45 days,
- * and a warning that names no connection stops the pull.
+ * and a warning that names no connection stops the pull. One under, so the autumn clock change can't push a window past it.
  */
-export const WINDOW_DAYS = 45;
+export const WINDOW_DAYS = 44;
 /** The bridge can be slow (a busy day, many accounts); a pull waits for it, as a Cron Trigger or a button press has the time. */
 const TIMEOUT_MS = 55_000;
-/** The longest answer read: 60 days of a busy household's lines is far less than this. */
+/** The longest answer read: one window of a busy household's lines is far less than this. */
 const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
 /** The network call, so tests can pass a fake. */
@@ -73,9 +73,16 @@ export const isLoginError = (error: BankError): boolean => /^con\.auth\b/.test(e
  * account's; one that names only a connection is that connection's; one that names neither is everyone's.
  */
 export function errorTouches(error: BankError, account: Pick<BankAccount, "id" | "connectionId">): boolean {
+	// An account id is only unique within its connection, so another connection's error is never this account's.
+	const { connectionId } = error;
+	if (
+		connectionId !== undefined &&
+		account.connectionId !== undefined &&
+		connectionId !== account.connectionId
+	)
+		return false;
 	if (error.accountId !== undefined) return error.accountId === account.id;
-	if (error.connectionId !== undefined && account.connectionId !== undefined)
-		return error.connectionId === account.connectionId;
+	// No account named: this connection's, or (nothing to tell them apart by) possibly this one.
 	return true;
 }
 
@@ -200,7 +207,8 @@ export function cleanBankText(value: string | undefined): string {
 export function connectionName(value: string | undefined): string | undefined {
 	const plain = cleanBankText(value)
 		.replace(/[^\p{L}\p{N} &'.,()-]/gu, " ")
-		.replace(/\d{4,}/g, " ")
+		// Four digits or more, however they are grouped ("4401", "123-456-789").
+		.replace(/\p{Nd}(?:[ .-]?\p{Nd}){3,}/gu, " ")
 		.replace(/\(\s*\)/g, " ")
 		.replace(/\s+/g, " ")
 		.trim();

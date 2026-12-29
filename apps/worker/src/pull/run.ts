@@ -68,6 +68,7 @@ const stamp = (iso: string): string => iso.replace(/[^0-9A-Za-z]/g, "");
 /** What a pull says when SimpleFIN isn't connected: nothing was asked of the bank and no run is recorded. */
 export const NOT_CONNECTED_LINE = "SimpleFIN isn't connected yet: no pull.";
 
+const NO_CHECKING = "The checking account didn't come back from SimpleFIN.";
 const SAVE_FAILED = "The pull couldn't be saved, so nothing changed.";
 const RECONCILE_FAILED = "The pull couldn't be worked out from the bank's answer, so nothing changed.";
 
@@ -191,10 +192,12 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 	if (about.some(isLoginError)) {
 		const who =
 			loginSentence(bank.errors, "A bank connection") ?? `The bank connection needs a ${NEW_LOGIN_WORDS}.`;
-		return fail("needs-relogin", "needs-relogin", who, true);
+		// Without checking in the answer, the login named may or may not be its own: say both facts.
+		const missing = checking?.bank === undefined ? `${NO_CHECKING} ` : "";
+		return fail("needs-relogin", "needs-relogin", `${missing}${who}`, true);
 	}
 	if (checking?.bank === undefined) {
-		return fail("error", "no-checking", "The checking account didn't come back from SimpleFIN.");
+		return fail("error", "no-checking", NO_CHECKING);
 	}
 
 	// An error the bank reports for the checking account or its connection (or none in particular) means these lines may be

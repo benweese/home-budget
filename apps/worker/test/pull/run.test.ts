@@ -665,6 +665,15 @@ describe("another connection in trouble never stops checking", () => {
 		expect(line.endsWith(` ${sentence}`)).toBe(true);
 	});
 
+	test("a checking account linked again is still found while another login has trouble", async () => {
+		await db().update(t.accounts).set({ bankAccountId: "old-id" }).where(eq(t.accounts.role, "checking"));
+		const relinked = [{ ...home[0], name: "Everyday Checking (4401)" }, home[1], home[2]];
+		const { send } = bank({ connections, errlist: [cardLogin], accounts: [...relinked, card] });
+		await runPull(db(), "live", new Date("2026-12-07T11:00:00Z"), { settingsKey: TEST_KEY, send });
+		expect(await runAt("2026-12-07T11:00:00.000Z")).toMatchObject({ outcome: "ok" });
+		expect((await account("checking"))?.bankAccountId).toBe("acct-checking");
+	});
+
 	test("a login problem on checking's own connection still stops the pull, naming it", async () => {
 		const { send } = bank({
 			connections,
@@ -697,7 +706,8 @@ describe("another connection in trouble never stops checking", () => {
 			runPull(db(), "live", new Date("2026-12-07T06:00:00Z"), { settingsKey: TEST_KEY, send }),
 		).rejects.toMatchObject({
 			code: "needs-relogin",
-			message: "A bank connection needs a new login in SimpleFIN Bridge.",
+			message:
+				"The checking account didn't come back from SimpleFIN. A bank connection needs a new login in SimpleFIN Bridge.",
 		});
 		expect(await account("checking")).toEqual(before);
 	});
@@ -1209,7 +1219,7 @@ describe("what a live pull does to entries that need care", () => {
 		);
 	});
 
-	test("after an outage the window reaches back to the last good live run, in 45-day windows", async () => {
+	test("after an outage the window reaches back to the last good live run, in 44-day windows", async () => {
 		await db().update(t.jobHealth).set({ lastGoodLiveRunAt: "2026-09-01T12:00:00.000Z" });
 		const { send, calls } = bank({
 			...goodAnswer,

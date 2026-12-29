@@ -321,7 +321,7 @@ export interface LastRunView {
 	readonly modeLabel: string;
 	/** What happened, in words: it worked, it was a dry run, or the pull failed. */
 	readonly outcomeText: string;
-	/** Why it failed, in the run's own words ("Why: SimpleFIN answered with an error (HTTP 503)."), or none. */
+	/** The run's saved sentence: "Why: ..." for one that failed, "Note: ..." for one that worked, or none. */
 	readonly reasonText: string | null;
 	readonly tone: "good" | "caution" | "bad";
 	readonly icon: "check" | "alert";
@@ -337,7 +337,7 @@ export interface RunRow {
 	readonly modeLabel: string;
 	readonly failed: boolean;
 	readonly outcomeText: string;
-	/** Why it failed, or none (as {@link LastRunView.reasonText}). */
+	/** The run's saved sentence, or none (as {@link LastRunView.reasonText}). */
 	readonly reasonText: string | null;
 	/** "12 matched, 1 amount differs, ...". */
 	readonly summary: string;

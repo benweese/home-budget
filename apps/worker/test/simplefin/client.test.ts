@@ -196,17 +196,17 @@ describe("readBankAnswer", () => {
 });
 
 describe("windows", () => {
-	test("one window for a short range, and 45-day windows that cover a long one exactly once", () => {
+	test("one window for a short range, and 44-day windows that cover a long one exactly once", () => {
 		expect(windows(d("2026-12-01"), d("2026-12-03"))).toEqual([{ from: "2026-12-01", to: "2026-12-03" }]);
 		expect(windows(d("2026-12-03"), d("2026-12-03"))).toEqual([{ from: "2026-12-03", to: "2026-12-03" }]);
 		const long = windows(d("2026-01-01"), d("2026-03-20"));
-		expect(WINDOW_DAYS).toBe(45);
+		expect(WINDOW_DAYS).toBe(44);
 		expect(long).toEqual([
-			{ from: "2026-01-01", to: "2026-02-14" },
-			{ from: "2026-02-15", to: "2026-03-20" },
+			{ from: "2026-01-01", to: "2026-02-13" },
+			{ from: "2026-02-14", to: "2026-03-20" },
 		]);
-		expect(windows(d("2026-01-01"), d("2026-02-14"))).toHaveLength(1);
-		expect(windows(d("2026-01-01"), d("2026-02-15"))).toHaveLength(2);
+		expect(windows(d("2026-01-01"), d("2026-02-13"))).toHaveLength(1);
+		expect(windows(d("2026-01-01"), d("2026-02-14"))).toHaveLength(2);
 	});
 
 	test("a range that ends before it starts has no window", () => {
@@ -295,6 +295,7 @@ describe("which account an error is about", () => {
 		],
 		["its connection", { code: "con.auth", connectionId: "c1" }, true],
 		["another connection", { code: "con.auth", connectionId: "c2" }, false],
+		["the same id on another connection", { code: "act.failed", accountId: "a1", connectionId: "c2" }, false],
 		["nothing at all", { code: "gen." }, true],
 	])("%s", (_name, error, expected) => {
 		expect(errorTouches(error, acct)).toBe(expected);
@@ -315,6 +316,7 @@ describe("which account an error is about", () => {
 		expect(connectionName("Crypt 529 [link](x) *bold*")).toBe("Crypt 529 link (x) bold");
 		expect(connectionName("x".repeat(80))).toHaveLength(60);
 		expect(connectionName("1234567 ()")).toBeUndefined();
+		expect(connectionName("Crypt 123-456-789 Union")).toBe("Crypt Union");
 		expect(connectionName(undefined)).toBeUndefined();
 	});
 });
@@ -334,9 +336,9 @@ describe("fetchBank", () => {
 		const r = await fetchBank(access, { from: d("2026-01-01"), to: d("2026-03-20") }, ZONE, { send });
 		expect(r.ok).toBe(true);
 		expect(urls).toHaveLength(2);
-		// Midnight New York on Jan 1 (UTC-5) to midnight after Feb 14 (UTC-5).
+		// Midnight New York on Jan 1 (UTC-5) to midnight after Feb 13 (UTC-5).
 		expect(urls[0]).toBe(
-			`https://bridge.example.com/simplefin/accounts?start-date=${String(epoch("2026-01-01T05:00:00Z"))}&end-date=${String(epoch("2026-02-15T05:00:00Z"))}&pending=1&version=2`,
+			`https://bridge.example.com/simplefin/accounts?start-date=${String(epoch("2026-01-01T05:00:00Z"))}&end-date=${String(epoch("2026-02-14T05:00:00Z"))}&pending=1&version=2`,
 		);
 	});
 
