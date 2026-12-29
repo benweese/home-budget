@@ -235,6 +235,8 @@ Debts live in the `debts` table (migration 0048; the tag column, migration 0053;
   - Two admins saving the same new tag at once: the unique index holds, but the loser sees an error, not the words.
 - **Family loan:** a Money movements line (without the debt's tag) dated on the day the balance was typed counts as already in that number, so a loan line added later for that same day isn't counted (also true after saving the debt again, which retypes the balance as of today). Saving from a stale form keeps the number it showed. An overpaid loan shows $0.00 here and is saved as $0.00 if the debt is edited. Two admins marking a family loan at once: the table's unique index holds, but the loser sees an error, not the words.
 - **Bank lines:** watching starts the day the account is first linked, so earlier pay days are never warned about and earlier purchases
-  are never new. Interest and fees are told apart from purchases by the bank's words, so an unusual description is read as a payment or a
+  are never new. Joining a plan starts the new charges over, and a change to the pay day or monthly amount starts the payment checks over.
+  A payment more than about three weeks late reads as the next month's until that month's own payment posts. A purchase whose words hold
+  "fee" or "penalty" (school fees, say) is read as a card fee, so it isn't listed as a new charge. Interest and fees are told apart from purchases by the bank's words, so an unusual description is read as a payment or a
   purchase. Money to the debt is read as positive. A payment check needs the bank's data to be current past the warning day; if it stops
   short, the card says so and nothing is flagged. A dry-run pull keeps nothing.

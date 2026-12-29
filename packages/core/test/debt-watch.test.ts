@@ -45,6 +45,12 @@ const bought = line("2027-02-18", -1_200, "STREAMING CLUB");
 const charged = line("2027-02-03", -2_000, "INTEREST CHARGE");
 
 describe("debtWatchRow", () => {
+	it("warns about no pay day before the payment checks started again", () => {
+		const restarted = watch([], { paymentsSince: today });
+		expect(debtWatchRow(card, restarted, today, undefined).paymentState).toBe("unknown");
+		expect(debtAlerts([card], { [card.id]: restarted }, today).missedPayments).toEqual([]);
+	});
+
 	it("totals fees on a card that has charged no interest", () => {
 		const late = watch([line("2027-02-03", -3_500, "LATE FEE")]);
 		expect(debtWatchRow(card, late, today, undefined).chargesText).toContain("$35.00 this year");

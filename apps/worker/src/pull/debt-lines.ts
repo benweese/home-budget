@@ -8,6 +8,7 @@
 import { addDays, cardLineKind, PAYMENT_EARLY_DAYS, type IsoDate } from "@home-budget/core";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import { debtTerms } from "../api/debt-bank-data.ts";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { BankAccount } from "../simplefin/client.ts";
@@ -28,7 +29,13 @@ export async function saveDebtBankLines(
 ): Promise<void> {
 	const { accounts, errored, from, today } = input;
 	const debts = await db
-		.select({ id: t.debts.id, bankAccountId: t.debts.bankAccountId, planId: t.debts.planId })
+		.select({
+			id: t.debts.id,
+			bankAccountId: t.debts.bankAccountId,
+			planId: t.debts.planId,
+			agencyDay: t.debts.agencyDay,
+			minimumCents: t.debts.minimumCents,
+		})
 		.from(t.debts)
 		.where(ne(t.debts.bankAccountId, ""));
 	if (debts.length === 0) return;
@@ -40,20 +47,38 @@ export async function saveDebtBankLines(
 		const through =
 			account.balanceDate !== undefined && account.balanceDate < today ? account.balanceDate : today;
 		const watch = watches.get(debt.id);
+		const planId = debt.planId ?? "";
+		const terms = debtTerms(debt);
 		if (watch === undefined || watch.bankAccountId !== debt.bankAccountId) {
 			// A new link starts over: the old account's lines say nothing about this one.
 			statements.push(db.delete(t.debtBankLines).where(eq(t.debtBankLines.debtId, debt.id)));
-			const fresh = { bankAccountId: debt.bankAccountId, since: today, through, alertedDue: null };
+			const fresh = {
+				bankAccountId: debt.bankAccountId,
+				since: today,
+				paySince: today,
+				planId,
+				terms,
+				through,
+				alertedDue: null,
+			};
 			statements.push(db.delete(t.debtBankWatch).where(eq(t.debtBankWatch.debtId, debt.id)));
 			statements.push(db.insert(t.debtBankWatch).values({ debtId: debt.id, ...fresh }));
 		} else {
 			// Days between what was last seen and what this pull asked for were never read: don't judge a pay day in the hole.
 			const resumed = addDays(from, PAYMENT_EARLY_DAYS);
-			const since = watch.through < from && watch.since < resumed ? resumed : watch.since;
+			const caughtUp = watch.through < from && watch.paySince < resumed ? resumed : watch.paySince;
+			const changed = watch.planId !== planId || watch.terms !== terms;
 			statements.push(
 				db
 					.update(t.debtBankWatch)
-					.set({ since, through: watch.through > through ? watch.through : through })
+					.set({
+						// Joining a plan is when a card closes: what was bought before is not a new charge.
+						since: watch.planId === planId ? watch.since : today,
+						paySince: changed ? today : caughtUp,
+						planId,
+						terms,
+						through: watch.through > through ? watch.through : through,
+					})
 					.where(eq(t.debtBankWatch.debtId, debt.id)),
 			);
 		}

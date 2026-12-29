@@ -582,7 +582,7 @@ function DebtWatch({ watch }: { watch: DebtRow["watch"] }) {
 	const chargesId = useId();
 	return (
 		<>
-			{watch.paymentState === "missing" && (
+			{(watch.paymentState === "missing" || watch.missedText !== "") && (
 				<div class="debts-chips">
 					<Chip tone="caution" icon="alert">
 						{W.paymentMissing}

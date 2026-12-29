@@ -156,7 +156,7 @@ describe("the missed payment ping", () => {
 		await db().delete(t.debtBankLines).where(eq(t.debtBankLines.bankLineId, "l-pay"));
 		await db()
 			.update(t.debtBankWatch)
-			.set({ since: "2026-12-05", through: "2026-12-18" })
+			.set({ since: "2026-12-05", paySince: "2026-12-05", through: "2026-12-18" })
 			.where(eq(t.debtBankWatch.debtId, closed));
 	});
 
@@ -249,11 +249,15 @@ describe("the step on its own", () => {
 		expect(await kept(card)).toEqual(["o-1"]);
 	});
 
-	test("never moves back, and moves the start past days that were never read", async () => {
+	test("never moves back, and moves the payment checks past days that were never read", async () => {
 		await run("2027-01-01", "2027-01-11", [], { balanceDate: "2027-01-05" });
-		expect(await watch(card)).toMatchObject({ since: "2027-01-10", through: "2027-01-08" });
+		expect(await watch(card)).toMatchObject({ paySince: "2027-01-10", through: "2027-01-08" });
 		await run("2027-02-01", "2027-02-20", []);
-		expect(await watch(card)).toMatchObject({ since: "2027-02-11", through: "2027-02-20" });
+		expect(await watch(card)).toMatchObject({
+			since: "2027-01-10",
+			paySince: "2027-02-11",
+			through: "2027-02-20",
+		});
 	});
 
 	test("keeps more lines than one statement holds", async () => {
@@ -263,14 +267,31 @@ describe("the step on its own", () => {
 		expect(await kept(card)).toHaveLength(46);
 	});
 
-	test("reads back to Jan 1, and further early in the year", async () => {
-		await run("2027-02-01", "2027-02-20", [tx("old-2026", "2026-11-15"), tx("jan-2027", "2027-01-02")]);
+	test("reads back far enough for a year of pay days", async () => {
+		await run("2027-02-01", "2027-02-20", [tx("old-2025", "2025-12-15"), tx("jan-2027", "2027-01-02")]);
 		const read = async (today: string) =>
 			(await loadDebtBank(db(), day(today)))[card]?.lines.map((l) => l.id) ?? [];
-		expect(await read("2027-02-20")).toContain("old-2026");
+		expect(await read("2027-01-19")).toContain("old-2025");
 		const late = await read("2027-12-01");
 		expect(late).toContain("jan-2027");
-		expect(late).not.toContain("old-2026");
+		expect(late).not.toContain("old-2025");
+	});
+
+	test("restarts the payment checks when the amount changes, and new charges when it joins a plan", async () => {
+		const shown = async () => (await loadDebtBank(db(), day("2027-03-01")))[card];
+		await env.DB.prepare(`UPDATE debts SET minimum_cents = 3000 WHERE id = '${card}'`).run();
+		expect(await shown()).toMatchObject({ since: "2027-01-10", paymentsSince: "2027-03-01" });
+		await run("2027-02-15", "2027-03-02", [{ ...tx("buy", "2027-02-20", -500), description: "A SHOP" }]);
+		expect(await watch(card)).toMatchObject({ since: "2027-01-10", paySince: "2027-03-02" });
+		await env.DB.prepare(
+			`INSERT INTO debt_bank_lines (debt_id, bank_line_id, day, amount_cents, description) VALUES ('${card}', 'buy', '2027-02-20', -500, 'A SHOP')`,
+		).run();
+		// Kept from when it was in a plan, say: a debt in none shows no purchases.
+		expect((await shown())?.lines.map((l) => l.id)).not.toContain("buy");
+		await env.DB.prepare(`UPDATE debts SET plan_id = 'plan-lines' WHERE id = '${card}'`).run();
+		expect(await shown()).toMatchObject({ since: "2027-03-01", paymentsSince: "2027-03-01" });
+		await run("2027-02-20", "2027-03-05", []);
+		expect(await watch(card)).toMatchObject({ since: "2027-03-05", paySince: "2027-03-05" });
 	});
 
 	test("shows nothing once the debt is linked somewhere else", async () => {

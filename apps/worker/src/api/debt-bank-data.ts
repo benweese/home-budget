@@ -5,6 +5,7 @@
 
 import {
 	addDays,
+	cardLineKind,
 	parseIsoDate,
 	type DebtBankLine,
 	type DebtBankWatches,
@@ -14,31 +15,42 @@ import { and, asc, eq, gte, ne } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 
-/** The lines read reach back to Jan 1 (this year's totals), and at least this many days (the missed pay days). */
-export const DEBT_LINES_MIN_DAYS = 120;
+/** How far back lines are read: the twelve months of pay days looked at, their early days, and this year's totals. */
+export const DEBT_LINES_DAYS = 400;
+
+/** What the payment check expects each month; a change to it restarts the check (`debt_bank_watch.terms`). */
+export const debtTerms = (debt: {
+	readonly agencyDay: number | null;
+	readonly minimumCents: number;
+}): string => `${String(debt.agencyDay ?? "")}:${String(debt.minimumCents)}`;
 
 /** By debt id. */
 export async function loadDebtBank(db: Db, today: IsoDate): Promise<DebtBankWatches> {
-	const yearStart = parseIsoDate(`${today.slice(0, 4)}-01-01`);
-	const recent = addDays(today, -DEBT_LINES_MIN_DAYS);
 	const linked = and(
 		eq(t.debts.id, t.debtBankWatch.debtId),
 		eq(t.debts.bankAccountId, t.debtBankWatch.bankAccountId),
 		ne(t.debts.bankAccountId, ""),
 	);
-	const [watches, lines] = await db.batch([
+	// Not a batch: a D1 batch names a row's fields by column, and the join has `plan_id` in both tables.
+	const [watches, lines] = await Promise.all([
 		db
 			.select({
 				debtId: t.debtBankWatch.debtId,
 				since: t.debtBankWatch.since,
+				paySince: t.debtBankWatch.paySince,
+				planId: t.debtBankWatch.planId,
+				terms: t.debtBankWatch.terms,
 				through: t.debtBankWatch.through,
+				debtPlanId: t.debts.planId,
+				agencyDay: t.debts.agencyDay,
+				minimumCents: t.debts.minimumCents,
 			})
 			.from(t.debtBankWatch)
 			.innerJoin(t.debts, linked),
 		db
 			.select()
 			.from(t.debtBankLines)
-			.where(gte(t.debtBankLines.day, yearStart < recent ? yearStart : recent))
+			.where(gte(t.debtBankLines.day, addDays(today, -DEBT_LINES_DAYS)))
 			.orderBy(asc(t.debtBankLines.day), asc(t.debtBankLines.bankLineId)),
 	]);
 	const byDebt = new Map<string, DebtBankLine[]>();
@@ -53,13 +65,21 @@ export async function loadDebtBank(db: Db, today: IsoDate): Promise<DebtBankWatc
 		byDebt.set(row.debtId, list);
 	}
 	return Object.fromEntries(
-		watches.map((watch) => [
-			watch.debtId,
-			{
-				since: parseIsoDate(watch.since),
-				through: parseIsoDate(watch.through),
-				lines: byDebt.get(watch.debtId) ?? [],
-			},
-		]),
+		watches.map((watch) => {
+			// Changed since the last pull: judged from today until that pull writes it down.
+			const moved = watch.planId !== (watch.debtPlanId ?? "");
+			const changed = moved || watch.terms !== debtTerms(watch);
+			const held = byDebt.get(watch.debtId) ?? [];
+			return [
+				watch.debtId,
+				{
+					since: moved ? today : parseIsoDate(watch.since),
+					paymentsSince: changed ? today : parseIsoDate(watch.paySince),
+					through: parseIsoDate(watch.through),
+					// Purchases are only shown for a debt in a plan, even ones kept from when it was in one.
+					lines: watch.debtPlanId === null ? held.filter((line) => cardLineKind(line) !== "charge") : held,
+				},
+			];
+		}),
 	);
 }

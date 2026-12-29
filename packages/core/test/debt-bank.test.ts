@@ -274,3 +274,74 @@ describe("payoffProgress (MR-623)", () => {
 		expect(at(undefined, 0)).toEqual({ state: "paid", months: 0, text: "Paid off." });
 	});
 });
+
+describe("late, returned and refunded money (MR-620)", () => {
+	const since = { watchedSince: d("2027-01-01") };
+	const paid = (day: string) => line(day, 8_000);
+
+	it("lets a later month's extra payment cover an earlier miss", () => {
+		const late = [paid("2027-01-15"), paid("2027-03-05")];
+		expect(check("2027-03-22", { ...since, lines: late }).missed).toEqual(["2027-02-15"]);
+		expect(check("2027-03-22", { ...since, lines: [...late, paid("2027-03-15")] }).missed).toEqual([]);
+	});
+
+	it("never lets an earlier month's extra cover a later miss", () => {
+		const lines = [paid("2027-01-14"), paid("2027-01-15")];
+		expect(check("2027-02-22", { ...since, lines }).missed).toEqual(["2027-02-15"]);
+	});
+
+	it("covers a miss only with a whole month's amount, to the dollar allowed", () => {
+		const spare = (cents: number) =>
+			check("2027-02-22", {
+				watchedSince: d("2027-01-01"),
+				lines: [line("2027-02-15", 8_000 + cents)],
+			}).missed;
+		expect(spare(7_899)).toEqual(["2027-01-15"]);
+		expect(spare(7_900)).toEqual([]);
+	});
+
+	it("takes back a returned payment, even one returned in the next month's window", () => {
+		const back = line("2027-02-08", -8_000, "RETURNED PAYMENT");
+		const lines = [paid("2027-01-15"), back, paid("2027-02-15")];
+		expect(check("2027-02-22", { ...since, lines })).toMatchObject({
+			state: "paid",
+			missed: ["2027-01-15"],
+		});
+	});
+
+	it("leaves the payments alone when a returned one matches none of them", () => {
+		const lines = [paid("2027-02-15"), line("2027-02-16", -500, "PAYMENT REVERSAL")];
+		expect(check("2027-02-22", { watchedSince: d("2027-02-01"), lines })).toMatchObject({ state: "paid" });
+	});
+
+	it("doesn't count a refund as the payment", () => {
+		const lines = [line("2027-02-14", 8_000, "STORE REFUND")];
+		expect(check("2027-02-22", { watchedSince: d("2027-02-01"), lines })).toMatchObject({ state: "missing" });
+	});
+
+	it("names returned, refunded and loan interest payments for what they are", () => {
+		const kind = (cents: number, description: string) => cardLineKind(line("2027-01-03", cents, description));
+		expect(kind(-8_000, "PAYMENT RETURNED NSF")).toBe("returned");
+		expect(kind(-3_500, "RETURNED PAYMENT FEE")).toBe("fee");
+		expect(kind(-1_000, "RETURN SHIPPING CO")).toBe("charge");
+		expect(kind(8_000, "MERCHANT REFUND")).toBe("credit");
+		expect(kind(3_500, "LATE PAYMENT FEE REVERSAL")).toBe("fee");
+		expect(kind(200, "INTEREST CHARGE REVERSAL")).toBe("interest");
+		expect(kind(1_200, "INTEREST PAYMENT")).toBe("payment");
+	});
+});
+
+describe("which payment and which miss (MR-620)", () => {
+	const since = { watchedSince: d("2027-01-01") };
+	const paid = (day: string, cents = 8_000) => line(day, cents);
+
+	it("takes a returned payment from the latest one, not the first", () => {
+		const lines = [paid("2027-01-15"), paid("2027-02-15"), line("2027-02-17", -8_000, "RETURNED PAYMENT")];
+		expect(check("2027-02-22", { ...since, lines }).missed).toEqual(["2027-02-15"]);
+	});
+
+	it("covers only as many misses as the extra money reaches", () => {
+		const lines = [paid("2027-03-15", 16_000)];
+		expect(check("2027-03-22", { ...since, lines }).missed).toEqual(["2027-01-15"]);
+	});
+});

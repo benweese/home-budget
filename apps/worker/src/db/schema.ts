@@ -635,11 +635,17 @@ export const debtBankWatch = sqliteTable(
 		/** The account the lines came from: a debt linked to another one starts over. */
 		bankAccountId: text("bank_account_id").notNull(),
 		since: text("since").notNull(),
+		/** The day payment checks start: moves up when the plan's terms change or days went unread. */
+		paySince: text("pay_since").notNull(),
+		/** The debt's plan ("" for none) and pay day and amount when last read: a change restarts the checks. */
+		planId: text("plan_id").notNull(),
+		terms: text("terms").notNull(),
 		through: text("through").notNull(),
 		alertedDue: text("alerted_due"),
 	},
 	(t) => [
 		check("debt_bank_watch_since", isoDate(t.since)),
+		check("debt_bank_watch_pay_since", isoDate(t.paySince)),
 		check("debt_bank_watch_through", isoDate(t.through)),
 		check("debt_bank_watch_alerted_due", sql`${t.alertedDue} IS NULL OR ${isoDate(t.alertedDue)}`),
 	],

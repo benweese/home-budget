@@ -51,17 +51,43 @@ function dueDateNear(date: IsoDate, back: number, payDay: number): IsoDate {
 	return dueDateIn(year, total - year * 12 + 1, payDay);
 }
 
-/** What a line on a debt's account is. */
-export type CardLineKind = "interest" | "fee" | "charge" | "payment";
+/** What a line on a debt's account is. `returned` is a payment that bounced; `credit` is money back that is not a payment. */
+export type CardLineKind = "interest" | "fee" | "charge" | "payment" | "returned" | "credit";
 
+const PAYMENT_WORD = /\bpayment\b/i;
+const BOUNCED_WORDS = /\b(return(ed)?|reversal|reversed|nsf|declined|rejected)\b/i;
+const CREDIT_WORDS =
+	/\b(refund(ed)?|return(ed)?|reversal|reversed|rebate|waived|cash ?back|reward|adjustment)\b/i;
 const INTEREST_WORDS = /\b(interest|finance charge)\b/i;
 const FEE_WORDS = /\b(fees?|late charge|penalty|over[- ]?limit)\b/i;
 
-/** Interest and fees by the bank's words (a reversal is one too, so it nets off); otherwise the sign decides. */
+/**
+ * Interest and fees by the bank's words (a reversal is one too, so it nets off). Money in that says refund or return is a credit, not
+ * a payment; money in that says payment is one even beside "interest" (a loan's interest part). Money out that says a payment was
+ * returned takes that payment back. Otherwise the sign decides.
+ */
 export function cardLineKind(line: DebtBankLine): CardLineKind {
-	if (INTEREST_WORDS.test(line.description)) return "interest";
-	if (FEE_WORDS.test(line.description)) return "fee";
-	return line.amountCents > 0 ? "payment" : "charge";
+	const text = line.description;
+	const cost = INTEREST_WORDS.test(text) ? "interest" : FEE_WORDS.test(text) ? "fee" : undefined;
+	if (line.amountCents > 0) {
+		if (CREDIT_WORDS.test(text)) return cost ?? "credit";
+		return PAYMENT_WORD.test(text) ? "payment" : (cost ?? "payment");
+	}
+	if (cost !== undefined) return cost;
+	return PAYMENT_WORD.test(text) && BOUNCED_WORDS.test(text) ? "returned" : "charge";
+}
+
+/** The payments that stayed paid: each returned one takes away the latest payment of the same amount posted by then. */
+function keptPayments(lines: readonly DebtBankLine[]): DebtBankLine[] {
+	const sorted = [...lines].sort((a, b) => compareDates(a.day, b.day));
+	const payments = sorted.filter((l) => cardLineKind(l) === "payment");
+	for (const bounced of sorted.filter((l) => cardLineKind(l) === "returned")) {
+		const at = payments.findLastIndex(
+			(p) => p.amountCents === -bounced.amountCents && compareDates(p.day, bounced.day) <= 0,
+		);
+		if (at >= 0) payments.splice(at, 1);
+	}
+	return payments;
 }
 
 /** Where a debt's payment stands for one pay day. */
@@ -97,12 +123,11 @@ export interface PaymentCheck {
  * MR-620. A pay day's window runs from {@link PAYMENT_EARLY_DAYS} days before it to the day before the next one's window opens.
  * It is paid when the payments posted in the window add up to the monthly amount (up to {@link PAYMENT_SHORT_CENTS} short).
  * It is missing only once the pay day is more than {@link PAYMENT_GRACE_DAYS} days past AND the bank's data reaches that far.
+ * A later window that got more than its month covers an earlier miss, so a late payment clears it once the next one is in.
  */
 export function paymentCheck(input: PaymentCheckInput): PaymentCheck {
 	const { payDay, monthlyCents, today, watchedSince, through } = input;
-	const payments = input.lines
-		.filter((l) => cardLineKind(l) === "payment")
-		.sort((a, b) => compareDates(a.day, b.day));
+	const payments = keptPayments(input.lines);
 	const opens = (due: IsoDate): IsoDate => addDays(due, -PAYMENT_EARLY_DAYS);
 
 	/** The payment for the pay day `back` months before today's month: what landed and when it was enough. */
@@ -130,11 +155,19 @@ export function paymentCheck(input: PaymentCheckInput): PaymentCheck {
 	const warns = (due: IsoDate): boolean =>
 		compareDates(due, watchedSince) >= 0 && compareDates(seen, lateDay(due)) >= 0;
 
+	// Newest first: what a month got beyond its amount pays for an earlier one that had too little.
 	const missed: IsoDate[] = [];
+	let spare = 0;
 	for (let back = current; back < current + MONTHS_BACK && missed.length < MISSED_SHOWN; back++) {
 		const cycle = landed(back);
 		if (compareDates(cycle.due, watchedSince) < 0) break;
-		if (cycle.on === undefined && warns(cycle.due)) missed.push(cycle.due);
+		if (cycle.on !== undefined) {
+			spare += Math.max(0, cycle.cents - monthlyCents);
+			continue;
+		}
+		const short = monthlyCents - PAYMENT_SHORT_CENTS - cycle.cents;
+		if (spare >= short) spare -= monthlyCents - cycle.cents;
+		else if (warns(cycle.due)) missed.push(cycle.due);
 	}
 
 	const now = landed(current);

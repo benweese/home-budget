@@ -119,6 +119,7 @@ export const debtsSnapshotSchema: z.ZodType<DebtsSnapshot> = z.object({
 			id,
 			z.object({
 				since: day,
+				paymentsSince: day.optional(),
 				through: day,
 				lines: z.array(
 					z.object({

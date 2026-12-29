@@ -27,8 +27,10 @@ import { formatDay, formatMoney } from "./format.ts";
 
 /** What has been read from one debt's bank account. */
 export interface DebtBankWatch {
-	/** The day watching started: no earlier pay day is warned about and no earlier purchase is new. */
+	/** The day watching started: no earlier purchase is new. */
 	readonly since: IsoDate;
+	/** The day payment checks start, when later than `since` (the plan's terms changed, or days went unread): no earlier pay day is warned about. */
+	readonly paymentsSince?: IsoDate | undefined;
 	/** The day the bank's data is current to. */
 	readonly through: IsoDate;
 	readonly lines: readonly DebtBankLine[];
@@ -44,7 +46,7 @@ function checkOf(debt: Debt, bank: DebtBankWatch | undefined, today: IsoDate): P
 		payDay: debt.agencyDay,
 		monthlyCents: Math.min(debt.minimumCents, debt.balanceCents),
 		lines: bank.lines,
-		watchedSince: bank.since,
+		watchedSince: bank.paymentsSince ?? bank.since,
 		through: bank.through,
 		today,
 	});
@@ -96,7 +98,7 @@ export function debtWatchRow(
 		missedText:
 			earlier.length === 0
 				? ""
-				: `No payment showed up for ${earlier.map((day) => formatDay(day)).join(" or ")} either.`,
+				: `No payment showed up for ${earlier.map((day) => formatDay(day)).join(" or ")}${check?.state === "missing" ? " either" : ""}.`,
 		chargesText: totals === undefined ? "" : totalsWords(totals.month, totals.year),
 		newCharges: newChargesOf(debt, bank, today).map(
 			(line) =>
