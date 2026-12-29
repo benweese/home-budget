@@ -4,6 +4,8 @@
  * (`persist.ts`). Called by the hourly dispatcher for the `pull` job, four times a day, in the mode Settings say.
  *
  * - **live** writes the entries, roll state and balances; **dry-run** records the run and the log and changes nothing else.
+ * - Only trouble with the checking account, its connection, or trouble that names neither, stops the pull. Another
+ *   connection's trouble is noted and the pull goes on; a login it needs is said by name (the run's note, the pull's line).
  * - A failed pull is still recorded (a run with its outcome, a log line per account, the job-health row), then thrown as a
  *   `PullError` so the dispatcher's record says it failed and Cloudflare's error monitoring hears about it. Nothing here
  *   logs, and no message or code carries text from the bank, the address or the credentials.
@@ -28,7 +30,15 @@ import { aliasFromRow, accountFromRow, cardFromRow, rollStateFromRow } from "../
 import * as t from "../db/schema.ts";
 import { householdSettings } from "../db/settings.ts";
 import { loadAccess } from "../simplefin/access.ts";
-import { BANK_FAILURE_WORDS, fetchBank, type BankAccount, type Fetch } from "../simplefin/client.ts";
+import {
+	BANK_FAILURE_WORDS,
+	errorTouches,
+	fetchBank,
+	isLoginError,
+	type BankAccount,
+	type BankError,
+	type Fetch,
+} from "../simplefin/client.ts";
 import { matchAccounts, type AccountMatch } from "./accounts.ts";
 import { savePull, type HealthUpdate, type PullLogLine, type RunOutcome, type RunRecord } from "./persist.ts";
 import { pullRetirementBalances } from "./retirement.ts";
@@ -60,6 +70,21 @@ export const NOT_CONNECTED_LINE = "SimpleFIN isn't connected yet: no pull.";
 
 const SAVE_FAILED = "The pull couldn't be saved, so nothing changed.";
 const RECONCILE_FAILED = "The pull couldn't be worked out from the bank's answer, so nothing changed.";
+
+/** Part of every sentence that asks for a bank login; the tick's notice is a warning when a line holds it. */
+export const NEW_LOGIN_WORDS = "new login in SimpleFIN Bridge";
+
+/** Who needs signing in to again, by the connections' names (`unnamed` for one without), or undefined when nobody does. */
+function loginSentence(errors: readonly BankError[], unnamed: string): string | undefined {
+	const names = [...new Set(errors.filter(isLoginError).map((e) => e.connectionName ?? unnamed))];
+	if (names.length === 0) return undefined;
+	// Three names at most, so the saved sentence stays short.
+	const shown = names.slice(0, 3);
+	if (names.length > 3) shown.push(`${String(names.length - 3)} more`);
+	const who =
+		shown.length === 1 ? shown.join("") : `${shown.slice(0, -1).join(", ")} and ${shown.slice(-1).join("")}`;
+	return `${who} ${names.length === 1 ? "needs a" : "need a"} ${NEW_LOGIN_WORDS}.`;
+}
 
 /** Said after the pull's own line when the retirement step failed: the pull itself was saved. */
 export const RETIREMENT_NOT_UPDATED = " Retirement balances weren't updated.";
@@ -107,6 +132,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 	const lastGoodLive = dayOf(healthRows.at(0)?.lastGoodLiveRunAt, timeZone);
 	const from = reconcileWindowStart(today, lastGoodLive);
 	const runId = `run-${stamp(at)}`;
+	// `error` is why a run failed, or a note on one that worked (a login to renew).
 	const record = (outcome: RunOutcome, error?: string): RunRecord => ({
 		id: runId,
 		now: at,
@@ -151,27 +177,30 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 				: `${BANK_FAILURE_WORDS[bank.reason]} (${bank.detail})`;
 		return fail(relogin ? "needs-relogin" : "error", bank.reason, words, relogin);
 	}
-	if (bank.needsRelogin) {
-		return fail(
-			"needs-relogin",
-			"needs-relogin",
-			"The bank connection needs a new login in SimpleFIN Bridge.",
-			true,
-		);
-	}
-
 	const matches = matchAccounts(
 		accountRows.map((a) => ({ id: a.id, role: a.role, last4: a.last4, bankAccountId: a.bankAccountId })),
 		bank.accounts,
+		{ answerHasErrors: bank.errors.length > 0 },
 	);
 	const checking = matches.find((m) => m.row.role === "checking");
+	// With no checking account to judge them against, every error might be its own.
+	const about =
+		checking?.bank === undefined
+			? bank.errors
+			: bank.errors.filter((e) => checking.bank !== undefined && errorTouches(e, checking.bank));
+	if (about.some(isLoginError)) {
+		const who =
+			loginSentence(bank.errors, "A bank connection") ?? `The bank connection needs a ${NEW_LOGIN_WORDS}.`;
+		return fail("needs-relogin", "needs-relogin", who, true);
+	}
 	if (checking?.bank === undefined) {
 		return fail("error", "no-checking", "The checking account didn't come back from SimpleFIN.");
 	}
 
-	// An error the bank reports for the checking account (or none in particular) means these lines may be partial: reconciling
-	// them could roll or vanish entries wrongly and would move the window past what was missed. Stop, and try the next slot.
-	if (bank.errors.some((e) => e.accountId === undefined || e.accountId === checking.bank?.id)) {
+	// An error the bank reports for the checking account or its connection (or none in particular) means these lines may be
+	// partial: reconciling them could roll or vanish entries wrongly and would move the window past what was missed. Stop, and
+	// try the next slot.
+	if (about.length > 0) {
 		return fail(
 			"error",
 			"bank-error",
@@ -233,7 +262,8 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			if (m.bank === undefined) {
 				return { accountId: m.row.id, ok: false, error: "not-returned", itemCount: 0, pendingCount: 0 };
 			}
-			const bankError = bank.errors.find((e) => e.accountId === m.bank?.id);
+			const found = m.bank;
+			const bankError = bank.errors.find((e) => errorTouches(e, found));
 			return {
 				accountId: m.row.id,
 				ok: bankError === undefined,
@@ -247,12 +277,14 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			...result.updates.map((u) => u.before.id),
 			...result.moves.map((m) => m.entryId),
 		]);
-		const noticed =
-			bank.errors.length > 0
-				? `The bank reported: ${[...new Set(bank.errors.map((e) => e.code))].join(", ")}.`
-				: null;
+		const login = loginSentence(bank.errors, "A bank connection");
+		const codes = [...new Set(bank.errors.filter((e) => !isLoginError(e)).map((e) => e.code))];
+		const noticed = [
+			...(login === undefined ? [] : [login]),
+			...(codes.length === 0 ? [] : [`The bank reported: ${codes.join(", ")}.`]),
+		].join(" ");
 		const run: RunRecord = {
-			...record("ok"),
+			...record("ok", login === undefined ? undefined : `${login} Checking was pulled as usual.`),
 			windowFrom: result.window.from,
 			windowTo: result.window.to,
 			counts: result.counts,
@@ -264,7 +296,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 		const health: HealthUpdate = {
 			lastGoodPullAt: at,
 			...(mode === "live" ? { lastGoodLiveRunAt: at } : {}),
-			lastError: noticed,
+			lastError: noticed === "" ? null : noticed,
 			needsRelogin: false,
 		};
 		stage = "save";
@@ -282,7 +314,12 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 							oldRollState: oldRoll,
 							nextRollState: result.nextRollState,
 							links: result.links,
-							accounts: matches,
+							// A login that needs renewing has only an old balance to give: keep the one already saved.
+							accounts: matches.filter(({ bank: found }) => {
+								return (
+									found === undefined || !bank.errors.some((e) => isLoginError(e) && errorTouches(e, found))
+								);
+							}),
 						},
 					}
 				: {}),
@@ -299,7 +336,9 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 				await pullRetirementBalances(db, {
 					accounts: bank.accounts,
 					claimed: new Set(matches.flatMap((m) => (m.bank === undefined ? [] : [m.bank.id]))),
-					errored: new Set(bank.errors.flatMap((e) => (e.accountId === undefined ? [] : [e.accountId]))),
+					errored: new Set(
+						bank.accounts.filter((a) => bank.errors.some((e) => errorTouches(e, a))).map((a) => a.id),
+					),
 					today,
 					at,
 				});
@@ -307,9 +346,11 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 				retirement = RETIREMENT_NOT_UPDATED;
 			}
 		}
-		return result.skipped.length > 0
-			? `${done} ${String(result.skipped.length)} change(s) refused by the entry rules.${retirement}`
-			: `${done}${retirement}`;
+		const refused =
+			result.skipped.length > 0
+				? ` ${String(result.skipped.length)} change(s) refused by the entry rules.`
+				: "";
+		return `${done}${refused}${retirement}${login === undefined ? "" : ` ${login}`}`;
 	} catch (error) {
 		// Anything that goes wrong after the bank answered (the rules, or a database that refuses the batch, which rolls back
 		// whole) is still saved as a failed run, so the Reconcile page and the health row say so; then it is thrown.

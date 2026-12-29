@@ -562,6 +562,147 @@ describe("a pull that can't work", () => {
 	});
 });
 
+describe("another connection in trouble never stops checking", () => {
+	/** The household's accounts on the connection "c-home"; a card and a savings login elsewhere. */
+	const home = goodAnswer.accounts.map((a) => ({ ...a, conn_id: "c-home" }));
+	const connections = [
+		{ conn_id: "c-home", name: "Home Bank" },
+		{ conn_id: "c-card", name: "Crypt Card" },
+	];
+	const card = {
+		id: "acct-card",
+		conn_id: "c-card",
+		name: "Rewards Checking",
+		balance: "-10.00",
+		"balance-date": epoch("2026-12-01T13:00:00Z"),
+		transactions: [],
+	};
+	const cardLogin = { code: "con.auth", msg: "secret words", conn_id: "c-card" };
+	const logsOf = async (iso: string) =>
+		db()
+			.select()
+			.from(t.pullLog)
+			.where(eq(t.pullLog.runId, (await runAt(iso))?.id ?? ""));
+	const account = async (role: "savings" | "checking") =>
+		(await db().select().from(t.accounts).where(eq(t.accounts.role, role))).at(0);
+
+	test("its login problem: checking is reconciled, and the admin is told which connection", async () => {
+		const { send } = bank({ connections, errlist: [cardLogin], accounts: [...home, card] });
+		const line = await runPull(db(), "live", new Date("2026-12-07T01:00:00Z"), {
+			settingsKey: TEST_KEY,
+			send,
+		});
+		expect(line).toMatch(/^Pulled the bank \(live\)/);
+		expect(line).toContain("Crypt Card needs a new login in SimpleFIN Bridge.");
+		expect(await runAt("2026-12-07T01:00:00.000Z")).toMatchObject({
+			outcome: "ok",
+			error: "Crypt Card needs a new login in SimpleFIN Bridge. Checking was pulled as usual.",
+		});
+		const health = (await db().select().from(t.jobHealth)).at(0);
+		expect(health).toMatchObject({
+			needsRelogin: false,
+			lastGoodLiveRunAt: "2026-12-07T01:00:00.000Z",
+			lastError: "Crypt Card needs a new login in SimpleFIN Bridge.",
+		});
+		expect(JSON.stringify([line, health])).not.toMatch(/secret words/);
+	});
+
+	test("a household account on that login is logged as failed and keeps the balance it had", async () => {
+		const before = await account("savings");
+		const answer = {
+			connections,
+			errlist: [cardLogin],
+			accounts: [home[0], { ...home[1], conn_id: "c-card", balance: "0.00" }, home[2]],
+		};
+		await runPull(db(), "live", new Date("2026-12-07T02:00:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(answer).send,
+		});
+		expect(await account("savings")).toEqual(before);
+		expect((await account("checking"))?.balanceAsOf).not.toBeNull();
+		const logs = await logsOf("2026-12-07T02:00:00.000Z");
+		expect(logs.filter((l) => !l.ok).map((l) => [l.accountId, l.error])).toEqual([[before?.id, "con.auth"]]);
+	});
+
+	test("its other connection errors pass too, and are still noted", async () => {
+		const { send } = bank({
+			connections,
+			errlist: [{ code: "con.", msg: "x", conn_id: "c-card" }],
+			accounts: home,
+		});
+		await runPull(db(), "live", new Date("2026-12-07T03:00:00Z"), { settingsKey: TEST_KEY, send });
+		expect(await runAt("2026-12-07T03:00:00.000Z")).toMatchObject({ outcome: "ok", error: null });
+		expect((await db().select().from(t.jobHealth)).at(0)?.lastError).toBe("The bank reported: con..");
+	});
+
+	test("an error that isn't a login still saves what the bank sent for that account", async () => {
+		const answer = {
+			connections,
+			errlist: [{ code: "act.missingdata", msg: "x", account_id: "acct-savings" }],
+			accounts: [home[0], { ...home[1], balance: "4321.00" }, home[2]],
+		};
+		await runPull(db(), "live", new Date("2026-12-07T06:30:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(answer).send,
+		});
+		expect((await account("savings"))?.balanceCents).toBe(432_100);
+	});
+
+	test.each([
+		[["One", "Two"], "One and Two need a new login in SimpleFIN Bridge.", "07T08"],
+		[["One", "Two", "Six"], "One, Two and Six need a new login in SimpleFIN Bridge.", "07T09"],
+		[["One", "Two", "Six", "Ten"], "One, Two, Six and 1 more need a new login in SimpleFIN Bridge.", "07T10"],
+	])("several logins to renew are said in one short sentence: %j", async (names, sentence, when) => {
+		const { send } = bank({
+			connections: names.map((name) => ({ conn_id: `c-${name}`, name })),
+			errlist: names.map((name) => ({ code: "con.auth", msg: "x", conn_id: `c-${name}` })),
+			accounts: home,
+		});
+		const line = await runPull(db(), "live", new Date(`2026-12-${when}:00:00Z`), {
+			settingsKey: TEST_KEY,
+			send,
+		});
+		expect(line.endsWith(` ${sentence}`)).toBe(true);
+	});
+
+	test("a login problem on checking's own connection still stops the pull, naming it", async () => {
+		const { send } = bank({
+			connections,
+			errlist: [{ code: "con.auth", msg: "x", conn_id: "c-home" }],
+			accounts: home,
+		});
+		await expect(
+			runPull(db(), "live", new Date("2026-12-07T04:00:00Z"), { settingsKey: TEST_KEY, send }),
+		).rejects.toMatchObject({
+			code: "needs-relogin",
+			message: "Home Bank needs a new login in SimpleFIN Bridge.",
+		});
+	});
+
+	test("any other error on checking's own connection stops it too", async () => {
+		const { send } = bank({ errlist: [{ code: "con.", msg: "x", conn_id: "c-home" }], accounts: home });
+		await expect(
+			runPull(db(), "live", new Date("2026-12-07T05:00:00Z"), { settingsKey: TEST_KEY, send }),
+		).rejects.toMatchObject({ code: "bank-error" });
+	});
+
+	test("checking missing with a login to renew: no other account named Checking takes its place", async () => {
+		const before = await account("checking");
+		const { send } = bank({
+			connections,
+			errlist: [{ code: "con.auth", msg: "x", conn_id: "c-gone" }],
+			accounts: [home[1], home[2], card],
+		});
+		await expect(
+			runPull(db(), "live", new Date("2026-12-07T06:00:00Z"), { settingsKey: TEST_KEY, send }),
+		).rejects.toMatchObject({
+			code: "needs-relogin",
+			message: "A bank connection needs a new login in SimpleFIN Bridge.",
+		});
+		expect(await account("checking")).toEqual(before);
+	});
+});
+
 describe("a pull the bank only half answered, or the database refused", () => {
 	test("an error the bank reports for the checking account stops the pull before anything is reconciled or the window moves", async () => {
 		const before = (await db().select().from(t.jobHealth)).at(0);
@@ -1068,14 +1209,14 @@ describe("what a live pull does to entries that need care", () => {
 		);
 	});
 
-	test("after an outage the window reaches back to the last good live run, in 60-day windows", async () => {
+	test("after an outage the window reaches back to the last good live run, in 45-day windows", async () => {
 		await db().update(t.jobHealth).set({ lastGoodLiveRunAt: "2026-09-01T12:00:00.000Z" });
 		const { send, calls } = bank({
 			...goodAnswer,
 			accounts: goodAnswer.accounts.map((a) => ({ ...a, transactions: [] })),
 		});
 		await runPull(db(), "dry-run", new Date("2026-12-08T12:00:00Z"), { settingsKey: TEST_KEY, send });
-		expect(calls).toHaveLength(2);
+		expect(calls).toHaveLength(3);
 		expect(await runAt("2026-12-08T12:00:00.000Z")).toMatchObject({
 			windowFrom: "2026-09-01",
 			windowTo: "2026-12-08",

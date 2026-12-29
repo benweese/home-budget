@@ -419,10 +419,10 @@ const balanceWords = (diffCents: number | null): string =>
 const outcomeWords = (outcome: RunOutcome): string =>
 	outcome === "ok" ? "It worked." : outcome === "needs-relogin" ? RELOGIN_WORDS : FAILED_PULL_WORDS;
 
-/** "Why: <the saved sentence>" for a failed run that saved one; none otherwise. */
+/** The sentence a run saved: "Why: ..." for one that failed, "Note: ..." for one that worked. None when it saved none. */
 const reasonOf = (run: RunFacts): string | null => {
 	const error = run.error?.trim() ?? "";
-	return runFailed(run) && error.length > 0 ? `Why: ${error}` : null;
+	return error.length > 0 ? `${runFailed(run) ? "Why" : "Note"}: ${error}` : null;
 };
 
 const modeLabelOf = (run: RunFacts): string => (run.mode === "dry-run" ? "Dry run" : "Live run");

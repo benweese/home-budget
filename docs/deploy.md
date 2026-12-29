@@ -840,10 +840,11 @@ writes nothing. In order, from `apps/worker` unless noted:
 short code, and Cloudflare's error list shows a failed invocation. Codes: `key-missing` / `key-invalid` / `unreadable` (the
 secret, above), `needs-relogin` or `revoked` (log in at SimpleFIN Bridge and make a new token), `payment-required`,
 `unreachable`, `bridge-error`, `bad-answer` (SimpleFIN or the network, tried again at the next slot), `bank-error` (the bank
-reported a problem with the checking account, so nothing was reconciled and the window stays where it was, so the next good pull
+reported a problem with the checking account or its login, or one that names no account or login, so nothing was reconciled and the window stays where it was, so the next good pull
 backfills), `no-checking` (no account in the answer is the checking account: check the Accounts list) `reconcile-failed` (the pull couldn't be worked out from the bank's answer; nothing changed) and `save-failed` (the
 database refused the pull; nothing changed). None of these holds free text from the bank: a bank error is kept only as a short code
-that passes an allow-list.
+that passes an allow-list, and the one exception is a connection's cleaned name, to say which login to renew. A login problem on
+a bank other than checking's doesn't fail the pull; see [the pull](./hourly-jobs#when-another-bank-login-has-trouble).
 
 ## What is checked, and what isn't
 
