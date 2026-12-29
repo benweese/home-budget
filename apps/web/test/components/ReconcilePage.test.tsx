@@ -15,8 +15,15 @@ async function open(options: MockOptions = {}, wrap: (source: DataSource) => Dat
 	const root = mount(<ReconcilePage role="admin" source={source} />);
 	return { root, source };
 }
-const ready = async (): Promise<void> => {
+const loaded = async (): Promise<void> => {
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
+};
+/** Loaded, with every fold (the counts, history, undo and activity) opened. */
+const ready = async (): Promise<void> => {
+	await loaded();
+	for (const summary of document.querySelectorAll<HTMLElement>("details.rec-fold:not([open]) > summary")) {
+		summary.click();
+	}
 };
 
 const statusBox = (root: HTMLElement): HTMLElement => {
@@ -90,7 +97,7 @@ test("a Member sees 'This page is for the admin' and the page never asks for its
 
 test("no runs yet: says so, nothing needs you, an empty history and no pulls", async () => {
 	const { root } = await open({ scenario: "noruns" });
-	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
+	await ready();
 	await expect.element(page.getByText(/^No bank run has happened yet/).first()).toBeVisible();
 	await expect.element(page.getByText("Nothing needs you.")).toBeVisible();
 	await expect.element(page.getByText("No bank pulls in this list.")).toBeVisible();
@@ -285,14 +292,12 @@ test("only read-only entries listed: 'Nothing needs you.' still shows", async ()
 test("the page's structure: one h1, h2 sections, h3 groups, a status box that exists before any words", async () => {
 	const { root } = await open();
 	await ready();
-	expect([...root.querySelectorAll("h1")].map((h) => h.textContent)).toEqual(["Reconcile"]);
+	expect([...root.querySelectorAll("h1")].map((h) => h.textContent)).toEqual(["Bank"]);
 	expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual([
 		"Last run",
-		"Undo the last reconcile",
 		"Needs you",
 		"For your information",
-		"History",
-		"Activity",
+		"Past runs and changes",
 	]);
 	const box = statusBox(root);
 	expect(box.getAttribute("role")).toBe("status");
@@ -707,7 +712,7 @@ test("a Member who somehow gets the page's data is refused by the source, and th
 	const source = createMockDataSource({ as: "member" });
 	mount(<ReconcilePage role="admin" source={source} />);
 	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
-	await expect.element(page.getByText("Only the admin can use the Reconcile page.")).toBeVisible();
+	await expect.element(page.getByText("Only the admin can use the Bank page.")).toBeVisible();
 });
 
 test("keyboard only: Tab reaches the filter, every button and Show more in reading order, and nothing hidden is reachable", async () => {
@@ -749,7 +754,9 @@ test("every button, radio and link on the page is a 44px target, with the drop q
 	await ready();
 	await page.getByRole("button", { name: /^Drop this\?: Cobweb/ }).click();
 	await expect.element(page.getByRole("button", { name: /^Yes, drop it/ })).toBeVisible();
-	const small = [...root.querySelectorAll<HTMLElement>("a[href], button, input[type='radio'], .hb-choice")]
+	const small = [
+		...root.querySelectorAll<HTMLElement>("a[href], button, summary, input[type='radio'], .hb-choice"),
+	]
 		.filter((el) => el.checkVisibility({ checkVisibilityCSS: true }))
 		.map((el) => ({ el, box: el.getBoundingClientRect() }))
 		.filter(({ box }) => box.width < 44 || box.height < 44)
@@ -782,7 +789,7 @@ test("on a phone (402px at 200% text, 320px at 300%) a failed pull, the buttons 
 		await page.viewport(width, 874);
 		const source = createMockDataSource({ as: "admin", scenario: "failedpull" });
 		const root = mount(<ReconcilePage role="admin" source={source} />);
-		await ready();
+		await loaded();
 		document.documentElement.style.setProperty("font-size", `${String(fontPx)}px`, "important");
 		try {
 			await expect
@@ -919,46 +926,31 @@ test("Pull now: when the server can't be reached nothing changed, and the button
 	await expect.element(pullButton()).not.toHaveAttribute("aria-disabled", "true");
 });
 
-test("on a phone the last run and Pull now lead, and the history is one closed disclosure that opens on a press; from 40rem it is a card with a heading", async () => {
-	await page.viewport(402, 874);
-	const source = createMockDataSource({ as: "admin", scenario: "failedpull" });
-	const root = mount(<ReconcilePage role="admin" source={source} />);
-	await ready();
-	const fold = root.querySelector<HTMLDetailsElement>("details.rec-history");
-	if (fold === null) throw new Error("no history disclosure");
-	expect(fold.open).toBe(false);
-	expect(root.querySelector("section.rec-history")).toBeNull();
-	// The last run (with its failure) and Pull now come before the history and are in view without opening it.
-	const order = [".rec-mode", ".rec-last", "details.rec-history"].map(
-		(sel) => root.querySelector(sel)?.getBoundingClientRect().top ?? -1,
-	);
-	expect(order[0]).toBeLessThan(order[1] ?? 0);
-	expect(order[1]).toBeLessThan(order[2] ?? 0);
-	expect(root.querySelector(".rec-last")?.textContent).toContain("The latest bank pull failed.");
-	// The summary is a 44px target and says what is inside.
-	const summary = fold.querySelector("summary");
-	expect(summary?.textContent).toContain("History");
-	expect(summary?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-	await page.getByText(/^History: every run/).click();
-	expect(fold.open).toBe(true);
-	await expect.element(page.getByText("The latest bank pull failed.", { exact: true }).last()).toBeVisible();
-	root.remove();
-	await page.viewport(1280, 900);
-	const wide = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
-	await ready();
-	expect(wide.querySelector("details.rec-history")).toBeNull();
-	await expect.element(page.getByRole("heading", { level: 2, name: "History" })).toBeVisible();
-});
-
-test("the history folds below 40rem and is a card from it (639px against 640px)", async () => {
-	for (const [width, folded] of [
-		[639, true],
-		[640, false],
-	] as const) {
+test("Pull now and the last run lead, and the past is folded behind closed disclosures at every width", async () => {
+	for (const width of [402, 1280]) {
 		await page.viewport(width, 900);
-		const root = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
-		await ready();
-		expect(root.querySelector("details.rec-history") !== null).toBe(folded);
+		const source = createMockDataSource({ as: "admin", scenario: "failedpull" });
+		const root = mount(<ReconcilePage role="admin" source={source} />);
+		await loaded();
+		const folds = [...root.querySelectorAll<HTMLDetailsElement>("details.rec-fold")];
+		expect(folds.map((fold) => fold.open)).toEqual([false, false, false, false]);
+		const order = [".rec-pull", ".rec-last h2", ".rec-needs", "details.rec-history"].map(
+			(sel) => root.querySelector(sel)?.getBoundingClientRect().top ?? -1,
+		);
+		expect(order[0]).toBeLessThan(order[1] ?? 0);
+		// On a phone what needs the admin follows the last run; on a wide screen the two sit side by side.
+		if (width < 640) expect(order[1]).toBeLessThan(order[2] ?? 0);
+		expect(order[2]).toBeLessThan(order[3] ?? 0);
+		expect(root.querySelector(".rec-last")?.textContent).toContain("The latest bank pull failed.");
+		// Every summary is a 44px target.
+		for (const fold of folds) {
+			expect(fold.querySelector("summary")?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+		}
+		await page.getByText(/^History: every run/).click();
+		expect(root.querySelector<HTMLDetailsElement>("details.rec-history")?.open).toBe(true);
+		await expect
+			.element(page.getByText("The latest bank pull failed.", { exact: true }).last())
+			.toBeVisible();
 		root.remove();
 	}
 });
@@ -983,8 +975,8 @@ test("Pull now: the answer sits right under the button on a phone, 402px and 320
 		await page.viewport(width, 874);
 		const source = createMockDataSource({ as: "admin", scenario: "failedpull" });
 		const root = mount(<ReconcilePage role="admin" source={source} />);
-		await ready();
-		const button = root.querySelector<HTMLElement>(".rec-mode .hb-button");
+		await loaded();
+		const button = root.querySelector<HTMLElement>(".rec-pull .hb-button");
 		if (button === null) throw new Error("no Pull now button");
 		// A full-width target of at least 44px, on a line of its own.
 		const box = button.getBoundingClientRect();
@@ -993,10 +985,10 @@ test("Pull now: the answer sits right under the button on a phone, 402px and 320
 		await page.getByRole("button", { name: "Pull now", exact: true }).click();
 		await expect.element(page.getByText(/^Pulled and saved\./)).toBeVisible();
 		const answer = pullStatusBox(root).getBoundingClientRect();
-		// Under the button and above the Last run card: not a screen away in Needs you.
+		// Under the button and above the Last run heading: not a screen away in Needs you.
 		expect(answer.top).toBeGreaterThanOrEqual(box.bottom);
 		expect(answer.top - box.bottom).toBeLessThan(24);
-		expect(root.querySelector(".rec-last")?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+		expect(root.querySelector(".rec-last h2")?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
 			answer.bottom,
 		);
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);

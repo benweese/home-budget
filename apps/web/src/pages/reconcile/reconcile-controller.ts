@@ -65,7 +65,7 @@ export type ActivityState =
 /** Where "Undo the last reconcile" is: not asked, asking "are you sure?", or its answer is on its way. */
 export type UndoStep = "idle" | "confirming" | "working";
 
-const UNREADABLE = "Can't load the Reconcile page right now. Check the connection and try again.";
+const UNREADABLE = "Can't load the Bank page right now. Check the connection and try again.";
 const ACTIVITY_UNREADABLE = "Can't load the change history right now. Check the connection and try again.";
 const UNREACHABLE = "Couldn't reach the server, so nothing changed. Try again.";
 const BEHIND = " The list below may be out of date: use Try again to read it again.";

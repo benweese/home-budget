@@ -26,7 +26,7 @@ export const GALLERY_PARTS = {
 		],
 	},
 	spend: { title: "Partner's page", sections: ["g-recent", "g-spend-tax", "g-move", "g-envelopes"] },
-	reconcile: { title: "Reconcile", sections: ["g-reconcile"] },
+	reconcile: { title: "Bank", sections: ["g-reconcile"] },
 	dashboard: { title: "Dashboard", sections: ["g-dash", "g-dash-edit"] },
 	insights: { title: "Insights widgets", sections: ["g-insights"] },
 	ledger: { title: "Lynx Ledger", sections: ["g-ledger", "g-find", "g-search", "g-rule-offer"] },

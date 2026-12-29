@@ -54,7 +54,7 @@ nor a login still stops the pull, because it can't be ruled out as checking's.
 
 ### Pull now
 
-The Reconcile page has a **Pull now** button (admin only; `POST /api/reconcile/pull`, `apps/worker/src/pull/now.ts`). It runs
+The Bank page has a **Pull now** button (admin only; `POST /api/reconcile/pull`, `apps/worker/src/pull/now.ts`). It runs
 the same pull as the schedule at the moment of the press, in the mode Settings say: a dry-run pull records the run and writes
 nothing else (the button and the answer both say "dry run"), a live one writes. With the mode off, the button says why it can't
 work and the route refuses. The page is read again afterwards, so the new run shows.

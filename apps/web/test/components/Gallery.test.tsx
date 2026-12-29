@@ -84,7 +84,7 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 		"Nothing to judge yet: only dry-run pulls have worked",
 		"Nothing to judge yet: Partner's variant, the bank was never read",
 		"Numbers that may be out of date",
-		"Partner's variant (Reconcile unavailable)",
+		"Partner's variant (Bank unavailable)",
 		"A dry-run setting with a failed pull",
 		"No lender's name in Settings: the card says Owed to family",
 		"Savings, Owed to family and the escrow target not set up",
@@ -133,7 +133,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-recent")).toBe(7);
 	expect(count("g-spend-tax")).toBe(11);
 	expect(count("g-move")).toBe(8);
-	expect(count("g-reconcile")).toBe(35);
+	expect(count("g-reconcile")).toBe(38);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(37);
 	expect(count("g-aliases")).toBe(66);

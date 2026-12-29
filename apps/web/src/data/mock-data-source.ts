@@ -299,7 +299,7 @@ const RECONCILE_SCENARIO: Partial<Record<MockScenario, ReconcileScenario>> = {
 	undone: "undone",
 };
 
-const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
+const NOT_FOR_YOU = "Only the admin can use the Bank page.";
 
 export { LEDGER_UNDO_STALE };
 

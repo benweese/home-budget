@@ -14,12 +14,10 @@ describe("accountPage: who is signed in", () => {
 	});
 
 	it("says what each role can open", () => {
-		expect(accountPage(real).roleNote).toBe(
-			"You can open every page, including Reconcile, Aliases and Settings.",
-		);
+		expect(accountPage(real).roleNote).toBe("You can open every page, including Bank, Aliases and Settings.");
 		const member = accountPage({ ...real, name: "Morticia", role: "member" });
 		expect(member.rows.at(1)).toEqual({ label: "Role", value: "Member" });
-		expect(member.roleNote).toBe("You can't open the admin's pages: Reconcile, Aliases and Settings.");
+		expect(member.roleNote).toBe("You can't open the admin's pages: Bank, Aliases and Settings.");
 	});
 });
 

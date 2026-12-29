@@ -171,7 +171,7 @@ Rows are archived (they get an `archived_at` time), never removed.
   be deleted. The Worker's own code never uses replace or upsert, and a test checks its source for them.
 - Triggers stop a stray query. They do not stop someone who has the right to change the database's structure.
 
-Undo, Skip this one, Ended, Drop this? and Undo the last reconcile (the lines it added) all work by archiving. See [the Reconcile page](./reconcile-page).
+Undo, Skip this one, Ended, Drop this? and Undo the last reconcile (the lines it added) all work by archiving. See [the Bank page](./reconcile-page).
 
 ## Rule tables are written by people only
 
@@ -214,7 +214,7 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Read or change a private plan (its maker only; nobody else, the Admin included, sees even its name) | Own   | Own    |
 | Save or remove an alias (a removal archives it)                                                     | Yes   | No     |
 | Add, change, end or remove a recurring item (a removal archives it)                                 | Yes   | No     |
-| Open the Reconcile page and press its buttons                                                       | Yes   | No     |
+| Open the Bank page and press its buttons                                                            | Yes   | No     |
 | See the trust account's balance                                                                     | Yes   | No     |
 | See the reconcile mode, last good pull and errors                                                   | Yes   | No     |
 | Planned costs: read and add; change or remove (a Member only their own)                             | Yes   | Yes    |

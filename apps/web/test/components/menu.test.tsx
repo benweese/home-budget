@@ -368,7 +368,7 @@ test("on Reconcile the sidebar's list marks nothing (Reconcile is reached from t
 	await page.viewport(1280, 900);
 	const root = await readyShell("/reconcile", "?as=admin");
 	expect(visibleNavLinks(root).filter((a) => a.getAttribute("aria-current") === "page")).toEqual([]);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Bank" })).toBeVisible();
 });
 
 test("desktop, member: the same pages, no Reconcile, editors, Settings or Manage anywhere in the sidebar; the foot is Account", async () => {
@@ -385,7 +385,7 @@ test("desktop, member: the same pages, no Reconcile, editors, Settings or Manage
 		"Ask Bob",
 	]);
 	expect(texts([...root.querySelectorAll(".sidebar-foot a")])).toEqual(["Morticia Account and settings"]);
-	for (const word of ["Reconcile", "Settings", "Aliases", "Manage"]) {
+	for (const word of ["Bank", "Settings", "Aliases", "Manage"]) {
 		expect(root.querySelector(".site-sidebar")?.textContent ?? "").not.toContain(
 			word === "Settings" ? "Settings," : word,
 		);
@@ -438,7 +438,7 @@ test("a tablet under 74rem gets the Reconcile page itself, and the Menu panel do
 	await page.viewport(800, 900);
 	const root = await readyShell("/reconcile", "?as=admin");
 	await openPanel(root);
-	expect(texts(visibleNavLinks(root))).not.toContain("Reconcile");
+	expect(texts(visibleNavLinks(root))).not.toContain("Bank");
 	await page.getByRole("button", { name: "Close menu" }).click();
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
 	expect(root.textContent).not.toContain("desktop only");
@@ -487,7 +487,7 @@ test("phone, admin: Reconcile is the page itself, with no desktop-only card", as
 	await page.viewport(390, 844);
 	const root = await readyShell("/reconcile", "?as=admin");
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
-	expect(texts([...root.querySelectorAll("h1")].filter(shown))).toEqual(["Reconcile"]);
+	expect(texts([...root.querySelectorAll("h1")].filter(shown))).toEqual(["Bank"]);
 	expect(root.querySelector(".desktop-only")).toBeNull();
 	expect(root.textContent).not.toContain("desktop only");
 	// The status and the Pull now button are on the page at 390px.
@@ -499,7 +499,7 @@ test("desktop, admin: the same page, no card", async () => {
 	const root = await readyShell("/reconcile", "?as=admin");
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
 	expect(root.querySelector(".desktop-only")).toBeNull();
-	expect(texts([...root.querySelectorAll("h1")].filter(shown))).toEqual(["Reconcile"]);
+	expect(texts([...root.querySelectorAll("h1")].filter(shown))).toEqual(["Bank"]);
 });
 
 test("member: Reconcile says 'This page is for the admin' on a phone and on a desktop, with no card and no hint of the page", async () => {

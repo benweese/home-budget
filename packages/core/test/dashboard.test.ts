@@ -862,15 +862,15 @@ describe("the job-health line", () => {
 			warnings: [],
 			lastGood: { date: "2026-12-03", weekday: 4, hour: 5, minute: 0, daysAgo: 0 },
 			hoursAgo: 5,
-			reconcile: { label: "Reconcile", enabled: true },
+			reconcile: { label: "Bank", enabled: true },
 		});
 	});
 
 	it("disables the Reconcile link for Member and says why in words", () => {
 		expect(health(freshFacts, now, "morticia").reconcile).toEqual({
-			label: "Reconcile",
+			label: "Bank",
 			enabled: false,
-			disabledReason: "Only Gomez can open the Reconcile page.",
+			disabledReason: "Only Gomez can open the Bank page.",
 		});
 		expect(health(freshFacts, now, "morticia").ok).toBe(true);
 	});
@@ -982,9 +982,9 @@ describe("the job-health line for a Member", () => {
 			text: "Bank numbers are up to date.",
 			warnings: [],
 			reconcile: {
-				label: "Reconcile",
+				label: "Bank",
 				enabled: false,
-				disabledReason: "Only Gomez can open the Reconcile page.",
+				disabledReason: "Only Gomez can open the Bank page.",
 			},
 		});
 	});
@@ -1030,7 +1030,7 @@ describe("the job-health line for a Member", () => {
 			icon: "alert",
 			text: "Bank numbers are a little late.",
 			warnings: ["Bank numbers are a little late."],
-			reconcile: { label: "Reconcile", enabled: true },
+			reconcile: { label: "Bank", enabled: true },
 		});
 	});
 	it("never shows a Member the Settings problems", () => {

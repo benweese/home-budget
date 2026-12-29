@@ -392,9 +392,9 @@ test("error: words and Try again, which asks again and keeps focus on the status
 
 test("member: the Reconcile control is there but unavailable, with its reason in words, and no trust anywhere", async () => {
 	const { root } = await open({});
-	const button = page.getByRole("button", { name: "Reconcile" });
+	const button = page.getByRole("button", { name: "Bank" });
 	await expect.element(button).toHaveAttribute("aria-disabled", "true");
-	await expect.element(page.getByText("Only Gomez can open the Reconcile page.")).toBeVisible();
+	await expect.element(page.getByText("Only Gomez can open the Bank page.")).toBeVisible();
 	// Resolve every link the way the browser does (./reconcile, an absolute URL and /reconcile/ all land on the same path);
 	// a prefix or substring test would miss some of them, or catch a folder that merely has the word in its name.
 	const reconcileLinks = [...root.querySelectorAll("a")].filter(
@@ -410,7 +410,7 @@ test("member: the Reconcile control is there but unavailable, with its reason in
 test("admin: the Reconcile link is a real link to /reconcile and keeps the query", async () => {
 	history.replaceState(null, "", "/dashboard?as=admin");
 	await open();
-	const link = page.getByRole("link", { name: "Reconcile" });
+	const link = page.getByRole("link", { name: "Bank" });
 	await expect.element(link).toHaveAttribute("href", "/reconcile?as=admin");
 	history.replaceState(null, "", "/");
 });
@@ -526,7 +526,7 @@ test("the bank line, the Reconcile button and the needs-a-note line share ONE ca
 	expect(cards).toHaveLength(1);
 	const [card] = cards;
 	expect(card?.querySelector(".dash-health-line")?.textContent).toMatch(/^Bank: last good pull today, /);
-	expect(card?.querySelector("a[href*='/reconcile']")?.textContent).toBe("Reconcile");
+	expect(card?.querySelector("a[href*='/reconcile']")?.textContent).toBe("Bank");
 	expect(card?.querySelector(".dash-needs-note")?.textContent).toMatch(/^2 Venmo payments need a note/);
 	// The note line is under the bank line, not a second box.
 	expect(rectOf(card?.querySelector(".dash-needs-note")).top).toBeGreaterThan(
@@ -550,7 +550,7 @@ test("the status card keeps the bank line and the Reconcile button when nothing 
 	const card = root.querySelector(".dash-status");
 	expect(card?.querySelector(".dash-health-line")).not.toBeNull();
 	expect(card?.querySelector(".dash-needs-note")).toBeNull();
-	expect(card?.textContent).toContain("Reconcile");
+	expect(card?.textContent).toContain("Bank");
 });
 
 test("At a glance is one outlined card holding the four raised tiles, lighter than the card", async () => {
@@ -1221,7 +1221,7 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 	// Every flag has its own two answers: one run of stops here, so they are counted once.
 	expect(stops.slice(0, 17)).toEqual([
 		"Edit dashboard",
-		"Reconcile",
+		"Bank",
 		"Flag answer",
 		"Yes, update the recurring amount",
 		"No, just this time",

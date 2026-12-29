@@ -824,7 +824,7 @@ writes nothing. In order, from `apps/worker` unless noted:
    id, or, for a row whose id isn't there yet, by the name ("Checking") or the last 4 in the name, and remembers it.
 5. **First pull, a dry run.** Set `reconcile_mode` to `dry-run` first if it has no row (the demo seed has one; with no row it is `off` and no pull runs). The next 03, 09, 15 or 21 o'clock pull
    records a run and a pull-log line per account and changes no entry. To see it sooner, use Cloudflare's dashboard
-   (Worker, Settings, Triggers, Cron, "Trigger") or wait. Open the Reconcile page (phone or desktop): the last run should say Dry run,
+   (Worker, Settings, Triggers, Cron, "Trigger") or wait. Open the Bank page (phone or desktop): the last run should say Dry run,
    "Matched", "Missing", and the counts should look like the week you remember. ✅ the run says OK.
 6. **Go live, only once step 5's dry run looks right.** In the [Settings editor](./settings-page), change the reconcile
    mode to `live`; it asks you to confirm. The next pull is live: it adds what the bank has and the record lacks, posts
@@ -836,7 +836,7 @@ writes nothing. In order, from `apps/worker` unless noted:
    only adds, changes status, amount and day, and rolls unposted entries on, and
    every change has a `system` line in the audit log under the run's id.
 
-**If a pull fails** the run is recorded (Reconcile page, red), the job's line in the audit log says `failed@pull@...` with a
+**If a pull fails** the run is recorded (Bank page, red), the job's line in the audit log says `failed@pull@...` with a
 short code, and Cloudflare's error list shows a failed invocation. Codes: `key-missing` / `key-invalid` / `unreadable` (the
 secret, above), `needs-relogin` or `revoked` (log in at SimpleFIN Bridge and make a new token), `payment-required`,
 `unreachable`, `bridge-error`, `bad-answer` (SimpleFIN or the network, tried again at the next slot), `bank-error` (the bank

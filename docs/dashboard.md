@@ -67,7 +67,7 @@ this order, with an alert icon:
 - The latest bank pull failed.
 - A Settings problem, such as the Escrow (the monthly mortgage) not being filled in.
 
-The **Reconcile** button next to it opens [the Reconcile page](./reconcile-page), which is where you decide what to do
+The **Bank** button next to it opens [the Bank page](./reconcile-page), which is where you decide what to do
 about entries the bank did not match. The details of why a pull failed stay on the server; the page only says that it did.
 
 ## The four tiles

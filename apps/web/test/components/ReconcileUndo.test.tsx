@@ -13,11 +13,15 @@ async function open(
 	options: MockOptions = {},
 	wrap: (source: DataSource) => DataSource = (s) => s,
 	width = 1280,
+	unfold = true,
 ) {
 	await page.viewport(width, 900);
 	const source = wrap(createMockDataSource({ as: "admin", ...options }));
 	const root = mount(<ReconcilePage role="admin" source={source} />);
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
+	if (unfold) {
+		for (const summary of root.querySelectorAll<HTMLElement>("details.rec-fold > summary")) summary.click();
+	}
 	return { root, source };
 }
 
@@ -36,9 +40,7 @@ const tall = (el: Element | null): number => (el === null ? 0 : el.getBoundingCl
 test("ready: says what the last run wrote, offers one button, and writes nothing yet", async () => {
 	const { root, source } = await open();
 	const write = vi.spyOn(source, "reconcileUndo");
-	await expect
-		.element(page.getByRole("heading", { level: 2, name: "Undo the last reconcile" }))
-		.toBeVisible();
+	expect(card(root).querySelector("summary")?.textContent).toBe("Undo the last reconcile");
 	expect(card(root).textContent).toContain("it added 1 line and changed 1 line.");
 	const button = page.getByRole("button", { name: "Undo the last reconcile" });
 	await expect.element(button).toBeVisible();
@@ -243,9 +245,8 @@ test("a Member is refused by the source and the page never offers it", async () 
 // ---------------------------------------------------------------------------------------------------------------
 // The change history
 
-test("the change history reads at once on a wide screen: who, what and when, newest first, 25 at a time", async () => {
+test("the change history reads when its fold is opened: who, what and when, newest first, 25 at a time", async () => {
 	const { root } = await open();
-	await expect.element(page.getByRole("heading", { level: 2, name: "Activity" })).toBeVisible();
 	await expect.element(page.getByText("Showing 25 of 32 changes.")).toBeVisible();
 	const rows = root.querySelectorAll(".rec-activity-row");
 	expect(rows).toHaveLength(25);
@@ -260,13 +261,13 @@ test("the change history reads at once on a wide screen: who, what and when, new
 test("Show more adds the rest and then says all are shown", async () => {
 	const { root } = await open();
 	await expect.element(page.getByText("Showing 25 of 32 changes.")).toBeVisible();
-	const more = root.querySelector<HTMLElement>(".rec-activity-card .rec-more button");
+	const more = root.querySelector<HTMLElement>(".rec-activity-fold .rec-more button");
 	if (more === null) throw new Error("no Show more");
 	await userEvent.click(more);
 	await expect.element(page.getByText("Showing 32 of 32 changes.")).toBeVisible();
 	expect(root.querySelectorAll(".rec-activity-row")).toHaveLength(32);
 	expect(more.getAttribute("aria-disabled")).toBe("true");
-	expect(root.querySelector(".rec-activity-card")?.textContent).toContain("All changes are shown.");
+	expect(root.querySelector(".rec-activity-fold")?.textContent).toContain("All changes are shown.");
 });
 
 test("a filter narrows it to one area, from the start", async () => {
@@ -308,7 +309,7 @@ test("a history that can't be read says so, with Try again", async () => {
 	await expect.element(page.getByText("Showing 25 of 32 changes.")).toBeVisible();
 });
 
-test("on a phone the history is one closed fold that reads only when it is opened", async () => {
+test("the history is one closed fold that reads only when it is opened", async () => {
 	const read = vi.fn();
 	const { root } = await open(
 		{},
@@ -320,6 +321,7 @@ test("on a phone the history is one closed fold that reads only when it is opene
 			},
 		}),
 		402,
+		false,
 	);
 	const fold = root.querySelector<HTMLDetailsElement>("details.rec-activity-fold");
 	if (fold === null) throw new Error("no fold");

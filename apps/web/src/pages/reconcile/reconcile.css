@@ -1,5 +1,5 @@
-/* The Reconcile page (admin; phone, tablet and desktop). One column in reading order; from 64rem the history sits beside the last run and
-   the list of what needs the admin, still after them in the reading order. Colours, sizes and spacing come from the tokens. */
+/* The Bank page (admin; phone, tablet and desktop). One column in reading order; from 64rem the last run and what needs the admin sit
+   side by side. Colours, sizes and spacing come from the tokens. */
 
 .rec {
 	grid-column: 1 / -1;
@@ -23,77 +23,51 @@
 .rec-body > * {
 	min-width: 0;
 }
-/* 64rem of page: from 79rem where the sidebar takes 15rem of the screen (74rem and up). */
+/* 64rem of page (from 79rem where the sidebar takes 15rem of the screen): the last run and what needs the admin side by
+   side, everything else across the page. The reading order stays the order of the page. */
 @media (min-width: 64rem) and (max-width: 73.99rem), (min-width: 79rem) {
 	.rec-body {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		/* The last row takes the spare height, so the history can be taller than the two cards beside it without gaps. */
-		grid-template-rows: auto auto auto auto auto auto 1fr auto;
-		grid-template-areas:
-			"status status"
-			"mode mode"
-			"last history"
-			"undo history"
-			"needs history"
-			"info history"
-			"spare history"
-			"activity activity";
 		align-items: start;
 	}
-	.rec-body > .load-status {
-		grid-area: status;
+	.rec-body > * {
+		grid-column: 1 / -1;
 	}
-	.rec-top {
-		grid-area: mode;
+	.rec-body > .rec-last,
+	.rec-body > .rec-none {
+		grid-column: 1;
 	}
-	.rec-last,
-	.rec-none {
-		grid-area: last;
-	}
-	.rec-needs {
-		grid-area: needs;
-	}
-	.rec-info {
-		grid-area: info;
-	}
-	.rec-history {
-		grid-area: history;
-	}
-	.rec-undo {
-		grid-area: undo;
-	}
-	.rec-activity-card,
-	.rec-activity-fold {
-		grid-area: activity;
+	.rec-body > .rec-needs {
+		grid-column: 2;
 	}
 }
 
-/* The mode line, its Pull now button and the button's answer: one block, so the answer sits under the button. */
+/* Pull now and its button's answer: one block, so the answer sits under the button. */
 .rec-top {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	min-width: 0;
+	margin-bottom: var(--hb-space-4);
 }
 .rec-top > * {
 	min-width: 0;
 }
 .rec-mode {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
+	align-items: baseline;
 	gap: var(--hb-space-2);
-	margin: 0;
-	font-weight: 700;
+	margin-bottom: 0;
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
 }
 .rec-mode .hb-icon {
+	flex: none;
 	color: var(--hb-color-good);
 }
-/* On a phone Pull now is a full-width 44px+ target on a line of its own, under the words about the mode. */
+/* On a phone Pull now is a full-width 44px+ target. */
 @media (max-width: 39.99rem) {
-	.rec-mode .hb-button-wrap {
-		flex: 1 1 100%;
-	}
-	.rec-mode .hb-button {
+	.rec-pull .hb-button-wrap,
+	.rec-pull .hb-button {
 		width: 100%;
 	}
 }
@@ -317,7 +291,6 @@
 
 /* History and pulls. */
 .rec-history .hb-choice-group,
-.rec-activity-card .hb-choice-group,
 .rec-activity-fold .hb-choice-group {
 	margin-top: var(--hb-space-3);
 }
@@ -430,16 +403,124 @@
 	}
 }
 
-/* On a phone the history is one closed disclosure: its summary is a 44px target in the link colour, underlined, like the envelope folds. */
-.rec-history--fold > summary {
-	display: flex;
-	align-items: center;
+/* The folds (all the counts, history, undo, activity): each summary is a 44px target in the link colour, underlined, like
+   the envelope folds. */
+.rec-fold > summary {
 	min-height: var(--hb-target-min);
+	padding-block: var(--hb-space-2);
 	color: var(--hb-color-brand);
 	font-weight: 700;
 	text-decoration: underline;
 	cursor: pointer;
+	overflow-wrap: anywhere;
 }
-.rec-history--fold[open] > summary {
+.rec-fold[open] > summary {
 	margin-bottom: var(--hb-space-2);
+}
+.rec-past {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.rec-past > * {
+	min-width: 0;
+	margin: 0;
+}
+
+/* The accounts: tiles two across on a phone, one at the largest text, more on a wide screen. */
+.bank-tiles {
+	list-style: none;
+	margin: var(--hb-space-3) 0 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+	gap: var(--hb-space-3);
+}
+.bank-tiles > .bank-tile {
+	container-type: inline-size;
+	min-width: 0;
+	margin: 0;
+	padding: var(--hb-space-3);
+	overflow-wrap: break-word;
+}
+.bank-tile p {
+	margin: 0;
+}
+.bank-name,
+.bank-updated {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+/* A figure is never broken: it shrinks with its tile when the text is very large. */
+.bank-balance {
+	font-size: min(var(--hb-text-lg), 13cqi);
+	font-weight: 700;
+}
+.bank-status {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+}
+.bank-status > span {
+	min-width: 0;
+}
+.bank-status .hb-icon {
+	flex: none;
+}
+.bank-status--good .hb-icon {
+	color: var(--hb-color-good);
+}
+.bank-status--caution .hb-icon {
+	color: var(--hb-color-tight);
+}
+.bank-status--bad .hb-icon {
+	color: var(--hb-color-bad);
+}
+.bank-summary {
+	font-weight: 700;
+}
+/* At the largest text on the narrowest phone a long word may have to break rather than push the page sideways. */
+.bank-accounts h2,
+.bank-trouble h2,
+.bank-trouble h3 {
+	overflow-wrap: anywhere;
+}
+.bank-troubles {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+}
+.bank-fix {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+	overflow-wrap: anywhere;
+}
+.bank-fix--bad {
+	border-top-color: var(--hb-color-bad);
+}
+.bank-fix > * {
+	margin: 0;
+}
+.bank-fix ol {
+	padding-left: var(--hb-space-4);
+}
+.bank-bridge {
+	text-decoration: none;
+}
+
+@media (forced-colors: active) {
+	.bank-status .hb-icon {
+		color: CanvasText;
+		forced-color-adjust: auto;
+	}
+	.bank-fix {
+		border-top-color: Highlight;
+	}
 }
