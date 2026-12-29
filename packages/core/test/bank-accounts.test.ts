@@ -232,13 +232,8 @@ describe("never claiming more than is known", () => {
 		expect(words(view({}, { mode: "off", pullFailed: true }))).toEqual(expected);
 	});
 
-	it("says a dry run saves no new balances, unless the run failed", () => {
-		expect(words(view({}, { mode: "dry-run" }))).toEqual([
-			"caution",
-			"Not saved",
-			"caution",
-			"Dry run: new balances aren't saved.",
-		]);
+	it("reads a dry run like a live one: it saves balances and states too", () => {
+		expect(words(view({}, { mode: "dry-run" }))).toEqual(words(view({})));
 		expect(words(view({}, { mode: "dry-run", pullFailed: true }))).toEqual([
 			"caution",
 			"Not checked",

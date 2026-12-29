@@ -71,8 +71,7 @@ In reading order:
      Drop archive.
 3. **Accounts.** A tile for every account SimpleFIN has returned: its name and last four, the balance, how it is doing
    ("Up to date", "Stopped updating" or "Needs a new login") and when the balance is from. A fine account is not called up
-   to date when that can't be known: "Not checked" after a failed pull, "Not updating" with bank pulls off, "Not saved" on
-   a dry run, "No balance yet" before the bank sends one, and "Connected" when the bank gives no date. An account typed by hand is never listed. Only checking is reconciled.
+   to date when that can't be known: "Not checked" after a failed pull, "Not updating" with bank pulls off, "No balance yet" before the bank sends one, and "Connected" when the bank gives no date. An account typed by hand is never listed. Only checking is reconciled.
 4. **Accounts in trouble.** Only when there is one. Each says what happened and what to do, with a link to SimpleFIN Bridge
    (signing a bank in again happens there, not in this app).
 5. **For your information.** Not at bank and Amount differs have no button, so they are listed in their own card, never counted

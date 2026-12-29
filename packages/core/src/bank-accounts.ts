@@ -47,7 +47,7 @@ export interface BankAccountsView {
 export interface BankAccountsContext {
 	readonly now: Date;
 	readonly timeZone: string;
-	/** Only a live run saves balances: off pulls nothing and a dry run writes none. */
+	/** Off pulls nothing. A dry run does save each account's balance and state, so it reads like a live one. */
 	readonly mode: ReconcileMode;
 	/** The newest bank run failed, so nothing was checked. */
 	readonly pullFailed: boolean;
@@ -70,9 +70,6 @@ function heldBack(context: BankAccountsContext): { statusText: string; summaryTe
 		return { statusText: "Not updating", summaryText: "Bank pulls are off, so nothing is updating." };
 	}
 	if (context.pullFailed) return { statusText: "Not checked", summaryText: "None checked this time." };
-	if (context.mode === "dry-run") {
-		return { statusText: "Not saved", summaryText: "Dry run: new balances aren't saved." };
-	}
 	return undefined;
 }
 
