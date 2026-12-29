@@ -310,7 +310,7 @@ Ask Bob is `/bob` in the app (both roles, "Ask Bob" in the Menu); the code is `a
 conversation, kept in memory for this visit and never saved.
 
 - **What it shows:** a heading and the line "Bob explains your numbers. He never approves a purchase.", the suggested questions as buttons
-  (both people are offered the same), a field labelled "Your question" with a button "Ask Bob", and the conversation (newest on top, so an answer
+  in one fold that starts shut (both people are offered the same; asking again after one reopens the fold), a field labelled "Your question" with a button "Ask Bob", and the conversation (newest on top, so an answer
   appears right under the field). The conversation is a polite `log`, so an answer is announced once, with its question. "Bob is thinking…"
   is a status line, with no spinner. The button stays where it is and says why it can't be pressed (nothing typed, or Bob is still answering).
 - **Where it gets its words:** only from the app's `DataSource`. The API source calls `GET /api/bob/chips` (the Worker answers `{ chips: [{ id, label }] }`; the page reads exactly that and shows each `label` as the chip's words) and
