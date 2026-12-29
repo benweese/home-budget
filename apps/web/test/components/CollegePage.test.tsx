@@ -529,3 +529,17 @@ test("at the largest text size on a phone nothing scrolls sideways", async () =>
 		document.documentElement.style.removeProperty("font-size");
 	}
 });
+
+test("a kid takes the 529 account's last 4: four digits or nothing, and it is there on Change", async () => {
+	await open({}, "admin");
+	await page.getByRole("button", { name: "Change Kid A" }).click();
+	const last4 = page.getByRole("textbox", { name: W.last4 });
+	await last4.fill("12");
+	await saveButton().click();
+	await expect.element(last4).toBeInvalid();
+	await last4.fill("0000");
+	await saveButton().click();
+	await expect.element(card("Kid A")).toBeVisible();
+	await page.getByRole("button", { name: "Change Kid A" }).click();
+	await expect.element(last4).toHaveValue("0000");
+});

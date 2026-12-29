@@ -108,6 +108,10 @@
 .debts-in-plan {
 	font-weight: 600;
 }
+.debts-pull {
+	display: block;
+	overflow-wrap: anywhere;
+}
 .debts-warnings ul {
 	margin: 0;
 	padding-inline-start: 1.25rem;

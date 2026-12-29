@@ -478,11 +478,13 @@ export const debtPlans = sqliteTable(
 			.references(() => people.id),
 		createdAt: text("created_at").notNull(),
 		updatedAt: text("updated_at").notNull(),
-		/** Who gets the money a debt in the plan frees when it is paid off (MR-488). Last, as the migration adds it (ALTER TABLE ADD). */
+		/** Who gets the money a debt in the plan frees when it is paid off (MR-488). Added by ALTER TABLE ADD, as the next one is. */
 		rolloverOrder: text("rollover_order")
 			.$type<(typeof DEBT_PLAN_ROLLOVER_ORDERS)[number]>()
 			.notNull()
 			.default("smallest_balance"),
+		/** The second bill, when the agency takes money from checking twice a month (MR-508). */
+		secondRecurringId: text("second_recurring_id").references(() => recurring.id),
 	},
 	(t) => [
 		check("debt_plans_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
@@ -495,6 +497,11 @@ export const debtPlans = sqliteTable(
 		check("debt_plans_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
 		check("debt_plans_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
 		uniqueIndex("debt_plans_recurring_idx").on(t.recurringId),
+		uniqueIndex("debt_plans_second_recurring_idx").on(t.secondRecurringId),
+		check(
+			"debt_plans_second_recurring",
+			sql`${t.secondRecurringId} IS NULL OR ${t.secondRecurringId} IS NOT ${t.recurringId}`,
+		),
 		uniqueIndex("debt_plans_one_active_idx")
 			.on(t.status)
 			.where(sql`${t.status} = 'active'`),
@@ -531,6 +538,16 @@ export const debts = sqliteTable(
 		planId: text("plan_id").references(() => debtPlans.id),
 		/** The word a Ledger note types after `#` to move this debt's balance (MR-484); null = none. Lower case letters and hyphens. */
 		tag: text("tag"),
+		/** The last 4 the bank pull looks for (MR-551); null = none. */
+		last4: text("last4"),
+		/** The bank account it was filled from before (MR-551), or "". */
+		bankAccountId: text("bank_account_id").notNull().default(""),
+		/** The balance was read from the bank, so tagged lines don't move it (MR-551). */
+		balanceFromBank: bool("balance_from_bank").notNull().default(false),
+		/** The day of the month the agency says it pays this debt (MR-509); shown only, and only for a debt in the plan. */
+		agencyDay: integer("agency_day"),
+		/** The payoff date the agency lists (MR-509); shown only, and only for a debt in the plan. */
+		agencyPayoffDate: text("agency_payoff_date"),
 		createdBy: text("created_by")
 			.notNull()
 			.references(() => people.id),
@@ -557,6 +574,16 @@ export const debts = sqliteTable(
 			sql`${t.tag} IS NULL OR (length(${t.tag}) BETWEEN 1 AND 30 AND ${t.tag} GLOB '[a-z]*' AND ${t.tag} NOT GLOB '*[^a-z-]*' AND ${t.tag} NOT GLOB '*--*' AND ${t.tag} NOT GLOB '*-')`,
 		),
 		uniqueIndex("debts_tag_idx").on(t.tag),
+		check("debts_last4", sql`${t.last4} IS NULL OR ${fourDigits(t.last4)}`),
+		check("debts_balance_from_bank", sql`${t.balanceFromBank} IN (0, 1)`),
+		check(
+			"debts_agency_day",
+			sql`${t.agencyDay} IS NULL OR (${t.planId} IS NOT NULL AND typeof(${t.agencyDay}) = 'integer' AND ${t.agencyDay} BETWEEN 1 AND 31)`,
+		),
+		check(
+			"debts_agency_payoff_date",
+			sql`${t.agencyPayoffDate} IS NULL OR (${t.planId} IS NOT NULL AND ${isoDate(t.agencyPayoffDate)})`,
+		),
 		check("debts_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
 		check("debts_kind", oneOf(t.kind, DEBT_KINDS)),
 		check("debts_balance", sql`${wholeCents(t.balanceCents)} AND ${t.balanceCents} BETWEEN 0 AND 100000000`),
@@ -2041,6 +2068,12 @@ export const collegeKids = sqliteTable(
 		createdAt: text("created_at").notNull(),
 		updatedAt: text("updated_at").notNull(),
 		archivedAt: text("archived_at"),
+		/** The last 4 the bank pull looks for (MR-567); null = none. */
+		last4: text("last4"),
+		/** The bank account it was filled from before (MR-567), or "". */
+		bankAccountId: text("bank_account_id").notNull().default(""),
+		/** The balance was read from the bank (MR-567). */
+		balanceFromBank: bool("balance_from_bank").notNull().default(false),
 	},
 	(t) => [
 		check("college_kids_name", sql`length(${t.name}) BETWEEN 1 AND 40 AND ${t.name} = trim(${t.name})`),
@@ -2073,6 +2106,8 @@ export const collegeKids = sqliteTable(
 		check("college_kids_created_at", isoTimestamp(t.createdAt)),
 		check("college_kids_updated_at", isoTimestamp(t.updatedAt)),
 		check("college_kids_archived_at", isoTimestamp(t.archivedAt)),
+		check("college_kids_last4", sql`${t.last4} IS NULL OR ${fourDigits(t.last4)}`),
+		check("college_kids_balance_from_bank", sql`${t.balanceFromBank} IN (0, 1)`),
 	],
 );
 

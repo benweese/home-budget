@@ -21,6 +21,8 @@ changes it. In **Goals** the page is **College** (`/college`), after Retirement.
 - **School years** lists every year from the first in college to the last: who is in college, the cost, what savings cover and what is still to
   pay. A year with two or more kids in college at once says so in words. A kid who has finished is left out, and a year the balance already
   counts shows a note instead of figures.
+- **The balance can come from the bank:** type the **last 4 digits** of the 529 account and the bank pull fills the balance and its day when exactly one
+  account ends in them ([MR-567](./money-rules#college)). A figure you type holds for its day.
 - **Assumptions** (the admin can change them): how fast savings grow (5.00%), how fast college costs rise (3.00%), and a year's cost for
   a four-year college ($26,720.00) and a community college ($15,470.00), both in 2026–27 prices.
 
@@ -45,7 +47,7 @@ costs more: type the cost per year on the kid when you know better.
 
 [MR-560 to MR-566](./money-rules#college) have the rules and worked examples: the start year and length (MR-560), a school year's cost (MR-561),
 how savings grow and are spent (MR-562), the range (MR-563), the monthly saving that covers it (MR-564), the household's years (MR-565) and what
-is kept and who changes it (MR-566).
+is kept and who changes it (MR-566). The bank's balance is MR-567.
 
 ## Where it lives
 
@@ -60,7 +62,8 @@ is kept and who changes it (MR-566).
 ## Known limits
 
 - Taxes, financial aid, scholarships, loans and the 529's own rules (limits, penalties, which costs qualify) are not worked out.
-- The balance is typed in and dated; nothing is read from the 529's company. Read it again now and then and change it.
+- The balance is typed in, or comes from the bank by the account's last 4. A 529 your bank connection can't see has to be typed: read it again now and
+  then. A last 4 that a household account, a card or another row shares is never matched.
 - Each kid's 529 is their own: money left over in one is not moved to another.
 - A year's whole cost leaves the savings each September; in real life it is paid a term at a time.
 - Nothing from this page goes to Bob, Discord, the dashboard or the forecast. The monthly saving is not a bill and is not set aside in an

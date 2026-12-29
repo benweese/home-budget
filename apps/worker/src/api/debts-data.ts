@@ -11,6 +11,7 @@ import {
 	debtsPage,
 	familyLoanDebtOwed,
 	paydaysBetween,
+	planPulls,
 	type Debt,
 	type DebtPlan,
 	type DebtsSnapshot,
@@ -37,12 +38,13 @@ type PlanRow = typeof t.debtPlans.$inferSelect;
 export const loadActivePlanRow = (db: Db): Promise<PlanRow | undefined> =>
 	db.select().from(t.debtPlans).where(eq(t.debtPlans.status, "active")).get();
 
-/** The plan as core reads it. Its bill's name is never here: only the admin reads the Recurring items list. */
-export const planOfRow = (row: PlanRow): DebtPlan => ({
+/** The plan as core reads it, with what each linked bill takes (MR-508). A bill's name is never here: only the admin reads that list. */
+export const planOfRow = (row: PlanRow, items: Household["recurring"], today: IsoDate): DebtPlan => ({
 	id: row.id,
 	name: row.name,
 	status: row.status,
-	billLinked: row.recurringId !== null,
+	billLinked: row.recurringId !== null || row.secondRecurringId !== null,
+	pulls: planPulls([row.recurringId, row.secondRecurringId], items, today),
 	rolloverOrder: row.rolloverOrder,
 	...(row.endedAt === null ? {} : { endedAt: parseIsoDate(row.endedAt) }),
 });
@@ -103,17 +105,22 @@ export function debtsSnapshotFrom(
 		debts,
 		extraCents,
 		paychecksLeft: paychecksLeftBefore(household, debts, clock.today),
-		...(plan === undefined ? {} : { plan: planOfRow(plan) }),
+		...(plan === undefined ? {} : { plan: planOfRow(plan, household.recurring, clock.today) }),
 	};
 }
 
-/** What the page needs to write a debt back. */
-export const metaOf = (row: DebtRow): DebtMeta => ({ basis: row.updatedAt, recurringId: row.recurringId });
+/** What the page needs to write a debt back. The last 4 is the admin's only (MR-551). */
+export const metaOf = (row: DebtRow, admin: boolean): DebtMeta => ({
+	basis: row.updatedAt,
+	recurringId: row.recurringId,
+	...(admin && row.last4 !== null ? { last4: row.last4 } : {}),
+});
 
 /** What the page needs to change or end the plan. */
 export const planMetaOf = (row: PlanRow): DebtPlanMeta => ({
 	basis: row.updatedAt,
 	recurringId: row.recurringId,
+	secondRecurringId: row.secondRecurringId,
 });
 
 /** Reads everything the page needs, fresh, for one viewer. */
@@ -132,7 +139,7 @@ export async function loadDebtsResponse(
 	return {
 		snapshot,
 		page: debtsPage(snapshot, viewer.role === "admin" ? "admin" : "member"),
-		meta: Object.fromEntries(rows.map((row) => [row.id, metaOf(row)])),
+		meta: Object.fromEntries(rows.map((row) => [row.id, metaOf(row, viewer.role === "admin")])),
 		planMeta: plan === undefined ? null : planMetaOf(plan),
 	};
 }

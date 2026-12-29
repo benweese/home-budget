@@ -182,7 +182,10 @@ export function createCollegeController(source: DataSource, makeRequestId: () =>
 		const kid = responseOf()?.snapshot.kids.find((k) => k.id === id);
 		if (kid === undefined || !mayEdit()) return;
 		open(() => {
-			kidForm.value = kidFormOpened({ kind: "edit", id, name: kid.name }, kidFormOf(kid));
+			kidForm.value = kidFormOpened(
+				{ kind: "edit", id, name: kid.name },
+				kidFormOf(kid, responseOf()?.meta[id]?.last4 ?? ""),
+			);
 		}, "form-heading");
 	};
 

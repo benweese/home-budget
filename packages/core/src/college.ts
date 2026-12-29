@@ -94,6 +94,8 @@ export interface CollegeKid {
 	readonly yearCostCents?: number;
 	/** The school year `yearCostCents` is the price for; there whenever that cost is. */
 	readonly yearCostPriceYear?: number;
+	/** The balance was read from the bank (MR-567). */
+	readonly balanceFromBank?: boolean;
 }
 
 /** A kid without the id: what a save writes. */
@@ -327,6 +329,7 @@ export const COLLEGE_KID_FIELD_ORDER = [
 	"balanceAsOf",
 	"monthly",
 	"yearCost",
+	"last4",
 ] as const;
 /** A kid form field that can carry an error. */
 export type CollegeKidField = (typeof COLLEGE_KID_FIELD_ORDER)[number];
@@ -342,6 +345,8 @@ export interface CollegeKidInput {
 	readonly balanceAsOf: string;
 	readonly monthlyCents: number;
 	readonly yearCostCents?: number;
+	/** The last 4 digits of the 529 at its company, so the bank pull can fill the balance (MR-567); blank = none. */
+	readonly last4?: string;
 }
 
 /** One message per kid form field that has a mistake. */
@@ -349,7 +354,12 @@ export type CollegeKidErrors = Readonly<Partial<Record<CollegeKidField, string>>
 
 /** A typed kid turned into the fields to save, or the errors by field. */
 export type CollegeKidCheck =
-	| { readonly ok: true; readonly kid: CollegeKidFields }
+	| {
+			readonly ok: true;
+			readonly kid: CollegeKidFields;
+			/** Saved beside the kid, never part of {@link CollegeKid}, which both people read. */
+			readonly last4?: string;
+	  }
 	| { readonly ok: false; readonly errors: CollegeKidErrors; readonly first: CollegeKidField };
 
 const within = (value: number, min: number, max: number): boolean =>
@@ -402,11 +412,16 @@ export function collegeKidCheck(input: CollegeKidInput, today: IsoDate): College
 	if (yearCostCents !== undefined && !within(yearCostCents, COLLEGE_MIN_COST_CENTS, COLLEGE_MAX_COST_CENTS))
 		errors.yearCost = `Enter a yearly cost from ${formatMoney(COLLEGE_MIN_COST_CENTS)} to ${formatMoney(COLLEGE_MAX_COST_CENTS)}, or leave it blank.`;
 
+	const last4 = input.last4?.trim() ?? "";
+	if (last4 !== "" && !/^[0-9]{4}$/.test(last4))
+		errors.last4 = "Enter the last 4 digits, or leave this blank.";
+
 	const first = COLLEGE_KID_FIELD_ORDER.find((field) => Object.hasOwn(errors, field));
 	if (first !== undefined || "problem" in name || goal === undefined || !isIsoDate(asOf))
 		return { ok: false, errors, first: first ?? "name" };
 	return {
 		ok: true,
+		...(last4 === "" ? {} : { last4 }),
 		kid: {
 			name: name.text,
 			birthYear,

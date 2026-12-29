@@ -71,17 +71,18 @@ export function familyLoanEntryMove(
 /**
  * What a tagged debt owes on `today`: its typed balance as of its day, plus its moves dated on that day or later and up to today (the
  * number typed is what was owed before that day's lines; a line from the day before is already in it), held at $0.00 (a debt is never below zero). None for a debt that has
- * no tag or is paid off: its balance is what was typed.
+ * no tag or is paid off: its balance is what was typed. A balance read from the bank (MR-551) already holds every payment, so
+ * tagged lines don't move it either.
  *
  * A debt enrolled in the debt management plan (`planId`) is a closed account (MR-485): only money out lowers it, and money in is ignored
  * (it neither raises nor lowers it). A refund-style credit is not modelled. A debt outside the plan: money in raises it.
  */
 export function debtLiveCents(
-	debt: Pick<Debt, "id" | "status" | "tag" | "balanceCents" | "balanceAsOf" | "planId">,
+	debt: Pick<Debt, "id" | "status" | "tag" | "balanceCents" | "balanceAsOf" | "planId" | "balanceFromBank">,
 	moves: readonly DebtTagMove[],
 	today: IsoDate,
 ): number | undefined {
-	if (debt.status !== "active" || debt.tag === undefined) return undefined;
+	if (debt.status !== "active" || debt.tag === undefined || debt.balanceFromBank === true) return undefined;
 	const closed = debt.planId !== undefined;
 	const own = moves.filter((m) => m.debtId === debt.id && !(closed && m.cents > 0));
 	// The shared helper counts moves strictly after `from`, so starting it a day early counts the day shown too: a payment dated that day and

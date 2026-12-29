@@ -46,6 +46,7 @@ export const kidOfRow = (row: CollegeKidRecord): CollegeKid => ({
 	monthlyCents: row.monthlyCents,
 	...(row.yearCostCents === null ? {} : { yearCostCents: row.yearCostCents }),
 	...(row.yearCostPriceYear === null ? {} : { yearCostPriceYear: row.yearCostPriceYear }),
+	...(row.balanceFromBank ? { balanceFromBank: true } : {}),
 });
 
 /** The assumptions core works with: the saved row, or core's defaults while there is none. */
@@ -71,7 +72,16 @@ export async function loadCollegeResponse(db: Db, clock: Clock, viewer: Viewer):
 			assumptions: assumptionsOfRow(assumptions),
 		},
 		canEdit: viewer.role === "admin",
-		meta: Object.fromEntries(rows.map((row) => [row.id, { basis: row.updatedAt }])),
+		// The last 4 is the admin's only (MR-567).
+		meta: Object.fromEntries(
+			rows.map((row) => [
+				row.id,
+				{
+					basis: row.updatedAt,
+					...(viewer.role === "admin" && row.last4 !== null ? { last4: row.last4 } : {}),
+				},
+			]),
+		),
 		assumptionsBasis: assumptions?.updatedAt ?? NO_ASSUMPTIONS_BASIS,
 	};
 }

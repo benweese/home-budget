@@ -16,12 +16,14 @@ import {
 	debtTagMoves,
 	debtTagProblem,
 	debtTagWords,
+	newPlanPullsCheck,
 	planBillWords,
+	planPulls,
 	type Debt,
 	type DebtPlan,
 	type DebtsSnapshot,
 	type DebtTagEntry,
-	type RecurringRecord,
+	type RecurringFields,
 	type TagVocabulary,
 } from "@home-budget/core";
 import {
@@ -41,6 +43,7 @@ import {
 	type DebtPlanEditBody,
 	type DebtPlanEndBody,
 	type DebtPlanMeta,
+	type DebtPlanWriteField,
 	type DebtPlanWriteResult,
 	type DebtsResponse,
 	type DebtWriteField,
@@ -49,6 +52,7 @@ import {
 import { dateInZone } from "@home-budget/core";
 import { debtsScenario, shiftDay, tagWords, type DebtsScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
+import type { MockBills } from "./mock-recurring.ts";
 
 /** The Debts page calls of the mock data source. */
 export interface MockDebts {
@@ -82,6 +86,10 @@ const PLAN_LINK_WORDS = {
 	debt: "A debt already uses that payment.",
 	plan: "Another plan already uses that payment.",
 } as const;
+const PLAN_PULL_WORDS = {
+	both: "Pick a bill or add one, not both.",
+	twice: "That is the same bill twice. Pick a different one for the second pull.",
+} as const;
 const PLAN_WORDS = {
 	gone: "That plan is not there any more.",
 	ended: "That plan has ended, so no debt can be put in it.",
@@ -90,24 +98,29 @@ const PLAN_WORDS = {
 interface Held {
 	readonly debt: Debt;
 	readonly recurringId: string | null;
+	/** The last 4 the bank pull would look for (MR-551): the admin's only, never part of the debt. */
+	readonly last4?: string | undefined;
 	/** Counts up with each change: the debt's `basis`. */
 	readonly version: number;
 }
 
 const basisOf = (held: Held): string => `v${String(held.version)}`;
 
-/** A plan as the mock holds it: the plan, the bill that pays it and a count that is its `basis`. */
+/** A plan as the mock holds it: the plan, the bills that take its money and a count that is its `basis`. */
 interface HeldPlan {
 	readonly plan: DebtPlan;
 	readonly recurringId: string | null;
+	readonly secondRecurringId: string | null;
 	readonly version: number;
 }
 const planBasisOf = (held: HeldPlan): string => `p${String(held.version)}`;
 
-/** The draft carries `inPlan` for the check; a saved debt carries `planId` instead. */
-const withoutInPlan = <T extends { readonly inPlan?: true }>(draft: T): Omit<T, "inPlan"> => {
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose: a saved debt carries `planId` instead
-	const { inPlan, ...rest } = draft;
+/** The draft carries `inPlan` and `last4` for the check and the row; a saved debt carries `planId` and neither. */
+const debtPartOf = <T extends { readonly inPlan?: true; readonly last4?: string }>(
+	draft: T,
+): Omit<T, "inPlan" | "last4"> => {
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose: see above
+	const { inPlan, last4, ...rest } = draft;
 	return rest;
 };
 const planFields = (planId: string | null): { readonly planId?: string } =>
@@ -129,8 +142,8 @@ export function createMockDebts(options: {
 	readonly timeZone: string;
 	/** Whole days the public demo follows today by (0 for a scenario). */
 	readonly days: number;
-	/** The recurring items now (a debt may link one that is a bill). */
-	readonly recurringItems: () => readonly RecurringRecord[];
+	/** The recurring items (a debt may link one that is a bill; the plan adds and ends them, MR-508). */
+	readonly bills: MockBills;
 	/** The Ledger's lines now and the tags its notes are read with (without the debts' own): a tagged line moves a debt (MR-485). */
 	readonly ledger?: () => { readonly entries: readonly DebtTagEntry[]; readonly vocabulary: TagVocabulary };
 	/** The Christmas buyers' tags: no debt may take one. */
@@ -147,7 +160,25 @@ export function createMockDebts(options: {
 		version: 1,
 	}));
 	let plans: readonly HeldPlan[] =
-		seed.plan === undefined ? [] : [{ plan: seed.plan, recurringId: null, version: 1 }];
+		seed.plan === undefined
+			? []
+			: [{ plan: seed.plan, recurringId: null, secondRecurringId: null, version: 1 }];
+	// A rule change on the Recurring page moves the active plan's link to the new row, as the Worker does.
+	options.bills.onRuleChange((oldId, newId) => {
+		plans = plans.map((p) => {
+			const hit = p.recurringId === oldId || p.secondRecurringId === oldId;
+			return !hit || p.plan.status !== "active"
+				? p
+				: {
+						plan: p.plan,
+						recurringId: p.recurringId === oldId ? newId : p.recurringId,
+						secondRecurringId: p.secondRecurringId === oldId ? newId : p.secondRecurringId,
+						version: p.version + 1,
+					};
+		});
+	});
+	const planHolds = (held: HeldPlan, recurringId: string): boolean =>
+		held.recurringId === recurringId || held.secondRecurringId === recurringId;
 	const audit: string[] = [];
 	const seen = new Map<string, { readonly request: string; readonly result: DebtWriteResult }>();
 
@@ -196,7 +227,15 @@ export function createMockDebts(options: {
 			debts,
 			extraCents,
 			paychecksLeft,
-			...(active === undefined ? {} : { plan: { ...active.plan, billLinked: active.recurringId !== null } }),
+			...(active === undefined
+				? {}
+				: {
+						plan: {
+							...active.plan,
+							billLinked: active.recurringId !== null || active.secondRecurringId !== null,
+							pulls: planPulls([active.recurringId, active.secondRecurringId], options.bills.items(), today),
+						},
+					}),
 		};
 	};
 	const daysTo = (day: string): number => {
@@ -214,22 +253,22 @@ export function createMockDebts(options: {
 
 	/** The link as asked, checked against the recurring items now and the other debts (a bill, active, not another debt's). */
 	const linkProblem = (recurringId: string, exceptDebtId: string | undefined): string | undefined => {
-		const item = options.recurringItems().find((i) => i.id === recurringId);
+		const item = options.bills.items().find((i) => i.id === recurringId);
 		if (item === undefined) return LINK_WORDS.gone;
 		if (item.kind === "income" || item.paycheck !== undefined) return LINK_WORDS.income;
 		if (rows.some((r) => r.recurringId === recurringId && r.debt.id !== exceptDebtId))
 			return LINK_WORDS.taken;
-		if (plans.some((p) => p.recurringId === recurringId)) return LINK_WORDS.plan;
+		if (plans.some((p) => planHolds(p, recurringId))) return LINK_WORDS.plan;
 		return undefined;
 	};
 
 	/** The same check for the plan's own bill: a bill, active, and neither a debt's nor another plan's. */
 	const planLinkProblem = (recurringId: string, exceptPlanId: string | undefined): string | undefined => {
-		const item = options.recurringItems().find((i) => i.id === recurringId);
+		const item = options.bills.items().find((i) => i.id === recurringId);
 		if (item === undefined) return PLAN_LINK_WORDS.gone;
 		if (item.kind === "income" || item.paycheck !== undefined) return PLAN_LINK_WORDS.income;
 		if (rows.some((r) => r.recurringId === recurringId)) return PLAN_LINK_WORDS.debt;
-		if (plans.some((p) => p.recurringId === recurringId && p.plan.id !== exceptPlanId))
+		if (plans.some((p) => planHolds(p, recurringId) && p.plan.id !== exceptPlanId))
 			return PLAN_LINK_WORDS.plan;
 		return undefined;
 	};
@@ -274,6 +313,48 @@ export function createMockDebts(options: {
 		first,
 	});
 
+	const planRefused = (
+		errors: Extract<DebtPlanWriteResult, { result: "refused" }>["errors"],
+		first: DebtPlanWriteField,
+	): DebtPlanWriteResult => ({ result: "refused", message: CHECK_WORDS, errors, first });
+
+	/** The Worker's checks on the two slots and the bills to add, or the refusal. */
+	const slotsOf = (
+		body: DebtPlanCreateBody | DebtPlanEditBody,
+		name: string,
+		kept: string | null,
+		keptSecond: string | null,
+	): DebtPlanWriteResult | readonly (RecurringFields | undefined)[] => {
+		if (body.newPull1 !== undefined && typeof body.recurringId === "string")
+			return planRefused({ recurring: PLAN_PULL_WORDS.both }, "recurring");
+		if (body.newPull2 !== undefined && typeof body.secondRecurringId === "string")
+			return planRefused({ recurring2: PLAN_PULL_WORDS.both }, "recurring2");
+		if (kept !== null && kept === keptSecond)
+			return planRefused({ recurring2: PLAN_PULL_WORDS.twice }, "recurring2");
+		if (body.newPull1 === undefined && body.newPull2 === undefined) return [];
+		const checked = newPlanPullsCheck({ today, items: options.bills.items() }, name, [
+			body.newPull1,
+			body.newPull2,
+		]);
+		return checked.ok ? checked.fields : planRefused(checked.errors, checked.first);
+	};
+
+	/** Adds the new bills and answers the ids the slots then hold. */
+	const addBills = (
+		requestId: string,
+		fields: readonly (RecurringFields | undefined)[],
+		kept: string | null,
+		keptSecond: string | null,
+	): { readonly recurringId: string | null; readonly secondRecurringId: string | null } => {
+		const [one, two] = fields.map((f, slot) => {
+			if (f === undefined) return undefined;
+			const id = `rec-p${String(slot + 1)}-${requestId}`;
+			options.bills.add({ ...f, id, entriesAhead: 0 });
+			return id;
+		});
+		return { recurringId: one ?? kept, secondRecurringId: two ?? keptSecond };
+	};
+
 	const seenPlans = new Map<string, { readonly request: string; readonly result: DebtPlanWriteResult }>();
 	const rememberPlan = (
 		requestId: string,
@@ -311,11 +392,24 @@ export function createMockDebts(options: {
 			if (failed !== undefined) return failed;
 			const snapshot = snapshotOf(extraCents);
 			const meta: Record<string, DebtMeta> = Object.fromEntries(
-				rows.map((r) => [r.debt.id, { basis: basisOf(r), recurringId: r.recurringId }]),
+				rows.map((r) => [
+					r.debt.id,
+					{
+						basis: basisOf(r),
+						recurringId: r.recurringId,
+						...(role === "admin" && r.last4 !== undefined ? { last4: r.last4 } : {}),
+					},
+				]),
 			);
 			const active = activePlan();
 			const planMeta: DebtPlanMeta | null =
-				active === undefined ? null : { basis: planBasisOf(active), recurringId: active.recurringId };
+				active === undefined
+					? null
+					: {
+							basis: planBasisOf(active),
+							recurringId: active.recurringId,
+							secondRecurringId: active.secondRecurringId,
+						};
 			return Promise.resolve({ snapshot, page: debtsPage(snapshot, role), meta, planMeta });
 		},
 
@@ -351,12 +445,13 @@ export function createMockDebts(options: {
 					{
 						debt: {
 							id,
-							...withoutInPlan(checked.debt),
+							...debtPartOf(checked.debt),
 							balanceAsOf: today,
 							status: "active",
 							...planFields(planId),
 						},
 						recurringId,
+						last4: checked.debt.last4,
 						version: 1,
 					},
 				];
@@ -402,18 +497,21 @@ export function createMockDebts(options: {
 					const problem = linkProblem(link, id);
 					if (problem !== undefined) return refused({ recurring: problem }, "recurring");
 				}
+				// The day restarts, and the figure stops being the bank's, by the Worker's own rules (MR-485, MR-551).
+				const typed = held.debt.balanceCents !== checked.debt.balanceCents;
+				const relinked = held.last4 !== checked.debt.last4;
+				const wasBank = held.debt.balanceFromBank === true;
+				const restart = typed || (wasBank ? relinked : held.debt.tag !== checked.debt.tag);
 				const next: Held = {
 					debt: {
 						id,
-						...withoutInPlan(checked.debt),
-						// The day moves only when the balance was typed in again or the tag changed (the Worker does the same).
-						balanceAsOf:
-							held.debt.balanceCents === checked.debt.balanceCents && held.debt.tag === checked.debt.tag
-								? held.debt.balanceAsOf
-								: today,
+						...debtPartOf(checked.debt),
+						balanceAsOf: restart ? today : held.debt.balanceAsOf,
 						status: "active",
 						...planFields(plan),
+						...(wasBank && !typed && !relinked ? { balanceFromBank: true } : {}),
 					},
+					last4: checked.debt.last4,
 					recurringId: link,
 					version: held.version + 1,
 				};
@@ -456,26 +554,30 @@ export function createMockDebts(options: {
 					body.name,
 					body.recurringId ?? null,
 					body.rolloverOrder ?? "smallest_balance",
+					body.secondRecurringId ?? null,
+					body.newPull1 ?? null,
+					body.newPull2 ?? null,
 				]);
 				const again = replayPlan(body.requestId, request);
 				if (again !== undefined) return again;
 				const checked = debtPlanCheck({ name: body.name });
-				if (!checked.ok)
-					return { result: "refused", message: CHECK_WORDS, errors: { name: checked.error }, first: "name" };
+				if (!checked.ok) return planRefused({ name: checked.error }, "name");
 				if (activePlan() !== undefined)
 					return { result: "refused", message: DEBT_PLAN_TAKEN_WORDS, errors: {}, first: null };
-				const recurringId = body.recurringId ?? null;
-				if (recurringId !== null) {
-					const problem = planLinkProblem(recurringId, undefined);
-					if (problem !== undefined)
-						return {
-							result: "refused",
-							message: CHECK_WORDS,
-							errors: { recurring: problem },
-							first: "recurring",
-						};
+				const first = body.newPull1 === undefined ? (body.recurringId ?? null) : null;
+				const second = body.newPull2 === undefined ? (body.secondRecurringId ?? null) : null;
+				const bills = slotsOf(body, checked.name, first, second);
+				if ("result" in bills) return bills;
+				for (const [link, field] of [
+					[first, "recurring"],
+					[second, "recurring2"],
+				] as const) {
+					if (link === null) continue;
+					const problem = planLinkProblem(link, undefined);
+					if (problem !== undefined) return planRefused({ [field]: problem }, field);
 				}
 				const id = `debt-plan-${body.requestId}`;
+				const links = addBills(body.requestId, bills, first, second);
 				plans = [
 					...plans,
 					{
@@ -483,10 +585,10 @@ export function createMockDebts(options: {
 							id,
 							name: checked.name,
 							status: "active",
-							billLinked: recurringId !== null,
+							billLinked: links.recurringId !== null || links.secondRecurringId !== null,
 							rolloverOrder: body.rolloverOrder ?? "smallest_balance",
 						},
-						recurringId,
+						...links,
 						version: 1,
 					},
 				];
@@ -504,6 +606,9 @@ export function createMockDebts(options: {
 					body.name,
 					body.recurringId ?? "keep",
 					body.rolloverOrder ?? "keep",
+					body.secondRecurringId === undefined ? "keep" : body.secondRecurringId,
+					body.newPull1 ?? null,
+					body.newPull2 ?? null,
 				]);
 				const again = replayPlan(body.requestId, request);
 				if (again !== undefined) return again;
@@ -513,29 +618,40 @@ export function createMockDebts(options: {
 					return { result: "refused", message: DEBT_PLAN_ENDED_WORDS, errors: {}, first: null };
 				if (planBasisOf(held) !== body.basis) return { result: "stale", message: DEBT_PLAN_STALE_WORDS };
 				const checked = debtPlanCheck({ name: body.name });
-				if (!checked.ok)
-					return { result: "refused", message: CHECK_WORDS, errors: { name: checked.error }, first: "name" };
-				const link = body.recurringId === undefined ? held.recurringId : body.recurringId;
-				if (link !== null && link !== held.recurringId) {
+				if (!checked.ok) return planRefused({ name: checked.error }, "name");
+				const kept =
+					body.newPull1 !== undefined
+						? null
+						: body.recurringId === undefined
+							? held.recurringId
+							: body.recurringId;
+				const keptSecond =
+					body.newPull2 !== undefined
+						? null
+						: body.secondRecurringId === undefined
+							? held.secondRecurringId
+							: body.secondRecurringId;
+				const bills = slotsOf(body, checked.name, kept, keptSecond);
+				if ("result" in bills) return bills;
+				for (const [link, field] of [
+					[kept, "recurring"],
+					[keptSecond, "recurring2"],
+				] as const) {
+					if (link === null || planHolds(held, link)) continue;
 					const problem = planLinkProblem(link, id);
-					if (problem !== undefined)
-						return {
-							result: "refused",
-							message: CHECK_WORDS,
-							errors: { recurring: problem },
-							first: "recurring",
-						};
+					if (problem !== undefined) return planRefused({ [field]: problem }, field);
 				}
+				const links = addBills(body.requestId, bills, kept, keptSecond);
 				plans = plans.map((p) =>
 					p.plan.id === id
 						? {
 								plan: {
 									...p.plan,
 									name: checked.name,
-									billLinked: link !== null,
+									billLinked: links.recurringId !== null || links.secondRecurringId !== null,
 									rolloverOrder: body.rolloverOrder ?? p.plan.rolloverOrder ?? "smallest_balance",
 								},
-								recurringId: link,
+								...links,
 								version: p.version + 1,
 							}
 						: p,
@@ -557,11 +673,19 @@ export function createMockDebts(options: {
 				if (planBasisOf(held) !== body.basis) return { result: "stale", message: DEBT_PLAN_STALE_WORDS };
 				if (rows.some((r) => r.debt.planId === id && r.debt.status === "active"))
 					return { result: "refused", message: DEBT_PLAN_OPEN_WORDS, errors: {}, first: null };
+				const linked = [held.recurringId, held.secondRecurringId].filter((bill) => bill !== null);
+				const live = linked.some((bill) =>
+					options.bills
+						.items()
+						.some((i) => i.id === bill && (i.schedule.end === undefined || i.schedule.end > today)),
+				);
+				for (const bill of linked) options.bills.end(bill, today);
 				plans = plans.map((p) =>
 					p.plan.id === id
 						? {
 								plan: { ...p.plan, status: "ended", endedAt: today },
 								recurringId: p.recurringId,
+								secondRecurringId: p.secondRecurringId,
 								version: p.version + 1,
 							}
 						: p,
@@ -571,7 +695,7 @@ export function createMockDebts(options: {
 					result: "saved",
 					planId: id,
 					message: SAVED,
-					billEnded: held.recurringId !== null,
+					billEnded: live,
 				});
 			}),
 
