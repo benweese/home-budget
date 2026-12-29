@@ -7,8 +7,8 @@ import app from "../../src/index.ts";
 import { localBindings, NOW } from "../api/helpers.ts";
 
 // Migration 0067 marks the weekly envelopes that came from the one-time spreadsheet import as the standing ones. The import left
-// `built_in` at its default (0), so the app did not see them: setup asked for an envelope for ever, and their weekly amount could
-// not be changed. The test DB is already migrated, so the migration's own statements are run again over rows shaped like the
+// `built_in` at its default (0), so the app did not count them: setup asked a household with no custom or fund envelope for one, and
+// their weekly amount could not be changed. The test DB is already migrated, so the migration's own statements are run again over rows shaped like the
 // import's.
 const migration = env.TEST_MIGRATIONS.find((m) => m.name.includes("imported_weekly_envelopes"));
 
@@ -70,8 +70,8 @@ describe("migration 0067: imported weekly envelopes are the standing ones", () =
 		await run();
 		expect(await envelopeWords()).toBeUndefined();
 		const lines = () =>
-			all<{ record_id: string; actor_kind: string; action: string; before: string }>(
-				"SELECT record_id, actor_kind, action, before FROM audit_log WHERE table_name = 'envelopes' ORDER BY record_id",
+			all<{ record_id: string; actor_kind: string; action: string; before: string; after: string }>(
+				"SELECT record_id, actor_kind, action, before, after FROM audit_log WHERE table_name = 'envelopes' ORDER BY record_id",
 			);
 		const written = await lines();
 		expect(written.map((l) => [l.record_id, l.actor_kind, l.action])).toEqual([
@@ -79,6 +79,7 @@ describe("migration 0067: imported weekly envelopes are the standing ones", () =
 			["imp-shopping", "system", "update"],
 		]);
 		expect(JSON.parse(written[0]?.before ?? "null")).toEqual({ built_in: 0 });
+		expect(JSON.parse(written[0]?.after ?? "null")).toEqual({ built_in: 1 });
 		await run();
 		expect(await lines()).toHaveLength(2);
 		expect(await changeAmount("imported-weekly-0002")).toMatchObject({ kind: "saved" });
