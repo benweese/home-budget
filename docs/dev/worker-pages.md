@@ -181,7 +181,9 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 
 - `GET /api/retirement` is for everyone signed in: the snapshot (each person's newest estimate, each account's newest balance), the row versions (`meta`) and `canEdit`. A member is never sent a last 4. The figures are worked out by the page with core, not here.
 - **A write** is one `db.batch` like Taxes: a guarded audit line, then the change only while that line exists. Idempotent on `requestId`; a moved basis is `stale`, a removed account is `gone`. The audit line and the fingerprint hold ids, kinds and days, never an amount, a name, a birth month or a last 4.
-- **The bank's balance** (`pull/retirement.ts`) runs after a **live** pull has been saved, in its own `try` and its own batch, and writes only retirement rows. A failure adds "Retirement balances weren't updated." to the pull's line and changes nothing else.
+- **The bank's balance** (`pull/retirement.ts`) runs after a **live** pull has been saved, in its own `try` and its own batch, and writes only retirement rows. A failure adds "Retirement balances or deposits weren't updated." to the pull's line and changes nothing else.
+- **Deposit lines** (`pull/deposits.ts`, MR-590, migration 0068): the same step then keeps each linked account's posted lines (insert-if-absent, never updated) and moves its watched days on; an account the bank reported a problem with is skipped. Nothing extra is asked of the bank. `api/deposits-data.ts` reads them back by holder and the linked bank account, and core works out which are deposits, so new words read old lines. `holder_id` names no table, so another savings page can use the same two.
+- **Percents and salary** (`retirement_pay`) are saved in the account's own press; no `pay` in the body leaves them, `{}` clears them. A member is never sent them or a bank line.
 
 ## College (`api/college-data.ts`, `api/college-writes.ts`, `api/routes/college.ts`; `docs/college.md`, MR-560 to MR-566)
 

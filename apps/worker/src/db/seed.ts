@@ -82,6 +82,7 @@ export interface SeedRows {
 	readonly retirementBalances: Insert<typeof t.retirementBalances>[];
 	readonly retirementEstimates: Insert<typeof t.retirementEstimates>[];
 	readonly retirementAssumptions: Insert<typeof t.retirementAssumptions>[];
+	readonly retirementPay: Insert<typeof t.retirementPay>[];
 }
 
 /** The day the seeded settings take effect (Settings are effective-dated). */
@@ -308,6 +309,7 @@ function retirementRows(): Pick<
 	| "retirementBalances"
 	| "retirementEstimates"
 	| "retirementAssumptions"
+	| "retirementPay"
 > {
 	const fixture = retirementFixture();
 	const at = "2026-12-01T16:00:00.000Z";
@@ -357,6 +359,20 @@ function retirementRows(): Pick<
 			createdAt: at,
 		})),
 		retirementAssumptions: [{ id: "household", ...fixture.assumptions, createdAt: at, updatedAt: at }],
+		retirementPay: fixture.accounts.flatMap(({ id, pay }) =>
+			pay === undefined
+				? []
+				: [
+						{
+							accountId: id,
+							ownPercentBp: pay.ownPercentBp ?? null,
+							employerPercentBp: pay.employerPercentBp ?? null,
+							salaryCents: pay.salaryCents ?? null,
+							createdAt: at,
+							updatedAt: at,
+						},
+					],
+		),
 	};
 }
 
@@ -418,6 +434,7 @@ export function seedTables(rows: SeedRows = addamsSeedRows()): SeedTable[] {
 		seedTable(t.retirementBalances, rows.retirementBalances),
 		seedTable(t.retirementEstimates, rows.retirementEstimates),
 		seedTable(t.retirementAssumptions, rows.retirementAssumptions),
+		seedTable(t.retirementPay, rows.retirementPay),
 	];
 }
 

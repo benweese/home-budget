@@ -32,6 +32,7 @@ import {
 	type RetirementAccount,
 	type RetirementAccountKind,
 	type RetirementEstimate,
+	type RetirementPay,
 	type RetirementPerson,
 	type RetirementSnapshot,
 } from "./types.ts";
@@ -73,6 +74,22 @@ export interface RetirementAccountView {
 	readonly employerMonthlyCents: number;
 	readonly linkText: string;
 	readonly last4?: string;
+	/** What goes in a month by the bank's own lines; when there, it stands in for the typed figures (MR-592). */
+	readonly bankMonthlyCents?: number;
+	/** Where the figure in use comes from, or "" when no bank lines have been read. */
+	readonly depositsText: string;
+	/** The Admin's only (MR-593). */
+	readonly pay?: RetirementPay;
+	/** The newest bank lines: the Admin's only. */
+	readonly bankLines: readonly RetirementBankLineView[];
+}
+
+/** One bank line as listed on an account. */
+export interface RetirementBankLineView {
+	readonly dayText: string;
+	readonly cents: number;
+	readonly text: string;
+	readonly counted: boolean;
 }
 
 /** One person's card; a figure that can't be worked out is absent and its note says why. */
@@ -127,6 +144,35 @@ export interface RetirementPage {
 
 const dayWithYear = (day: IsoDate): string => `${formatDay(day)}, ${day.slice(0, 4)}`;
 
+/** MR-592: what goes in a month: the bank's lines' figure when there is one, else what was typed. */
+const monthlyOf = (account: RetirementAccount): number =>
+	account.deposits?.monthly?.cents ?? account.ownMonthlyCents + account.employerMonthlyCents;
+
+/**
+ * MR-592: the person's own money a month, for the contribution limits. An IRA holds only their own. A workplace plan's lines must say
+ * whose each deposit is; when they don't, the typed figure is used.
+ */
+const ownMonthlyOf = (account: RetirementAccount): number => {
+	const monthly = account.deposits?.monthly;
+	if (monthly === undefined) return account.ownMonthlyCents;
+	return account.kind === "ira" ? monthly.cents : (monthly.ownCents ?? account.ownMonthlyCents);
+};
+
+function depositsText(account: RetirementAccount): string {
+	const { deposits } = account;
+	if (deposits === undefined) return "";
+	const { monthly, since, soFarCents } = deposits;
+	if (monthly !== undefined) {
+		const from = monthYearText(monthly.fromMonth);
+		const months =
+			monthly.fromMonth === monthly.toMonth ? from : `${from} to ${monthYearText(monthly.toMonth)}`;
+		return `Worked out from the bank's deposits, ${months}. The typed figures are kept in case the bank stops showing deposits.`;
+	}
+	return soFarCents === 0
+		? `No deposits seen in the bank's lines since ${dayWithYear(since)}, so the typed figures are used.`
+		: `The bank has shown ${formatMoney(soFarCents)} in deposits since ${dayWithYear(since)}. Until a full month has two deposit days, the typed figures are used.`;
+}
+
 function accountView(account: RetirementAccount, today: IsoDate): RetirementAccountView {
 	const { balance } = account;
 	const age = balance === undefined ? 0 : daysBetween(balance.asOf, today);
@@ -152,6 +198,15 @@ function accountView(account: RetirementAccount, today: IsoDate): RetirementAcco
 				? ""
 				: `The bank pull looks for the account ending ${account.last4}.`,
 		...(account.last4 === undefined ? {} : { last4: account.last4 }),
+		...(account.deposits?.monthly === undefined ? {} : { bankMonthlyCents: account.deposits.monthly.cents }),
+		depositsText: depositsText(account),
+		...(account.pay === undefined ? {} : { pay: account.pay }),
+		bankLines: (account.bankLines ?? []).map((line) => ({
+			dayText: dayWithYear(line.day),
+			cents: line.cents,
+			text: line.text,
+			counted: line.counted,
+		})),
 	};
 }
 
@@ -162,7 +217,7 @@ function limitWarnings(
 	today: IsoDate,
 ): string[] {
 	const yearly = (kind: RetirementAccountKind): number =>
-		accounts.filter((a) => a.kind === kind).reduce((sum, a) => sum + a.ownMonthlyCents * 12, 0);
+		accounts.filter((a) => a.kind === kind).reduce((sum, a) => sum + ownMonthlyOf(a) * 12, 0);
 	const kinds = (["workplace", "ira"] as const).filter((kind) => yearly(kind) > 0);
 	const { birthMonth } = person;
 	if (birthMonth === undefined)
@@ -201,7 +256,7 @@ function personView(snapshot: RetirementSnapshot, person: RetirementPerson, slid
 	else if (months === undefined) savingsNote = "Add a birth month to see the savings at retirement.";
 	else {
 		const balance = counted.reduce((sum, a) => sum + (a.balance?.cents ?? 0), 0);
-		const monthly = counted.reduce((sum, a) => sum + a.ownMonthlyCents + a.employerMonthlyCents, 0);
+		const monthly = counted.reduce((sum, a) => sum + monthlyOf(a), 0);
 		const rates = scenarioRatesBp(assumptions.growthBp, assumptions.spreadBp);
 		savings = {
 			lowCents: projectBalanceCents(balance, monthly, rates.low, months),

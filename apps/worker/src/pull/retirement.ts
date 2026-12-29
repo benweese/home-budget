@@ -11,6 +11,16 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { BankAccount } from "../simplefin/client.ts";
+import type { DepositHolder } from "./deposits.ts";
+
+/** The retirement accounts the pull has linked to a bank account: the ones whose lines are read for deposits (MR-590). */
+export async function retirementDepositHolders(db: Db): Promise<DepositHolder[]> {
+	const rows = await db
+		.select({ holderId: t.retirementAccounts.id, bankAccountId: t.retirementAccounts.bankAccountId })
+		.from(t.retirementAccounts)
+		.where(isNull(t.retirementAccounts.archivedAt));
+	return rows.filter((row) => row.bankAccountId !== "");
+}
 
 /** Saves the bank's balances for retirement accounts after a live pull (MR-549). */
 export async function pullRetirementBalances(

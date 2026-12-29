@@ -72,6 +72,8 @@ import {
 	contributionLimitCents,
 	contributionLimitsFor,
 	growthCents,
+	accountDeposits,
+	depositBy,
 	monthsUntilRetirement,
 	projectBalanceCents,
 	retirementBalanceCheck,
@@ -480,6 +482,8 @@ import {
 	taxPeople,
 	taxesSnapshot,
 	retirementFixture,
+	retirementBankLines,
+	RETIREMENT_FEED,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -6627,6 +6631,53 @@ describe("Retirement (MR-540 to MR-550)", () => {
 		expect(retirementPage(fixture(), "admin").canEdit).toBe(true);
 		expect(retirementPage(fixture(), "member").canEdit).toBe(false);
 		expect(retirementBalanceCheck({ cents: 1, asOf: "2026-12-04" }, day)).toMatchObject({ ok: false });
+	});
+});
+
+describe("deposits read from the bank (MR-590 to MR-593)", () => {
+	const lines = retirementBankLines();
+
+	rule("MR-590", "money in that says it was put in is a deposit, told apart by whose it is", () => {
+		expect(depositBy({ cents: 1, text: "Employee deferral" })).toBe("own");
+		expect(depositBy({ cents: 1, text: "Employer match" })).toBe("employer");
+		expect(depositBy({ cents: 1, text: "Dividend reinvestment deposit" })).toBeUndefined();
+	});
+
+	rule("MR-591", "the usual month is three full months' average, a lump held to twice the usual", () => {
+		expect(accountDeposits(lines, RETIREMENT_FEED).monthly).toEqual({
+			cents: 120_000,
+			ownCents: 90_000,
+			fromMonth: "2026-09",
+			toMonth: "2026-11",
+		});
+		const lumpy = [
+			{ day: d("2026-09-15"), cents: 50_000, text: "Contribution" },
+			{ day: d("2026-10-15"), cents: 50_000, text: "Contribution" },
+			{ day: d("2026-11-15"), cents: 550_000, text: "Contribution" },
+		];
+		expect(accountDeposits(lumpy, RETIREMENT_FEED).monthly?.cents).toBe(66_667);
+	});
+
+	rule("MR-592", "the bank's usual month stands in for the typed figures", () => {
+		const fixture = retirementFixture();
+		const typedOver = {
+			...fixture,
+			accounts: fixture.accounts.map((a) => (a.id === "ret-001" ? { ...a, ownMonthlyCents: 0 } : a)),
+		};
+		expect(retirementPage(typedOver, "admin").household).toEqual(retirementPage(fixture, "admin").household);
+	});
+
+	rule("MR-593", "percents and salary change no figure", () => {
+		const fixture = retirementFixture();
+		const without = {
+			...fixture,
+			accounts: fixture.accounts.map((account) => {
+				const rest = { ...account };
+				delete rest.pay;
+				return rest;
+			}),
+		};
+		expect(retirementPage(without, "admin").household).toEqual(retirementPage(fixture, "admin").household);
 	});
 });
 

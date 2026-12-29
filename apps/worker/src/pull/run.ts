@@ -30,8 +30,9 @@ import { householdSettings } from "../db/settings.ts";
 import { loadAccess } from "../simplefin/access.ts";
 import { BANK_FAILURE_WORDS, fetchBank, type BankAccount, type Fetch } from "../simplefin/client.ts";
 import { matchAccounts, type AccountMatch } from "./accounts.ts";
+import { saveDepositLines } from "./deposits.ts";
 import { savePull, type HealthUpdate, type PullLogLine, type RunOutcome, type RunRecord } from "./persist.ts";
-import { pullRetirementBalances } from "./retirement.ts";
+import { pullRetirementBalances, retirementDepositHolders } from "./retirement.ts";
 
 /** A pull that did not work. `code` is a short fixed word (never bank text); the message is a plain sentence. */
 export class PullError extends Error {
@@ -62,7 +63,7 @@ const SAVE_FAILED = "The pull couldn't be saved, so nothing changed.";
 const RECONCILE_FAILED = "The pull couldn't be worked out from the bank's answer, so nothing changed.";
 
 /** Said after the pull's own line when the retirement step failed: the pull itself was saved. */
-export const RETIREMENT_NOT_UPDATED = " Retirement balances weren't updated.";
+export const RETIREMENT_NOT_UPDATED = " Retirement balances or deposits weren't updated.";
 
 const NO_COUNTS = { matched: 0, amountDiffers: 0, missing: 0, extra: 0, pending: 0 } as const;
 
@@ -296,12 +297,19 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 		let retirement = "";
 		if (mode === "live") {
 			try {
-				await pullRetirementBalances(db, {
+				const answer = {
 					accounts: bank.accounts,
 					claimed: new Set(matches.flatMap((m) => (m.bank === undefined ? [] : [m.bank.id]))),
 					errored: new Set(bank.errors.flatMap((e) => (e.accountId === undefined ? [] : [e.accountId]))),
-					today,
 					at,
+				};
+				await pullRetirementBalances(db, { ...answer, today });
+				// The balances first: that is what links an account, so its lines are read the same pull.
+				await saveDepositLines(db, {
+					...answer,
+					holders: await retirementDepositHolders(db),
+					from,
+					to: today,
 				});
 			} catch {
 				retirement = RETIREMENT_NOT_UPDATED;

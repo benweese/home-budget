@@ -4,14 +4,35 @@
  * builds a fresh copy.
  */
 
-import { parseIsoDate, RETIREMENT_DEFAULT_ASSUMPTIONS, type RetirementSnapshot } from "@home-budget/core";
+import {
+	accountDeposits,
+	depositBy,
+	parseIsoDate,
+	RETIREMENT_BANK_LINES_SHOWN,
+	RETIREMENT_DEFAULT_ASSUMPTIONS,
+	type DepositLine,
+	type RetirementSnapshot,
+} from "@home-budget/core";
 import { demoToday, people } from "./addams.ts";
 
 const d = parseIsoDate;
 
 const nameOf = (id: "gomez" | "morticia"): string => people.find((person) => person.id === id)?.name ?? id;
 
+/** The first day the demo's 401(k) lines have been watched; they run through the day before the demo's today. */
+export const RETIREMENT_FEED = { since: d("2026-09-01"), through: d("2026-12-02") };
+
+/** Gomez's 401(k) lines at the bank, newest first: two paydays a month, adding up to the typed figures. */
+export function retirementBankLines(): DepositLine[] {
+	const paydays = ["2026-11-30", "2026-11-13", "2026-10-30", "2026-10-15", "2026-09-30", "2026-09-15"];
+	return paydays.flatMap((day) => [
+		{ day: d(day), cents: 45_000, text: "Employee contribution" },
+		{ day: d(day), cents: 15_000, text: "Employer match" },
+	]);
+}
+
 export function retirementFixture(): RetirementSnapshot {
+	const lines = retirementBankLines();
 	return {
 		today: demoToday,
 		people: [
@@ -29,6 +50,11 @@ export function retirementFixture(): RetirementSnapshot {
 				last4: "0042",
 				linked: true,
 				balance: { asOf: d("2026-12-02"), cents: 12_800_000, source: "bank" },
+				deposits: accountDeposits(lines, RETIREMENT_FEED),
+				pay: { ownPercentBp: 600, employerPercentBp: 200, salaryCents: 18_000_000 },
+				bankLines: lines
+					.slice(0, RETIREMENT_BANK_LINES_SHOWN)
+					.map((line) => ({ ...line, counted: depositBy(line) !== undefined })),
 			},
 			{
 				id: "ret-002",
@@ -80,7 +106,14 @@ export function retirementScenario(scenario: RetirementScenario = "list"): Retir
 		case "over":
 			return {
 				...base,
-				accounts: base.accounts.map((a) => (a.id === "ret-001" ? { ...a, ownMonthlyCents: 250_000 } : a)),
+				accounts: base.accounts.map((a) => {
+					if (a.id !== "ret-001") return a;
+					// Typed figures only: the bank's lines would stand in for them.
+					const rest = { ...a, ownMonthlyCents: 250_000 };
+					delete rest.deposits;
+					delete rest.bankLines;
+					return rest;
+				}),
 			};
 		case "due":
 			return {

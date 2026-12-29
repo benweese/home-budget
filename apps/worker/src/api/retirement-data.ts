@@ -1,11 +1,15 @@
 /**
- * What the Retirement page reads (MR-540 to MR-550): everyone with a login, their birth month and target age, their accounts with the
- * newest balance of each, their newest Social Security estimate and the assumptions. The app works the figures out from this
- * (`retirementPage`). A member is never sent an account's last 4.
+ * What the Retirement page reads (MR-540 to MR-550, MR-590 to MR-593): everyone with a login, their birth month and target age, their
+ * accounts with the newest balance of each and what its bank lines say has gone in, their newest Social Security estimate and the
+ * assumptions. The app works the figures out from this (`retirementPage`). A member is never sent an account's last 4, its percents
+ * or salary, or a bank line.
  */
 
 import {
+	accountDeposits,
+	depositBy,
 	parseIsoDate,
+	RETIREMENT_BANK_LINES_SHOWN,
 	RETIREMENT_DEFAULT_AGE,
 	RETIREMENT_DEFAULT_ASSUMPTIONS,
 	type RetirementAccount,
@@ -15,6 +19,7 @@ import type { RetirementMeta, RetirementResponse } from "@home-budget/core/wire"
 import { asc, desc, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
+import { loadDeposits } from "./deposits-data.ts";
 import type { Clock, Viewer } from "./env.ts";
 
 /** What `GET /api/retirement` answers for this viewer; a Member is never sent an account's last 4. */
@@ -49,6 +54,13 @@ export async function loadRetirementResponse(
 			.orderBy(desc(t.retirementEstimates.enteredYear)),
 		db.select().from(t.retirementAssumptions),
 	]);
+	const fed = await loadDeposits(
+		db,
+		accounts.map((a) => ({ holderId: a.id, bankAccountId: a.bankAccountId })),
+		clock.today,
+	);
+	const payRows = viewer.role === "admin" ? await db.select().from(t.retirementPay) : [];
+	const payOf = new Map(payRows.map((row) => [row.accountId, row]));
 	const household = people.filter((person) => person.role !== null);
 	const year = Number(clock.today.slice(0, 4));
 	const profileOf = new Map(profiles.map((p) => [p.personId, p]));
@@ -58,6 +70,9 @@ export async function loadRetirementResponse(
 
 	const viewAccounts = accounts.map((row): RetirementAccount => {
 		const balance = balanceOf.get(row.id);
+		const feed = fed.get(row.id);
+		const pay = payOf.get(row.id);
+		const lines = feed?.lines ?? [];
 		return {
 			id: row.id,
 			personId: row.personId,
@@ -67,6 +82,23 @@ export async function loadRetirementResponse(
 			employerMonthlyCents: row.employerMonthlyCents,
 			...(admin && row.last4 !== null ? { last4: row.last4 } : {}),
 			linked: row.bankAccountId !== "",
+			...(feed === undefined ? {} : { deposits: accountDeposits(feed.lines, feed.coverage) }),
+			...(pay === undefined
+				? {}
+				: {
+						pay: {
+							...(pay.ownPercentBp === null ? {} : { ownPercentBp: pay.ownPercentBp }),
+							...(pay.employerPercentBp === null ? {} : { employerPercentBp: pay.employerPercentBp }),
+							...(pay.salaryCents === null ? {} : { salaryCents: pay.salaryCents }),
+						},
+					}),
+			...(admin && lines.length > 0
+				? {
+						bankLines: lines
+							.slice(0, RETIREMENT_BANK_LINES_SHOWN)
+							.map((line) => ({ ...line, counted: depositBy(line) !== undefined })),
+					}
+				: {}),
 			...(balance === undefined
 				? {}
 				: { balance: { asOf: parseIsoDate(balance.asOf), cents: balance.cents, source: balance.source } }),

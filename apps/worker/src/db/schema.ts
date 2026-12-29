@@ -1927,6 +1927,83 @@ export const retirementBalances = sqliteTable(
 	],
 );
 
+/** A workplace plan's percents and salary (MR-593): typed to look at, and nothing is worked out from them. */
+export const retirementPay = sqliteTable(
+	"retirement_pay",
+	{
+		accountId: text("account_id")
+			.primaryKey()
+			.references(() => retirementAccounts.id),
+		ownPercentBp: integer("own_percent_bp"),
+		employerPercentBp: integer("employer_percent_bp"),
+		salaryCents: integer("salary_cents"),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check(
+			"retirement_pay_own",
+			sql`${t.ownPercentBp} IS NULL OR (typeof(${t.ownPercentBp}) = 'integer' AND ${t.ownPercentBp} BETWEEN 0 AND 10000)`,
+		),
+		check(
+			"retirement_pay_employer",
+			sql`${t.employerPercentBp} IS NULL OR (typeof(${t.employerPercentBp}) = 'integer' AND ${t.employerPercentBp} BETWEEN 0 AND 10000)`,
+		),
+		check(
+			"retirement_pay_salary",
+			sql`${t.salaryCents} IS NULL OR (${wholeCents(t.salaryCents)} AND ${t.salaryCents} BETWEEN 0 AND 1000000000)`,
+		),
+		check("retirement_pay_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("retirement_pay_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+	],
+);
+
+// Savings accounts' bank lines (MR-590, MR-591). `holder_id` is the row of ours the bank account fills (a retirement account, and
+// any other savings row that reads deposits later), so it names no table.
+
+/** The days one holder's bank account has been seen without a gap. */
+export const depositFeeds = sqliteTable(
+	"deposit_feeds",
+	{
+		holderId: text("holder_id").notNull(),
+		bankAccountId: text("bank_account_id").notNull(),
+		sinceDay: text("since_day").notNull(),
+		throughDay: text("through_day").notNull(),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.holderId, t.bankAccountId] }),
+		check("deposit_feeds_since", sql`${isoDate(t.sinceDay)} AND ${t.sinceDay} IS NOT NULL`),
+		check("deposit_feeds_through", sql`${isoDate(t.throughDay)} AND ${t.throughDay} IS NOT NULL`),
+		check("deposit_feeds_order", sql`${t.sinceDay} <= ${t.throughDay}`),
+		check("deposit_feeds_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("deposit_feeds_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+	],
+);
+
+/** A posted line of a holder's bank account, kept as first seen. Which lines are deposits is worked out when read. */
+export const depositLines = sqliteTable(
+	"deposit_lines",
+	{
+		holderId: text("holder_id").notNull(),
+		bankLineId: text("bank_line_id").notNull(),
+		bankAccountId: text("bank_account_id").notNull(),
+		postedOn: text("posted_on").notNull(),
+		cents: integer("cents").notNull(),
+		description: text("description").notNull(),
+		createdAt: text("created_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.holderId, t.bankLineId] }),
+		check("deposit_lines_posted_on", sql`${isoDate(t.postedOn)} AND ${t.postedOn} IS NOT NULL`),
+		check("deposit_lines_cents", wholeCents(t.cents)),
+		check("deposit_lines_description", sql`length(${t.description}) <= 200`),
+		check("deposit_lines_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		index("deposit_lines_day_idx").on(t.holderId, t.postedOn),
+	],
+);
+
 /** A year's Social Security estimate for a person. Entering it again archives the old row, so what was typed stays. */
 export const retirementEstimates = sqliteTable(
 	"retirement_estimates",
@@ -2166,4 +2243,7 @@ export const TABLES = [
 	retirementAssumptions,
 	collegeKids,
 	collegeAssumptions,
+	retirementPay,
+	depositFeeds,
+	depositLines,
 ] as const;
