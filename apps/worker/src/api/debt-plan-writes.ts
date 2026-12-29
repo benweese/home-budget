@@ -49,7 +49,7 @@ import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { auditWhen } from "./item-writes.ts";
 import { loadRecurringSnapshot } from "./recurring-data.ts";
-import { auditFieldsOf, itemInsertWhen } from "./recurring-writes.ts";
+import { auditFieldsOf, itemInsertWhen, earlierRows } from "./recurring-writes.ts";
 
 /** The id a new plan gets from the request that made it; its own prefix, so it never meets a debt's. */
 export const debtPlanIdFor = (requestId: string): string => `debt-plan-${requestId}`;
@@ -499,15 +499,20 @@ export async function endPlan(
 	// A bill is the one thing that can't be taken back: look for open debts once more right before ending each.
 	for (const [slot, recurringId] of [row.recurringId, row.secondRecurringId].entries()) {
 		if (recurringId === null) continue;
-		const item = (await loadRecurringSnapshot(db, clock)).items.find((i) => i.id === recurringId);
-		if (item === undefined) continue;
-		const open = await hasOpenDebt();
-		const ended = open ? "changed" : await endPayment(common, item, slot === 1);
-		if (ended === "changed") {
-			if (billEnded) return { result: "stale", message: DEBT_PLAN_STALE_BILL_ENDED_WORDS };
-			return open ? refusedWith(DEBT_PLAN_OPEN_WORDS) : { result: "stale", message: DEBT_PLAN_STALE_WORDS };
+		// A rule change that has not started yet leaves the row it replaces running, so that one is ended too.
+		const chain = [...(await earlierRows(db, recurringId)), recurringId];
+		for (const [step, id] of chain.entries()) {
+			const item = (await loadRecurringSnapshot(db, clock)).items.find((i) => i.id === id);
+			if (item === undefined) continue;
+			const open = await hasOpenDebt();
+			const tag = `${String(slot)}${step === chain.length - 1 ? "" : `-${String(step)}`}`;
+			const ended = open ? "changed" : await endPayment(common, item, tag);
+			if (ended === "changed") {
+				if (billEnded) return { result: "stale", message: DEBT_PLAN_STALE_BILL_ENDED_WORDS };
+				return open ? refusedWith(DEBT_PLAN_OPEN_WORDS) : { result: "stale", message: DEBT_PLAN_STALE_WORDS };
+			}
+			billEnded ||= ended === "ended";
 		}
-		billEnded ||= ended === "ended";
 	}
 
 	const at = clock.now.toISOString();

@@ -61,8 +61,7 @@ export const debtIdFor = (requestId: string): string => `debt-${requestId}`;
  * The request id the recurring writers get when a payment is ended (theirs must differ from the debt's own audit line's, and from
  * each other when a plan ends two bills).
  */
-const endRequestIdFor = (requestId: string, second = false): string =>
-	`${second ? "debt-end2" : "debt-end"}-${requestId}`;
+const endRequestIdFor = (requestId: string, tag: string): string => `debt-end${tag}-${requestId}`;
 
 /**
  * The 409 words for a request id that was already used for another write or by another person; the debt plan and college
@@ -445,9 +444,9 @@ export async function editDebt(
 	const typed = row.balanceCents !== d.balanceCents;
 	const relinked = row.last4 !== last4;
 	// The balance's day restarts when a new figure is typed. Without the bank, a new or changed tag restarts it too, so lines from before
-	// it was tagged are never pulled in (MR-485). Unlinking a bank-filled balance restarts it: the bank's number already holds the
-	// payments up to now (MR-551).
-	const restart = typed || (row.balanceFromBank ? relinked : row.tag !== (d.tag ?? null));
+	// it was tagged are never pulled in (MR-485). A bank-filled balance keeps the bank's day, also when unlinked: tagged payments since
+	// that day are not in the bank's number (MR-551).
+	const restart = typed || (!row.balanceFromBank && row.tag !== (d.tag ?? null));
 	const stillSo = sql`EXISTS (SELECT 1 FROM debts WHERE id = ${debtId} AND updated_at = ${basis} AND status = 'active')`;
 	const done = await runBatch(common, hash, [
 		auditWhen(
@@ -531,12 +530,12 @@ export async function editDebt(
 export async function endPayment(
 	c: Common,
 	item: RecurringRecord,
-	second = false,
+	tag = "",
 ): Promise<"ended" | "already" | "changed"> {
 	const { db, clock, viewer, requestId } = c;
 	const today: IsoDate = clock.today;
 	if (item.schedule.end !== undefined && item.schedule.end <= today) return "already";
-	const endRequest = endRequestIdFor(requestId, second);
+	const endRequest = endRequestIdFor(requestId, tag);
 	const answer = { kind: "ended" };
 	const snapshot = await loadRecurringSnapshot(db, clock);
 	const basis = recurringBasis(item);

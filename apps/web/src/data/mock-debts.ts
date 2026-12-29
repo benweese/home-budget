@@ -501,7 +501,7 @@ export function createMockDebts(options: {
 				const typed = held.debt.balanceCents !== checked.debt.balanceCents;
 				const relinked = held.last4 !== checked.debt.last4;
 				const wasBank = held.debt.balanceFromBank === true;
-				const restart = typed || (wasBank ? relinked : held.debt.tag !== checked.debt.tag);
+				const restart = typed || (!wasBank && held.debt.tag !== checked.debt.tag);
 				const next: Held = {
 					debt: {
 						id,

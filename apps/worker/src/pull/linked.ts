@@ -2,7 +2,8 @@
  * The bank's balances for retirement accounts (MR-549, ADR 0051), debts (MR-551) and 529 savings (MR-567). Runs after a live pull
  * has been saved, as its own step: it reads nothing the reconcile writes and writes only those rows, so it can't change what the
  * pull did. Core picks which bank account is which (`bankLinkBalances`, all three kinds in one pass). Like the household accounts'
- * balances it writes no audit line: nobody changed anything. A figure a person typed for a day is never written over.
+ * balances it writes no audit line: nobody changed anything. A figure a person typed for a day is not written over that
+ * day, except when the account is being linked right then.
  */
 
 import {

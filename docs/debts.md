@@ -37,7 +37,8 @@ debt takes that account's balance as what is owed, and its card says the balance
 
 - One match or nothing: two bank accounts ending the same way, or two rows wanting one account, change nothing. A debt may be found by a card's last 4,
   never by the last 4 of a household account.
-- A figure you type wins for the day you typed it; a later day from the bank replaces it.
+- A figure you type wins for the day you typed it; a later day from the bank replaces it. The one exception: a first pull after you add the last 4
+  may replace a figure typed the same day.
 - A bank balance already holds every payment, so tagged Ledger lines stop moving it until a balance is typed again.
 - Typing a balance always works.
 
@@ -78,7 +79,7 @@ lowered rates ([MR-480 to MR-483, MR-508 and MR-509](./money-rules), [ADR 0039](
   each debt's rate, amount, payoff and what the agency lists. The pulls and the debts' amounts are not compared.
 - **The plan and the rest:** debts in the plan are never the target of extra money. When one of them is paid off, its amount rolls to the other open debts in the
   plan, never to the debts outside it. Which one gets it is the plan's **Where a paid-off debt's payment goes** setting (MR-488, the admin sets it under Change plan): **smallest balance first** (the default) or **highest rate first**. Your agency decides, so match what it does; the setting is only a model and the real split is whatever amounts you type. A household with no plan gets the same dates it did before.
-- **End plan** (admin) is available once every debt in the plan is paid off; it asks first, on the page, then ends the plan's bills. An ended plan stays on record
+- **End plan** (admin) is available once every debt in the plan is paid off; it asks first, on the page, then ends the plan's bills, including a rule that a not-yet-started change is about to replace. An ended plan stays on record
   and can't be changed. Marking a plan debt paid off touches no bill.
 - Everyone reads the plan; only the admin changes it.
 

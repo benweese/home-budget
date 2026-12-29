@@ -72,7 +72,18 @@ export const debtPlanSchema: z.ZodType<DebtPlan> = z.object({
 	rolloverOrder: opt(z.enum(PLAN_ROLLOVER_ORDERS)),
 	billLinked: z.boolean(),
 	pulls: opt(
-		z.array(z.object({ cents: z.number().int(), when: z.string(), from: opt(day), ended: opt(day) })).max(2),
+		z
+			.array(
+				z.object({
+					cents: z.number().int(),
+					when: z.string(),
+					from: opt(day),
+					until: opt(day),
+					ended: opt(day),
+				}),
+			)
+			// Each of the two can also list the rows a rule change that has not started is about to replace.
+			.max(12),
 	),
 });
 
