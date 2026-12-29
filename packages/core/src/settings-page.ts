@@ -98,6 +98,8 @@ export interface SettingSpec {
 	readonly choices?: readonly SettingChoice[];
 	/** What the app does while the key has no value (optional keys). */
 	readonly fallback?: string;
+	/** An optional key with no Turn off: a blank would mean the opposite of what the button says, so its choices say it instead. */
+	readonly noTurnOff?: true;
 }
 
 /** The sections in page order, with their headings. */
@@ -424,6 +426,7 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		fieldLabel: "Envelope reminder",
 		fieldHint: "Applies to the whole household.",
 		fallback: "Setup asks while envelopes are missing.",
+		noTurnOff: true,
 	}),
 ];
 
@@ -798,7 +801,7 @@ function rowView(snapshot: SettingsSnapshot, s: SettingSpec): SettingRowView {
 		sinceText: current === undefined ? "" : `Since ${dayText(current.effectiveFrom)}.`,
 		inForce: current !== undefined && !off,
 		off,
-		canTurnOff: !s.required && newest !== undefined && newest.value !== "",
+		canTurnOff: !s.required && s.noTurnOff !== true && newest !== undefined && newest.value !== "",
 		turnOffLabel: `Turn off ${label.toLowerCase()}`,
 		fallbackText: current === undefined || off ? (s.fallback ?? "") : "",
 		scheduled: later.map(asScheduled),
@@ -1214,6 +1217,7 @@ export function settingOffCheck(snapshot: SettingsSnapshot, input: SettingOffInp
 		first: "effectiveFrom",
 	});
 	if (s.required) return refuse(`${label} can't be turned off: the app needs a value for it.`);
+	if (s.noTurnOff === true) return refuse(`${label} has no Turn off: change its value instead.`);
 	const dayProblem = dayCheck(snapshot, s, rows, input.effectiveFrom);
 	if (dayProblem !== undefined || !isIsoDate(input.effectiveFrom)) {
 		return refuse(dayProblem ?? "Pick the day this stops.");

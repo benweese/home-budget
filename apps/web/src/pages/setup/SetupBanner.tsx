@@ -1,4 +1,4 @@
-import { envelopeSkipRequest, setupBannerWords } from "@home-budget/core";
+import { envelopeSkip, setupBannerWords } from "@home-budget/core";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
@@ -28,13 +28,13 @@ export function SetupBannerView({
 	body,
 	asksEnvelopes = false,
 	saving = false,
-	failed = false,
+	failure,
 	onDismiss,
-}: SetupBannerProps & { saving?: boolean; failed?: boolean; onDismiss: () => void }) {
+}: SetupBannerProps & { saving?: boolean; failure?: string | undefined; onDismiss: () => void }) {
 	return (
 		<Banner tone="info" title={title}>
 			<p>{body}</p>
-			{failed && <p role="alert">{W.bannerSkipFailed}</p>}
+			{failure !== undefined && <p role="alert">{failure}</p>}
 			<div class="setup-banner-link">
 				<LinkButton href={PATHS.setup} internal variant="secondary">
 					{W.bannerLink}
@@ -62,7 +62,13 @@ export function SetupBanner({ source, store = deviceStore }: { source: DataSourc
 	const [words, setWords] = useState<SetupBannerProps | undefined>(undefined);
 	const [away, setAway] = useState(false);
 	const [saving, setSaving] = useState(false);
-	const [failed, setFailed] = useState(false);
+	const [failure, setFailure] = useState<string | undefined>(undefined);
+	// Said once a "Don't ask" is saved, where focus goes: the button that was pressed is gone or has changed.
+	const [saved, setSaved] = useState(false);
+	const savedLine = useRef<HTMLParagraphElement>(null);
+	useEffect(() => {
+		if (saved) savedLine.current?.focus();
+	}, [saved]);
 	const [reads, setReads] = useState(0);
 	// One id per version of the setting: a retry of the same press is written once.
 	const requestIds = useRef(new Map<string, string>());
@@ -94,43 +100,55 @@ export function SetupBanner({ source, store = deviceStore }: { source: DataSourc
 
 	const skipEnvelopes = async (): Promise<void> => {
 		setSaving(true);
-		setFailed(false);
+		setFailure(undefined);
 		try {
-			const request = envelopeSkipRequest(await source.settingsSnapshot());
-			// None to send: it was saved somewhere else already, so reading again is all that is left.
-			if (request !== undefined) {
-				const { key, value, effectiveFrom, expected } = request;
+			const skip = envelopeSkip(await source.settingsSnapshot());
+			if (skip.kind === "blocked") {
+				setFailure(skip.message);
+				return;
+			}
+			// "already" has nothing to send: it was saved somewhere else, so reading again is all that is left.
+			if (skip.kind === "save") {
+				const { key, value, effectiveFrom, expected } = skip.request;
 				const requestId = requestIds.current.get(expected) ?? newRequestId();
 				requestIds.current.set(expected, requestId);
 				const result = await source.saveSetting(key, { requestId, value, effectiveFrom, expected });
 				if (result.kind !== "saved") throw new Error(result.kind);
 			}
-			// The button may be gone after this read: focus goes to the page's main area, not to the top of the document.
-			document.getElementById("main")?.focus();
+			setSaved(true);
 			setReads((n) => n + 1);
 		} catch {
-			setFailed(true);
+			setFailure(W.bannerSkipFailed);
 		} finally {
 			setSaving(false);
 		}
 	};
 
-	if (words === undefined || away) return null;
+	const notice =
+		words === undefined || away ? null : (
+			<SetupBannerView
+				{...words}
+				saving={saving}
+				failure={failure}
+				onDismiss={() => {
+					if (words.asksEnvelopes === true) {
+						void skipEnvelopes();
+						return;
+					}
+					dismissBanner(store, words.body);
+					setAway(true);
+					// The button is gone: focus goes to the page's main area, not to the top of the document.
+					document.getElementById("main")?.focus();
+				}}
+			/>
+		);
+	if (!saved) return notice;
 	return (
-		<SetupBannerView
-			{...words}
-			saving={saving}
-			failed={failed}
-			onDismiss={() => {
-				if (words.asksEnvelopes === true) {
-					void skipEnvelopes();
-					return;
-				}
-				dismissBanner(store, words.body);
-				setAway(true);
-				// The button is gone: focus goes to the page's main area, not to the top of the document.
-				document.getElementById("main")?.focus();
-			}}
-		/>
+		<>
+			<p ref={savedLine} role="status" tabIndex={-1}>
+				{W.envelopesSkipped}
+			</p>
+			{notice}
+		</>
 	);
 }

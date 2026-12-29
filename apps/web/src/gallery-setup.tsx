@@ -22,6 +22,7 @@ import type { ComponentChildren } from "preact";
 import { SetupBannerView } from "./pages/setup/SetupBanner.tsx";
 import { NotForYou, SetupView } from "./pages/setup/SetupPage.tsx";
 import type { SetupModel, SetupUi } from "./pages/setup/setup-model.ts";
+import { SETUP_WORDS } from "./pages/setup/setup-words.ts";
 import type { SettingsUi } from "./pages/settings/SettingsPage.tsx";
 
 const d = parseIsoDate;
@@ -403,6 +404,12 @@ export const setupBannerStates = (): readonly (readonly [string, ComponentChildr
 		[
 			"Finish setting up: no payday",
 			payday === undefined ? null : <SetupBannerView {...payday} onDismiss={() => {}} />,
+		],
+		[
+			"Finish setting up: Don't ask was not saved",
+			both === undefined ? null : (
+				<SetupBannerView {...both} failure={SETUP_WORDS.bannerSkipFailed} onDismiss={() => {}} />
+			),
 		],
 		["A Member opens the page: for the admin", <NotForYou />],
 	];

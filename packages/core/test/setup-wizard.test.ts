@@ -10,7 +10,8 @@ import {
 	paydayCheck,
 	settingsSnapshotOf,
 	settingsStepCheck,
-	envelopeSkipRequest,
+	envelopeSkip,
+	ENVELOPE_SKIP_BLOCKED_WORDS,
 	setupBannerWords as bannerWords,
 	setupFactsOf,
 	setupProgress,
@@ -1006,14 +1007,16 @@ describe("the household's Don't ask about envelopes", () => {
 	});
 
 	it("is saved as a setting from today, against the version shown, and not twice", () => {
-		const before = settings(SET_ALL);
-		expect(envelopeSkipRequest(before)).toEqual({
-			key: "setup_envelopes",
-			value: "skip",
-			effectiveFrom: TODAY,
-			expected: "0@none",
+		expect(envelopeSkip(settings(SET_ALL))).toEqual({
+			kind: "save",
+			request: { key: "setup_envelopes", value: "skip", effectiveFrom: TODAY, expected: "0@none" },
 		});
-		expect(envelopeSkipRequest(declined)).toBeUndefined();
-		expect(envelopeSkipRequest({ ...before, settings: [] })).toBeUndefined();
+		expect(envelopeSkip(declined)).toEqual({ kind: "already" });
+	});
+
+	it("is never called saved when today's value is taken or the setting is not there", () => {
+		const blocked = { kind: "blocked", message: ENVELOPE_SKIP_BLOCKED_WORDS };
+		expect(envelopeSkip(settings([row("setup_envelopes", "ask", "2026-12-03")]))).toEqual(blocked);
+		expect(envelopeSkip({ ...settings(SET_ALL), settings: [] })).toEqual(blocked);
 	});
 });

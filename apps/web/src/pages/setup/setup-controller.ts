@@ -13,7 +13,7 @@ import { batch, signal } from "@preact/signals";
 import {
 	blankEnvelopeStepInput,
 	blankPaydayInput,
-	envelopeSkipRequest,
+	envelopeSkip,
 	envelopeStepCheck,
 	envelopeStepErrorsOf,
 	neighbourStep,
@@ -512,8 +512,14 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 	const skipEnvelopes = async (): Promise<boolean> => {
 		const current = data();
 		if (current === undefined) return false;
-		const request = envelopeSkipRequest(current.settings);
-		if (request === undefined) return true;
+		const skip = envelopeSkip(current.settings);
+		if (skip.kind === "already") return true;
+		if (skip.kind === "blocked") {
+			problem(W.problemTitle, [skip.message]);
+			moveFocus("status");
+			return false;
+		}
+		const { request } = skip;
 		let ok = false;
 		await guarded(async () => {
 			const { key, value, effectiveFrom, expected } = request;

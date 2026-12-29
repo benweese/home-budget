@@ -144,7 +144,8 @@ export const SETUP_WORDS = {
 	// "Don't ask about envelopes", on the envelopes step and the banner
 	skipEnvelopes: "Don't ask about envelopes",
 	envelopesSkippedTitle: "Saved",
-	envelopesSkipped: "Setup won't ask about envelopes again. You can change this on the Settings page.",
+	envelopesSkipped:
+		"Setup won't ask about envelopes again. From tomorrow, you can change this on the Settings page.",
 	bannerSkipFailed: "That wasn't saved. Try again.",
 
 	// Banner

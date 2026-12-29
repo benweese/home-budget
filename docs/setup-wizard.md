@@ -66,7 +66,7 @@ leaves one weekly envelope blank on purpose is not nagged; the Envelopes step st
 never nags.
 
 **Don't ask about envelopes**, on the note and on the Envelopes step, is saved for the whole household as the **Envelope setup
-reminder** setting, so it holds on every device and after every update. Set it back to asking on the Settings page. While it is set,
+reminder** setting, so it holds on every device and after every update. Set it back to asking on the Settings page (from the next day: a setting takes one value a day). While it is set,
 the Envelopes step counts as done. If Settings can't be read, the note does not mention envelopes. **Not now**, on a note that is only
 about paydays, is remembered on that device against what was missing: the note comes back when something different is missing.
 

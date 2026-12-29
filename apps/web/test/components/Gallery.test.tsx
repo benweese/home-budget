@@ -159,7 +159,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-ledger")).toBe(67);
 	expect(count("g-find")).toBe(16);
 	expect(count("g-search")).toBe(12);
-	expect(count("g-setup")).toBe(29);
+	expect(count("g-setup")).toBe(30);
 	expect(count("g-rule-offer")).toBe(9);
 }, 120_000);
 

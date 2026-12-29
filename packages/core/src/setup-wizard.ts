@@ -107,20 +107,32 @@ const envelopesDeclinedIn = (settings: SettingsSnapshot): boolean => {
 	return record !== undefined && valueInForce(record.rows, settings.today)?.value === "skip";
 };
 
-/**
- * The save that records "Don't ask about envelopes", through the Settings page's own check; none when it is already saved (or the
- * check refuses it).
- */
-export function envelopeSkipRequest(settings: SettingsSnapshot): SettingSaveRequest | undefined {
+/** What pressing "Don't ask about envelopes" has to do. */
+export type EnvelopeSkip =
+	/** Send this save. */
+	| { readonly kind: "save"; readonly request: SettingSaveRequest }
+	/** It is saved already (from another device, say): nothing to send. */
+	| { readonly kind: "already" }
+	/** It can't be saved now: a setting takes one value a day, and today's is taken. Never shown as saved. */
+	| { readonly kind: "blocked"; readonly message: string };
+
+/** Said when the reminder was already changed today, so today's "Don't ask" can't be written. */
+export const ENVELOPE_SKIP_BLOCKED_WORDS =
+	"The envelope reminder was already changed today. Try again tomorrow.";
+
+/** The save that records "Don't ask about envelopes", through the Settings page's own check. */
+export function envelopeSkip(settings: SettingsSnapshot): EnvelopeSkip {
+	if (envelopesDeclinedIn(settings)) return { kind: "already" };
 	const record = settings.settings.find((r) => r.key === SETUP_ENVELOPES_KEY);
-	if (record === undefined || envelopesDeclinedIn(settings)) return undefined;
 	const checked = settingFormCheck(settings, {
 		key: SETUP_ENVELOPES_KEY,
 		value: "skip",
 		effectiveFrom: settings.today,
-		expected: record.version,
+		expected: record?.version ?? "",
 	});
-	return checked.ok ? checked.request : undefined;
+	return checked.ok
+		? { kind: "save", request: checked.request }
+		: { kind: "blocked", message: ENVELOPE_SKIP_BLOCKED_WORDS };
 }
 
 /** One paycheck the household already has. */
