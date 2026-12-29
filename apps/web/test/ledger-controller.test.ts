@@ -862,6 +862,15 @@ describe("adding for someone else", () => {
 		expect(await storedOwner(mock, "Plain coffee")).toBe("gomez");
 	});
 
+	it("shows the person the note's tag names until someone is picked", async () => {
+		const { ctrl } = await open();
+		expect(ctrl.shownOwner.value).toBe("");
+		fill(ctrl, "5.00", "Tagged coffee #morticia");
+		expect(ctrl.shownOwner.value).toBe("morticia");
+		ctrl.setOwner("gomez");
+		expect(ctrl.shownOwner.value).toBe("gomez");
+	});
+
 	it("lets the note's tag decide when nobody was picked", async () => {
 		const { ctrl, mock } = await open();
 		fill(ctrl, "5.00", "Tagged coffee #morticia");

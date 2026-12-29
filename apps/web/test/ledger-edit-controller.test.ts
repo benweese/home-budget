@@ -747,6 +747,32 @@ describe("changing whose it is", () => {
 		expect(await ownerOfEntry(mock, entry.id)).toBe(before);
 	});
 
+	it("drops the pick when the line has closed since (a pull made it Pending), so Save isn't stuck", async () => {
+		let pending = false;
+		const sent: (string | undefined)[] = [];
+		const { ctrl } = await ready((m) => ({
+			...m,
+			ledgerSnapshot: async () => {
+				const s = await m.ledgerSnapshot();
+				if (!pending) return s;
+				const entries = s.ledger.entries.map((e) =>
+					e.note === "Lurch Hardware" ? { ...e, status: "pending" as const } : e,
+				);
+				return { ...s, ledger: { ...s.ledger, entries } };
+			},
+			editTransaction: (request) => {
+				sent.push(request.ownerId);
+				pending = true;
+				return Promise.reject(new DataSourceError("Changed.", { status: 409 }));
+			},
+		}));
+		ctrl.openEntry(entryOf(ctrl, "Lurch Hardware"));
+		ctrl.setEditOwner("morticia");
+		await ctrl.saveEdit();
+		await ctrl.saveEdit();
+		expect(sent).toEqual(["morticia", undefined]);
+	});
+
 	it("starts each transaction with nobody picked", async () => {
 		const { ctrl } = await ready();
 		ctrl.openEntry(entryOf(ctrl, "Lurch Hardware"));

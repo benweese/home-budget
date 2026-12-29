@@ -908,7 +908,7 @@ test("the unlock confirm box is named by its question, described by what it does
 	probe.remove();
 });
 
-test("whose it is can be picked on a Planned charge, and is closed with its reason on a pending one", async () => {
+test("whose it is can be picked on a Planned charge", async () => {
 	state("planned");
 	const open = page.getByLabelText("Whose is it?");
 	await expect.element(open).not.toBeDisabled();
@@ -920,6 +920,14 @@ test("whose it is is closed with its reason on a pending line", async () => {
 	const closed = page.getByLabelText("Whose is it?");
 	await expect.element(closed).toBeDisabled();
 	await expect.element(closed).toHaveAccessibleDescription(OWNER_CARD_DECIDES);
+});
+
+test("the add form shows the person the note's #tag names", async () => {
+	const source = createMockDataSource({ as: "admin", now: demoNow });
+	mount(<LedgerPage source={source} />);
+	await userEvent.click(page.getByRole("button", { name: "Add a transaction" }).first());
+	await userEvent.fill(page.getByLabelText("What is it?"), "Coffee #morticia");
+	await expect.element(page.getByLabelText("Whose is it?")).toHaveValue("morticia");
 });
 
 test("picking another person on the page and saving moves the line to them", async () => {

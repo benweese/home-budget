@@ -2816,7 +2816,7 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 				demoNow,
 			);
 			expect(!closed.ok && closed.kind === "refused" && closed.message).toBe(
-				"This one is pending or posted, so the card used decides whose it is.",
+				"Pending, posted and bank charges follow the card used, so this can't be changed here.",
 			);
 			// Moving onto Tue Dec 1 (posted and locked) is refused in words.
 			const moved = ledgerEditCheck(gomez, { ...request, date: "2026-12-01" }, demoNow);

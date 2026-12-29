@@ -374,7 +374,7 @@ export function EditTransaction({ form, ui, actions, titleId, lookLater, lineNot
 						{form.owner !== undefined && (
 							<SelectField
 								label={OWNER_LABEL}
-								value={ui.ownerId === "" ? form.values.ownerId : ui.ownerId}
+								value={form.owner.editable && ui.ownerId !== "" ? ui.ownerId : form.values.ownerId}
 								options={form.owner.options}
 								onChange={actions.setOwner}
 								hint={form.owner.hint}

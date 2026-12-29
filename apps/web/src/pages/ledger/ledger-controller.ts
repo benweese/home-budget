@@ -10,6 +10,7 @@
 
 import { batch, computed, signal } from "@preact/signals";
 import {
+	noteOwner,
 	aliasNameKey,
 	aliasRenameOffer,
 	aliasSuggestions,
@@ -320,6 +321,13 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		const state = load.value;
 		return state.kind === "ready" ? state : undefined;
 	};
+
+	/** Who the add form shows: the one picked, else the one the note's #tag names ("" = the person adding). */
+	const shownOwner = computed(() => {
+		const data = readyData();
+		if (ownerId.value !== "" || data === undefined) return ownerId.value;
+		return noteOwner(data.snapshot, note.value) ?? "";
+	});
 
 	/** The envelopes money in may pick: the funds (and "No envelope", "" ). */
 	const incomeEnvelopeIds = (): readonly string[] =>
@@ -792,7 +800,10 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			status: eStatus.value,
 			private: ePrivate.value,
 			...(eEnvelope.value !== "" ? { envelopeId: eEnvelope.value } : {}),
-			...(eOwner.value !== "" ? { ownerId: eOwner.value } : {}),
+			// A line that has closed since the pick was made keeps its owner.
+			...(eOwner.value !== "" && readyData()?.edit?.owner?.editable === true
+				? { ownerId: eOwner.value }
+				: {}),
 		};
 		const lockedRequest = {
 			entryId: id,
@@ -1493,6 +1504,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		envelopeId,
 		isPrivate,
 		ownerId,
+		shownOwner,
 		setOwner: (value: string) => {
 			clearError("note");
 			edit(ownerId, value);

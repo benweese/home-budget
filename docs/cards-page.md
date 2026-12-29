@@ -16,9 +16,8 @@ listed goes to the household and is flagged ("whose card is this?"). A replaced 
 the old row ends the day before, so history keeps its owner.
 
 This page is where the admin keeps that list. Nothing here moves money. **Changing a row does not rewrite earlier entries**: it
-changes how later bank lines are read. The exceptions (MR-186), both when the bank pairs a line with an entry already there: a
-transaction a person typed goes to whoever's card paid for it, and an entry nobody owned (the household's, not typed by a person,
-no `#tag` in its note) takes the card's owner.
+changes how later bank lines are read. That includes an entry already there when the bank pairs a line with it: it goes to whoever's
+card paid for it (MR-186).
 
 ## What is on it
 
@@ -65,9 +64,9 @@ comes first**; Edit opens a panel, and "Check who a bank line belongs to" sits u
 5. **Remove.** In the same section, **Remove** asks first ("Yes, remove it" or "No, keep it", focus on "No, keep it"). Removing
    **archives** the row: it leaves the list and stops mapping its card, and the row is kept in the history, not deleted.
 6. **Check who a bank line belongs to.** Paste one line from the bank, optionally pick a day (empty = today), say if the money came in
-   and press **Look it up**. The page says the card on the line, the owner and the rule that decided: an alias that names an owner,
-   a virtual-card charge, a payment to a household card, the row for that card on that day, or the household when no row covers
-   it (flagged). A money movement says it has no card rule. The answer follows the list: save a row and the same line reads
+   and press **Look it up**. The page says the card on the line, the owner and the rule that decided: a virtual-card charge,
+   the row for that card on that day, an alias that names an owner, a payment to a household card, or the household when no row
+   covers it (flagged). A money movement says it has no card rule. The answer follows the list: save a row and the same line reads
    differently. **The pasted line is read in the page and never stored or sent.** **Clear** forgets it.
 
 ## What a press says

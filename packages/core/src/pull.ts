@@ -18,7 +18,7 @@ import {
 	type MovementRow,
 } from "./matching.ts";
 import { canonicalizeAll, resolveMerchant, withCanonical } from "./merchants.ts";
-import { HOUSEHOLD, resolveOwner, type CardRow } from "./owners.ts";
+import { HOUSEHOLD, resolveOwner, type BankLineFacts, type CardRow } from "./owners.ts";
 import { noteTags } from "./tags.ts";
 import {
 	entriesInReach,
@@ -78,7 +78,10 @@ export interface PullInput {
 export interface EntryOwnerFacts {
 	/** A person id or `household`. */
 	readonly owner: string;
-	/** A person typed it in (its owner started as them, MR-042) or has changed it since: never changed by a bank line. */
+	/**
+	 * A person typed it in (its owner started as them, MR-042) or has changed it since. A bank line with no card on it leaves
+	 * the owner alone; a card on the line still wins (MR-186).
+	 */
 	readonly madeByPerson: boolean;
 }
 
@@ -108,8 +111,8 @@ export interface PullUpdate {
 	readonly before: ReconcileEntry;
 	readonly after: Entry;
 	/**
-	 * The person the entry now belongs to, when the bank line it paired with says so (the alias's usual owner, a virtual-card
-	 * charge, the card's owner on the day) and the entry had no owner of its own (MR-186). Absent = the owner stays.
+	 * The person the entry now belongs to, when the bank line it paired with says so (the card used, else the alias's usual
+	 * owner for an entry nobody owned: MR-186). Absent = the owner stays.
 	 */
 	readonly owner?: string;
 	/** `bank`: matched to a bank line (status, amount, day, confirmation); `vanished`: its Pending bank line is gone. */
@@ -157,13 +160,27 @@ function windowOf(input: PullInput): ReconcileWindow {
 	return { from: input.windowFrom, to, today: input.today };
 }
 
+type MerchantLine = Extract<ReturnType<typeof matchLine>, { kind: "merchant" }>;
+
+const ownerLine = (read: MerchantLine): BankLineFacts => ({
+	virtualCard: read.virtualCard,
+	cardPayment: read.alias?.cardPayment === true,
+	...(read.last4 === undefined ? {} : { last4: read.last4 }),
+});
+
+/** Whose card paid for the line: a registered card on the day, or a virtual card. A card payment is nobody's. */
+function cardUsed(read: ReturnType<typeof matchLine>, day: IsoDate, input: PullInput): string | undefined {
+	if (read.kind !== "merchant") return undefined;
+	const { owner, reason } = resolveOwner({ bankLine: ownerLine(read) }, day, input.cards, {
+		virtualCardOwner: input.virtualCardOwner,
+	});
+	return reason.rule === "card" || reason.rule === "virtual-card" ? owner : undefined;
+}
+
 /**
- * The owner a bank line gives the entry it pairs with (MR-186), or undefined to leave it.
- *
- * - **An entry a person typed:** the card used decides, whoever it was typed for: a registered card on the line, or a virtual
- *   card. With no such card (and for a card payment) it keeps the owner it has.
- * - **An entry nobody owned** (household, nobody typed it, no `#tag` in its note, since a tag is hand-set, MR-040): the
- *   alias's usual owner, else the card rules, read off the bank line the same way a new line is.
+ * The owner the bank line gives the entry it pairs with (MR-186), or none. The card used wins for any entry, whoever it was
+ * typed for. With no card on the line, only an entry nobody owns is filled in: it belongs to the household, no person has
+ * changed it and it has no `#tag` (MR-040).
  */
 function pairedOwner(
 	before: ReconcileEntry,
@@ -173,31 +190,22 @@ function pairedOwner(
 ): string | undefined {
 	const facts = input.entryOwners?.get(before.id);
 	if (facts === undefined) return undefined;
-	const typed = before.source === "typed" && facts.madeByPerson;
-	if (!typed && (facts.madeByPerson || facts.owner !== HOUSEHOLD || noteTags(before.note).length > 0))
-		return undefined;
 	const read = matchLine(bank.description, bank.amountCents, input.aliases, input.movements, input.words);
+	// `day` is where the entry sits once the bank has placed it (a roll moves it after the update), as for a line added new.
+	const card = cardUsed(read, day, input);
+	if (card !== undefined) return card === facts.owner ? undefined : card;
+	if (facts.madeByPerson || facts.owner !== HOUSEHOLD || noteTags(before.note).length > 0) return undefined;
 	if (read.kind !== "merchant") return undefined;
 	const alias = read.tied === undefined ? read.alias : undefined;
-	const { owner, reason } = resolveOwner(
+	const { owner } = resolveOwner(
 		{
-			// An alias's usual owner is not a card used, so it never moves an entry a person typed.
-			...(typed || alias?.owner === undefined ? {} : { alias: { name: alias.merchant, owner: alias.owner } }),
-			bankLine: {
-				virtualCard: read.virtualCard,
-				cardPayment: read.alias?.cardPayment === true,
-				...(read.last4 === undefined ? {} : { last4: read.last4 }),
-			},
+			...(alias?.owner === undefined ? {} : { alias: { name: alias.merchant, owner: alias.owner } }),
+			bankLine: ownerLine(read),
 		},
-		// The day the entry sits on once the bank has placed it (a roll moves it after the update), as for a line added new.
 		day,
 		input.cards,
 		{ virtualCardOwner: input.virtualCardOwner },
 	);
-	if (typed) {
-		const used = reason.rule === "card" || reason.rule === "virtual-card";
-		return used && owner !== facts.owner ? owner : undefined;
-	}
 	return owner === HOUSEHOLD ? undefined : owner;
 }
 
@@ -250,15 +258,7 @@ export function pullReconcile(input: PullInput): PullResult {
 		const owner = resolveOwner(
 			{
 				...(alias?.owner === undefined ? {} : { alias: { name: alias.merchant, owner: alias.owner } }),
-				...(read.kind === "merchant"
-					? {
-							bankLine: {
-								virtualCard: read.virtualCard,
-								cardPayment: read.alias?.cardPayment === true,
-								...(read.last4 === undefined ? {} : { last4: read.last4 }),
-							},
-						}
-					: {}),
+				...(read.kind === "merchant" ? { bankLine: ownerLine(read) } : {}),
 			},
 			add.entry.date,
 			input.cards,

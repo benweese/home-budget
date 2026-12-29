@@ -61,6 +61,11 @@ export const ownerOptions = (snapshot: LedgerSnapshot): readonly OwnerOption[] =
 	{ value: HOUSEHOLD, label: "Household" },
 ];
 
+/** The person the note's `#tag` names, if it names one. */
+export function noteOwner(snapshot: LedgerSnapshot, note: string): string | undefined {
+	return readNoteTags(note, 0, snapshot.tagVocabulary).owner;
+}
+
 /** Why a picked owner can't be taken: not someone to pick, or not who the note's owner tag says. */
 export function ownerProblem(
 	snapshot: LedgerSnapshot,

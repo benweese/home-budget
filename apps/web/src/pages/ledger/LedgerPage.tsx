@@ -28,7 +28,7 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			day: ctrl.day.value,
 			envelopeId: ctrl.envelopeId.value,
 			isPrivate: ctrl.isPrivate.value,
-			ownerId: ctrl.ownerId.value,
+			ownerId: ctrl.shownOwner.value,
 			tags: ctrl.pickTags.value,
 			errors: ctrl.errors.value,
 			summary: ctrl.summary.value,

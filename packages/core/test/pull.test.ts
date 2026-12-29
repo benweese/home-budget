@@ -72,6 +72,32 @@ const run = (
 		...more,
 	});
 
+describe("pullReconcile: who a line it adds belongs to (MR-186)", () => {
+	const cards = [{ last4: "1031", owner: "morticia" }];
+	const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "household" }];
+	const added = (line: string, rows: readonly AliasRow[] = own) =>
+		run([bank("b1", -900, line, "2026-12-04")], [], { cards, aliases: rows }).adds[0]?.owner;
+
+	it("is the card used's, over the alias's usual owner", () => {
+		expect(added("Cobweb Cafe Card 1031")).toBe("morticia");
+		expect(added("VCX 12/04 Cobweb Cafe VCARDCO")).toBe("gomez");
+	});
+
+	it("is the alias's usual owner when the line shows no registered card", () => {
+		expect(added("Cobweb Cafe")).toBe("household");
+		expect(
+			added("Cobweb Cafe Card 4444", [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "gomez" }]),
+		).toBe("gomez");
+	});
+
+	it("doesn't count a card payment's digits as the card used", () => {
+		const pay: AliasRow[] = [
+			{ match: "crypt card", merchant: "Crypt Card", cardPayment: true, owner: "gomez" },
+		];
+		expect(added("Crypt Card payment Card 1031", pay)).toBe("gomez");
+	});
+});
+
 describe("pullReconcile: lines the record has no entry for", () => {
 	it("adds a posted line on its posted day, Posted and confirmed, with the alias's envelope and owner", () => {
 		const r = run([bank("b1", -4_250, "MOON MART #12", "2026-12-04")], []);
@@ -231,16 +257,16 @@ describe("pullReconcile: the owner of an entry the bank pairs (MR-186)", () => {
 		expect(r.updates[0]?.owner).toBe("gomez");
 	});
 
-	it("prefers the alias's usual owner to the card", () => {
-		const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "gomez" }];
+	it.each(["gomez", "household"])("lets the card beat an alias whose usual owner is %s", (owner) => {
+		const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner }];
 		const r = pair("Cobweb Cafe Card 1031", [planned()], household(), { aliases: own });
-		expect(r.updates[0]?.owner).toBe("gomez");
+		expect(r.updates[0]?.owner).toBe("morticia");
 	});
 
-	it("keeps the household when the alias says household, even on a person's card", () => {
-		const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "household" }];
-		const r = pair("Cobweb Cafe Card 1031", [planned()], household(), { aliases: own });
-		expect(r.updates[0]?.owner).toBeUndefined();
+	it("fills in the alias's usual owner when the line shows no card", () => {
+		const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "gomez" }];
+		const r = pair("Cobweb Cafe", [planned()], household(), { aliases: own });
+		expect(r.updates[0]?.owner).toBe("gomez");
 	});
 
 	it("goes by the household for a payment to a household card, even on a person's card digits", () => {
@@ -307,20 +333,24 @@ describe("pullReconcile: the owner of an entry the bank pairs (MR-186)", () => {
 		expect(r.updates[0]?.owner).toBeUndefined();
 	});
 
-	it("leaves a bank line's entry that a person changed alone, whoever's card it was", () => {
+	it("gives a bank line's entry to the card too, even one a person has changed", () => {
 		const r = pair("Cobweb Cafe Card 1031", [planned({ source: "bank" })], typedBy("gomez"));
-		expect(r.updates).toHaveLength(1);
-		expect(r.updates[0]?.owner).toBeUndefined();
+		expect(r.updates[0]?.owner).toBe("morticia");
 	});
 
-	it("leaves an entry that already has a person as its owner alone", () => {
+	it("moves an entry that already has a person to the card used", () => {
 		const owned = new Map([["e1", { owner: "gomez", madeByPerson: false }]]);
-		const r = pair("Cobweb Cafe Card 1031", [planned()], owned);
+		expect(pair("Cobweb Cafe Card 1031", [planned()], owned).updates[0]?.owner).toBe("morticia");
+		const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "morticia" }];
+		const r = pair("Cobweb Cafe", [planned()], owned, { aliases: own });
 		expect(r.updates[0]?.owner).toBeUndefined();
 	});
 
-	it("leaves an entry whose note carries a #tag alone (a tag is hand-set)", () => {
-		const r = pair("Cobweb Cafe Card 1031", [planned({ note: "Cobweb Cafe #household" })]);
+	it("lets the card beat a #tag, which otherwise keeps the alias off", () => {
+		const tagged = [planned({ note: "Cobweb Cafe #household" })];
+		expect(pair("Cobweb Cafe Card 1031", tagged).updates[0]?.owner).toBe("morticia");
+		const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "gomez" }];
+		const r = pair("Cobweb Cafe", tagged, household(), { aliases: own });
 		expect(r.updates[0]?.owner).toBeUndefined();
 	});
 

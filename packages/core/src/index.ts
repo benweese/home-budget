@@ -1599,6 +1599,7 @@ export {
 	checkLedgerFields,
 	lockedDayWords,
 	OWNER_LABEL,
+	noteOwner,
 	OWNER_TAG_MISMATCH,
 	OWNER_UNKNOWN,
 	ownerOptions,

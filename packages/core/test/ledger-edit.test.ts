@@ -2827,6 +2827,21 @@ describe("the edit form: whose it is (MR-115)", () => {
 	});
 });
 
+describe("the edit form: whose a line from the bank is (MR-115, MR-186)", () => {
+	const give = (s: LedgerSnapshot) => ledgerEditCheck(s, edit("charged", { ownerId: "morticia" }), now);
+
+	it("stays closed on a line from the bank, even put back to Charged by hand", () => {
+		const s = withFacts("charged", { source: "bank" });
+		expect(form("charged", s).owner).toMatchObject({ editable: false, hint: OWNER_CARD_DECIDES });
+		expect(give(s)).toEqual({ ok: false, kind: "refused", message: OWNER_CARD_DECIDES });
+	});
+
+	it("keeps a private line private to whoever made it so, when it is given to the other person", () => {
+		const r = ledgerEditCheck(snapshot, edit("charged", { private: true, ownerId: "morticia" }), now);
+		expect(saved(r).write).toMatchObject({ ownerId: "morticia", privateBy: "gomez" });
+	});
+});
+
 describe("the edit form: an owner who can't be picked (MR-115)", () => {
 	it("keeps them on the list, so saving doesn't quietly give the line away", () => {
 		const s = ledgerOf({

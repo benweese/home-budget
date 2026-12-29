@@ -157,7 +157,8 @@ export const NOT_THERE = "That transaction isn't there any more. Reload the page
 /** Under "Whose is it?" while it can be changed. */
 export const OWNER_HINT = "If the bank shows it on another person's card, it goes to them.";
 /** Why "Whose is it?" is closed on a Pending or Posted line. */
-export const OWNER_CARD_DECIDES = "This one is pending or posted, so the card used decides whose it is.";
+export const OWNER_CARD_DECIDES =
+	"Pending, posted and bank charges follow the card used, so this can't be changed here.";
 /** Refuses a note that still doesn't say what a payment was. */
 export const STILL_NEEDS_NOTE =
 	'That still doesn\'t say what it was. Add a few words, like "Venmo - dinner".';
@@ -343,7 +344,9 @@ const viewerIsAdmin = (snapshot: LedgerSnapshot): boolean =>
 	snapshot.people.find((p) => p.id === snapshot.viewerId)?.role === "admin";
 
 /** Whether a person may still say whose it is: once the bank has it, the card used does (MR-186). */
-const ownerOpen = (status: EntryStatus): boolean => status === "planned" || status === "charged";
+/** Planned or Charged, and typed by a person: a line from the bank is the card's, whatever status it was put back to. */
+const ownerOpen = (status: EntryStatus, fromBank: boolean): boolean =>
+	(status === "planned" || status === "charged") && !fromBank;
 
 /** The one envelope an entry draws on, or none; an entry split across envelopes has `split`. */
 function envelopeOf(entry: ForecastEntry): { readonly id: string; readonly split: boolean } {
@@ -550,9 +553,9 @@ export function ledgerEditForm(
 		...(mode === "open"
 			? {
 					owner: {
-						editable: ownerOpen(entry.status),
+						editable: ownerOpen(entry.status, bank),
 						options: withCurrentOwner(ownerOptions(snapshot), values.ownerId),
-						hint: ownerOpen(entry.status) ? OWNER_HINT : OWNER_CARD_DECIDES,
+						hint: ownerOpen(entry.status, bank) ? OWNER_HINT : OWNER_CARD_DECIDES,
 					},
 				}
 			: {}),
@@ -911,7 +914,7 @@ export function ledgerEditCheck(
 	const ownerNow = facts.ownerId ?? HOUSEHOLD;
 	const newOwner = request.ownerId === ownerNow ? undefined : request.ownerId;
 	if (newOwner !== undefined) {
-		if (!ownerOpen(entry.status)) return refused(OWNER_CARD_DECIDES);
+		if (!ownerOpen(entry.status, facts.source === "bank")) return refused(OWNER_CARD_DECIDES);
 		const problem = ownerProblem(snapshot, newOwner, request.note, Math.abs(drafted.amountCents));
 		if (problem === OWNER_UNKNOWN) return refused(problem);
 		if (problem !== undefined) return fieldsFailed([{ field: "note", message: problem }]);

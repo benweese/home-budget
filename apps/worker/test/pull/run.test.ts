@@ -746,7 +746,7 @@ describe("what a live pull does to entries that need care", () => {
 		expect(JSON.parse(audit?.after ?? "{}")).toMatchObject({ owner: "morticia", why: "bank" });
 	});
 
-	test("a bank line's entry a person has changed keeps its owner, and a dry run writes no owner (MR-186)", async () => {
+	test("the card used also takes a bank line's entry a person has changed, and a dry run writes no owner (MR-186)", async () => {
 		const at = "2026-12-08T11:35:00.000Z";
 		const base = {
 			date: "2026-12-08",
@@ -812,7 +812,7 @@ describe("what a live pull does to entries that need care", () => {
 			send: bank(answer).send,
 		});
 		expect(await owners()).toEqual([
-			["entry-card-edited", "posted", "household"],
+			["entry-card-edited", "posted", "morticia"],
 			["entry-card-dry", "posted", "morticia"],
 		]);
 	});
