@@ -471,3 +471,47 @@ describe("the large deposit flag and the backup fund (MR-400, MR-401, MR-402)", 
 		expect(await get("morticia")).not.toHaveProperty("backupFundTargetCents");
 	});
 });
+
+describe("the fix-this-account flag (MR-600, MR-601)", () => {
+	const keep = (problem: string | null, since: string | null) =>
+		sql(
+			`INSERT INTO bank_accounts (id, bank_account_id, connection_id, name, institution, last4, balance_cents, balance_at, problem, problem_since, checked_at)
+			 VALUES ('ba-card', 'bank-acct', 'bank-conn', 'Rewards Card', 'Crypt Card', '3141', -1000, '2026-12-01T12:00:00.000Z', ${problem === null ? "NULL" : `'${problem}'`}, ${since === null ? "NULL" : `'${since}'`}, '2026-12-03T12:00:00.000Z')`,
+		);
+
+	test("is the admin's, names the bank and the account, and goes by itself once the account is fine", async () => {
+		// 03:00 UTC on the 2nd is still the 1st where the household is.
+		await keep("login", "2026-12-02T03:00:00.000Z");
+		const flag = await flagFor("gomez", "bank-account", "Crypt Card");
+		expect(flag).toMatchObject({
+			reason: "Crypt Card needs a new login in SimpleFIN Bridge (Rewards Card).",
+			date: "2026-12-01",
+			severity: "high",
+		});
+		expect((await read("morticia")).flags.filter((f) => f.rule === "bank-account")).toEqual([]);
+		await sql("UPDATE bank_accounts SET problem = NULL, problem_since = NULL");
+		expect((await read("gomez")).flags.filter((f) => f.rule === "bank-account")).toEqual([]);
+		await sql("DELETE FROM bank_accounts");
+	});
+
+	test("can be answered like any other flag", async () => {
+		await keep("login", "2026-12-02T12:00:00.000Z");
+		const flag = await flagFor("gomez", "bank-account", "Crypt Card");
+		if (flag === undefined) throw new Error("no flag");
+		const res = await post("/api/flags/dismiss", "gomez", { flagId: flag.id, requestId: requestId() });
+		expect(res.status).toBe(200);
+		expect(await flagFor("gomez", "bank-account", "Crypt Card")).toBeUndefined();
+		await sql("DELETE FROM bank_accounts");
+	});
+
+	test("the Reconcile read lists every account, without the bank's own ids", async () => {
+		await keep(null, null);
+		const res = await call("/api/reconcile", { as: "gomez" });
+		const body = await res.text();
+		expect(body).toContain(
+			'"bankAccounts":[{"id":"ba-card","name":"Rewards Card","institution":"Crypt Card"',
+		);
+		expect(body).not.toMatch(/bank-acct|bank-conn/);
+		await sql("DELETE FROM bank_accounts");
+	});
+});

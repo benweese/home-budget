@@ -551,6 +551,7 @@ const BANK_TROUBLE = [
 		name: "College fund",
 		last4: "6606",
 		balanceCents: 712_000,
+		balanceAt: "2026-11-27T09:00:00Z",
 		state: "stuck",
 		stuckSince: "2026-11-27T09:00:00Z",
 	}),

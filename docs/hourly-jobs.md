@@ -52,11 +52,20 @@ says which one under the last run ("Note: Example Card needs a new login in Simp
 and the pull's Discord line is a warning. The name is the connection's name from SimpleFIN. A problem that names neither an account
 nor a login still stops the pull, because it can't be ruled out as checking's.
 
+### What a pull keeps about every account
+
+Every pull SimpleFIN answers, live or dry run, saves how each account is doing (`bank_accounts`, MR-600): the account's and the
+bank's name, the last 4 digits, the last balance and its date, and whether it needs a new login or has stopped updating. It is
+saved before checking is judged, so it is there when checking's own trouble stops the pull. It is status only: nothing is added up
+from it. If it can't be saved, the pull goes on and its line says "Account status wasn't updated." While an account needs a login
+or is stuck, the admin has a "Fix this account" [flag](./flags) (MR-601), which goes by itself once the account updates.
+Disconnecting SimpleFIN forgets every account.
+
 ### Pull now
 
 The Bank page has a **Pull now** button (admin only; `POST /api/reconcile/pull`, `apps/worker/src/pull/now.ts`). It runs
-the same pull as the schedule at the moment of the press, in the mode Settings say: a dry-run pull records the run and writes
-nothing else (the button and the answer both say "dry run"), a live one writes. With the mode off, the button says why it can't
+the same pull as the schedule at the moment of the press, in the mode Settings say: a dry-run pull records the run and each account's
+status, and writes no money (the button and the answer both say "dry run"), a live one writes. With the mode off, the button says why it can't
 work and the route refuses. The page is read again afterwards, so the new run shows.
 
 - **One at a time.** A press first claims a line in the audit log (`manual_pull`) with a conditional insert, only when no manual

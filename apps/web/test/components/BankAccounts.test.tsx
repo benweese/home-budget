@@ -32,7 +32,13 @@ const TROUBLE = [
 		state: "needs-login",
 		stuckSince: "2026-12-23T09:00:00Z",
 	}),
-	account({ id: "col", name: "College fund", state: "stuck", stuckSince: "2026-12-23T09:00:00Z" }),
+	account({
+		id: "col",
+		name: "College fund",
+		balanceAt: "2026-12-23T09:00:00Z",
+		state: "stuck",
+		stuckSince: "2026-12-23T09:00:00Z",
+	}),
 	...FINE,
 ];
 

@@ -9,6 +9,7 @@
 import {
 	RECURRING_STALE_WORDS,
 	ALIAS_APPLY_CAP,
+	bankAccountFacts,
 	aliasFormCheck,
 	aliasMergeCheck,
 	cardEndCheck,
@@ -441,7 +442,7 @@ export const adminRoutes = new Hono<AppEnv>()
 			lastRun: newest === undefined ? null : runView(newest, undoneAt.get(newest.id)),
 			runs: chosenRuns,
 			pulls: pullViews,
-			bankAccounts: [],
+			bankAccounts: bankAccountFacts(await db.select().from(t.bankAccounts)),
 			needsAdmin: {
 				amountDiffers: entryViews(household, clock, viewer, amountChanged),
 				dropAsks: withEntry(lists.dropAsks),
@@ -1579,6 +1580,8 @@ export const adminRoutes = new Hono<AppEnv>()
 	// Disconnect: wipes the stored value. Needs no key (a lost key must not trap an old value), and a repeat is fine.
 	.delete("/simplefin", requireAdmin("simplefin"), validate("query", emptyQuery), async (c) => {
 		await wipeSealed(c.get("db"), c.get("viewer").id, c.get("clock").now.toISOString());
+		// What SimpleFIN last said about each account goes with the access (MR-600).
+		await c.get("db").delete(t.bankAccounts);
 		const answer: SimplefinDisconnectResult = { kind: "disconnected" };
 		return c.json(answer);
 	})

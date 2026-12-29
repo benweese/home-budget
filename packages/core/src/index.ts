@@ -1951,6 +1951,7 @@ export {
 	type LedgerPlaceResult,
 } from "./ledger-place.ts";
 export * from "./bob/index.ts";
+export * from "./bank-status.ts";
 export * from "./bug-report.ts";
 export * from "./flags/index.ts";
 export {

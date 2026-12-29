@@ -276,3 +276,42 @@ describe("never claiming more than is known", () => {
 		);
 	});
 });
+
+describe("a bank that reports a problem while balances still come", () => {
+	const sending = account({
+		id: "col",
+		name: "College fund",
+		last4: null,
+		balanceAt: "2026-12-29T09:00:00Z",
+		state: "stuck",
+		stuckSince: "2026-12-23T09:00:00Z",
+	});
+
+	it("is not said to have stopped updating", () => {
+		const view = bankAccountsView([sending, account()], AT);
+		expect(view.tiles.at(0)).toMatchObject({ tone: "caution", statusText: "Bank problem" });
+		expect(view.summaryText).toBe("1 of 2 needs attention.");
+		expect(view.trouble).toEqual([
+			{
+				id: "col",
+				title: "College fund",
+				last4Text: null,
+				tone: "caution",
+				statusText: "Bank problem",
+				text: "The bank has reported a problem since Wed, Dec 23. New balances still come.",
+				steps: [],
+				note: "It clears by itself once the bank stops reporting it.",
+			},
+		]);
+	});
+
+	it("is stopped when the last balance is the moment the trouble began", () => {
+		const view = bankAccountsView([{ ...sending, balanceAt: sending.stuckSince }], AT);
+		expect(view.tiles.at(0)?.statusText).toBe("Stopped updating");
+		expect(view.summaryText).toBe("1 of 1 stopped updating.");
+	});
+
+	it("says two need attention when one stopped and one has a problem", () => {
+		expect(bankAccountsView([sending, stuck], AT).summaryText).toBe("2 of 2 need attention.");
+	});
+});

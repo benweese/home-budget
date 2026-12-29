@@ -5,6 +5,7 @@
  */
 
 import { dateInZone } from "./dates.ts";
+import { bankStillSends } from "./flags/bank-account.ts";
 import { formatDay, formatMoment } from "./format.ts";
 import { updatedAtOf, type ReconcileMode } from "./freshness.ts";
 import type { BankAccountFacts } from "./reconcile-page.ts";
@@ -60,6 +61,7 @@ export const NO_BANK_ACCOUNTS = "No connected accounts yet. They show here after
 
 const NEEDS_LOGIN = "Needs a new login";
 const STOPPED = "Stopped updating";
+const BANK_PROBLEM = "Bank problem";
 
 const last4Of = (account: BankAccountFacts): string | null =>
 	account.last4 === null ? null : `··${account.last4}`;
@@ -81,7 +83,7 @@ function statusOf(
 		case "needs-login":
 			return { tone: "bad", statusText: NEEDS_LOGIN };
 		case "stuck":
-			return { tone: "caution", statusText: STOPPED };
+			return { tone: "caution", statusText: bankStillSends(account) ? BANK_PROBLEM : STOPPED };
 		case "ok": {
 			const held = heldBack(context);
 			if (held !== undefined) return { tone: "caution", statusText: held.statusText };
@@ -115,6 +117,19 @@ function troubleOf(account: BankAccountFacts, context: BankAccountsContext): rea
 			];
 		}
 		case "stuck": {
+			// MR-600: under an error it dates from the error, and the balance shown may well be current.
+			if (bankStillSends(account) && account.stuckSince !== null) {
+				return [
+					{
+						...base,
+						tone: "caution",
+						statusText: BANK_PROBLEM,
+						text: `The bank has reported a problem since ${dayOf(account.stuckSince)}. New balances still come.`,
+						steps: [],
+						note: "It clears by itself once the bank stops reporting it.",
+					},
+				];
+			}
 			const since = account.stuckSince ?? account.balanceAt;
 			const none = account.balanceCents === null;
 			const what = `No ${none ? "" : "new "}balance ${since === null ? "has arrived" : `since ${dayOf(since)}`}.`;
@@ -142,8 +157,12 @@ function summaryOf(
 	const count = logins + stopped;
 	if (count > 0) {
 		const part = `${String(count)} of ${total}`;
-		if (logins === 0) return { summaryTone: "caution", summaryText: `${part} stopped updating.` };
-		if (stopped > 0) return { summaryTone: "bad", summaryText: `${part} need attention.` };
+		const attention = `${part} ${count === 1 ? "needs" : "need"} attention.`;
+		if (logins === 0) {
+			const problems = accounts.some(bankStillSends);
+			return { summaryTone: "caution", summaryText: problems ? attention : `${part} stopped updating.` };
+		}
+		if (stopped > 0) return { summaryTone: "bad", summaryText: attention };
 		return { summaryTone: "bad", summaryText: `${part} ${count === 1 ? "needs" : "need"} a new login.` };
 	}
 	const held = heldBack(context);

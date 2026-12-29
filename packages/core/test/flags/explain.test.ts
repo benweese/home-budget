@@ -250,6 +250,7 @@ describe("explainFlag (MR-261)", () => {
 			"MR-401",
 			"MR-380",
 			"MR-390",
+			"MR-601",
 		]);
 	});
 
