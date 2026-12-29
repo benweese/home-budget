@@ -670,6 +670,7 @@ export function createDashboardController(
 		columns,
 		setColumns,
 		start,
+		refresh,
 		insights,
 		loadInsights,
 		insightsRead,

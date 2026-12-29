@@ -484,10 +484,10 @@ ul.gallery-row {
 	}
 }
 
-/* The phone's bottom tab bar (ADR 0033): one nav of five equal columns fixed to the bottom of the screen, below 74rem of the
+/* The phone's bottom tab bar (ADR 0033): one nav of four equal columns fixed to the bottom of the screen, below 74rem of the
    page's own text size (the bar is only in the page then). Icons only; each tab's name is hidden text. The current tab has a bar
    on top, a heavier filled icon, a lighter fill AND aria-current, so it is never colour alone. Targets are 56px or more tall
-   and a fifth of the width (64px at 320px). Sizes are in em (the bar inherits the page's own text size, so they are rem here, and a
+   and a quarter of the width (80px at 320px). Sizes are in em (the bar inherits the page's own text size, so they are rem here, and a
    gallery frame can scale them): the icon is 1.75em (it grows with the text) but never more than half a column (10cqw).
    The bar's own height is measured and published as --hb-tabbar-h (see TabBar.tsx). No animation. It is drawn after the page,
    at the end of the document, as it is at the bottom of the screen. */

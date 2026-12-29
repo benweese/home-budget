@@ -1,5 +1,5 @@
 /**
- * Pure helpers for the Ask Bob page: how an answer's plain text is split into lines, when the question counter shows, and
+ * Pure helpers for Ask Bob: how an answer's plain text is split into lines, when the question counter shows, and
  * when a resting Bob is back (on the household's clock). No money is worked out here: figures are written by core.
  */
 

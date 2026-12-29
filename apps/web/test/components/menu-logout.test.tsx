@@ -73,7 +73,6 @@ test("the real app's Account page ends with Log out, a plain link to the address
 		"Bills and dates",
 		"Goals",
 		"Reports",
-		"Ask Bob",
 	]);
 	// A member: no Manage list. The foot's link to this page is the current page.
 	expect(root.querySelector(".acct-links h2")?.textContent).toBe("Settings and help");

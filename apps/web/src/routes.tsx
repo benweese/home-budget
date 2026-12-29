@@ -33,7 +33,6 @@ const CleanupPage = lazyPage((p) => p.CleanupPage, "Merchant cleanup");
 const CardsPage = lazyPage((p) => p.CardsPage, "Cards");
 const TagsPage = lazyPage((p) => p.TagsPage, "Tags");
 const RecurringPage = lazyPage((p) => p.RecurringPage, "Recurring items");
-const BobPage = lazyPage((p) => p.BobPage, "Ask Bob");
 const BreakdownPage = lazyPage((p) => p.BreakdownPage, "Spending breakdown");
 const EnvelopesPage = lazyPage((p) => p.EnvelopesPage, "Envelopes");
 const ReportPage = lazyPage((p) => p.ReportPage, "Report a problem");
@@ -84,6 +83,14 @@ export function Landing({ load = getDataSource }: { load?: () => Promise<DataSou
 			/>
 		</div>
 	);
+}
+
+/** A page that is gone: replaces itself with where its job went (Back doesn't return here). */
+export function Moved({ to }: { to: string }) {
+	useEffect(() => {
+		navigate(to, { replace: true });
+	}, [to]);
+	return null;
 }
 
 /** Partner's page once its data source is ready (or "Loading…" / an error with Try again until then). */
@@ -618,23 +625,6 @@ export function ReportRoute({ load = getDataSource }: { load?: () => Promise<Dat
 	);
 }
 
-/** Ask Bob: both people use it and it reads nothing of its own (Bob answers for whoever is signed in), so it needs no role. */
-export function BobRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
-	const [state, retry] = useLoaded(load);
-	if (state.kind === "ready") return <BobPage source={state.value} />;
-	return (
-		<div class="route-note">
-			<h1 class="page-title">Ask Bob</h1>
-			<LoadStatus
-				state={state.kind}
-				title="Couldn't load the page"
-				message="Check the connection and try again."
-				onRetry={retry}
-			/>
-		</div>
-	);
-}
-
 /**
  * One envelope's charges (`/envelopes/:id`): reads the Lynx Ledger's snapshot, so it needs no role. The id is the address's
  * (an empty one, from a broken address, is no envelope: the page says so). It fits a phone, so no desktop-only wrapper.
@@ -835,9 +825,10 @@ export const routes: readonly Route[] = [
 	},
 	{
 		path: PATHS.bob,
-		title: "Ask Bob",
-		nav: "Ask Bob",
-		render: () => <BobRoute />,
+		title: "Can I spend this?",
+		navExcluded:
+			"The old Ask Bob page: sends an old link or bookmark to Can I spend this?, which has the box",
+		render: () => <Moved to={PATHS.spend} />,
 	},
 	{
 		path: PATHS.billCalendar,

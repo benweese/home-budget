@@ -272,7 +272,12 @@ export function LedgerPage({ source }: { source: DataSource }) {
 			<LineNoteContext.Provider value={noteContext}>
 				<div class="ledger">
 					<h1 class="page-title">The Lynx Ledger</h1>
-					<AskBobDock source={source} />
+					<AskBobDock
+						source={source}
+						onSaved={() => {
+							void ctrl.refresh(true);
+						}}
+					/>
 					<LoadStatus
 						state={state.kind}
 						title="Couldn't load the page"

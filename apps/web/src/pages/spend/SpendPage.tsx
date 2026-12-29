@@ -163,7 +163,12 @@ export function SpendPage({ source }: { source: DataSource }) {
 	return (
 		<div class="spend">
 			<h1 class="page-title">Can I spend this?</h1>
-			<AskBobDock source={source} />
+			<AskBobDock
+				source={source}
+				onSaved={() => {
+					void ctrl.reloadRecent();
+				}}
+			/>
 			<SetupBanner source={source} />
 			<LoadStatus
 				state={state.kind}

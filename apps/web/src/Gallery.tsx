@@ -49,7 +49,6 @@ import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { saleEventsStates } from "./gallery-sale-events.tsx";
 import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { dockStates } from "./gallery-bob-dock.tsx";
-import { bobStates } from "./gallery-bob.tsx";
 import { reportStates } from "./gallery-report.tsx";
 import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
 import { ruleOfferStates } from "./gallery-rule-offer.tsx";
@@ -2311,26 +2310,14 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 
 			{shown("g-bob") && (
 				<section class="gallery-section" aria-labelledby="g-bob">
-					<h2 id="g-bob">Ask Bob page states</h2>
-					<p>
-						A first visit with the suggested questions (and why the button can't be pressed yet), the member's
-						shorter list, the suggested questions loading and failing, a question typed, one near the length
-						limit, Bob thinking, an answer, a multi-line answer, a resting Bob with when he is back, a
-						refusal, the demo's answer to a typed question, unavailable, a network error with Try again, and a
-						member's answer.
-					</p>
-					{bobStates().map(({ title, node }) => (
-						<State key={title} title={title}>
-							{node}
-						</State>
-					))}
-					<h3>The docked Ask Bob box at the top of other pages</h3>
+					<h2 id="g-bob">Ask Bob states</h2>
 					<p>
 						The box under a page's heading (Can I spend this?, Dashboard, Lynx Ledger, Envelopes): idle with
 						its suggested questions in a shut fold, the fold open, the questions loading or failing, a
-						question typed, Ask pressed with nothing typed, Bob thinking, an answer, a multi-line answer,
-						resting, refused, the demo's answer to a typed question, unavailable and a network error with Ask
-						again. Both people see the same box.
+						question typed or near the length limit, Ask pressed with nothing typed, Bob thinking, an answer,
+						a multi-line answer, a suggestion at each step from offered to saved, undone or refused, resting,
+						refused, the demo's answer to a typed question, unavailable and a network error with Ask again.
+						Both people see the same box.
 					</p>
 					{dockStates().map(({ title, node }) => (
 						<State key={title} title={title}>

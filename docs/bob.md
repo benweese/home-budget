@@ -304,27 +304,25 @@ for?"**; other wordings include "how much do we spend on subscriptions?" and "di
 word "subscription" in it that is not one of the wordings is guessed to mean this tool (and can use it as a model would). Recurring items carry
 no Private mark, so none is hidden; core's `hiddenIds` option names one "A private subscription" when they do.
 
-## The page
+## Where it lives
 
-Ask Bob is `/bob` in the app (both roles, "Ask Bob" in the Menu); the code is `apps/web/src/pages/bob/`. It is a chat (it reads and explains; a request that writes is only a suggestion to confirm) with one
-conversation, kept in memory for this visit and never saved.
+Bob has no page of his own: the app's side of him is the box at the top of four pages ([The docked box](#the-docked-box)); the code
+is `apps/web/src/pages/bob/`. It reads and explains, and a request that writes is only a suggestion to confirm. The old `/bob`
+address sends you to Can I spend this?, so a bookmark still works. Nothing is saved: the questions and answers are kept in memory
+for this visit, and the box shows only the latest one.
 
-- **What it shows:** a heading and the line "Bob explains your numbers. He never approves a purchase.", the suggested questions as buttons
-  in one fold that starts shut (both people are offered the same; asking again after one reopens the fold), a field labelled "Your question" with a button "Ask Bob", and the conversation (newest on top, so an answer
-  appears right under the field). The conversation is a polite `log`, so an answer is announced once, with its question. "Bob is thinking…"
-  is a status line, with no spinner. The button stays where it is and says why it can't be pressed (nothing typed, or Bob is still answering).
-- **Where it gets its words:** only from the app's `DataSource`. The API source calls `GET /api/bob/chips` (the Worker answers `{ chips: [{ id, label }] }`; the page reads exactly that and shows each `label` as the chip's words) and
-  `POST /api/bob` with `{ question }`, and reads the reply with `bobAnswerSchema`. A chip is asked by sending its own words as the question, so the
-  Worker answers a question that is exactly a chip's text from facts alone (no model). The browser never calls a model.
-- **The public demo:** the mock answers the suggested questions with `bobChipsFor` / `answerChip` on the Addams household, and answers anything
-  typed with "Typing your own question needs the real app." There is no AI in the demo.
-- **The four answers:** an answer is plain text, one paragraph per line. A refusal, an "unavailable" and a resting Bob each get a short written
-  line under "Bob" that says what kind of answer it is ("Bob can't help with that one", "Bob couldn't answer", "Bob is resting"), then his
-  words as given, and their own bar and outline (not colour alone). A resting Bob's own words already say he is back tomorrow, so the page adds only the
-  time as supporting text ("Back at 9:00 AM."), in the household's time; if he were back on another day it says which. If Bob can't be reached the
-  question stays on screen with a "Try again" that sends it again; focus then goes back to where the question came from (the chip, or the field).
-- **A test for the end-to-end side:** home-budget-e2e could open `/bob?as=admin`, press "When is the next payday?" and expect "Next payday is" in the
-  conversation, then type a question and expect the demo's "needs the real app" answer.
+- **Where it gets its words:** only from the app's `DataSource`. The API source calls `GET /api/bob/chips` (the Worker answers
+  `{ chips: [{ id, label }] }`; the box reads exactly that and shows each `label` as the chip's words) and `POST /api/bob` with
+  `{ question }`, and reads the reply with `bobAnswerSchema`. A chip is asked by sending its own words as the question, so the Worker
+  answers a question that is exactly a chip's text from facts alone (no model). The browser never calls a model.
+- **The public demo:** the mock answers the suggested questions with `bobChipsFor` / `answerChip` on the Addams household, and
+  answers anything typed with "Typing your own question needs the real app." There is no AI in the demo.
+- **The four answers:** an answer is plain text, one paragraph per line. A refusal, an "unavailable" and a resting Bob each get a
+  short written line under "Bob" that says what kind of answer it is ("Bob can't help with that one", "Bob couldn't answer", "Bob is
+  resting"), then his words as given, and their own bar and outline (not colour alone). A resting Bob's own words already say he is
+  back tomorrow, so the box adds only the time as supporting text ("Back at 9:00 AM."), in the household's time; if he were back on
+  another day it says which. If Bob can't be reached, "Ask again" sends the question again; focus then goes back to where the
+  question came from (the chip, or the field).
 
 ## Suggestions that write (ADR 0030, MR-227)
 
@@ -366,25 +364,27 @@ money aside for one. **He only proposes; the app writes.**
 
 ## The docked box
 
-The Ask Bob box is also at the top of four other pages: Can I spend this?, the Dashboard, the Lynx Ledger and Envelopes. It sits
-right under the page's heading, before its first card, so the question is the first thing you meet. It is not on Ask Bob's own page,
-Help, Emergency, Settings, Account or the editors. The registry decides: a route with `askBobDock: true` in `routes.tsx` gets a
-`DockContext` of true from the shell, and the page draws `<AskBobDock />` under its `h1` (it draws nothing when the flag is off).
+The Ask Bob box is at the top of four pages: Can I spend this?, the Dashboard, the Lynx Ledger and Envelopes. It sits right under
+the page's heading, before its first card, so the question is the first thing you meet. It is not on Help, Emergency, Settings,
+Account or the editors. The registry decides: a route with `askBobDock: true` in `routes.tsx` gets a `DockContext` of true from the
+shell, and the page draws `<AskBobDock />` under its `h1` (it draws nothing when the flag is off).
 
-- **What it is:** a native form: a visible label "Ask Bob", a text field, an "Ask" button and the hint. The suggested questions are in one
-  native fold ("Suggested questions", shut at every width, so they never crowd the page's own first card or share a name with its buttons).
-  Both people get every question.
-- **The answer is inline**, under the box, in a `role="status"` region that is in the page before it has words: the Ask Bob page's own
-  compact message (the question, then Bob's words, with the same kind lines and "Back at" time). Two ways on: the link "Keep talking in Ask
-  Bob" (opens `/bob`, where the same conversation is already in the list) and a "Close" button.
-- **One conversation:** the box and the Ask Bob page share one in-memory controller per data source (`bob-chat.ts`), so a question asked from
-  a box is in the page's history, and the page keeps the conversation when you leave and come back. It is never saved. The box shows only the
-  answer it last asked, until Close.
-- **Focus:** the box never takes focus when a page loads. After Ask, focus is on the field (the field is cleared for the next question) or
-  stays on the suggested question that was pressed; Ask with nothing typed puts the reason on the field (`aria-invalid`, described by it)
-  and focus in it; Close returns focus to the field; Ask again (after "Couldn't reach Bob") returns it to where the question came from.
-- **Limits are the same:** a box question is an ordinary `POST /api/bob` (or a chip, which uses no model): the neuron cap and the per-asker
-  cap are unchanged. The demo answers the suggested questions from the mocks and says a typed question needs the real app.
+- **What it is:** a native form: a visible label "Ask Bob", a text field, an "Ask" button and the hint, which adds a counter within
+  50 characters of the limit. The suggested questions are in one native fold ("Suggested questions", shut at every width, so they
+  never crowd the page's own first card or share a name with its buttons). Both people get every question.
+- **The answer is inline**, under the box, in a `role="status"` region that is in the page before it has words: a compact message
+  (the question, then Bob's words, with the same kind lines and "Back at" time) and a "Close" button. A suggestion that would write
+  is drawn there too, with Confirm and Cancel; after a saved change (or its Undo) the page under the box reads again.
+- **One conversation:** every box shares one in-memory controller per data source (`bob-chat.ts`), so it survives a change of page.
+  It is never saved. The box shows only the answer it last asked, until Close.
+- **Focus:** the box never takes focus when a page loads. After Ask, focus is on the field (the field is cleared for the next
+  question) or stays on the suggested question that was pressed; Ask with nothing typed puts the reason on the field
+  (`aria-invalid`, described by it) and focus in it; a suggestion moves focus to its card; Close returns focus to the field; Ask
+  again (after "Couldn't reach Bob") returns it to where the question came from.
+- **Limits are the same:** a box question is an ordinary `POST /api/bob` (or a chip, which uses no model): the neuron cap and the
+  per-asker cap are unchanged. The demo answers the suggested questions from the mocks and says a typed question needs the real app.
+- **A test for the end-to-end side:** home-budget-e2e opens `/spend?as=admin`, picks "When is the next payday?" from the fold and
+  expects "Next payday is", then types a question and expects the demo's "needs the real app" answer.
 
 ## Add a tool
 

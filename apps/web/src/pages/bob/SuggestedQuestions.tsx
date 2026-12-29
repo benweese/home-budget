@@ -4,8 +4,8 @@ import { BOB_WORDS as W } from "./bob-words.ts";
 
 /**
  * The suggested questions in one native fold, shut until the person opens it, so they never crowd what is under them (and a
- * suggested question's words never share a name with a page's own buttons while it is shut). The Ask Bob page and the box at the
- * top of other pages both draw this, so the two can't drift apart.
+ * suggested question's words never share a name with a page's own buttons while it is shut). The box at the top of the pages
+ * draws this.
  */
 export function SuggestedQuestions({
 	chips,

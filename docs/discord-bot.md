@@ -3,7 +3,7 @@
 Budget Bob can answer in your private Discord server. Type a slash command and Bob answers in the channel. Today there are
 these commands (see [What you can ask](#what-you-can-ask) for an example of each reply):
 
-- `/bob question: …` asks Bob anything about the household budget, in plain words. **Bob answers every question the app's Ask Bob page does,
+- `/bob question: …` asks Bob anything about the household budget, in plain words. **Bob answers every question the app's Ask Bob box does,
   for everyone** (balances, funds, the coming bills, why the tightest day is low, envelopes, payday and the spend check), always on
   the Member's view below.
 - `/balance` says what checking has today, when the bank last updated, and the next payday.

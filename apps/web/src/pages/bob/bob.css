@@ -1,43 +1,8 @@
-/* The Ask Bob page (both people). One column in reading order at every width: the intro, the suggested questions, the field,
-   then the conversation, newest on top. Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP).
-   Who is speaking is always written ("You asked", "Bob"); the bar and outline only add. */
+/* Bob's messages, suggested questions and suggestions, as the docked Ask Bob box draws them (`bob-dock.css` lays out the box).
+   Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). Who is speaking is always written
+   ("You asked", "Bob"); the bar and outline only add. */
 
-.bob {
-	grid-column: 1 / -1;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-4);
-	align-content: start;
-	justify-items: start;
-}
-.bob > * {
-	min-width: 0;
-	max-width: 100%;
-	box-sizing: border-box;
-}
-/* One column, one width: the suggested questions, the form and the conversation share the body's left and right edge (the
-   form card's own 40rem stop is lifted here, as on Partner's page), so the cards line up like the other pages' do. */
-.bob-body {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-4);
-	align-content: start;
-	width: 100%;
-	max-width: 48rem;
-}
-.bob-body > * {
-	min-width: 0;
-	margin: 0;
-	box-sizing: border-box;
-}
-.bob-body > .bob-form {
-	max-width: none;
-}
-.bob-intro {
-	color: var(--hb-color-text-muted);
-}
-
-/* The suggested questions, on this page and in the docked box: one native fold, shut, with a 44px summary in the link colour,
+/* The suggested questions: one native fold, shut, with a 44px summary in the link colour,
    underlined (it reads as something to press), like the Envelopes page's fold. Inside, native buttons that wrap, one per line on a
    phone. */
 .bob-suggest {
@@ -74,64 +39,12 @@
 	text-align: start;
 }
 
-/* The question field and its button. */
-.bob-form {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
-	justify-items: start;
-	width: 100%;
-}
-.bob-form > * {
-	margin: 0;
-	min-width: 0;
-	max-width: 100%;
-	box-sizing: border-box;
-}
-.bob-form .hb-field {
-	width: 100%;
-}
-
-/* The conversation. Not a grid with a gap: the status box and the log are in the page from the first draw (so words that
-   arrive in them are announced) and are empty most of the time, and an empty grid item still gets its gap. In a block, each
-   child that has something in it is spaced from the one before by one gap, and an empty one takes no room at all. */
-.bob-talk > * {
-	margin: 0;
-	min-width: 0;
-}
-/* The shared card heading's own bottom margin would stack on the gap (an empty box between them stops them merging). */
-.card.bob-talk > h2 {
-	margin: 0;
-}
-.bob-talk > * + *:not(:empty) {
-	margin-block-start: var(--hb-space-3);
-}
-.bob-empty,
 .bob-back {
 	color: var(--hb-color-text-muted);
-}
-/* The status box stays in the page while empty (zero height, not display: none, and no spacing), so words that arrive in it are announced. */
-.bob-status:empty {
-	display: block;
-	height: 0;
-	overflow: hidden;
 }
 .bob-thinking {
 	color: var(--hb-color-text-muted);
 	font-weight: 700;
-}
-.bob-turns {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-4);
-}
-.bob-log:empty {
-	display: block;
-	height: 0;
-	overflow: hidden;
 }
 .bob-turn {
 	display: grid;

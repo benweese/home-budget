@@ -5,7 +5,6 @@ export { CleanupPage } from "./pages/cleanup/CleanupPage.tsx";
 export { CardsPage } from "./pages/cards/CardsPage.tsx";
 export { TagsPage } from "./pages/tags/TagsPage.tsx";
 export { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
-export { BobPage } from "./pages/bob/BobPage.tsx";
 export { BreakdownPage } from "./pages/breakdown/BreakdownPage.tsx";
 export { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 export { ReportPage } from "./pages/report/ReportPage.tsx";
