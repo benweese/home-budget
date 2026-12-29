@@ -355,7 +355,14 @@
     {
       "idx": 63,
       "version": "6",
-      "when": 1798554152823,
+      "when": 1798555005261,
+      "tag": "0067_imported_weekly_envelopes",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "6",
+      "when": 1798555200000,
       "tag": "0071_balance_history",
       "breakpoints": true
     }
