@@ -208,7 +208,7 @@ export function connectionName(value: string | undefined): string | undefined {
 	const plain = cleanBankText(value)
 		.replace(/[^\p{L}\p{N} &'.,()-]/gu, " ")
 		// Four digits or more, however they are grouped ("4401", "123-456-789").
-		.replace(/\p{Nd}(?:[ .-]?\p{Nd}){3,}/gu, " ")
+		.replace(/[\p{Nd} .-]+/gu, (run) => ((run.match(/\p{Nd}/gu)?.length ?? 0) >= 4 ? " " : run))
 		.replace(/\(\s*\)/g, " ")
 		.replace(/\s+/g, " ")
 		.trim();
