@@ -146,7 +146,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(41);
 	expect(count("g-report")).toBe(15);
-	expect(count("g-flags")).toBe(22);
+	expect(count("g-flags")).toBe(24);
 	expect(count("g-plans")).toBe(24);
 	expect(count("g-debts")).toBe(55);
 	expect(count("g-taxes")).toBe(60);
@@ -657,7 +657,7 @@ test("showing the Money movements states moves no focus into them, though severa
 test("the Flags states each have a caption, show the Private charge's amount with no name, and none of them moves focus", async () => {
 	const root = mount(<Gallery part="flags" />);
 	await expect
-		.element(page.getByRole("heading", { level: 1, name: /^Component gallery: Flags/ }))
+		.element(page.getByRole("heading", { level: 1, name: /^Component gallery: To do/ }))
 		.toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-flags']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];

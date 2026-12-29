@@ -127,7 +127,7 @@ describe("a big bill coming", () => {
 describe("each state", () => {
 	test("loading says so in a status, then the list replaces it", async () => {
 		const { root } = await open(admin());
-		await expect.element(page.getByRole("heading", { name: "Flags", level: 2 })).toBeVisible();
+		await expect.element(page.getByRole("heading", { name: "To do", level: 2 })).toBeVisible();
 		await waitForList(root);
 		expect(root.textContent).not.toContain("Checking for flags");
 	});
@@ -155,9 +155,9 @@ describe("each state", () => {
 		await waitForList(root);
 	});
 
-	test("nothing raised: 'Nothing looks off.' and when it was checked", async () => {
+	test("nothing raised: 'Nothing to do.' and when it was checked", async () => {
 		await open(emptied(admin()));
-		await expect.element(page.getByText("Nothing looks off.")).toBeVisible();
+		await expect.element(page.getByText("Nothing to do.")).toBeVisible();
 		await expect.element(page.getByText("Checked today, 10:00 AM.")).toBeVisible();
 		expect(fineButtons().elements()).toHaveLength(0);
 	});
@@ -272,7 +272,7 @@ describe("It's fine, Remind me in a week and Undo", () => {
 		});
 	});
 
-	test("dismissing every flag ends on 'Nothing looks off.' with the Undo lines still there", async () => {
+	test("dismissing every flag ends on 'Nothing to do.' with the Undo lines still there", async () => {
 		const { root } = await open(admin());
 		await waitForList(root);
 		let guard = 0;
@@ -285,7 +285,7 @@ describe("It's fine, Remind me in a week and Undo", () => {
 				expect(document.activeElement?.getAttribute("data-flag-undo")).not.toBeNull();
 			});
 		}
-		await expect.element(page.getByText("Nothing looks off.")).toBeVisible();
+		await expect.element(page.getByText("Nothing to do.")).toBeVisible();
 		expect(root.querySelectorAll(".flag-undo").length).toBeGreaterThan(3);
 	});
 

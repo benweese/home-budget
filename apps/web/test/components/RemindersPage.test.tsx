@@ -380,18 +380,20 @@ test("a list that can't be read again after a write says it may be out of date, 
 // ---------------------------------------------------------------------------------------------------------------
 // The sidebar's count
 
-test("the sidebar's Bills and dates link carries the count of due and overdue reminders, in words for a screen reader", async () => {
+test("due reminders count on the Dashboard link with the flags, and Bills and dates has no badge of its own", async () => {
 	await page.viewport(1280, 900);
 	history.replaceState(null, "", "/spend?as=admin&reminders=list");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
-	const link = () =>
-		[...root.querySelectorAll('nav[aria-label="Switch page"] a')].find((a) =>
-			a.textContent.startsWith("Bills and dates"),
-		);
-	await expect.poll(() => link()?.querySelector(".sidebar-badge")?.textContent).toBe("2");
-	expect(link()?.querySelector(".visually-hidden")?.textContent).toBe(", 2 due");
-	expect(link()?.querySelector(".sidebar-badge")?.getAttribute("aria-hidden")).toBe("true");
+	const link = (name: string) =>
+		[...root.querySelectorAll('nav[aria-label="Switch page"] a')].find((a) => a.textContent.startsWith(name));
+	const flags = await createMockDataSource({ as: "admin" }).flagsSnapshot();
+	const total = flags.flags.length + flags.moreCount + 2;
+	await expect
+		.poll(() => link("Dashboard")?.querySelector(".sidebar-badge")?.textContent)
+		.toBe(String(total));
+	expect(link("Dashboard")?.querySelector(".visually-hidden")?.textContent).toBe(`, ${String(total)} to do`);
+	expect(link("Bills and dates")?.querySelector(".sidebar-badge")).toBeNull();
 	history.replaceState(null, "", "/");
 	navigate("/", { replace: true });
 });

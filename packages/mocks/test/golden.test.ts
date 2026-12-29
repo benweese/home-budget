@@ -32,7 +32,11 @@ import {
 	remindersPage,
 	remindersToPing,
 	dueRemindersForFlags,
-	FLAGS_EMPTY_WITH_REMINDERS_TEXT,
+	reminderUnsnoozeRequest,
+	reminderSnoozeRequest,
+	TODO_EMPTY_TEXT,
+	todoRows,
+	bankTodo,
 	buildChecklist,
 	einCheck,
 	isNewThisYear,
@@ -9023,18 +9027,14 @@ describe("free-form reminders (MR-471 to MR-475)", () => {
 
 	rule(
 		"MR-475",
-		"the Flags card lists the due reminders oldest first, five at most, and counts the rest",
+		"the To do list holds the bank, Check soon flags, due reminders oldest first (five at most), other flags and notes",
 		() => {
-			expect(dueRemindersForFlags(list, today)).toEqual({
-				heading: "Reminders due",
-				rows: [
-					{ id: "reminder-trial", text: "Cancel the cauldron-polish trial", statusText: "Overdue by 5 days" },
-					{ id: "reminder-insurance", text: "Call the crypt insurance guy", statusText: "Due today" },
-				],
-				moreCount: 0,
-				moreText: "",
-			});
-			expect(dueRemindersForFlags([], today).rows).toEqual([]);
+			const due = dueRemindersForFlags(list, today);
+			expect(due.rows.map((r) => [r.id, r.statusText])).toEqual([
+				["reminder-trial", "Overdue by 5 days"],
+				["reminder-insurance", "Due today"],
+			]);
+			expect(due).toMatchObject({ moreCount: 0, moreText: "" });
 			const many = Array.from({ length: 7 }, (_, i) => ({
 				...(list.at(1) ?? fail()),
 				id: `r${String(i)}`,
@@ -9042,7 +9042,25 @@ describe("free-form reminders (MR-471 to MR-475)", () => {
 			const crowded = dueRemindersForFlags(many, today);
 			expect(crowded.rows).toHaveLength(5);
 			expect(crowded.moreText).toBe("And 2 more in Reminders.");
-			expect(FLAGS_EMPTY_WITH_REMINDERS_TEXT).toBe("No flags to answer.");
+			const health = {
+				ok: false,
+				icon: "alert",
+				text: "The latest bank pull failed.",
+				warnings: ["The latest bank pull failed."],
+				reconcile: { label: "Reconcile", enabled: true },
+			} as const;
+			expect(bankTodo(health, 2, false)).toBeUndefined();
+			const rows = todoRows({
+				bank: bankTodo(health, 2, true),
+				reminders: due.rows,
+				needsNote: "1 Venmo payment needs a note.",
+			});
+			expect(rows.map((r) => r.key)).toEqual(["bank", "reminder-trial", "reminder-insurance", "needs-note"]);
+			const trial = due.rows.at(0) ?? fail();
+			expect(reminderSnoozeRequest(trial, today).date).toBe(addDays(today, 7));
+			expect(reminderUnsnoozeRequest(trial, addDays(today, 7), today).date).toBe(today);
+			expect(todoRows({})).toEqual([]);
+			expect(TODO_EMPTY_TEXT).toBe("Nothing to do.");
 		},
 	);
 });

@@ -43,7 +43,7 @@ import { closeUsedUpEnvelopes } from "../envelope-writes.ts";
 import { changedSinceAdd, persistUndo, pullMoveOf, replayByRequest } from "../item-writes.ts";
 import { notYours } from "../ledger-writes.ts";
 import { loadHousehold } from "../load.ts";
-import { loadJobHealth } from "../reconcile-data.ts";
+import { loadJobHealth, loadReconcileLists } from "../reconcile-data.ts";
 import { emptyQuery, idParam, validate } from "../schemas.ts";
 import { dashboardSnapshotOf, partnerSnapshotOf, type SnapshotInput } from "../snapshots.ts";
 import { settingsOn } from "../views.ts";
@@ -242,7 +242,19 @@ export const pageRoutes = new Hono<AppEnv>()
 
 	.get("/snapshot/dashboard", validate("query", emptyQuery), async (c) => {
 		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"), { withAdded: true });
-		return c.json(dashboardSnapshotSchema.parse(dashboardSnapshotOf(input)));
+		// The To do card's "items need you" (MR-475): the Reconcile page's own lists, counted here so the dashboard doesn't
+		// read every run the page shows. The admin's only.
+		const lists =
+			input.viewer.role === "admin"
+				? await loadReconcileLists(c.get("db"), input.household, input.clock, input.settings)
+				: undefined;
+		const needs = lists === undefined ? 0 : lists.didntPost.length + lists.dropAsks.length;
+		return c.json(
+			dashboardSnapshotSchema.parse({
+				...dashboardSnapshotOf(input),
+				...(needs === 0 ? {} : { reconcileNeeds: needs }),
+			}),
+		);
 	})
 
 	// The viewer's own layout of the dashboard for one screen (MR-120): a whole replacement of that screen's list, so repeating
