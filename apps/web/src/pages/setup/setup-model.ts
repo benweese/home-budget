@@ -95,6 +95,8 @@ export interface SetupUi {
 	readonly onAddPayday: () => void;
 	readonly onSaveWeekly: () => void;
 	readonly onAddEnvelope: () => void;
+	/** "Don't ask about envelopes": saved for the household, then on to the next step. */
+	readonly onSkipEnvelopes: () => void;
 	readonly onStarter: (name: string) => void;
 	readonly onPhone: (value: string) => void;
 	readonly onPayday: <K extends keyof PaydayInput>(field: K, value: PaydayInput[K]) => void;
@@ -190,6 +192,11 @@ export function uiOf(ctrl: SetupController): SetupUi {
 		},
 		onSaveWeekly: () => {
 			void ctrl.saveWeekly();
+		},
+		onSkipEnvelopes: () => {
+			void ctrl.skipEnvelopes().then((ok) => {
+				if (ok) ctrl.next(true);
+			});
 		},
 		onAddEnvelope: () => {
 			void ctrl.addEnvelope();
