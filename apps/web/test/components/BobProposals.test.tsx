@@ -233,6 +233,15 @@ test("a cancel and a refused confirm change nothing, so the page is left alone",
 	expect(saved.count).toBe(0);
 });
 
+/**
+ * Waits for the page's own cards. The box doesn't count: the conversation is shared, so it can show an earlier test's card
+ * (with its heading) before the page has read anything.
+ */
+const loaded = (root: HTMLElement): Promise<void> =>
+	expect
+		.poll(() => [...root.querySelectorAll("main h2")].filter((h) => h.closest(".bob-dock") === null).length)
+		.toBeGreaterThan(0);
+
 for (const path of ["/spend", "/dashboard", "/ledger"]) {
 	test(`a charge confirmed in the box on ${path} is read back by the page under it, without reloading it`, async () => {
 		await page.viewport(1280, 900);
@@ -241,7 +250,7 @@ for (const path of ["/spend", "/dashboard", "/ledger"]) {
 		const root = mount(<App />);
 		await expect.element(field()).toBeVisible();
 		const main = () => root.querySelector("main")?.textContent ?? "";
-		await expect.poll(() => root.querySelectorAll("main h2").length).toBeGreaterThan(0);
+		await loaded(root);
 		await ask("add a charge of $12.50 at Corner Market on Groceries");
 		await expect.element(button(W.proposal.confirm)).toBeVisible();
 		const dockText = () => root.querySelector(".bob-dock")?.textContent ?? "";
@@ -260,7 +269,7 @@ test("a charge confirmed in the box on /envelopes makes the page under it read a
 	navigate("/envelopes", { replace: true });
 	const root = mount(<App />);
 	await expect.element(field()).toBeVisible();
-	await expect.poll(() => root.querySelectorAll("main h2").length).toBeGreaterThan(0);
+	await loaded(root);
 	// The demo's envelope numbers only follow other pages in the public demo, so the read is what is checked here.
 	const reads = vi.spyOn(await getDataSource(), "envelopesEditorSnapshot");
 	try {
@@ -282,7 +291,7 @@ async function app(path: string, as: Role = "admin"): Promise<HTMLElement> {
 	navigate(path, { replace: true });
 	const root = mount(<App />);
 	await expect.element(field()).toBeVisible();
-	await expect.poll(() => root.querySelectorAll("main h2").length).toBeGreaterThan(0);
+	await loaded(root);
 	return root;
 }
 const heading = () => page.getByRole("heading", { level: 2, name: W.proposal.heading });
