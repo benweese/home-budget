@@ -441,6 +441,7 @@ export const adminRoutes = new Hono<AppEnv>()
 			lastRun: newest === undefined ? null : runView(newest, undoneAt.get(newest.id)),
 			runs: chosenRuns,
 			pulls: pullViews,
+			bankAccounts: [],
 			needsAdmin: {
 				amountDiffers: entryViews(household, clock, viewer, amountChanged),
 				dropAsks: withEntry(lists.dropAsks),

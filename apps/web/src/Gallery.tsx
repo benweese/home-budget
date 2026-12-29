@@ -279,6 +279,7 @@ const RECON_BASE: ReconcileSnapshot = {
 	timeZone: "America/New_York",
 	mode: "live",
 	runs: RECON_RUNS,
+	bankAccounts: [],
 	pulls: [
 		...reconPull("g1", "2026-12-03T08:00:00Z"),
 		...reconPull("g3", "2026-12-02T14:00:00Z", false),

@@ -14,6 +14,7 @@ import {
 	type ReconcileLists,
 	type RollState,
 	type UndoOffer,
+	type BankAccountFacts,
 } from "@home-budget/core";
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
@@ -192,6 +193,8 @@ export interface ReconcileResponse {
 	readonly runs: RunView[];
 	/** One line per account per pull, newest first; one run's when `run` was asked for. */
 	readonly pulls: PullView[];
+	/** Every account SimpleFIN has returned (core's order). */
+	readonly bankAccounts: readonly BankAccountFacts[];
 	readonly needsAdmin: {
 		/** Entries reconcile set the bank's amount on ("was $X"), still Pending or Posted. */
 		readonly amountDiffers: EntryView[];

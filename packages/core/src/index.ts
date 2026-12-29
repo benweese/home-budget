@@ -80,6 +80,8 @@ export {
 	type RecurringFacts,
 } from "./reconcile-items.ts";
 export {
+	type BankAccountFacts,
+	type BankAccountState,
 	datedWords,
 	DROP_CONFIRM,
 	DRY_RUN_NOTE,

@@ -98,6 +98,27 @@ export interface ReconcilePageEntry {
 	readonly createdBy: string | null;
 }
 
+/** How an account the bank connection returns is doing. */
+export type BankAccountState = "ok" | "stuck" | "needs-login";
+
+/** One account SimpleFIN has returned. An account typed by hand and never connected is never one of these. */
+export interface BankAccountFacts {
+	/** The app's own id, never the bank's. */
+	readonly id: string;
+	/** The account's name at the bank, cleaned. */
+	readonly name: string;
+	/** The bank connection's name; none when the bank gave none. */
+	readonly institution: string | null;
+	readonly last4: string | null;
+	/** Signed as the bank reports it (a card's is usually negative); none when it sent none. */
+	readonly balanceCents: number | null;
+	/** ISO moment the bank says the balance is from. */
+	readonly balanceAt: string | null;
+	readonly state: BankAccountState;
+	/** ISO moment it stopped updating or first asked for a login; none when ok. */
+	readonly stuckSince: string | null;
+}
+
 /** Who added an item's entry. */
 export interface ReconcilePerson {
 	readonly id: string;
@@ -115,6 +136,8 @@ export interface ReconcileSnapshot {
 	readonly runs: readonly RunFacts[];
 	/** One line per account per pull. */
 	readonly pulls: readonly PullFacts[];
+	/** Every connected account, ones that need a login first, then stuck ones, then by institution and name. */
+	readonly bankAccounts: readonly BankAccountFacts[];
 	readonly people: readonly ReconcilePerson[];
 	/** What "Undo the last reconcile" can do right now (MR-370). Absent = nothing is known, read as nothing to undo. */
 	readonly undo?: UndoOffer;
