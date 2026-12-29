@@ -17,6 +17,7 @@ import type { DebtForm, PlanForm } from "./pages/debts/debts-controller.ts";
 import { blankDebtForm, debtFormOf, type DebtFormInput } from "./pages/debts/debts-form.ts";
 import { DebtsView, type DebtsUi } from "./pages/debts/DebtsPage.tsx";
 import { DEBTS_WORDS as W } from "./pages/debts/debts-words.ts";
+import { ADD_PULL } from "./pages/debts/plan-form.ts";
 
 const d = parseIsoDate;
 const demoToday: IsoDate = d("2026-12-03");
@@ -43,6 +44,10 @@ const PLAN: DebtPlan = {
 	name: "Example Credit Counseling",
 	status: "active",
 	billLinked: true,
+	pulls: [
+		{ cents: 20_000, when: "On the 5th of every month" },
+		{ cents: 16_500, when: "On the 20th of every month", from: d("2026-12-20") },
+	],
 };
 
 const enrolled = (
@@ -69,7 +74,11 @@ const enrolled = (
 });
 
 const planDebts = (): readonly Debt[] => [
-	enrolled("p1", "Sample Store Card", "revolving", 320_000, 899, 12_000, "storecard"),
+	{
+		...enrolled("p1", "Sample Store Card", "revolving", 320_000, 899, 12_000, "storecard"),
+		agencyDay: 12,
+		agencyPayoffDate: d("2029-03-12"),
+	},
 	enrolled("p2", "Sample Medical Card", "revolving", 150_000, 0, 6_500, "medicalcard"),
 	enrolled("p3", "Sample Personal Loan", "installment", 540_000, 799, 18_000, "personalloan"),
 ];
@@ -163,7 +172,7 @@ function debtsScenario(scenario: DebtsScenario): {
 			return {
 				debts: [...outside, ...planDebts()],
 				paychecksLeft: {},
-				plan: { ...PLAN, billLinked: false },
+				plan: { ...PLAN, billLinked: false, pulls: [] },
 			};
 		case "planNever":
 			return {
@@ -337,14 +346,27 @@ const newForm = (input: DebtFormInput, errors: DebtForm["errors"] = {}): DebtFor
 });
 
 const LINKS = [
-	{ id: "recurring-card", name: "Example Card payment" },
-	{ id: "recurring-loan", name: "Sample Auto Loan payment" },
+	{
+		id: "recurring-card",
+		name: "Example Card payment",
+		amountCents: -7_500,
+		when: "On the 5th of every month",
+	},
+	{
+		id: "recurring-loan",
+		name: "Sample Auto Loan payment",
+		amountCents: -41_500,
+		when: "On the 20th of every month",
+	},
 ] as const;
+
+const NO_PULL = { choice: "", amountText: "", dayText: "" } as const;
+const addPull = (amountText: string, dayText: string) => ({ choice: ADD_PULL, amountText, dayText });
 
 const planFormOf = (over: Partial<PlanForm> = {}): PlanForm => ({
 	mode: "new",
 	name: "",
-	recurringId: "",
+	pulls: [NO_PULL, NO_PULL],
 	rolloverOrder: "smallest_balance",
 	errors: {},
 	...over,
@@ -660,7 +682,7 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 			node: page(read("list", "admin"), {
 				planForm: planFormOf({
 					name: "Example Credit Counseling",
-					recurringId: "recurring-card",
+					pulls: [{ ...NO_PULL, choice: "recurring-card" }, NO_PULL],
 					errors: { recurring: "A debt already uses that payment." },
 				}),
 				links: LINKS,
@@ -672,7 +694,76 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 				planForm: planFormOf({
 					mode: "edit",
 					name: "Example Credit Counseling",
-					recurringId: "recurring-card",
+					pulls: [
+						{ ...NO_PULL, choice: "recurring-card" },
+						{ ...NO_PULL, choice: "recurring-loan" },
+					],
+				}),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Debt management plan: two new pulls typed",
+			node: page(read("list", "admin"), {
+				planForm: planFormOf({
+					name: "Example Credit Counseling",
+					pulls: [addPull("200", "5"), addPull("165", "20")],
+				}),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Debt management plan: the new pulls are wrong",
+			node: page(read("list", "admin"), {
+				planForm: planFormOf({
+					name: "Example Credit Counseling",
+					pulls: [addPull("lots", "40"), addPull("", "")],
+					errors: {
+						pullAmount1: "Enter an amount in dollars and cents, like 12.50.",
+						pullDay1: "Enter a day from 1 to 31.",
+						pullAmount2: "Enter an amount in dollars and cents, like 12.50.",
+						pullDay2: "Enter a day from 1 to 31.",
+					},
+				}),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Debt management plan: a linked bill that was removed",
+			node: page(read("plan", "admin"), {
+				planForm: planFormOf({
+					mode: "edit",
+					name: "Example Credit Counseling",
+					pulls: [{ ...NO_PULL, choice: "recurring-old" }, NO_PULL],
+				}),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: the managed box ticked with no plan yet, so the plan is named here",
+			node: page(admin, {
+				form: {
+					...newForm(typed({ name: "Sample Store Card", inPlan: true }), {
+						planName: "Type a name for this plan.",
+					}),
+					namingPlan: true,
+				},
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: a card with its last 4 at the bank",
+			node: page(admin, {
+				form: newForm(typed({ name: "Example Card", balanceText: "2450", last4: "0000" })),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: the agency's day and date are wrong",
+			node: page(read("plan", "admin"), {
+				form: newForm(typed({ name: "Sample Store Card", inPlan: true, agencyDayText: "40" }), {
+					agencyDay: "Enter a day from 1 to 31, or leave this blank.",
+					agencyPayoffDate: "Pick a real day before 2101.",
 				}),
 				links: LINKS,
 			}),

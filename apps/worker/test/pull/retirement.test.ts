@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, test } from "vitest";
 import { createDb } from "../../src/db/index.ts";
 import * as t from "../../src/db/schema.ts";
-import { RETIREMENT_NOT_UPDATED, runPull } from "../../src/pull/run.ts";
+import { LINKED_NOT_UPDATED, runPull } from "../../src/pull/run.ts";
 import type { Fetch } from "../../src/simplefin/client.ts";
 import { loadSettingsKey, sealText } from "../../src/simplefin/sealed.ts";
 import { saveSealed, SIMPLEFIN_KEY } from "../../src/simplefin/store.ts";
@@ -124,7 +124,7 @@ describe("the retirement step of a pull", () => {
 		).run();
 		try {
 			const line = await pull(bank(plan("140000.00", "2026-12-04")), "2026-12-04T15:00:00Z");
-			expect(line.endsWith(RETIREMENT_NOT_UPDATED)).toBe(true);
+			expect(line.endsWith(LINKED_NOT_UPDATED)).toBe(true);
 			expect(line).toMatch(/Pulled the bank \(live\)/);
 			expect(line).not.toContain("99999");
 			expect(line).not.toContain("140000");

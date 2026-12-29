@@ -218,11 +218,16 @@ describe("the mock's Debts (the Worker's own core checks, in memory)", () => {
 			clock: demoNow,
 			timeZone: "America/Chicago",
 			days: 0,
-			recurringItems: () => [
-				{ ...base, id: "r-income", kind: "income" },
-				{ ...base, id: "r-paycheck", ...(pay.paycheck === undefined ? {} : { paycheck: pay.paycheck }) },
-				{ ...base, id: "r-bill" },
-			],
+			bills: {
+				items: () => [
+					{ ...base, id: "r-income", kind: "income" },
+					{ ...base, id: "r-paycheck", ...(pay.paycheck === undefined ? {} : { paycheck: pay.paycheck }) },
+					{ ...base, id: "r-bill" },
+				],
+				add: () => undefined,
+				end: () => undefined,
+				onRuleChange: () => undefined,
+			},
 			fail: () => undefined,
 		});
 		const add = (recurringId: string) => mock.addDebt({ requestId: rid(), debt: card, recurringId });
@@ -246,7 +251,7 @@ describe("the mock's debt management plan (MR-480 to MR-483)", () => {
 		const { page, planMeta, snapshot } = await member({ debts: "plan" }).debts(0);
 		expect(page.plan?.name).toBe("Example Credit Counseling");
 		expect(page.plan?.debts).toHaveLength(3);
-		expect(planMeta).toEqual({ basis: "p1", recurringId: null });
+		expect(planMeta).toEqual({ basis: "p1", recurringId: null, secondRecurringId: null });
 		expect(snapshot.debts.some((d) => d.planId === undefined && d.status === "active")).toBe(true);
 		for (const debts of ["list", "empty", "promo", "never", "kinds"] as const) {
 			const response = await member({ debts }).debts(0);

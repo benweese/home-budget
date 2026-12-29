@@ -178,7 +178,7 @@ export async function addKid(press: Press, input: CollegeKidInput): Promise<Coll
 				.select(
 					sql`SELECT ${id}, ${k.name}, ${k.birthYear}, ${k.birthMonth}, ${k.goal}, ${k.startYear}, ${k.balanceCents},
 						${k.balanceAsOf}, ${k.monthlyCents}, ${k.yearCostCents}, ${k.yearCostPriceYear}, ${viewer.id}, ${at}, ${at},
-						NULL
+						NULL, ${checked.last4 ?? null}, '', 0
 						WHERE ${lineWritten("college_kids", id, requestId, at)}`,
 				)
 				.returning({ id: t.collegeKids.id }),
@@ -265,7 +265,17 @@ export async function editKid(
 		return { result: "refused", message: COLLEGE_CHECK_WORDS, errors: checked.errors, first: checked.first };
 	}
 	const priced = collegeKidPriced(checked.kid, kidOfRow(found.row), press.clock.today);
-	return changeKid(press, hash, kidId, basis, columnsOf(priced));
+	const last4 = checked.last4 ?? null;
+	const relinked = found.row.last4 !== last4;
+	const typed =
+		found.row.balanceCents !== priced.balanceCents || found.row.balanceAsOf !== priced.balanceAsOf;
+	return changeKid(press, hash, kidId, basis, {
+		...columnsOf(priced),
+		last4,
+		// The bank account is left alone unless the last 4 changed: a pull may have just filled it in (MR-567).
+		...(relinked ? { bankAccountId: "" } : {}),
+		...(typed || relinked ? { balanceFromBank: false } : {}),
+	});
 }
 
 /** Removes a kid from the list. The row stays, with the day it was removed. */

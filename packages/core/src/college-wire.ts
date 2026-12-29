@@ -74,6 +74,7 @@ export const collegeKidSchema: z.ZodType<CollegeKid> = z.object({
 	monthlyCents: cents,
 	yearCostCents: z.exactOptional(cents),
 	yearCostPriceYear: z.exactOptional(whole),
+	balanceFromBank: z.exactOptional(z.boolean()),
 });
 
 /** Checks the rows the page's sums run on (MR-560 to MR-566). */
@@ -88,8 +89,8 @@ export interface CollegeResponse {
 	readonly snapshot: CollegeSnapshot;
 	/** True for the admin: show the buttons. The Worker checks the role again on every write. */
 	readonly canEdit: boolean;
-	/** By kid id, what a change or a removal sends back. */
-	readonly meta: Readonly<Record<string, { readonly basis: string }>>;
+	/** By kid id, what a change or a removal sends back; `last4` is the admin's only (MR-567). */
+	readonly meta: Readonly<Record<string, { readonly basis: string; readonly last4?: string | undefined }>>;
 	/** What a change to the assumptions sends back. */
 	readonly assumptionsBasis: string;
 }
@@ -98,7 +99,7 @@ export interface CollegeResponse {
 export const collegeResponseSchema: z.ZodType<CollegeResponse> = z.object({
 	snapshot: collegeSnapshotSchema,
 	canEdit: z.boolean(),
-	meta: z.record(z.string(), z.object({ basis })),
+	meta: z.record(z.string(), z.object({ basis, last4: z.exactOptional(z.string().max(4)) })),
 	assumptionsBasis: basis,
 });
 
@@ -113,6 +114,7 @@ const kidInput: z.ZodType<CollegeKidInput> = z
 		balanceAsOf: z.string().max(10),
 		monthlyCents: cents,
 		yearCostCents: z.exactOptional(cents),
+		last4: z.exactOptional(z.string().max(32)),
 	})
 	.strict();
 

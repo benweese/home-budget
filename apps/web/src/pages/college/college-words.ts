@@ -74,6 +74,8 @@ export const COLLEGE_WORDS = {
 	startYearWorked: (year: string): string => `The fall college starts. Leave blank for fall ${year}.`,
 	balance: "529 balance",
 	balanceHint: "Dollars, like 1200.00. Type 0 if there is none.",
+	last4: "Last 4 digits of the 529 account (optional)",
+	last4Hint: "Lets the bank pull fill the balance when it finds one account ending in these.",
 	balanceAsOf: "Balance as of",
 	balanceAsOfHint: "The day you read that balance. Changing the balance sets it to today.",
 	monthly: "Monthly saving",

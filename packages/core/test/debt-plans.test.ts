@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
 	debtCheck,
+	DEBT_MAX_CENTS,
 	DEBT_PLAN_NAME_MAX,
 	debtPlanCheck,
+	newPlanPullsCheck,
 	parseIsoDate,
 	planBillWords,
+	planPullFields,
+	planPulls,
 	planSummary,
 	simulatePayoff,
 	type Debt,
@@ -237,5 +241,163 @@ describe("planSummary (MR-482)", () => {
 		const y = enrolled("y", 20_000, 900, 10_000);
 		const summary = planSummary({ planId: "plan-1", debts: [x, y], plan: run([x, y]).plan });
 		expect(summary.debts.map((l) => l.debtId)).toEqual(["y", "x"]);
+	});
+});
+
+describe("what each linked bill takes (MR-508)", () => {
+	const item = (id: string, amountCents: number, day: number, start: string, end?: string) => ({
+		id,
+		amountCents,
+		schedule: {
+			unit: "month" as const,
+			every: 1,
+			day,
+			start: d(start),
+			shift: "after" as const,
+			...(end === undefined ? {} : { end: d(end) }),
+		},
+	});
+	const items = [
+		item("first", -20_000, 5, "2026-12-01"),
+		item("second", -16_500, 20, "2026-12-03"),
+		item("later", -1_000, 2, "2026-12-04"),
+		item("over", -1_000, 2, "2026-01-01", "2026-12-02"),
+		item("lastDay", -1_000, 2, "2026-01-01", "2026-12-03"),
+	];
+
+	it("reads the amount and the day from the bills, in the links' order, without their names", () => {
+		expect(planPulls(["second", "first"], items, today)).toEqual([
+			{ cents: 16_500, when: "On the 20th of every month" },
+			{ cents: 20_000, when: "On the 5th of every month" },
+		]);
+		expect(planPulls([null, "first"], items, today)).toHaveLength(1);
+		expect(planPulls(["removed", null], items, today)).toEqual([]);
+	});
+
+	it("says when a rule starts later or has ended; a start or an end today says neither", () => {
+		expect(planPulls(["later"], items, today)).toMatchObject([{ from: "2026-12-04" }]);
+		expect(planPulls(["over"], items, today)).toMatchObject([{ ended: "2026-12-02" }]);
+		expect(planPulls(["lastDay"], items, today).at(0)?.ended).toBeUndefined();
+		expect(planPulls(["second"], items, today).at(0)?.from).toBeUndefined();
+	});
+});
+
+describe("the pulls the plan form adds (MR-508)", () => {
+	const snapshot = { today, items: [] };
+	const pull = (amountCents: number, day: number) => ({ amountCents, day });
+
+	it("each becomes a monthly fixed bill named after the plan, from today, moving to the next business day", () => {
+		const checked = newPlanPullsCheck(snapshot, "Example Credit Counseling", [undefined, pull(16_500, 20)]);
+		expect(checked).toEqual({
+			ok: true,
+			fields: [
+				undefined,
+				{
+					name: "Example Credit Counseling",
+					amountCents: -16_500,
+					kind: "fixed",
+					schedule: { unit: "month", every: 1, day: 20, start: today, shift: "after" },
+				},
+			],
+		});
+		expect(planPullFields("x", pull(1, 1), today).amountCents).toBe(-1);
+	});
+
+	it("takes an amount from one cent to the cap and a day from 1 to 31", () => {
+		for (const good of [pull(1, 1), pull(DEBT_MAX_CENTS, 31)]) {
+			expect(newPlanPullsCheck(snapshot, "Plan", [good]).ok, JSON.stringify(good)).toBe(true);
+		}
+		for (const [bad, field] of [
+			[pull(0, 5), "pullAmount1"],
+			[pull(-5, 5), "pullAmount1"],
+			[pull(DEBT_MAX_CENTS + 1, 5), "pullAmount1"],
+			[pull(1.5, 5), "pullAmount1"],
+			[pull(100, 0), "pullDay1"],
+			[pull(100, 32), "pullDay1"],
+			[pull(100, 1.5), "pullDay1"],
+		] as const) {
+			const checked = newPlanPullsCheck(snapshot, "Plan", [bad]);
+			expect(checked, JSON.stringify(bad)).toMatchObject({ ok: false, first: field });
+		}
+		// Both boxes wrong: the amount is the one to go to.
+		expect(newPlanPullsCheck(snapshot, "Plan", [pull(0, 0)])).toMatchObject({ first: "pullAmount1" });
+		// The day box's own words, not the Recurring form's.
+		for (const day of [32, 1.5]) {
+			expect(newPlanPullsCheck(snapshot, "Plan", [pull(100, day)]), String(day)).toMatchObject({
+				errors: { pullDay1: "Enter a day from 1 to 31." },
+			});
+		}
+		expect(newPlanPullsCheck(snapshot, "Plan", [undefined, pull(0, 0)])).toMatchObject({
+			ok: false,
+			first: "pullAmount2",
+			errors: {
+				pullAmount2: "Enter an amount from $0.01 to $1,000,000.00.",
+				pullDay2: "Enter a day from 1 to 31.",
+			},
+		});
+	});
+
+	it("checks the second against the first: the same day twice is refused, two days are fine", () => {
+		expect(newPlanPullsCheck(snapshot, "Plan", [pull(100, 5), pull(100, 20)]).ok).toBe(true);
+		expect(newPlanPullsCheck(snapshot, "Plan", [pull(100, 5), pull(200, 5)])).toMatchObject({
+			ok: false,
+			first: "pullDay2",
+		});
+	});
+
+	it("is refused when the list already has a bill of that name on that day", () => {
+		const taken = {
+			today,
+			items: [{ ...planPullFields("Plan", pull(100, 5), today), id: "old", entriesAhead: 0 }],
+		};
+		expect(newPlanPullsCheck(taken, "Plan", [pull(100, 5)])).toMatchObject({ ok: false, first: "pullDay1" });
+	});
+});
+
+describe("what the agency lists for a debt (MR-509)", () => {
+	const input: DebtInput = {
+		name: "Plan Card",
+		kind: "revolving",
+		balanceCents: 1_000,
+		aprBp: 0,
+		minimumCents: 100,
+		inPlan: true,
+	};
+
+	it("keeps a day from 1 to 31 and a real payoff day for a debt in the plan", () => {
+		for (const agencyDay of [1, 31]) {
+			expect(debtCheck({ ...input, agencyDay })).toMatchObject({ ok: true, debt: { agencyDay } });
+		}
+		expect(debtCheck({ ...input, agencyPayoffDate: "2029-03-12" })).toMatchObject({
+			ok: true,
+			debt: { agencyPayoffDate: "2029-03-12" },
+		});
+		expect(debtCheck({ ...input, agencyPayoffDate: "2100-12-31" }).ok).toBe(true);
+		const none = debtCheck({ ...input, agencyPayoffDate: "" });
+		expect(none.ok).toBe(true);
+		expect(none.ok && "agencyPayoffDate" in none.debt).toBe(false);
+	});
+
+	it("refuses anything else, and either field outside the plan", () => {
+		for (const agencyDay of [0, 32, 1.5]) {
+			expect(debtCheck({ ...input, agencyDay }), String(agencyDay)).toMatchObject({
+				ok: false,
+				first: "agencyDay",
+			});
+		}
+		for (const agencyPayoffDate of ["2029-02-30", "soon", "2101-01-01"]) {
+			expect(debtCheck({ ...input, agencyPayoffDate }), agencyPayoffDate).toMatchObject({
+				ok: false,
+				first: "agencyPayoffDate",
+			});
+		}
+		const outside = { ...input, inPlan: false, agencyDay: 5, agencyPayoffDate: "2029-03-12" };
+		expect(debtCheck(outside)).toMatchObject({
+			ok: false,
+			errors: {
+				agencyDay: "Only a debt in the plan has an agency payment day.",
+				agencyPayoffDate: "Only a debt in the plan has an agency payoff date.",
+			},
+		});
 	});
 });

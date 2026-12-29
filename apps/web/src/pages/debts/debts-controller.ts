@@ -15,9 +15,12 @@ import {
 	isPlanKind,
 	parseAmountText,
 	PLAN_ROLLOVER_ORDERS,
+	scheduleWords,
 	type Debt,
 	type DebtsPage,
+	type NewPlanPull,
 	type PlanRolloverOrder,
+	type RecurringRecord,
 } from "@home-budget/core";
 import {
 	DEBTS_EXTRA_MAX_CENTS,
@@ -34,9 +37,11 @@ import {
 	debtFormOf,
 	debtFormRead,
 	DEBT_FORM_FIELDS,
+	type DebtFormField,
 	type DebtFormInput,
 } from "./debts-form.ts";
 import { DEBTS_WORDS as W } from "./debts-words.ts";
+import { planPullsRead, pullOf, type PullForm, type PullSent } from "./plan-form.ts";
 
 /** Where reading the debts stands. */
 export type LoadState =
@@ -45,21 +50,23 @@ export type LoadState =
 	| { readonly kind: "ready"; readonly response: DebtsResponse };
 
 /** The message under each field of the debt form that has a mistake. */
-export type FormErrors = Readonly<Partial<Record<DebtWriteField, string>>>;
+export type FormErrors = Readonly<Partial<Record<DebtWriteField | DebtFormField, string>>>;
 
 /** The form open for a new debt, or for the debt `id`, with what was typed. */
 export interface DebtForm {
 	readonly mode: { readonly kind: "new" } | { readonly kind: "edit"; readonly id: string };
 	readonly input: DebtFormInput;
 	readonly errors: FormErrors;
+	/** The managed box was ticked with no plan yet: the form asks for the plan's name and Save sets it up first. */
+	readonly namingPlan?: boolean;
 }
 
 /** The form open to set up the debt management plan, or to change it, with what was typed. */
 export interface PlanForm {
 	readonly mode: "new" | "edit";
 	readonly name: string;
-	/** The bill that pays the plan, or "" for none. */
-	readonly recurringId: string;
+	/** The two pulls from checking (MR-508): none, an existing bill, or one to add. */
+	readonly pulls: readonly [PullForm, PullForm];
 	/** Who gets the money a debt in the plan frees (MR-488). */
 	readonly rolloverOrder: PlanRolloverOrder;
 	readonly errors: Readonly<Partial<Record<DebtPlanWriteField, string>>>;
@@ -69,7 +76,25 @@ export interface PlanForm {
 export interface LinkOption {
 	readonly id: string;
 	readonly name: string;
+	/** What it takes and when (the plan form shows them beside a linked bill). */
+	readonly amountCents: number;
+	readonly when: string;
 }
+
+/** The plan form's boxes. */
+export type PlanFieldName =
+	"name" | "rolloverOrder" | "pull1" | "amount1" | "day1" | "pull2" | "amount2" | "day2";
+
+const PLAN_ERROR_OF = {
+	name: "name",
+	rolloverOrder: "recurring",
+	pull1: "recurring",
+	amount1: "pullAmount1",
+	day1: "pullDay1",
+	pull2: "recurring2",
+	amount2: "pullAmount2",
+	day2: "pullDay2",
+} as const satisfies Record<PlanFieldName, DebtPlanWriteField>;
 
 /** What the last press told the person, in words (announced as a status). */
 export interface Notice {
@@ -99,6 +124,9 @@ const FORM_FIELDS: ReadonlySet<DebtWriteField> = new Set([
 	"tag",
 	"familyLoan",
 	"plan",
+	"last4",
+	"agencyDay",
+	"agencyPayoffDate",
 	"recurring",
 ]);
 
@@ -115,7 +143,11 @@ const KEY_OF = {
 	tracksFamilyLoan: "familyLoan",
 	inPlan: "plan",
 	tag: "tag",
-} as const satisfies Record<keyof DebtFormInput, DebtWriteField>;
+	last4: "last4",
+	planName: "planName",
+	agencyDayText: "agencyDay",
+	agencyPayoffDate: "agencyPayoffDate",
+} as const satisfies Record<keyof DebtFormInput, DebtWriteField | DebtFormField>;
 
 /** Whether the form has a control for `field` with this kind (and this list of payments), so focus can land on it. */
 function isShown(
@@ -137,7 +169,12 @@ function isShown(
 		case "familyLoan":
 			return shows.familyLoan;
 		case "plan":
-			return hasPlan;
+			return hasPlan || input.inPlan || isPlanKind(input.kind);
+		case "last4":
+			return shows.bank;
+		case "agencyDay":
+		case "agencyPayoffDate":
+			return input.inPlan;
 		case "recurring":
 			return Array.isArray(links) && !input.inPlan;
 		default:
@@ -169,6 +206,8 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 	/** What the screen reader was last told about the plan (said when the extra money is left, not at every key). */
 	const announced = signal("");
 	let formRequest: string | undefined;
+	/** The request id of the plan a debt form sets up with its debt, kept so a retry makes one plan. */
+	let newPlanRequest: string | undefined;
 	let planRequest: string | undefined;
 	let endPlanRequest: string | undefined;
 	/** Only the admin changes anything: a member (or an unread page) can't open, save or confirm, whatever calls these. */
@@ -260,16 +299,26 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 				...Object.entries(response?.meta ?? {})
 					.filter(([id, meta]) => id !== exceptDebtId && meta.recurringId !== null)
 					.map(([, meta]) => meta.recurringId),
-				// The plan's bill is the plan's (a debt can't hold it too).
+				// The plan's bills are the plan's (a debt can't hold one too).
 				response?.planMeta?.recurringId ?? null,
+				response?.planMeta?.secondRecurringId ?? null,
 			]);
-			linkOptions.value = recurring.items
-				.filter((item) => item.kind !== "income" && item.paycheck === undefined && !taken.has(item.id))
-				.map((item) => ({ id: item.id, name: item.name }));
+			linkOptions.value = billOptions(recurring.items, taken);
 		} catch {
 			linkOptions.value = "unread";
 		}
 	};
+
+	/** The select's choices: bills (not paychecks) nobody else holds. */
+	const billOptions = (items: readonly RecurringRecord[], taken: ReadonlySet<string | null>): LinkOption[] =>
+		items
+			.filter((item) => item.kind !== "income" && item.paycheck === undefined && !taken.has(item.id))
+			.map((item) => ({
+				id: item.id,
+				name: item.name,
+				amountCents: item.amountCents,
+				when: scheduleWords(item.schedule),
+			}));
 
 	/** The bills the plan may use: bills (not paychecks) no debt holds and no other plan holds; the plan's own stays on the list. */
 	const readPlanLinks = async (): Promise<void> => {
@@ -281,15 +330,14 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 					.map((meta) => meta.recurringId)
 					.filter((id) => id !== null),
 			);
-			linkOptions.value = recurring.items
-				.filter((item) => item.kind !== "income" && item.paycheck === undefined && !taken.has(item.id))
-				.map((item) => ({ id: item.id, name: item.name }));
+			linkOptions.value = billOptions(recurring.items, taken);
 		} catch {
 			linkOptions.value = "unread";
 		}
 	};
 
 	const closeForm = (): void => {
+		newPlanRequest = undefined;
 		formRequest = undefined;
 		form.value = undefined;
 	};
@@ -322,7 +370,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 			linkOptions.value = undefined;
 			form.value = {
 				mode: { kind: "edit", id },
-				input: debtFormOf(debt, meta?.recurringId ?? null),
+				input: debtFormOf(debt, meta?.recurringId ?? null, meta?.last4 ?? ""),
 				errors: {},
 			};
 		});
@@ -357,8 +405,11 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 				promoDeadline: shows.promoDeadline ? input.promoDeadline : "",
 				deferredText: shows.deferred ? input.deferredText : "",
 				tracksFamilyLoan: shows.familyLoan && input.tracksFamilyLoan,
+				last4: shows.bank ? input.last4 : "",
 			};
 		}
+		const namingPlan = field === "inPlan" ? input.inPlan && activePlanId() === undefined : current.namingPlan;
+		if (field === "planName") newPlanRequest = undefined;
 		const key = KEY_OF[field];
 		const errors = Object.fromEntries(
 			Object.entries(current.errors).filter(
@@ -368,7 +419,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 					!(field === "inPlan" && name === "recurring"),
 			),
 		);
-		form.value = { ...current, input, errors };
+		form.value = { ...current, input, errors, ...(namingPlan === undefined ? {} : { namingPlan }) };
 	};
 
 	const noticeFrom = (result: Exclude<DebtWriteResult, { readonly result: "saved" }>): Notice => ({
@@ -380,7 +431,8 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 	const save = async (): Promise<void> => {
 		const current = form.value;
 		if (current === undefined || saving.value || !mayEdit()) return;
-		const read = debtFormRead(current.input);
+		const namingPlan = current.namingPlan === true && activePlanId() === undefined;
+		const read = debtFormRead(current.input, namingPlan);
 		if (!read.ok) {
 			form.value = { ...current, errors: read.errors };
 			moveFocus(`field:${read.first}`);
@@ -398,7 +450,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 			moveFocus("status");
 			return;
 		}
-		if (read.inPlan && activePlanId() === undefined) {
+		if (read.inPlan && activePlanId() === undefined && !namingPlan) {
 			// The box was ticked, but no plan is active now (it ended, or the list was read again without it). Saving would put the debt outside the plan
 			// without a word: refuse, say so and read the list again.
 			formRequest = undefined;
@@ -413,11 +465,28 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 		const links = linkOptions.value;
 		// A debt in the plan has no bill of its own: enrolling it unlinks any it had, whether or not the list of bills could be read.
 		const recurringId = read.inPlan || current.input.recurringId === "" ? null : current.input.recurringId;
-		const planId = read.inPlan ? (activePlanId() ?? null) : null;
-		formRequest ??= makeRequestId();
 		saving.value = true;
 		notice.value = { kind: "working", title: W.saving, lines: [] };
 		try {
+			let planId = read.inPlan ? (activePlanId() ?? null) : null;
+			if (read.inPlan && namingPlan) {
+				newPlanRequest ??= makeRequestId();
+				const made = await source.addDebtPlan({ requestId: newPlanRequest, name: current.input.planName });
+				if (made.result !== "saved") {
+					newPlanRequest = undefined;
+					const name = made.result === "refused" ? made.errors.name : undefined;
+					batch(() => {
+						form.value = { ...current, errors: name === undefined ? {} : { planName: name } };
+						notice.value = name === undefined ? planNoticeFrom(made) : undefined;
+					});
+					// Someone else may have set one up meanwhile: read it, so the box names it.
+					if (name === undefined) await refresh();
+					moveFocus(name === undefined ? "status" : "field:planName");
+					return;
+				}
+				planId = made.planId;
+			}
+			formRequest ??= makeRequestId();
 			const result =
 				current.mode.kind === "edit"
 					? await source.editDebt(current.mode.id, {
@@ -429,6 +498,10 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 							planId,
 						})
 					: await source.addDebt({ requestId: formRequest, debt: read.input, recurringId, planId });
+			if (result.result !== "saved" && namingPlan) {
+				// The plan is set up even though the debt wasn't saved: read it, so the form shows it.
+				await refresh();
+			}
 			if (result.result === "saved") {
 				formRequest = undefined;
 				batch(() => {
@@ -532,7 +605,25 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 
 	// ---- The debt management plan (MR-480 to MR-483) ----
 
-	const PLAN_FIELDS: ReadonlySet<DebtPlanWriteField> = new Set(["name", "recurring"]);
+	const PLAN_FIELDS: ReadonlySet<DebtPlanWriteField> = new Set(Object.values(PLAN_ERROR_OF));
+
+	/** The two slots as the request says them. A new set-up leaves out an empty slot; a change says it, so the bill is unlinked. */
+	const pullBody = (
+		[one, two]: readonly [PullSent, PullSent],
+		mode: "new" | "edit",
+	): {
+		recurringId?: string | null;
+		secondRecurringId?: string | null;
+		newPull1?: NewPlanPull;
+		newPull2?: NewPlanPull;
+	} => ({
+		...("add" in one ? { newPull1: one.add } : { recurringId: one.recurringId }),
+		...("add" in two
+			? { newPull2: two.add }
+			: mode === "new" && two.recurringId === null
+				? {}
+				: { secondRecurringId: two.recurringId }),
+	});
 
 	const closePlanForm = (): void => {
 		planRequest = undefined;
@@ -550,7 +641,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 			planForm.value = {
 				mode: "new",
 				name: "",
-				recurringId: "",
+				pulls: [pullOf(null), pullOf(null)],
 				rolloverOrder: "smallest_balance",
 				errors: {},
 			};
@@ -573,7 +664,10 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 			planForm.value = {
 				mode: "edit",
 				name: plan.name,
-				recurringId: response?.planMeta?.recurringId ?? "",
+				pulls: [
+					pullOf(response?.planMeta?.recurringId ?? null),
+					pullOf(response?.planMeta?.secondRecurringId ?? null),
+				],
 				rolloverOrder: plan.rolloverOrder ?? "smallest_balance",
 				errors: {},
 			};
@@ -590,19 +684,32 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 	};
 
 	/** One of the plan form's fields changed: its own mistake goes, and the next Save is a new write. */
-	const setPlanField = (field: "name" | "recurringId" | "rolloverOrder", value: string): void => {
+	const setPlanField = (field: PlanFieldName, value: string): void => {
 		const current = planForm.value;
 		if (current === undefined) return;
 		planRequest = undefined;
-		const key: DebtPlanWriteField = field === "name" ? "name" : "recurring";
-		// The order is picked from a list of two: anything else is ignored rather than saved.
-		const order = PLAN_ROLLOVER_ORDERS.find((o) => o === value);
-		if (field === "rolloverOrder" && order === undefined) return;
-		planForm.value = {
-			...current,
-			[field]: field === "rolloverOrder" ? order : value,
-			errors: Object.fromEntries(Object.entries(current.errors).filter(([name]) => name !== key)),
-		};
+		const key = PLAN_ERROR_OF[field];
+		const errors = Object.fromEntries(Object.entries(current.errors).filter(([name]) => name !== key));
+		const [one, two] = current.pulls;
+		if (field === "name") planForm.value = { ...current, name: value, errors };
+		else if (field === "rolloverOrder") {
+			// The order is picked from a list of two: anything else is ignored rather than saved.
+			const order = PLAN_ROLLOVER_ORDERS.find((o) => o === value);
+			if (order !== undefined) planForm.value = { ...current, rolloverOrder: order, errors };
+		} else {
+			const part =
+				field === "pull1" || field === "pull2"
+					? { choice: value }
+					: field === "amount1" || field === "amount2"
+						? { amountText: value }
+						: { dayText: value };
+			const first = field === "pull1" || field === "amount1" || field === "day1";
+			planForm.value = {
+				...current,
+				pulls: first ? [{ ...one, ...part }, two] : [one, { ...two, ...part }],
+				errors,
+			};
+		}
 	};
 
 	const planNoticeFrom = (result: Exclude<DebtPlanWriteResult, { readonly result: "saved" }>): Notice => ({
@@ -615,9 +722,13 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 		const current = planForm.value;
 		if (current === undefined || planSaving.value || !mayEdit()) return;
 		const checked = debtPlanCheck({ name: current.name });
-		if (!checked.ok) {
-			planForm.value = { ...current, errors: { name: checked.error } };
-			moveFocus("field:plan-name");
+		const pulls = planPullsRead(current.pulls);
+		if (!checked.ok || !pulls.ok) {
+			planForm.value = {
+				...current,
+				errors: { ...(checked.ok ? {} : { name: checked.error }), ...(pulls.ok ? {} : pulls.errors) },
+			};
+			moveFocus(!checked.ok ? "field:plan-name" : `field:plan-${pulls.ok ? "name" : pulls.first}`);
 			return;
 		}
 		const response = responseOf();
@@ -634,7 +745,8 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 			return;
 		}
 		const links = linkOptions.value;
-		const recurringId = current.recurringId === "" ? null : current.recurringId;
+		// A list of bills that couldn't be read can't show the links, so they are left as they are.
+		const sent = links === undefined || links === "unread" ? {} : pullBody(pulls.pulls, current.mode);
 		planRequest ??= makeRequestId();
 		planSaving.value = true;
 		notice.value = { kind: "working", title: W.saving, lines: [] };
@@ -646,14 +758,13 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 							basis,
 							name: current.name,
 							rolloverOrder: current.rolloverOrder,
-							// A list of bills that couldn't be read can't show the link, so it is left as it is.
-							...(links === undefined || links === "unread" ? {} : { recurringId }),
+							...sent,
 						})
 					: await source.addDebtPlan({
 							requestId: planRequest,
 							name: current.name,
-							recurringId,
 							rolloverOrder: current.rolloverOrder,
+							...sent,
 						});
 			if (result.result === "saved") {
 				planRequest = undefined;
@@ -675,7 +786,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 					named === undefined
 						? "status"
 						: Object.keys(result.errors).length > 0
-							? `field:plan-${named === "name" ? "name" : "recurring"}`
+							? `field:plan-${named}`
 							: "plan-form-heading",
 				);
 			} else {
@@ -731,6 +842,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 		planChanging.value = true;
 		notice.value = { kind: "working", title: W.working, lines: [] };
 		endPlanRequest ??= makeRequestId();
+		const two = response?.planMeta?.recurringId != null && response.planMeta.secondRecurringId !== null;
 		try {
 			const result = await source.endDebtPlan(plan.id, { requestId: endPlanRequest, basis });
 			endPlanRequest = undefined;
@@ -742,7 +854,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 								kind: "saved",
 								title:
 									result.billEnded === true
-										? "The plan has ended. Its bill ended today."
+										? `The plan has ended. ${two ? "Its bills" : "Its bill"} ended today.`
 										: "The plan has ended.",
 								lines: [],
 							}

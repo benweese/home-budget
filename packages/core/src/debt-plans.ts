@@ -1,15 +1,23 @@
 /**
- * The debt management plan (MR-480 to MR-483): you send one monthly payment to an agency, which splits it across the cards and loans
- * enrolled in the plan at lowered rates. Pure: nothing here reads or writes a database. A plan is a name (and, in the Worker, a link to the
- * one bill that pays it); an enrolled debt carries `planId`, its lowered rate in `aprBp` and the amount the agency applies to it each month in
+ * The debt management plan (MR-480 to MR-483, MR-508): you send a monthly payment to an agency, which splits it across the cards and loans
+ * enrolled in the plan at lowered rates. Pure: nothing here reads or writes a database. A plan is a name (and, in the Worker, links to the
+ * one or two bills that take the money out of checking); an enrolled debt carries `planId`, its lowered rate in `aprBp` and the amount the agency applies to it each month in
  * `minimumCents` (the admin types both, and the plan rate is not verified). The plan's payment is the sum of those amounts, never stored.
  *
  * How the plan's debts are paid inside the payoff plan is `simulatePayoff` (MR-481); this file words what that gave for the plan alone.
  */
 
-import type { IsoDate } from "./dates.ts";
+import { compareDates, type IsoDate } from "./dates.ts";
 import type { PayoffPlan, PlanRolloverOrder } from "./debts-payoff.ts";
-import type { Debt } from "./debts.ts";
+import { DEBT_MAX_CENTS, type Debt } from "./debts.ts";
+import { formatMoney } from "./format.ts";
+import {
+	recurringSaveCheck,
+	scheduleWords,
+	type RecurringFields,
+	type RecurringSnapshot,
+} from "./recurring-page.ts";
+import type { Schedule } from "./schedule.ts";
 
 /** The longest a plan's name may be. */
 export const DEBT_PLAN_NAME_MAX = 60;
@@ -23,8 +31,122 @@ export interface DebtPlan {
 	readonly endedAt?: IsoDate | undefined;
 	/** Who gets the money a debt in the plan frees when it is paid off (MR-488). The agency decides, so the admin picks the one that matches. Left out = smallest balance first. */
 	readonly rolloverOrder?: PlanRolloverOrder | undefined;
-	/** One bill on the Recurring items list pays the plan. Its name is not here: only the admin reads that list. */
+	/** A bill on the Recurring items list pays the plan. Its name is not here: only the admin reads that list. */
 	readonly billLinked: boolean;
+	/** What each linked bill takes from checking (MR-508), read from the bill itself. */
+	readonly pulls?: readonly PlanPull[] | undefined;
+}
+
+/** What one linked bill takes from checking: the amount (a positive number) and its rule in words. Never its name. */
+export interface PlanPull {
+	readonly cents: number;
+	/** "On the 5th of every month". */
+	readonly when: string;
+	/** The first day of a rule that has not started yet. */
+	readonly from?: IsoDate | undefined;
+	/** The last day of a bill that is over. */
+	readonly ended?: IsoDate | undefined;
+}
+
+/**
+ * The plan's pulls (MR-508), from the bills it links, in the links' order. The amount and the day are the bill's own: the plan keeps
+ * neither. A link to a bill that was removed from the list gives nothing.
+ */
+export function planPulls(
+	recurringIds: readonly (string | null)[],
+	items: readonly { readonly id: string; readonly amountCents: number; readonly schedule: Schedule }[],
+	today: IsoDate,
+): PlanPull[] {
+	return recurringIds.flatMap((id) => {
+		const item = items.find((i) => i.id === id);
+		if (item === undefined) return [];
+		const { start, end } = item.schedule;
+		return [
+			{
+				cents: Math.abs(item.amountCents),
+				when: scheduleWords(item.schedule),
+				...(compareDates(start, today) > 0 ? { from: start } : {}),
+				...(end !== undefined && compareDates(end, today) < 0 ? { ended: end } : {}),
+			},
+		];
+	});
+}
+
+/** A pull the plan form adds itself: what the agency takes, and on which day of the month. */
+export interface NewPlanPull {
+	readonly amountCents: number;
+	readonly day: number;
+}
+
+/** Where a new pull can be wrong, by slot. */
+export type PlanPullField = "pullAmount1" | "pullDay1" | "pullAmount2" | "pullDay2";
+
+/** The bill a new pull becomes: a fixed bill named after the plan, every month on its day from today, the Recurring form's default shift. */
+export function planPullFields(name: string, pull: NewPlanPull, today: IsoDate): RecurringFields {
+	return {
+		name,
+		amountCents: -pull.amountCents,
+		kind: "fixed",
+		schedule: { unit: "month", every: 1, day: pull.day, start: today, shift: "after" },
+	};
+}
+
+/** The new bills to add (by slot, `undefined` for a slot that adds none), or what to fix. */
+export type NewPlanPullsCheck =
+	| { readonly ok: true; readonly fields: readonly (RecurringFields | undefined)[] }
+	| {
+			readonly ok: false;
+			readonly errors: Readonly<Partial<Record<PlanPullField, string>>>;
+			readonly first: PlanPullField;
+	  };
+
+/** One new pull checked against the list: the bill it becomes, or what is wrong with its amount or day. */
+function newPullCheck(
+	snapshot: RecurringSnapshot,
+	name: string,
+	pull: NewPlanPull | undefined,
+): { readonly fields?: RecurringFields; readonly amount?: string; readonly day?: string } {
+	if (pull === undefined) return {};
+	const amountOk =
+		Number.isSafeInteger(pull.amountCents) && pull.amountCents > 0 && pull.amountCents <= DEBT_MAX_CENTS;
+	const dayOk = Number.isInteger(pull.day) && pull.day >= 1 && pull.day <= 31;
+	if (!amountOk || !dayOk) {
+		return {
+			...(amountOk ? {} : { amount: `Enter an amount from $0.01 to ${formatMoney(DEBT_MAX_CENTS)}.` }),
+			...(dayOk ? {} : { day: "Enter a day from 1 to 31." }),
+		};
+	}
+	const fields = planPullFields(name, pull, snapshot.today);
+	const checked = recurringSaveCheck(snapshot, fields);
+	if (checked.ok) return { fields };
+	return { day: checked.kind === "refused" ? Object.values(checked.errors).join(" ") : checked.message };
+}
+
+/**
+ * Checks the pulls the plan form adds itself (MR-508): an amount of more than $0.00, a day from 1 to 31, and the Recurring page's own
+ * check on the bill each becomes (`recurringSaveCheck`), the second against a list that already holds the first.
+ */
+export function newPlanPullsCheck(
+	snapshot: RecurringSnapshot,
+	name: string,
+	pulls: readonly (NewPlanPull | undefined)[],
+): NewPlanPullsCheck {
+	const one = newPullCheck(snapshot, name, pulls.at(0));
+	const withOne =
+		one.fields === undefined
+			? snapshot
+			: { ...snapshot, items: [...snapshot.items, { ...one.fields, id: "new-pull-1", entriesAhead: 0 }] };
+	const two = newPullCheck(withOne, name, pulls.at(1));
+	const found: readonly (readonly [PlanPullField, string | undefined])[] = [
+		["pullAmount1", one.amount],
+		["pullDay1", one.day],
+		["pullAmount2", two.amount],
+		["pullDay2", two.day],
+	];
+	const wrong = found.flatMap(([field, message]) => (message === undefined ? [] : [{ field, message }]));
+	const first = wrong.at(0)?.field;
+	if (first === undefined) return { ok: true, fields: [one.fields, two.fields] };
+	return { ok: false, errors: Object.fromEntries(wrong.map((w) => [w.field, w.message])), first };
 }
 
 /** A trimmed plan name that may be saved, or why not. */

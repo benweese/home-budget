@@ -33,6 +33,7 @@ describe("the blank kid form", () => {
 			startYear: "",
 			balanceText: "",
 			balanceAsOf: "2026-12-03",
+			last4: "",
 			monthlyText: "",
 			yearCostText: "",
 		});

@@ -38,8 +38,8 @@ The defaults put the backup after the first pull (so it holds the newest data) a
    account and the job-health row (last good pull) only.
 5. Any failure is saved as a run (OK / Error / Needs login) and thrown, so the job is recorded as failed and Cloudflare's
    error list shows it. Not being connected yet is not a failure: the pull says so and does nothing.
-6. After a live pull is saved, the bank's balance is written to each [retirement account](./retirement) it matches
-   (`pull/retirement.ts`). If that step fails, the pull still counts and its line says the balances weren't updated.
+6. After a live pull is saved, the bank's balance is written to each [retirement account](./retirement), [debt](./debts) and
+   [529](./college) it matches (`pull/linked.ts`). If that step fails, the pull still counts and its line says the balances weren't updated.
 
 ### Pull now
 
