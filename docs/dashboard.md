@@ -16,7 +16,7 @@ Under the heading is the [Ask Bob](./bob) box.
    the last ones we have." The tiles are dimmed while it shows.
 2. **The "Updated" line.** When the app last read the bank, such as "Updated today, 9:02 AM" or "Not updated yet".
 3. **The verdict.** One headline with an icon and a sentence of why.
-4. **One status card:** the bank line with the Reconcile button and, under it, a line about payments that need a
+4. **One status card:** the bank line with the Bank button and, under it, a line about payments that need a
    note (only when there are some).
 5. **Flags:** the warning flags (below): unusually big charges, likely double charges, new subscriptions, missing bills and
    envelopes on pace to run out, and any Ledger line someone marked "to look at later", each with a plain reason and two answers (It's fine, Remind me in a week). Both roles have it, on by default.
@@ -196,8 +196,8 @@ The same page, with the admin's private parts left out. The member cannot get at
 
 - **The bank line is short.** "Bank numbers are up to date.", "a little late" or "may be out of date." No mode, no login
   state, no failures, no settings problems.
-- **The Reconcile button is switched off,** with the reason in words (it names the admin, for example "Only Gomez can open the
-  Reconcile page.") instead of being left out.
+- **The Bank button is switched off,** with the reason in words (it names the admin, for example "Only Gomez can open the
+  Bank page.") instead of being left out.
 - **The notice reads "Numbers may be out of date" and asks them to ask the admin,** by name.
 - **A line about notes** tells them to add them on their own page.
 - **Another person's private envelope reads "Private".** The numbers still add up (the Envelopes page too: the Admin reads a Member's private envelope as "Private" there as well, MR-132). See

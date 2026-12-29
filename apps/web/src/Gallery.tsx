@@ -560,6 +560,7 @@ const bankView = (accounts: readonly BankAccountFacts[]) =>
 	bankAccountsView(accounts, {
 		now: new Date("2026-12-03T15:00:00Z"),
 		timeZone: "America/Chicago",
+		mode: "live",
 		pullFailed: false,
 	});
 
@@ -2677,8 +2678,8 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						states are checked on the page itself). Each state shows its verdict in words with an icon: okay,
 						tight, not okay (one stretch, then two, so each gets its own "Below zero" label), and nothing to
 						judge yet (no paycheck, or the bank never read). Also numbers that may be out of date, the
-						Member's variant (the Reconcile link is there but unavailable), a dry-run setting with a failed
-						pull, and Savings, Owed to family and the mortgage target not set up.
+						Member's variant (the Bank link is there but unavailable), a dry-run setting with a failed pull,
+						and Savings, Owed to family and the mortgage target not set up.
 					</p>
 					{DASH_STATES.map(([which, title]) => (
 						<State key={which} title={title}>

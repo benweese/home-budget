@@ -158,6 +158,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		return bankAccountsView(snapshot.bankAccounts, {
 			now: source.now(),
 			timeZone: snapshot.timeZone,
+			mode: snapshot.mode,
 			pullFailed: newest !== undefined && runFailed(newest),
 		});
 	};

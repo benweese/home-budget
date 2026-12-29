@@ -231,7 +231,7 @@ The Worker removes these before an answer leaves it, so the page never has them 
 
 - **The trust account.** A Member sees only the mortgage pot built from it.
 - **Reconcile detail.** A Member's "is the data fresh?" answer is the small version: whether there is trouble and the last
-  good live run. No mode, login state, bank day or error text. The Reconcile link is there but disabled.
+  good live run. No mode, login state, bank day or error text. The Bank link is there but disabled.
 - **Settings warnings.** Problems with a setting (a phone number that isn't one, a clashing tag spelling) go to the Admin only.
 - **Other people's private envelopes.** Only the person who made a private envelope sees its name, tag and id. Everyone
   else sees the name "Private", an opaque id, and `#private` where a note had its tag. The numbers stay,
@@ -315,7 +315,7 @@ Then open `http://localhost:8787/dashboard?login=gomez`, or `/spend?login=mortic
   starts the reconcile mode at `dry-run`, and gives Gomez and Morticia their stub sign-in names. Running it twice fails
   on the first duplicate: use `db:reset:local` to start over.
 - **The demo rows** are opt-in and local only. The seed has a live reconcile run and one amount that differs, but nothing
-  waiting on the Admin, so the Reconcile page's lists would all be empty. `db:seed:demo:local` adds a few made-up entries:
+  waiting on the Admin, so the Bank page's lists would all be empty. `db:seed:demo:local` adds a few made-up entries:
   three that **Didn't post** (one is Thing's manicure, so Ended has a schedule to end), one **Drop this?** and one **Not at
   bank**. None has an envelope or an adder, so they stay out of Partner's envelopes and Recently added.
 - **Safe to run twice.** Each row is inserted only if it isn't there yet (the no-replace triggers would refuse a plain

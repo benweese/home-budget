@@ -69,7 +69,15 @@ export function AccountTrouble({ bank }: { bank: BankAccountsView }) {
 			<ul class="bank-troubles">
 				{bank.trouble.map((item) => (
 					<li key={item.id} class={`bank-fix bank-fix--${item.tone}`}>
-						<h3>{item.title}</h3>
+						<h3>
+							{item.title}
+							{item.last4Text !== null && (
+								<>
+									{" "}
+									<Last4 text={item.last4Text} />
+								</>
+							)}
+						</h3>
 						<p class={`bank-status bank-status--${item.tone}`}>
 							<Icon name="alert" />
 							<span>{item.statusText}</span>

@@ -40,6 +40,7 @@ function show(accounts: readonly BankAccountFacts[], pullFailed = false) {
 	const bank = bankAccountsView(accounts, {
 		now: new Date("2026-12-29T15:00:00Z"),
 		timeZone: "America/Chicago",
+		mode: "live",
 		pullFailed,
 	});
 	return mount(
@@ -77,7 +78,12 @@ test("in trouble: the tile says so in words, and the section below says what to 
 	expect(tiles(root).at(0)?.textContent).toContain("Needs a new login");
 	expect(tiles(root).at(1)?.textContent).toContain("Stopped updating");
 	const headings = [...root.querySelectorAll("h2, h3")].map((h) => h.textContent);
-	expect(headings).toEqual(["Accounts", "Accounts in trouble", "Raven card ··4404", "College fund ··1101"]);
+	expect(headings).toEqual([
+		"Accounts",
+		"Accounts in trouble",
+		"Raven card ··4404ending 4404",
+		"College fund ··1101ending 1101",
+	]);
 	expect([...root.querySelectorAll("ol li")].map((li) => li.textContent)).toEqual([
 		"Open SimpleFIN Bridge.",
 		"Sign in to Crypt Bank again.",

@@ -1,7 +1,7 @@
 # The Bank page
 
 The admin's page for the connected accounts and for what the bank pulls and reconcile found. It was called Reconcile, and its address is still `/reconcile`. It is **admin only** and fits **every screen**:
-it is a row on the Account page (the Manage list) on a phone and on a computer, so the admin can check a failed bank pull and press **Pull now** from an iPhone (checked at 402px and 320px, at 200% to 300% text and in high contrast). Anyone else who opens it sees "This page is for the admin" and none of the data. While the app finds out who is using it the page says "Loading…"; if the role can't be read it says so and has its own "Try again" button. On a phone it is one column; from 64rem the history sits beside the last run. **Pull now** is a full-width button on a phone, and its answer (pulled and saved, a dry run, refused, or failed) shows right under it, not further down the page.
+it is a row on the Account page (the Manage list) on a phone and on a computer, so the admin can check a failed bank pull and press **Pull now** from an iPhone (checked at 402px and 320px, at 200% to 300% text and in high contrast). Anyone else who opens it sees "This page is for the admin" and none of the data. While the app finds out who is using it the page says "Loading…"; if the role can't be read it says so and has its own "Try again" button. On a phone it is one column; from 64rem Needs you sits beside the last run. **Pull now** is a full-width button on a phone, and its answer (pulled and saved, a dry run, refused, or failed) shows right under it, not further down the page.
 
 It reads one thing, the Reconcile snapshot (`GET /api/reconcile`), and core's `reconcilePage` turns it into words
 ([MR-106](./money-rules)). The page decides nothing.
@@ -70,8 +70,9 @@ In reading order:
    - Each button's name includes the item, e.g. "Still coming: Thing's manicure, Mon, Nov 23". Nothing is deleted: Skip, Ended and
      Drop archive.
 3. **Accounts.** A tile for every account SimpleFIN has returned: its name and last four, the balance, how it is doing
-   ("Up to date", "Stopped updating", "Needs a new login", or "Not checked" after a failed pull) and when the balance is
-   from. An account typed by hand is never listed. Only checking is reconciled.
+   ("Up to date", "Stopped updating" or "Needs a new login") and when the balance is from. A fine account is not called up
+   to date when that can't be known: "Not checked" after a failed pull, "Not updating" with bank pulls off, "Not saved" on
+   a dry run, "No balance yet" before the bank sends one, and "Connected" when the bank gives no date. An account typed by hand is never listed. Only checking is reconciled.
 4. **Accounts in trouble.** Only when there is one. Each says what happened and what to do, with a link to SimpleFIN Bridge
    (signing a bank in again happens there, not in this app).
 5. **For your information.** Not at bank and Amount differs have no button, so they are listed in their own card, never counted

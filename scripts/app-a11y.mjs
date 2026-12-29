@@ -1009,16 +1009,15 @@ interactions.push(
 		},
 	},
 	{
-		name: "spend: the Account page has no Reconcile for a member",
+		name: "spend: the Account page has no Bank for a member",
 		path: "spend",
 		run: onSpend(async (p) => {
 			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
-			if ((await menuLink(p, "Reconcile").count()) > 0)
-				throw new Error("a member sees Reconcile in the sidebar");
+			if ((await menuLink(p, "Bank").count()) > 0) throw new Error("a member sees Bank in the sidebar");
 			if ((await p.locator("dialog.site-panel[open]").count()) > 0) await p.keyboard.press("Escape");
 			await openAccountPage(p);
-			if ((await accountRow(p, "Reconcile").count()) > 0) throw new Error("a member sees Reconcile");
+			if ((await accountRow(p, "Bank").count()) > 0) throw new Error("a member sees Bank");
 		}),
 	},
 	{
@@ -4459,7 +4458,7 @@ const PANEL_OPENING = [
 	/^dashboard: the Account page lists Manage/,
 	/^account: a Manage page is the foot link's current section/,
 	/^reconcile: the Account page lists Reconcile and the foot link/,
-	/^spend: the Account page has no Reconcile for a member/,
+	/^spend: the Account page has no Bank for a member/,
 ];
 for (const i of interactions) if (PANEL_OPENING.some((re) => re.test(i.name))) i.skipRules = ["target-size"];
 

@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { bankAccountsView, NO_BANK_ACCOUNTS, SIMPLEFIN_BRIDGE_URL } from "../src/bank-accounts.ts";
+import {
+	bankAccountsView,
+	NO_BANK_ACCOUNTS,
+	SIMPLEFIN_BRIDGE_URL,
+	type BankAccountsContext,
+} from "../src/bank-accounts.ts";
 import type { BankAccountFacts } from "../src/reconcile-page.ts";
 
 const NOW = new Date("2026-12-29T15:00:00Z");
-const AT = { now: NOW, timeZone: "America/Chicago", pullFailed: false } as const;
+const AT = { now: NOW, timeZone: "America/Chicago", mode: "live", pullFailed: false } as const;
 
 const account = (over: Partial<BankAccountFacts> = {}): BankAccountFacts => ({
 	id: "a",
@@ -103,7 +108,8 @@ describe("the accounts in trouble", () => {
 		expect(bankAccountsView([login], AT).trouble).toEqual([
 			{
 				id: "card",
-				title: "Raven card ··4404",
+				title: "Raven card",
+				last4Text: "··4404",
 				tone: "bad",
 				statusText: "Needs a new login",
 				text: "Crypt Bank signed SimpleFIN out. The balance shown is from Tue, Dec 22.",
@@ -118,6 +124,7 @@ describe("the accounts in trouble", () => {
 			{
 				id: "col",
 				title: "College fund",
+				last4Text: null,
 				tone: "caution",
 				statusText: "Stopped updating",
 				text: "No new balance since Tue, Dec 22. The last good one is shown.",
@@ -206,5 +213,71 @@ describe("the list", () => {
 	it("says none were checked when the pull failed and no account has its own trouble", () => {
 		expect(summary([account()], true)).toEqual(["caution", "None checked this time."]);
 		expect(summary([stuck, account()], true)).toEqual(["caution", "1 of 2 stopped updating."]);
+	});
+});
+
+describe("never claiming more than is known", () => {
+	const view = (over: Partial<BankAccountFacts>, context: Partial<BankAccountsContext> = {}) =>
+		bankAccountsView([account(over)], { ...AT, ...context });
+	const words = (v: ReturnType<typeof view>) => [
+		v.tiles.at(0)?.tone,
+		v.tiles.at(0)?.statusText,
+		v.summaryTone,
+		v.summaryText,
+	];
+
+	it("says nothing is updating when bank pulls are off, even after a failed run", () => {
+		const expected = ["caution", "Not updating", "caution", "Bank pulls are off, so nothing is updating."];
+		expect(words(view({}, { mode: "off" }))).toEqual(expected);
+		expect(words(view({}, { mode: "off", pullFailed: true }))).toEqual(expected);
+	});
+
+	it("says a dry run saves no new balances, unless the run failed", () => {
+		expect(words(view({}, { mode: "dry-run" }))).toEqual([
+			"caution",
+			"Not saved",
+			"caution",
+			"Dry run: new balances aren't saved.",
+		]);
+		expect(words(view({}, { mode: "dry-run", pullFailed: true }))).toEqual([
+			"caution",
+			"Not checked",
+			"caution",
+			"None checked this time.",
+		]);
+	});
+
+	it("does not call an account with no balance up to date", () => {
+		expect(words(view({ balanceCents: null }))).toEqual([
+			"caution",
+			"No balance yet",
+			"caution",
+			"1 of 1 has no balance yet.",
+		]);
+		const two = bankAccountsView(
+			[account({ balanceCents: null }), account({ id: "b", balanceCents: null })],
+			AT,
+		);
+		expect(two.summaryText).toBe("2 of 2 have no balance yet.");
+	});
+
+	it("only says connected when the bank gave no date", () => {
+		expect(words(view({ balanceAt: null }))).toEqual([
+			"good",
+			"Connected",
+			"good",
+			"Your account is connected.",
+		]);
+		const two = bankAccountsView([account(), account({ id: "b", balanceAt: null })], AT);
+		expect(two.summaryText).toBe("All 2 are connected.");
+	});
+
+	it("promises no balance in the trouble words when there is none", () => {
+		const text = (over: Partial<BankAccountFacts>) => view(over).trouble.at(0)?.text;
+		expect(text({ ...login, balanceCents: null })).toBe("Crypt Bank signed SimpleFIN out.");
+		expect(text({ ...stuck, balanceCents: null })).toBe("No balance since Tue, Dec 22.");
+		expect(text({ ...stuck, balanceCents: null, balanceAt: null, stuckSince: null })).toBe(
+			"No balance has arrived.",
+		);
 	});
 });

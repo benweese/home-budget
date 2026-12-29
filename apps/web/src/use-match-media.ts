@@ -21,8 +21,6 @@ export const SIDEBAR_FROM_REM = 74;
  */
 export const DASHBOARD_FIVE_FROM_REM = 90;
 
-/** The width the header's grid goes from stacked rows to one row (40rem): the demo's login then sits before the avatar. */
-
 /**
  * The width the shared envelope cards switch at: 60rem. Below it (a phone) the cards collapse behind a toggle; from it
  * there is no toggle and the cards are always shown. Not the 56rem of the layout, on purpose: the Ledger's five day

@@ -6,7 +6,7 @@
 
 import { dateInZone } from "./dates.ts";
 import { formatDay, formatMoment } from "./format.ts";
-import { updatedAtOf } from "./freshness.ts";
+import { updatedAtOf, type ReconcileMode } from "./freshness.ts";
 import type { BankAccountFacts } from "./reconcile-page.ts";
 
 export type BankTone = "good" | "caution" | "bad";
@@ -26,6 +26,7 @@ export interface BankTile {
 export interface BankTrouble {
 	readonly id: string;
 	readonly title: string;
+	readonly last4Text: string | null;
 	readonly tone: BankTone;
 	readonly statusText: string;
 	readonly text: string;
@@ -46,6 +47,8 @@ export interface BankAccountsView {
 export interface BankAccountsContext {
 	readonly now: Date;
 	readonly timeZone: string;
+	/** Only a live run saves balances: off pulls nothing and a dry run writes none. */
+	readonly mode: ReconcileMode;
 	/** The newest bank run failed, so nothing was checked. */
 	readonly pullFailed: boolean;
 }
@@ -61,31 +64,48 @@ const STOPPED = "Stopped updating";
 const last4Of = (account: BankAccountFacts): string | null =>
 	account.last4 === null ? null : `··${account.last4}`;
 
-function statusOf(account: BankAccountFacts, pullFailed: boolean): { tone: BankTone; statusText: string } {
+/** Why a fine account can't be called up to date, for the whole household; none when pulls are saving balances. */
+function heldBack(context: BankAccountsContext): { statusText: string; summaryText: string } | undefined {
+	if (context.mode === "off") {
+		return { statusText: "Not updating", summaryText: "Bank pulls are off, so nothing is updating." };
+	}
+	if (context.pullFailed) return { statusText: "Not checked", summaryText: "None checked this time." };
+	if (context.mode === "dry-run") {
+		return { statusText: "Not saved", summaryText: "Dry run: new balances aren't saved." };
+	}
+	return undefined;
+}
+
+function statusOf(
+	account: BankAccountFacts,
+	context: BankAccountsContext,
+): { tone: BankTone; statusText: string } {
 	switch (account.state) {
 		case "needs-login":
 			return { tone: "bad", statusText: NEEDS_LOGIN };
 		case "stuck":
 			return { tone: "caution", statusText: STOPPED };
-		case "ok":
-			return pullFailed
-				? { tone: "caution", statusText: "Not checked" }
-				: { tone: "good", statusText: "Up to date" };
+		case "ok": {
+			const held = heldBack(context);
+			if (held !== undefined) return { tone: "caution", statusText: held.statusText };
+			if (account.balanceCents === null) return { tone: "caution", statusText: "No balance yet" };
+			return { tone: "good", statusText: account.balanceAt === null ? "Connected" : "Up to date" };
+		}
 	}
 }
 
 function troubleOf(account: BankAccountFacts, context: BankAccountsContext): readonly BankTrouble[] {
 	const dayOf = (iso: string): string => formatDay(dateInZone(new Date(iso), context.timeZone));
-	const last4 = last4Of(account);
-	const title = last4 === null ? account.name : `${account.name} ${last4}`;
-	const base = { id: account.id, title };
+	const base = { id: account.id, title: account.name, last4Text: last4Of(account) };
 	switch (account.state) {
 		case "ok":
 			return [];
 		case "needs-login": {
 			const bank = account.institution ?? "the bank";
 			const shown =
-				account.balanceAt === null ? "" : ` The balance shown is from ${dayOf(account.balanceAt)}.`;
+				account.balanceCents === null || account.balanceAt === null
+					? ""
+					: ` The balance shown is from ${dayOf(account.balanceAt)}.`;
 			return [
 				{
 					...base,
@@ -99,13 +119,14 @@ function troubleOf(account: BankAccountFacts, context: BankAccountsContext): rea
 		}
 		case "stuck": {
 			const since = account.stuckSince ?? account.balanceAt;
-			const what = since === null ? "No new balance has arrived." : `No new balance since ${dayOf(since)}.`;
+			const none = account.balanceCents === null;
+			const what = `No ${none ? "" : "new "}balance ${since === null ? "has arrived" : `since ${dayOf(since)}`}.`;
 			return [
 				{
 					...base,
 					tone: "caution",
 					statusText: STOPPED,
-					text: `${what} The last good one is shown.`,
+					text: none ? what : `${what} The last good one is shown.`,
 					steps: [],
 					note: "Check it in SimpleFIN Bridge. If it says connected there, the bank is slow and there is nothing to do.",
 				},
@@ -116,7 +137,7 @@ function troubleOf(account: BankAccountFacts, context: BankAccountsContext): rea
 
 function summaryOf(
 	accounts: readonly BankAccountFacts[],
-	pullFailed: boolean,
+	context: BankAccountsContext,
 ): { summaryTone: BankTone; summaryText: string } {
 	const total = String(accounts.length);
 	const logins = accounts.filter((a) => a.state === "needs-login").length;
@@ -128,10 +149,20 @@ function summaryOf(
 		if (stopped > 0) return { summaryTone: "bad", summaryText: `${part} need attention.` };
 		return { summaryTone: "bad", summaryText: `${part} ${count === 1 ? "needs" : "need"} a new login.` };
 	}
-	if (pullFailed) return { summaryTone: "caution", summaryText: "None checked this time." };
+	const held = heldBack(context);
+	if (held !== undefined) return { summaryTone: "caution", summaryText: held.summaryText };
+	const waiting = accounts.filter((a) => a.balanceCents === null).length;
+	if (waiting > 0) {
+		const part = `${String(waiting)} of ${total}`;
+		return {
+			summaryTone: "caution",
+			summaryText: `${part} ${waiting === 1 ? "has" : "have"} no balance yet.`,
+		};
+	}
+	const word = accounts.some((a) => a.balanceAt === null) ? "connected" : "up to date";
 	return {
 		summaryTone: "good",
-		summaryText: accounts.length === 1 ? "Your account is up to date." : `All ${total} are up to date.`,
+		summaryText: accounts.length === 1 ? `Your account is ${word}.` : `All ${total} are ${word}.`,
 	};
 }
 
@@ -140,12 +171,12 @@ export function bankAccountsView(
 	context: BankAccountsContext,
 ): BankAccountsView {
 	const today = dateInZone(context.now, context.timeZone);
-	const summary = summaryOf(accounts, context.pullFailed);
+	const summary = summaryOf(accounts, context);
 	return {
 		...summary,
 		summaryIcon: summary.summaryTone === "good" ? "check" : "alert",
 		tiles: accounts.map((account) => {
-			const status = statusOf(account, context.pullFailed);
+			const status = statusOf(account, context);
 			return {
 				id: account.id,
 				title: account.name,

@@ -217,8 +217,8 @@ test("items that need the admin: every kind, in words, with the buttons its kind
 	expect([...root.querySelectorAll("h3")].map((h) => h.textContent.replace(/\s+/g, " ").trim())).toEqual([
 		"Didn't post (2)",
 		"Drop this? (1)",
-		"Rewards Card ··3141",
-		"Retirement Plan ··0042",
+		"Rewards Card ··3141ending 3141",
+		"Retirement Plan ··0042ending 0042",
 		"Not at bank (1)",
 		"Amount differs (1)",
 		"Bank pulls",
