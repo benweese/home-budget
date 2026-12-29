@@ -4,11 +4,20 @@
  * into another page's snapshot, Bob, Discord or a log.
  */
 
-import { COLLEGE_DEFAULTS, parseIsoDate, type CollegeAssumptions, type CollegeKid } from "@home-budget/core";
+import {
+	accountDeposits,
+	COLLEGE_DEFAULTS,
+	DEPOSIT_LINES_SHOWN,
+	listedLines,
+	parseIsoDate,
+	type CollegeAssumptions,
+	type CollegeKid,
+} from "@home-budget/core";
 import type { CollegeResponse } from "@home-budget/core/wire";
 import { asc, eq, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
+import { loadDeposits } from "./deposits-data.ts";
 import type { Clock, Viewer } from "./env.ts";
 
 /** A `college_kids` row as stored. */
@@ -65,10 +74,25 @@ export const assumptionsOfRow = (row: CollegeAssumptionsRecord | undefined): Col
 /** Everything the page needs, fresh, for one viewer. */
 export async function loadCollegeResponse(db: Db, clock: Clock, viewer: Viewer): Promise<CollegeResponse> {
 	const [rows, assumptions] = await Promise.all([loadKidRows(db), loadAssumptionsRow(db)]);
+	const fed = await loadDeposits(
+		db,
+		rows.map((row) => ({ holderId: row.id, bankAccountId: row.bankAccountId })),
+	);
+	const admin = viewer.role === "admin";
+	/** What the linked 529's own lines say goes in (MR-594); the lines themselves are the admin's only. */
+	const withDeposits = (kid: CollegeKid): CollegeKid => {
+		const feed = fed.get(kid.id);
+		if (feed === undefined) return kid;
+		return {
+			...kid,
+			deposits: accountDeposits(feed.lines, feed.coverage, clock.today),
+			...(admin && feed.lines.length > 0 ? { bankLines: listedLines(feed.lines, DEPOSIT_LINES_SHOWN) } : {}),
+		};
+	};
 	return {
 		snapshot: {
 			today: clock.today,
-			kids: rows.map(kidOfRow),
+			kids: rows.map((row) => withDeposits(kidOfRow(row))),
 			assumptions: assumptionsOfRow(assumptions),
 		},
 		canEdit: viewer.role === "admin",

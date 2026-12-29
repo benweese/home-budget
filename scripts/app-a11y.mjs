@@ -2255,6 +2255,15 @@ const fillCollegeKid = async (page) => {
 };
 interactions.push(
 	{
+		name: "college: the latest bank lines opened",
+		path: COLLEGE,
+		forced: true,
+		run: onCollege(async (p) => {
+			await p.locator(".bank-lines summary").first().click();
+			await p.getByText("Counted as a deposit").first().waitFor();
+		}),
+	},
+	{
 		name: "college: the Member's page, read only",
 		path: "college?as=member",
 		forced: true,
@@ -2423,7 +2432,7 @@ interactions.push(
 		path: RETIREMENT,
 		forced: true,
 		run: onRetirement(
-			(p) => p.locator(".retirement-lines summary").first().click(),
+			(p) => p.locator(".bank-lines summary").first().click(),
 			(p) => p.getByText("Counted as a deposit").first().waitFor(),
 		),
 	},

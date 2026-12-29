@@ -190,7 +190,7 @@ describe("the deposits a pull reads (MR-590, MR-591)", () => {
 		);
 		const run = await pull(bank(withLines([tx("d-boom", "2027-01-10", "450.00")])), "2027-01-10T19:00:00Z");
 		await db().run(sql`DROP TRIGGER deposit_boom`);
-		expect(run).toContain("Retirement balances or deposits weren't updated.");
+		expect(run).toContain("Savings deposits weren't updated.");
 		expect((await stored()).map((l) => l.bankLineId)).not.toContain("d-boom");
 	});
 

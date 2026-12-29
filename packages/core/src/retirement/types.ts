@@ -1,7 +1,7 @@
 /** What the app holds about retirement (MR-546): never a full birth date and never a bank's account number. */
 
 import type { IsoDate } from "../dates.ts";
-import type { AccountDeposits } from "../deposits.ts";
+import { DEPOSIT_LINES_SHOWN, type AccountDeposits, type ListedDepositLine } from "../deposits.ts";
 import type { SocialSecurityFigures } from "./math.ts";
 
 /** Account kinds; contribution limits are counted per kind (MR-547). */
@@ -37,7 +37,7 @@ export const RETIREMENT_MAX_SALARY_CENTS = 1_000_000_000;
 /** 100%, in basis points. */
 export const RETIREMENT_MAX_PAY_PERCENT_BP = 10_000;
 /** How many of an account's newest bank lines the Admin is shown. */
-export const RETIREMENT_BANK_LINES_SHOWN = 6;
+export const RETIREMENT_BANK_LINES_SHOWN = DEPOSIT_LINES_SHOWN;
 /** $20,000.00 a month. */
 export const RETIREMENT_MAX_BENEFIT_CENTS = 2_000_000;
 /** The most yearly growth the assumptions take, in basis points. */
@@ -98,12 +98,7 @@ export interface RetirementPay {
 }
 
 /** One of an account's newest bank lines, and whether it counts as a deposit (MR-590). */
-export interface RetirementBankLine {
-	readonly day: IsoDate;
-	readonly cents: number;
-	readonly text: string;
-	readonly counted: boolean;
-}
+export type RetirementBankLine = ListedDepositLine;
 
 /** One retirement account with its monthly contributions. */
 export interface RetirementAccount {

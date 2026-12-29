@@ -4,7 +4,16 @@
  * a fresh copy. The Worker's local seed has no College rows.
  */
 
-import { COLLEGE_DEFAULTS, parseIsoDate, type CollegeKid, type CollegeSnapshot } from "@home-budget/core";
+import {
+	accountDeposits,
+	COLLEGE_DEFAULTS,
+	DEPOSIT_LINES_SHOWN,
+	listedLines,
+	parseIsoDate,
+	type CollegeKid,
+	type CollegeSnapshot,
+	type DepositLine,
+} from "@home-budget/core";
 import { demoToday } from "./addams.ts";
 
 const d = parseIsoDate;
@@ -13,7 +22,22 @@ const d = parseIsoDate;
 export const COLLEGE_SCENARIOS = ["list", "empty", "edges"] as const;
 export type CollegeScenario = (typeof COLLEGE_SCENARIOS)[number];
 
+/** The made-up last 4 the demo links a kid's 529 by. */
+export const COLLEGE_LAST4: Readonly<Record<string, string>> = { "college-001": "0529" };
+
+/** The days Kid A's linked 529 has been watched. */
+export const COLLEGE_FEED = { since: d("2026-09-01"), through: d("2026-12-02") } as const;
+
+/** Two deposits a month into Kid A's 529, newest first: together the same $500.00 a month that was typed. */
+export const collegeBankLines = (): readonly DepositLine[] =>
+	["2026-11-30", "2026-11-15", "2026-10-30", "2026-10-15", "2026-09-30", "2026-09-15"].map((day) => ({
+		day: d(day),
+		cents: 25_000,
+		text: "Contribution",
+	}));
+
 export function collegeFixtures(): readonly CollegeKid[] {
+	const lines = collegeBankLines();
 	return [
 		{
 			id: "college-001",
@@ -24,6 +48,9 @@ export function collegeFixtures(): readonly CollegeKid[] {
 			balanceCents: 4_200_000,
 			balanceAsOf: d("2026-12-01"),
 			monthlyCents: 50_000,
+			balanceFromBank: true,
+			deposits: accountDeposits(lines, COLLEGE_FEED, COLLEGE_FEED.through),
+			bankLines: listedLines(lines, DEPOSIT_LINES_SHOWN),
 		},
 		{
 			id: "college-002",

@@ -8,6 +8,7 @@
 
 import { daysBetween, type IsoDate } from "../dates.ts";
 import { aprText } from "../debts-page.ts";
+import { depositsText, listedLineViews, type ListedDepositLineView } from "../deposits.ts";
 import { formatDay, formatMoney } from "../format.ts";
 import { contributionLimitCents, contributionLimitsFor } from "./limits.ts";
 import {
@@ -85,12 +86,7 @@ export interface RetirementAccountView {
 }
 
 /** One bank line as listed on an account. */
-export interface RetirementBankLineView {
-	readonly dayText: string;
-	readonly cents: number;
-	readonly text: string;
-	readonly counted: boolean;
-}
+export type RetirementBankLineView = ListedDepositLineView;
 
 /** One person's card; a figure that can't be worked out is absent and its note says why. */
 export interface RetirementPersonView {
@@ -158,23 +154,6 @@ const ownMonthlyOf = (account: RetirementAccount): number => {
 	return account.kind === "ira" ? monthly.cents : (monthly.ownCents ?? account.ownMonthlyCents);
 };
 
-function depositsText(account: RetirementAccount): string {
-	const { deposits } = account;
-	if (deposits === undefined) return "";
-	const { monthly, since, soFarCents, readThrough } = deposits;
-	if (readThrough !== undefined)
-		return `The bank's lines haven't been read since ${dayWithYear(readThrough)}, so the typed figures are used.`;
-	if (monthly !== undefined) {
-		const from = monthYearText(monthly.fromMonth);
-		const months =
-			monthly.fromMonth === monthly.toMonth ? from : `${from} to ${monthYearText(monthly.toMonth)}`;
-		return `Worked out from the bank's deposits, ${months}. The typed figures are kept in case the bank stops showing deposits.`;
-	}
-	return soFarCents === 0
-		? `No deposits seen in the bank's lines since ${dayWithYear(since)}, so the typed figures are used.`
-		: `The bank has shown ${formatMoney(soFarCents)} in deposits since ${dayWithYear(since)}. Until a full month has two deposit days, the typed figures are used.`;
-}
-
 function accountView(account: RetirementAccount, today: IsoDate): RetirementAccountView {
 	const { balance } = account;
 	const age = balance === undefined ? 0 : daysBetween(balance.asOf, today);
@@ -201,14 +180,9 @@ function accountView(account: RetirementAccount, today: IsoDate): RetirementAcco
 				: `The bank pull looks for the account ending ${account.last4}.`,
 		...(account.last4 === undefined ? {} : { last4: account.last4 }),
 		...(account.deposits?.monthly === undefined ? {} : { bankMonthlyCents: account.deposits.monthly.cents }),
-		depositsText: depositsText(account),
+		depositsText: depositsText(account.deposits, "figures"),
 		...(account.pay === undefined ? {} : { pay: account.pay }),
-		bankLines: (account.bankLines ?? []).map((line) => ({
-			dayText: dayWithYear(line.day),
-			cents: line.cents,
-			text: line.text,
-			counted: line.counted,
-		})),
+		bankLines: listedLineViews(account.bankLines),
 	};
 }
 

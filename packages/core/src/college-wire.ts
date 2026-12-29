@@ -24,6 +24,7 @@ import {
 } from "./college.ts";
 import type { CollegeSnapshot } from "./college-page.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { accountDepositsSchema, listedDepositLineSchema } from "./retirement/wire.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
@@ -75,6 +76,8 @@ export const collegeKidSchema: z.ZodType<CollegeKid> = z.object({
 	yearCostCents: z.exactOptional(cents),
 	yearCostPriceYear: z.exactOptional(whole),
 	balanceFromBank: z.exactOptional(z.boolean()),
+	deposits: z.exactOptional(accountDepositsSchema),
+	bankLines: z.exactOptional(z.array(listedDepositLineSchema)),
 });
 
 /** Checks the rows the page's sums run on (MR-560 to MR-566). */

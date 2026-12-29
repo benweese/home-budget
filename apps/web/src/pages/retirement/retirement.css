@@ -181,23 +181,3 @@
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 }
-
-/* The bank's latest lines, folded away: each is its day and amount, the bank's words, and whether it counts. */
-.retirement-lines > summary {
-	min-height: var(--hb-target-min);
-	padding-block: var(--hb-space-3);
-	cursor: pointer;
-}
-.retirement-lines ul {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
-}
-.retirement-lines li {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	overflow-wrap: anywhere;
-}

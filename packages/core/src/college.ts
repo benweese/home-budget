@@ -6,6 +6,7 @@
  * Only a birth month and year are known, never the day.
  */
 
+import type { AccountDeposits, ListedDepositLine } from "./deposits.ts";
 import { plainText } from "./christmas-text.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
 import { formatMoney } from "./format.ts";
@@ -96,7 +97,15 @@ export interface CollegeKid {
 	readonly yearCostPriceYear?: number;
 	/** The balance was read from the bank (MR-567). */
 	readonly balanceFromBank?: boolean;
+	/** What the linked account's own bank lines say goes in (MR-594). */
+	readonly deposits?: AccountDeposits;
+	/** The newest of those lines, newest first: the Admin's only. */
+	readonly bankLines?: readonly ListedDepositLine[];
 }
+
+/** MR-594: what goes in each month: the bank's usual month when there is one, else what was typed. */
+export const collegeMonthlyCents = (kid: CollegeKid): number =>
+	kid.deposits?.monthly?.cents ?? kid.monthlyCents;
 
 /** A kid without the id: what a save writes. */
 export type CollegeKidFields = Omit<CollegeKid, "id">;
@@ -223,7 +232,7 @@ export function simulateCollege(
 	assumptions: CollegeAssumptions,
 	today: IsoDate,
 	growthBp: number,
-	monthlyCents: number = kid.monthlyCents,
+	monthlyCents: number = collegeMonthlyCents(kid),
 ): CollegeSimulation {
 	const start = collegeStartYear(kid.birthYear, kid.birthMonth, kid.startYear);
 	const end = start + collegeYears(kid.goal);
@@ -237,7 +246,7 @@ export function simulateCollege(
 	const draws: CollegeDraw[] = [];
 	for (let month = monthIndexOf(kid.balanceAsOf) + 1; month <= last; month += 1) {
 		balance += monthlyGrowthCents(balance, growthBp);
-		if (month < stop) balance += month <= now ? kid.monthlyCents : monthlyCents;
+		if (month < stop) balance += month <= now ? collegeMonthlyCents(kid) : monthlyCents;
 		if (month === stop) savedAtStart = balance;
 		const year = Math.floor(month / 12);
 		if (month === monthIndex(year, START_MONTH) && year >= start) {

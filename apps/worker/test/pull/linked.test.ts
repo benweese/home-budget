@@ -203,3 +203,47 @@ describe("the linked balances step of a pull", () => {
 		expect((await kidRow(child))?.balanceCents).toBe(900_000);
 	});
 });
+
+describe("a 529's deposits (MR-594)", () => {
+	const tx = (id: string, day: string, amount: string) => ({
+		id,
+		posted: epoch(`${day}T12:00:00Z`),
+		amount,
+		description: "Contribution",
+	});
+	const plan = {
+		...account("acct-529-lines", "Savings Plan 5150", "8000.00"),
+		transactions: [tx("c1", "2026-12-01", "250.00")],
+	};
+	const read = async (as: "gomez" | "morticia", id: string) => {
+		const res = await call("/api/college", { as });
+		return collegeResponseSchema.parse(await res.json()).snapshot.kids.find((k) => k.id === id);
+	};
+
+	test("are kept from the pull that links the account, and only the admin is sent the lines", async () => {
+		const id = await addKid("Kid Lines", "5150");
+		await pull(bank(plan), "2026-12-03T15:00:00Z");
+		const stored = await db().select().from(t.depositLines).where(eq(t.depositLines.holderId, id));
+		expect(stored.map((line) => [line.bankLineId, line.cents])).toEqual([["c1", 25_000]]);
+		const admin = await read("gomez", id);
+		expect(admin?.deposits).toMatchObject({ soFarCents: 25_000 });
+		expect(admin?.bankLines).toEqual([
+			{ day: "2026-12-01", cents: 25_000, text: "Contribution", counted: true },
+		]);
+		const member = await read("morticia", id);
+		expect(member?.deposits).toEqual(admin?.deposits);
+		expect(member).not.toHaveProperty("bankLines");
+		// Another last 4 is another account: the old one's lines go with it.
+		const page = collegeResponseSchema.parse(await (await call("/api/college", { as: "gomez" })).json());
+		const basis = page.meta[id]?.basis;
+		const res = await call(`/api/college/kids/${id}`, {
+			as: "gomez",
+			method: "PATCH",
+			body: { requestId: requestId(), basis, kid: kid("Kid Lines", "9999") },
+		});
+		expect(collegeKidResultSchema.parse(await res.json()).result).toBe("saved");
+		const moved = await read("gomez", id);
+		expect(moved).not.toHaveProperty("deposits");
+		expect(moved).not.toHaveProperty("bankLines");
+	});
+});

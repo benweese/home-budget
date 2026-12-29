@@ -23,6 +23,9 @@ changes it. In **Goals** the page is **College** (`/college`), after Retirement.
   counts shows a note instead of figures.
 - **The balance can come from the bank:** type the **last 4 digits** of the 529 account and the bank pull fills the balance and its day when exactly one
   account ends in them ([MR-567](./money-rules#college)). A figure you type holds for its day.
+- **So can the monthly saving:** once a linked account has shown deposits on two days in a full month, the bank's usual month stands in
+  for the typed figure, and the card says so. The admin can open the latest lines to see what counted. A 529 provider that sends no
+  lines leaves the typed figure in charge.
 - **Assumptions** (the admin can change them): how fast savings grow (5.00%), how fast college costs rise (3.00%), and a year's cost for
   a four-year college ($26,720.00) and a community college ($15,470.00), both in 2026–27 prices.
 
@@ -47,7 +50,7 @@ costs more: type the cost per year on the kid when you know better.
 
 [MR-560 to MR-566](./money-rules#college) have the rules and worked examples: the start year and length (MR-560), a school year's cost (MR-561),
 how savings grow and are spent (MR-562), the range (MR-563), the monthly saving that covers it (MR-564), the household's years (MR-565) and what
-is kept and who changes it (MR-566). The bank's balance is MR-567.
+is kept and who changes it (MR-566). The bank's balance is MR-567 and its deposits MR-594 (read by MR-590 and MR-591).
 
 ## Where it lives
 
