@@ -38,13 +38,28 @@ describe("resolveOwner: precedence, first match wins", () => {
 		});
 	});
 
-	it("2. the alias's default owner beats recurring and the card", () => {
-		const rest: OwnerInputs = {
-			alias: { name: "Corner Deli", owner: "pat" },
-			recurringItem: "Water bill",
-			bankLine: { virtualCard: true, cardPayment: false, last4: "1111" },
-		};
-		expect(owner(rest)).toEqual({ owner: "pat", reason: { rule: "alias", alias: "Corner Deli" } });
+	it("2. the card used beats the alias's default owner", () => {
+		const alias = { name: "Corner Deli", owner: HOUSEHOLD };
+		expect(owner({ alias, bankLine: { virtualCard: false, cardPayment: false, last4: "1111" } })).toEqual({
+			owner: "pat",
+			reason: { rule: "card", last4: "1111" },
+		});
+		expect(owner({ alias, bankLine: { virtualCard: true, cardPayment: false } }).reason).toEqual({
+			rule: "virtual-card",
+		});
+	});
+
+	it("2b. with no card used, the alias's default owner beats recurring and the card-payment rule", () => {
+		const alias = { name: "Corner Deli", owner: "pat" };
+		const reason = { rule: "alias", alias: "Corner Deli" };
+		expect(owner({ alias, recurringItem: "Water bill" })).toEqual({ owner: "pat", reason });
+		// A card the registry doesn't know, or a card payment's digits, is no card used.
+		for (const bankLine of [
+			{ virtualCard: false, cardPayment: false, last4: "9999" },
+			{ virtualCard: false, cardPayment: true, last4: "1111" },
+		]) {
+			expect(owner({ alias, bankLine })).toEqual({ owner: "pat", reason });
+		}
 	});
 
 	it("3. a recurring item with no card to go by is the household's", () => {

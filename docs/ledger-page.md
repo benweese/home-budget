@@ -66,6 +66,8 @@ and focus goes to Amount.
   can't see, the name already typed, or anything after a `#tag` begins. Picking one only fills the field: a typed name is just as good.
   The same list is on the edit form's "What is it?".
 - **Tags** (under the note, when the household has a tag list): one checkbox for each tag on the list (see [Tags](./tags)). Ticking one writes `#name` into the note, unticking takes it out, and a `#tag` you type shows ticked: the note is the one place a tag is kept (MR-194). Optional; a pick that wouldn't fit in the note says so and changes nothing.
+- **Whose is it?** starts on you. Pick the other person, or the household, when you are adding it for them. Once the bank shows
+  the line, the card used decides (MR-186).
 - **Private** hides what it was from the other person. They still see the amount, day and envelope.
 - **Close** puts the form away; while an add is on its way it says "Wait until it is added." and does nothing, so the outcome is always said where you are looking.
 - **Add transaction** writes it and a box under the form says "Added. Gloom Coffee, -$6.40, Thu Dec 3. It is Charged ...".
@@ -80,7 +82,8 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
 
 - **Planned, Charged, Pending, or Posted and not yet confirmed:** every field is open. Amount, What is it?, Which day?,
   Which envelope? and Status, each mistake on its own field and once in a summary ("Nothing was saved. Fix the 2 marked
-  fields and try again."), with focus on the first. A day that is posted and locked takes nothing moved onto it.
+  fields and try again."), with focus on the first. **Whose is it?** is open on a Planned or Charged line; on a Pending or
+  Posted one it is switched off with the reason beside it, because the card used decides. A day that is posted and locked takes nothing moved onto it.
   A bank-sourced entry's Amount can be changed until it posts; once Posted it is read-only (the bank sets it). A Planned, Charged or Pending entry can be removed; a removed pending charge isn't added again, and if the bank posts it, it comes back. Income can only go to a fund, with the reason beside it.
 - **The fields are a grid.** Amount, What is it? and Which day? share one row, Which envelope? and Status the next (the Add form's
   three share one too). In a row every control is the same height (44px at least) with the same top and bottom edge, and the
@@ -340,7 +343,7 @@ this date. The recurring item and every other date stay as they are.").
   **Yes, update the recurring amount** (the Recurring page's own save, from this date on, with its audit line and its history of
   rows) and **No, just this time** (this date keeps its own amount). A Member is not asked. Both buttons are native and 44px tall,
   and focus stays on the status line that says what happened.
-- A **The price went up** flag on a bill or subscription ([Flags](./flags)) asks the same question, under that line and on the Flags
+- A **The price went up** flag on a bill or subscription ([Flags](./flags)) asks the same question, under that line and on the To do
   card, with the same two answers (**Yes, update the recurring amount** and **No, just this time**).
 - In Discord, `/bill name amount` sets the next planned date of a bill ([Discord bot](./discord-bot)).
 

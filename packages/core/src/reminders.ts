@@ -10,7 +10,7 @@
  * `reminderDoneCheck`, `reminderRemoveCheck`), and the page draws `remindersPage`. No money is involved.
  */
 
-import { compareDates, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
+import { addDays, compareDates, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import { formatDay } from "./format.ts";
 
 /** A reminder as stored. */
@@ -328,28 +328,27 @@ export function reminderPingText(due: readonly Reminder[], today: IsoDate): stri
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The dashboard's Flags card
+// The dashboard's To do card
 
-/** The Flags card's heading over the reminders that are due or overdue. */
-export const FLAGS_REMINDERS_HEADING = "Reminders due";
-/** How many due reminders the Flags card lists; the rest are counted and left to the Reminders page. */
-export const FLAGS_REMINDERS_MAX_LISTED = 5;
-/** What the Flags card says for no flags when reminders are due below it: it must not claim there is nothing to look at (MR-475). */
-export const FLAGS_EMPTY_WITH_REMINDERS_TEXT = "No flags to answer.";
+/** How many due reminders the To do card lists; the rest are counted and left to the Reminders page. */
+export const TODO_REMINDERS_MAX_LISTED = 5;
+/** How many days "Remind me in a week" moves a reminder on from today. */
+export const REMINDER_SNOOZE_DAYS = 7;
 
-/** One due reminder in the Flags card. */
+/** One due reminder in the To do card. */
 export interface FlagsReminderRow {
 	readonly id: string;
 	readonly text: string;
 	/** "Due today", "Overdue by 2 days": words, never colour alone. */
 	readonly statusText: string;
+	readonly date: IsoDate;
+	/** What the card read of it ({@link reminderBasis}), so a move from an out-of-date card is refused. */
+	readonly basis: string;
 }
 
-/** The "Reminders due" section of the dashboard's Flags card (MR-475). */
+/** The due reminders of the dashboard's To do card (MR-475). */
 export interface FlagsRemindersView {
-	/** "Reminders due". */
-	readonly heading: string;
-	/** Oldest day first, at most {@link FLAGS_REMINDERS_MAX_LISTED}. Empty when nothing is due: the card then draws no section. */
+	/** Oldest day first, at most {@link TODO_REMINDERS_MAX_LISTED}. Empty when nothing is due. */
 	readonly rows: readonly FlagsReminderRow[];
 	/** Due reminders past the cap. */
 	readonly moreCount: number;
@@ -357,17 +356,42 @@ export interface FlagsRemindersView {
 	readonly moreText: string;
 }
 
-/** The open reminders due today or overdue, as the Flags card lists them (MR-475). Read-only: ticking off is on the Reminders page. */
+/** The open reminders due today or overdue, as the To do card lists them (MR-475). */
 export function dueRemindersForFlags(reminders: readonly Reminder[], today: IsoDate): FlagsRemindersView {
 	const due = reminders.filter((r) => !r.done && compareDates(r.date, today) <= 0).toSorted(byDay);
-	const moreCount = due.length - Math.min(due.length, FLAGS_REMINDERS_MAX_LISTED);
+	const moreCount = due.length - Math.min(due.length, TODO_REMINDERS_MAX_LISTED);
 	return {
-		heading: FLAGS_REMINDERS_HEADING,
-		rows: due
-			.slice(0, FLAGS_REMINDERS_MAX_LISTED)
-			.map((r) => ({ id: r.id, text: r.text, statusText: reminderStatusText(r, today) })),
+		rows: due.slice(0, TODO_REMINDERS_MAX_LISTED).map((r) => ({
+			id: r.id,
+			text: r.text,
+			statusText: reminderStatusText(r, today),
+			date: r.date,
+			basis: reminderBasis(r),
+		})),
 		moreCount,
 		moreText: moreCount > 0 ? `And ${String(moreCount)} more in Reminders.` : "",
+	};
+}
+
+/** "Remind me in a week" on a due reminder: the save that moves its day to a week from today. */
+export function reminderSnoozeRequest(row: FlagsReminderRow, today: IsoDate): ReminderSaveRequest {
+	return { id: row.id, basis: row.basis, text: row.text, date: addDays(today, REMINDER_SNOOZE_DAYS) };
+}
+
+/**
+ * The Undo of {@link reminderSnoozeRequest}: due today again. Only a due or overdue reminder can be moved, and a day gone by can't
+ * be picked again, so an overdue one comes back due today too. `movedTo` is the day the move gave it, which is how the row now reads.
+ */
+export function reminderUnsnoozeRequest(
+	row: FlagsReminderRow,
+	movedTo: IsoDate,
+	today: IsoDate,
+): ReminderSaveRequest {
+	return {
+		id: row.id,
+		basis: reminderBasis({ id: row.id, text: row.text, date: movedTo, done: false, createdBy: "" }),
+		text: row.text,
+		date: today,
 	};
 }
 

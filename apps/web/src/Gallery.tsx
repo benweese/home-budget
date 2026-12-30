@@ -12,6 +12,8 @@ import {
 	type PartnerHelp,
 	type RecentRow,
 	type ReconcileSnapshot,
+	bankAccountsView,
+	type BankAccountFacts,
 	type RecentlyAdded,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
@@ -49,7 +51,6 @@ import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { saleEventsStates } from "./gallery-sale-events.tsx";
 import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { dockStates } from "./gallery-bob-dock.tsx";
-import { bobStates } from "./gallery-bob.tsx";
 import { reportStates } from "./gallery-report.tsx";
 import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
 import { ruleOfferStates } from "./gallery-rule-offer.tsx";
@@ -279,6 +280,7 @@ const RECON_BASE: ReconcileSnapshot = {
 	timeZone: "America/New_York",
 	mode: "live",
 	runs: RECON_RUNS,
+	bankAccounts: [],
 	pulls: [
 		...reconPull("g1", "2026-12-03T08:00:00Z"),
 		...reconPull("g3", "2026-12-02T14:00:00Z", false),
@@ -516,6 +518,52 @@ const setView = (status: SimplefinStatus, ui: Partial<SettingsUi> = {}) => (
 	/>
 );
 
+// Made-up connected accounts for the gallery: all fine, and one of each kind of trouble.
+const bankAccount = (over: Partial<BankAccountFacts>): BankAccountFacts => ({
+	id: "checking",
+	name: "Checking",
+	institution: "Nevermore Credit Union",
+	last4: "1101",
+	balanceCents: 421_863,
+	balanceAt: "2026-12-03T09:00:00Z",
+	state: "ok",
+	stuckSince: null,
+	...over,
+});
+const BANK_FINE = [
+	bankAccount({}),
+	bankAccount({ id: "savings", name: "Savings", last4: "7702", balanceCents: 840_000 }),
+	bankAccount({ id: "retirement", name: "Retirement", last4: null, balanceCents: 6_231_000 }),
+];
+const BANK_TROUBLE = [
+	bankAccount({
+		id: "card",
+		name: "Raven card",
+		institution: "Crypt Bank",
+		last4: "4404",
+		balanceCents: -61_240,
+		state: "needs-login",
+		stuckSince: "2026-11-27T09:00:00Z",
+	}),
+	bankAccount({
+		id: "college",
+		name: "College fund",
+		last4: "6606",
+		balanceCents: 712_000,
+		balanceAt: "2026-11-27T09:00:00Z",
+		state: "stuck",
+		stuckSince: "2026-11-27T09:00:00Z",
+	}),
+	...BANK_FINE,
+];
+const bankView = (accounts: readonly BankAccountFacts[]) =>
+	bankAccountsView(accounts, {
+		now: new Date("2026-12-03T15:00:00Z"),
+		timeZone: "America/Chicago",
+		mode: "live",
+		pullFailed: false,
+	});
+
 const reconView = (snapshot: ReconcileSnapshot, filter: "all" | "dry-run" | "failed" = "all", limit = 25) =>
 	reconcilePage(snapshot, RECON_NOW, filter, limit);
 const RECON_FOCUS = { id: "status", seq: 0 } as const;
@@ -602,7 +650,7 @@ const DASH_STATES: readonly (readonly [GalleryDashboard, string])[] = [
 	["dry-run-only", "Nothing to judge yet: only dry-run pulls have worked"],
 	["member-never-read", "Nothing to judge yet: Partner's variant, the bank was never read"],
 	["stale", "Numbers that may be out of date"],
-	["member", "Partner's variant (Reconcile unavailable)"],
+	["member", "Partner's variant (Bank unavailable)"],
 	["dry-run", "A dry-run setting with a failed pull"],
 	["no-lender", "No lender's name in Settings: the card says Owed to family"],
 	["not-set-up", "Savings, Owed to family and the escrow target not set up"],
@@ -752,6 +800,7 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 	setDay: () => {},
 	setEnvelope: () => {},
 	setPrivate: () => {},
+	setOwner: () => {},
 	add: () => {},
 	undo: () => {},
 	openEntry: () => {},
@@ -762,6 +811,7 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 		setEnvelope: () => {},
 		setStatus: () => {},
 		setPrivate: () => {},
+		setOwner: () => {},
 		setRename: () => {},
 		save: () => {},
 		askRemove: () => {},
@@ -1379,7 +1429,7 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 
 			{shown("g-reconcile") && (
 				<section class="gallery-section" aria-labelledby="g-reconcile">
-					<h2 id="g-reconcile">Reconcile page states</h2>
+					<h2 id="g-reconcile">Bank page states</h2>
 					<p>
 						Items waiting (every kind), only entries to read, bank pulls off in Settings, a long history with
 						Show more (and with every run shown), a clean run, no runs yet, a failed latest pull, a dry-run
@@ -1389,6 +1439,39 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						undo), the change history (a short list, Show more, an empty area, loading, an error), loading and
 						an error.
 					</p>
+					<State title="Connected accounts, all up to date">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							bank={bankView(BANK_FINE)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Accounts in trouble">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							bank={bankView(BANK_TROUBLE)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="No connected accounts yet">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_NONE)}
+							bank={bankView([])}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
 					<State title="Items waiting, every kind">
 						<ReconcileView
 							state="ready"
@@ -1831,7 +1914,7 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<State title="An error">
 						<ReconcileView
 							state="error"
-							message="Can't load the Reconcile page right now. Check the connection and try again."
+							message="Can't load the Bank page right now. Check the connection and try again."
 							view={undefined}
 							ui={RECON_UI}
 							focus={RECON_FOCUS}
@@ -2311,26 +2394,14 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 
 			{shown("g-bob") && (
 				<section class="gallery-section" aria-labelledby="g-bob">
-					<h2 id="g-bob">Ask Bob page states</h2>
-					<p>
-						A first visit with the suggested questions (and why the button can't be pressed yet), the member's
-						shorter list, the suggested questions loading and failing, a question typed, one near the length
-						limit, Bob thinking, an answer, a multi-line answer, a resting Bob with when he is back, a
-						refusal, the demo's answer to a typed question, unavailable, a network error with Try again, and a
-						member's answer.
-					</p>
-					{bobStates().map(({ title, node }) => (
-						<State key={title} title={title}>
-							{node}
-						</State>
-					))}
-					<h3>The docked Ask Bob box at the top of other pages</h3>
+					<h2 id="g-bob">Ask Bob states</h2>
 					<p>
 						The box under a page's heading (Can I spend this?, Dashboard, Lynx Ledger, Envelopes): idle with
 						its suggested questions in a shut fold, the fold open, the questions loading or failing, a
-						question typed, Ask pressed with nothing typed, Bob thinking, an answer, a multi-line answer,
-						resting, refused, the demo's answer to a typed question, unavailable and a network error with Ask
-						again. Both people see the same box.
+						question typed or near the length limit, Ask pressed with nothing typed, Bob thinking, an answer,
+						a multi-line answer, a suggestion at each step from offered to saved, undone or refused, resting,
+						refused, the demo's answer to a typed question, unavailable and a network error with Ask again.
+						Both people see the same box.
 					</p>
 					{dockStates().map(({ title, node }) => (
 						<State key={title} title={title}>
@@ -2344,11 +2415,12 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				<section class="gallery-section" aria-labelledby="g-flags">
 					<h2 id="g-flags">Warning flags states</h2>
 					<p>
-						The dashboard's Flags card (checking, couldn't read, nothing looks off, Gomez's list with a
-						Private charge that shows its amount and no name, Morticia's list, more than fit, after &quot;It's
-						fine&quot; and after &quot;Remind me in a week&quot; with Undo, an answer that couldn't be sent)
-						and the flag under a Lynx Ledger line (closed, open with both answers, after each answer with
-						Undo, an answer that couldn't be sent, and a line marked to look at later, closed and open).
+						The dashboard's To do card (checking, couldn't read, nothing to do, the bank and reminders on the
+						list, Gomez's list with a Private charge that shows its amount and no name, Morticia's list, more
+						than fit, after &quot;It's fine&quot; and after &quot;Remind me in a week&quot; with Undo, an
+						answer that couldn't be sent) and the flag under a Lynx Ledger line (closed, open with both
+						answers, after each answer with Undo, an answer that couldn't be sent, and a line marked to look
+						at later, closed and open).
 					</p>
 					{flagsStates().map(({ title, node }) => (
 						<State key={title} title={title}>
@@ -2597,8 +2669,8 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						states are checked on the page itself). Each state shows its verdict in words with an icon: okay,
 						tight, not okay (one stretch, then two, so each gets its own "Below zero" label), and nothing to
 						judge yet (no paycheck, or the bank never read). Also numbers that may be out of date, the
-						Member's variant (the Reconcile link is there but unavailable), a dry-run setting with a failed
-						pull, and Savings, Owed to family and the mortgage target not set up.
+						Member's variant (the Bank link is there but unavailable), a dry-run setting with a failed pull,
+						and Savings, Owed to family and the mortgage target not set up.
 					</p>
 					{DASH_STATES.map(([which, title]) => (
 						<State key={which} title={title}>

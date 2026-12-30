@@ -31,8 +31,9 @@ function houseHold(kind: "empty" | "partial" | "done") {
 		envelopeFacts(kind === "done" ? "list" : "unset"),
 		demoToday,
 	);
+	const settings = settingsSnapshot(kind === "done" ? "list" : kind === "empty" ? "fresh" : "unset");
 	const facts = setupFactsOf({
-		settings: settingsSnapshot(kind === "done" ? "list" : kind === "empty" ? "fresh" : "unset"),
+		settings,
 		recurring,
 		envelopes,
 		bank: kind === "empty" ? BANK_OFF : BANK_ON,
@@ -44,7 +45,7 @@ function houseHold(kind: "empty" | "partial" | "done") {
 		complete: progress.complete,
 		otherMissing: progress.otherMissing,
 		next: progress.next,
-		banner: setupBannerWords({ recurring, envelopes }),
+		banner: setupBannerWords({ recurring, envelopes, settings }),
 	};
 }
 
@@ -53,6 +54,7 @@ describe("the setup wizard on the Addams household", () => {
 		expect(houseHold("empty")).toMatchInlineSnapshot(`
 			{
 			  "banner": {
+			    "asksEnvelopes": true,
 			    "body": "Still to do: paydays and envelopes. The spend check is only as good as these.",
 			    "title": "Finish setting up",
 			  },
@@ -75,6 +77,7 @@ describe("the setup wizard on the Addams household", () => {
 		expect(houseHold("partial")).toMatchInlineSnapshot(`
 			{
 			  "banner": {
+			    "asksEnvelopes": true,
 			    "body": "Still to do: envelopes. The spend check is only as good as these.",
 			    "title": "Finish setting up",
 			  },

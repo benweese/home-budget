@@ -60,11 +60,15 @@ more (the bank's wording lists, the reconcile mode and others) that a brand new 
 settings still have no value, it says so ("All five steps are done, but the app is not fully set up yet") and names them; set them
 on the Settings page.
 
-The **Finish setting up** note counts only paydays and weekly amounts, and it reads only those two lists (a failure of one never
-hides the other, and the bank and settings are never read for it). One weekly amount is enough for the note, so a household that
+The **Finish setting up** note counts only paydays and weekly amounts. It reads those two lists and Settings (a failure of one never
+hides the others, and the bank is never read for it). One weekly amount is enough for the note, so a household that
 leaves one weekly envelope blank on purpose is not nagged; the Envelopes step still wants every one. The bank is optional, so it
-never nags. **Not now** is remembered on that device against what was missing: the note comes back when something different
-is missing.
+never nags.
+
+**Don't ask about envelopes**, on the note and on the Envelopes step, is saved for the whole household as the **Envelope setup
+reminder** setting, so it holds on every device and after every update. Set it back to asking on the Settings page (from the next day: a setting takes one value a day). While it is set,
+the Envelopes step counts as done. If Settings can't be read, the note does not mention envelopes. **Not now**, on a note that is only
+about paydays, is remembered on that device against what was missing: the note comes back when something different is missing.
 
 ## Things it does not do
 

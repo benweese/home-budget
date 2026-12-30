@@ -35,6 +35,7 @@ import {
 	type IsoDate,
 	type LedgerSnapshot,
 	type PartnerSnapshot,
+	type BankAccountFacts,
 	type PullFacts,
 	type ReconcilePageEntry,
 	type ReconcileSnapshot,
@@ -238,6 +239,12 @@ function shiftPull(pull: PullFacts, days: number): PullFacts {
 	};
 }
 
+const shiftBankAccount = (account: BankAccountFacts, days: number): BankAccountFacts => ({
+	...account,
+	balanceAt: account.balanceAt === null ? null : shiftInstant(account.balanceAt, days),
+	stuckSince: account.stuckSince === null ? null : shiftInstant(account.stuckSince, days),
+});
+
 /** The Reconcile page's snapshot moved by `days`. */
 export function shiftReconcileSnapshot(snapshot: ReconcileSnapshot, days: number): ReconcileSnapshot {
 	if (days === 0) return snapshot;
@@ -248,6 +255,7 @@ export function shiftReconcileSnapshot(snapshot: ReconcileSnapshot, days: number
 		...(undo === undefined ? {} : { undo }),
 		runs: snapshot.runs.map((r) => shiftRun(r, days)),
 		pulls: snapshot.pulls.map((p) => shiftPull(p, days)),
+		bankAccounts: snapshot.bankAccounts.map((a) => shiftBankAccount(a, days)),
 		needsAdmin: {
 			amountDiffers: needsAdmin.amountDiffers.map((e) => shiftPageEntry(e, days)),
 			dropAsks: needsAdmin.dropAsks.map((i) => ({

@@ -9,14 +9,17 @@ import { batch, signal } from "@preact/signals";
 import {
 	auditFilterOf,
 	auditHistoryView,
+	bankAccountsView,
 	dateInZone,
 	HISTORY_PAGE,
 	needsItemIds,
 	reconcilePage,
+	runFailed,
 	runFilterOf,
 	type AuditFilter,
 	type AuditHistoryView,
 	type AuditLineFacts,
+	type BankAccountsView,
 	type ReconcileAction,
 	type ReconcilePageView,
 	type ReconcileSnapshot,
@@ -65,7 +68,7 @@ export type ActivityState =
 /** Where "Undo the last reconcile" is: not asked, asking "are you sure?", or its answer is on its way. */
 export type UndoStep = "idle" | "confirming" | "working";
 
-const UNREADABLE = "Can't load the Reconcile page right now. Check the connection and try again.";
+const UNREADABLE = "Can't load the Bank page right now. Check the connection and try again.";
 const ACTIVITY_UNREADABLE = "Can't load the change history right now. Check the connection and try again.";
 const UNREACHABLE = "Couldn't reach the server, so nothing changed. Try again.";
 const BEHIND = " The list below may be out of date: use Try again to read it again.";
@@ -147,6 +150,17 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		const built = reconcilePage(snapshot, now, filter.value, limit);
 		memo = { snapshot, filter: filter.value, limit, today, view: built };
 		return built;
+	};
+
+	/** The connected accounts in words. A newest run that failed checked none of them. */
+	const bankView = (snapshot: ReconcileSnapshot): BankAccountsView => {
+		const newest = snapshot.runs.at(0);
+		return bankAccountsView(snapshot.bankAccounts, {
+			now: source.now(),
+			timeZone: snapshot.timeZone,
+			mode: snapshot.mode,
+			pullFailed: newest !== undefined && runFailed(newest),
+		});
 	};
 
 	const moveFocus = (id: string): void => {
@@ -462,6 +476,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		focusTarget,
 		staleList,
 		view,
+		bankView,
 		start,
 		refresh,
 		setFilter,

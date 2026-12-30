@@ -1,10 +1,20 @@
 import { signal } from "@preact/signals";
+import { PATHS } from "./paths.ts";
 import type { NavCounts } from "./route-match.ts";
 
 /**
- * The counts the sidebar draws as badges beside a page's name, by route path ("/dashboard": 3). A page that has a count sets its
- * entry here and gives its route a `badgeNoun` ("flags"); `navLinks` turns a count above zero into the badge. The Dashboard's is the
- * number of open warning flags, set by `pages/flags/flags-count.ts`; later the Inbox. Nothing in the registry or the sidebar changes
- * when one is added.
+ * What is known to count, by route path. The number of open warning flags is under the Dashboard's
+ * (`pages/flags/flags-count.ts`), the number of due reminders under Reminders' (`pages/reminders/reminders-count.ts`); the menu
+ * draws them as one ({@link shownCounts}). A page whose count the menu draws gives its route a `badgeNoun` ("to do").
  */
 export const navCounts = signal<NavCounts>({});
+
+/**
+ * The counts the menu draws: one badge on **Dashboard** for everything on the To do list that can be answered or ticked off (open
+ * flags and due reminders, MR-475), so no other page nags about them too.
+ */
+export function shownCounts(counts: NavCounts): NavCounts {
+	const { [PATHS.dashboard]: flags, [PATHS.reminders]: reminders, ...rest } = counts;
+	if (flags === undefined && reminders === undefined) return rest;
+	return { ...rest, [PATHS.dashboard]: (flags ?? 0) + (reminders ?? 0) };
+}

@@ -6,7 +6,7 @@ import { FlagsContext } from "./flags-context.ts";
 /** The words of the Edit form's "Look at this later" group (in one place so the tests, the gallery and the docs read the same). */
 export const LOOK_LATER_WORDS = {
 	legend: "Look at this later",
-	hint: "A note to both of you. It shows in Flags and under the line, and it changes nothing about this transaction.",
+	hint: "A note to both of you. It shows on the To do card and under the line, and it changes nothing about this transaction.",
 	mark: "Mark to look at later",
 	unmark: "Take the mark off",
 	/** The state in words, so it never rests on the button's change of label alone. */
