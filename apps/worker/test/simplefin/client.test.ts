@@ -195,6 +195,37 @@ describe("readBankAnswer", () => {
 	});
 });
 
+describe("the connections an answer lists", () => {
+	const read = (json: unknown) => {
+		const r = readBankAnswer(json, ZONE);
+		if (!r.ok) throw new Error(r.reason);
+		return r;
+	};
+	const listed = {
+		accounts: [],
+		connections: [{ conn_id: "c1", name: "My Bank" }, { conn_id: 2 }, { name: "No id" }],
+	};
+
+	test("are kept with their safe names, and are absent when there is no list", () => {
+		expect(read(listed).connections).toEqual([{ id: "c1", name: "My Bank" }, { id: "2" }]);
+		expect("connections" in read({ accounts: [] })).toBe(false);
+		expect("connections" in read({ accounts: [], connections: "no" })).toBe(false);
+	});
+
+	test("are put together across windows", () => {
+		expect("connections" in mergeBankFetches([read({ accounts: [] })])).toBe(false);
+		const both = mergeBankFetches([
+			read(listed),
+			read({ accounts: [], connections: [{ conn_id: "c1" }, { conn_id: "c3", name: "Other" }] }),
+		]);
+		expect(both.connections).toEqual([
+			{ id: "c1", name: "My Bank" },
+			{ id: "2" },
+			{ id: "c3", name: "Other" },
+		]);
+	});
+});
+
 describe("windows", () => {
 	test("one window for a short range, and 44-day windows that cover a long one exactly once", () => {
 		expect(windows(d("2026-12-01"), d("2026-12-03"))).toEqual([{ from: "2026-12-01", to: "2026-12-03" }]);
@@ -317,6 +348,9 @@ describe("which account an error is about", () => {
 		expect(connectionName("x".repeat(80))).toHaveLength(60);
 		expect(connectionName("1234567 ()")).toBeUndefined();
 		expect(connectionName("Crypt 123-456-789 Union")).toBe("Crypt Union");
+		// A masked number goes with its x's; other x's stay.
+		expect(connectionName("Rewards Card (xxxx" + "3141)")).toBe("Rewards Card");
+		expect(connectionName("Tax" + "3141 Plan x 12")).toBe("Tax Plan x 12");
 		expect(connectionName(undefined)).toBeUndefined();
 	});
 });

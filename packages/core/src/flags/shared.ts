@@ -239,6 +239,7 @@ export const RULE_WORDS: Readonly<Record<FlagRule, { readonly title: string; rea
 	"large-deposit": { title: "Large deposit", chip: "Flag: large deposit" },
 	"big-bill": { title: "A big bill is coming", chip: "Flag: big bill coming" },
 	"probably-ended": { title: "Probably ended?", chip: "Flag: probably ended?" },
+	"bank-account": { title: "Fix this account", chip: "Flag: fix this account" },
 };
 
 /** What a rule hands {@link rawFlag}: the facts, the name, the subject, and the sentence for a name or for none. */

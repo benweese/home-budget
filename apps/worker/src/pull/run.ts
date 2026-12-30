@@ -3,7 +3,8 @@
  * core's whole reconcile (`pullReconcile`: names, matching, placement on the posted day, roll forward) and save it
  * (`persist.ts`). Called by the hourly dispatcher for the `pull` job, four times a day, in the mode Settings say.
  *
- * - **live** writes the entries, roll state and balances; **dry-run** records the run and the log and changes nothing else.
+ * - **live** writes the entries, roll state and balances; **dry-run** records the run and the log and changes no money.
+ *   Both keep how every account is doing (`status.ts`).
  * - Only trouble with the checking account, its connection, or trouble that names neither, stops the pull. Another
  *   connection's trouble is noted and the pull goes on; a login it needs is said by name (the run's note, the pull's line).
  * - A failed pull is still recorded (a run with its outcome, a log line per account, the job-health row), then thrown as a
@@ -42,6 +43,7 @@ import {
 import { matchAccounts, type AccountMatch } from "./accounts.ts";
 import { savePull, type HealthUpdate, type PullLogLine, type RunOutcome, type RunRecord } from "./persist.ts";
 import { pullRetirementBalances } from "./retirement.ts";
+import { saveBankAccountStatus } from "./status.ts";
 
 /** A pull that did not work. `code` is a short fixed word (never bank text); the message is a plain sentence. */
 export class PullError extends Error {
@@ -86,6 +88,9 @@ function loginSentence(errors: readonly BankError[], unnamed: string): string | 
 		shown.length === 1 ? shown.join("") : `${shown.slice(0, -1).join(", ")} and ${shown.slice(-1).join("")}`;
 	return `${who} ${names.length === 1 ? "needs a" : "need a"} ${NEW_LOGIN_WORDS}.`;
 }
+
+/** Said after the pull's own line when the account status couldn't be saved: the pull itself was. */
+export const STATUS_NOT_UPDATED = " Account status wasn't updated.";
 
 /** Said after the pull's own line when the retirement step failed: the pull itself was saved. */
 export const RETIREMENT_NOT_UPDATED = " Retirement balances weren't updated.";
@@ -183,6 +188,13 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 		bank.accounts,
 		{ answerHasErrors: bank.errors.length > 0 },
 	);
+	// Kept first, in both modes and even when checking then stops the pull: it says which account is in trouble (MR-600).
+	let status = "";
+	try {
+		await saveBankAccountStatus(db, bank, matches, at);
+	} catch {
+		status = STATUS_NOT_UPDATED;
+	}
 	const checking = matches.find((m) => m.row.role === "checking");
 	// With no checking account to judge them against, every error might be its own.
 	const about =
@@ -353,7 +365,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			result.skipped.length > 0
 				? ` ${String(result.skipped.length)} change(s) refused by the entry rules.`
 				: "";
-		return `${done}${refused}${retirement}${login === undefined ? "" : ` ${login}`}`;
+		return `${done}${refused}${retirement}${status}${login === undefined ? "" : ` ${login}`}`;
 	} catch (error) {
 		// Anything that goes wrong after the bank answered (the rules, or a database that refuses the batch, which rolls back
 		// whole) is still saved as a failed run, so the Reconcile page and the health row say so; then it is thrown.

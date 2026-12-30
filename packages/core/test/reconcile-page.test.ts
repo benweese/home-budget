@@ -80,6 +80,7 @@ const base: ReconcileSnapshot = {
 	mode: "live",
 	runs: [],
 	pulls: [],
+	bankAccounts: [],
 	people,
 	needsAdmin: { amountDiffers: [], dropAsks: [], didntPost: [], notAtBank: [] },
 };

@@ -6,8 +6,8 @@
  *
  * Nothing here logs, and nothing it returns or throws carries text from the bank, the address or the credentials: a
  * failure is a reason (`BankFailure`), and the bank's own errors are kept only as short codes (`con.auth`, ...) with the
- * ids they name. Account names are kept (the Worker matches accounts by them) but never leave the pull. The one piece of
- * bank text that does leave is a connection's name ({@link connectionName}), so the admin can be told which login to renew.
+ * ids they name. Account names are kept as sent for the Worker to match accounts by. The only bank text that leaves the pull
+ * is an account's or a connection's name made safe by {@link connectionName}, so the admin can be told which one needs a look.
  *
  * One SimpleFIN access holds several connections (one per bank login). An error says which account or connection it is
  * about ({@link errorTouches}), so one bank's trouble doesn't stop another's lines from being read.
@@ -65,6 +65,13 @@ export interface BankError {
 	readonly connectionName?: string;
 }
 
+/** One bank login in the answer. */
+export interface BankConnection {
+	readonly id: string;
+	/** Made safe by {@link connectionName}; absent when nothing could be kept. */
+	readonly name?: string;
+}
+
 /** Whether an error asks for a connection to be signed in to again. */
 export const isLoginError = (error: BankError): boolean => /^con\.auth\b/.test(error.code);
 
@@ -113,6 +120,8 @@ export type BankFetch =
 			readonly ok: true;
 			readonly accounts: readonly BankAccount[];
 			readonly errors: readonly BankError[];
+			/** The bank logins the answer lists, with their safe names; absent when it listed none at all. */
+			readonly connections?: readonly BankConnection[];
 			/** Lines or fields skipped because they weren't usable (counted, never named). */
 			readonly skipped: number;
 	  }
@@ -177,7 +186,7 @@ const errorSchema = z.object({
 	account_id: z.unknown().optional(),
 	conn_id: z.unknown().optional(),
 });
-const connectionSchema = z.object({ conn_id: z.unknown(), name: z.string() });
+const connectionSchema = z.object({ conn_id: z.unknown(), name: z.unknown().optional() });
 
 /** An id as text, or none for anything that isn't one (missing, null, empty, an object). */
 const idOf = (value: unknown): string | undefined =>
@@ -201,14 +210,16 @@ export function cleanBankText(value: string | undefined): string {
 }
 
 /**
- * A connection's name as it may be shown and saved: letters, digits and simple punctuation, no run of digits that could
+ * A connection's or an account's name as it may be shown and saved: letters, digits and simple punctuation, no run of digits that could
  * be an account or card number, at most 60 characters. None when nothing with a letter is left.
  */
 export function connectionName(value: string | undefined): string | undefined {
 	const plain = cleanBankText(value)
 		.replace(/[^\p{L}\p{N} &'.,()-]/gu, " ")
-		// Four digits or more, however they are grouped ("4401", "123-456-789").
-		.replace(/[\p{Nd} .-]+/gu, (run) => ((run.match(/\p{Nd}/gu)?.length ?? 0) >= 4 ? " " : run))
+		// Four digits or more, however they are grouped ("4401", "123-456-789"), with the x's that mask the rest ("xxxx3141").
+		.replace(/[\p{Nd} .-]+/gu, (run) => ((run.match(/\p{Nd}/gu)?.length ?? 0) >= 4 ? "#" : run))
+		.replace(/(?<![\p{L}])[xX]+#/gu, " ")
+		.replace(/#/g, " ")
 		.replace(/\(\s*\)/g, " ")
 		.replace(/\s+/g, " ")
 		.trim();
@@ -216,16 +227,16 @@ export function connectionName(value: string | undefined): string | undefined {
 	return /\p{L}/u.test(cut) ? cut : undefined;
 }
 
-/** The names of the answer's connections, by id. */
-function connectionNames(list: unknown): ReadonlyMap<string, string> {
-	const names = new Map<string, string>();
-	for (const raw of Array.isArray(list) ? list : []) {
+/** The answer's connections, or none when it listed none. One the app can't read is left out. */
+function readConnections(list: unknown): BankConnection[] | undefined {
+	if (!Array.isArray(list)) return undefined;
+	return list.flatMap((raw): BankConnection[] => {
 		const c = connectionSchema.safeParse(raw);
 		const id = c.success ? idOf(c.data.conn_id) : undefined;
-		const name = c.success ? connectionName(c.data.name) : undefined;
-		if (id !== undefined && name !== undefined) names.set(id, name);
-	}
-	return names;
+		if (!c.success || id === undefined) return [];
+		const name = typeof c.data.name === "string" ? connectionName(c.data.name) : undefined;
+		return [{ id, ...(name === undefined ? {} : { name }) }];
+	});
 }
 
 /** The bank's answer (parsed JSON) as plain data. Never throws on a bad line or account: they are skipped and counted. */
@@ -279,7 +290,8 @@ export function readBankAnswer(json: unknown, timeZone: string): BankFetch {
 			transactions,
 		});
 	}
-	const names = connectionNames(answer.data.connections);
+	const connections = readConnections(answer.data.connections);
+	const names = new Map(connections?.map((c) => [c.id, c.name]));
 	const errors: BankError[] = [];
 	for (const raw of answer.data.errlist ?? []) {
 		const e = errorSchema.safeParse(raw);
@@ -296,7 +308,7 @@ export function readBankAnswer(json: unknown, timeZone: string): BankFetch {
 	}
 	// The older protocol listed plain messages: keep that there was one, never its text.
 	if (errors.length === 0 && (answer.data.errors ?? []).length > 0) errors.push({ code: "gen." });
-	return { ok: true, accounts, errors, skipped };
+	return { ok: true, accounts, errors, skipped, ...(connections === undefined ? {} : { connections }) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -433,7 +445,11 @@ export function mergeBankFetches(
 	const byId = new Map<string, { account: BankAccount; lines: Map<string, BankTransaction> }>();
 	const seen = new Set<string>();
 	const errors: BankError[] = [];
+	// Every login any window listed; none at all when no window listed them.
+	const logins = new Map<string, BankConnection>();
+	const listed = parts.some((part) => part.connections !== undefined);
 	for (const part of parts) {
+		for (const c of part.connections ?? []) logins.set(c.id, { ...logins.get(c.id), ...c });
 		for (const e of part.errors) {
 			const key = JSON.stringify([e.code, e.accountId, e.connectionId]);
 			if (!seen.has(key)) {
@@ -459,6 +475,7 @@ export function mergeBankFetches(
 			transactions: [...lines.values()],
 		})),
 		errors,
+		...(listed ? { connections: [...logins.values()] } : {}),
 		skipped: parts.reduce((n, p) => n + p.skipped, 0),
 	};
 }

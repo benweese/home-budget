@@ -896,6 +896,21 @@ export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
 			bankUpdatedOn: isoDateSchema.nullable(),
 		}),
 	),
+	bankAccounts: z.array(
+		z.object({
+			id,
+			name: z.string().max(200),
+			institution: z.string().max(60).nullable(),
+			last4: z
+				.string()
+				.regex(/^\d{4}$/)
+				.nullable(),
+			balanceCents: centsSchema.nullable(),
+			balanceAt: momentSchema.nullable(),
+			state: z.enum(["ok", "stuck", "needs-login"]),
+			stuckSince: momentSchema.nullable(),
+		}),
+	),
 	people: z.array(z.object({ id, name: z.string().max(100), avatar: z.enum(AVATAR_KEYS).nullable() })),
 	undo: opt(undoOfferSchema),
 	needsAdmin: z.object({
