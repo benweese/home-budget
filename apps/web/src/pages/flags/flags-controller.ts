@@ -1,6 +1,6 @@
 /**
  * The warning flags, as signals: what is raised, the two answers (It's fine, Remind me in a week) and the Undo line. The dashboard's
- * Flags card and the Lynx Ledger's line flags share the shape: each page makes one controller from the data source and draws it.
+ * To do card and the Lynx Ledger's line flags share the shape: each page makes one controller from the data source and draws it.
  * It reads and writes only through the source; which flags are raised, in what order and in whose words is core's (`flagsFor`), and
  * the day a reminder comes back is core's (`remindInAWeek`), so nothing here compares or adds money or counts days.
  */
@@ -13,12 +13,16 @@ import {
 	recurringBasis,
 	dueRemindersForFlags,
 	remindInAWeek,
+	reminderSnoozeRequest,
+	reminderUnsnoozeRequest,
 	retirementReminder,
 	ruleAmountRequest,
 	type Flag,
+	type FlagsReminderRow,
 	type FlagsRemindersView,
 	type FlagsView,
 	type IsoDate,
+	type RemindersData,
 	type RetirementReminder,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
@@ -39,10 +43,18 @@ export type FlagsSource = Pick<
 	Partial<Pick<DataSource, "askAdminToUpdateFlag">> &
 	/** The admin's "Yes, update the recurring amount" on a price that went up (MR-256), and "Yes, it ended" on a bill that probably ended (MR-390), need these; a source without them offers no such button. */
 	Partial<Pick<DataSource, "session" | "recurringSnapshot" | "saveRecurring" | "endRecurring">> &
-	/** The dashboard card's "Reminders due" section (MR-475) reads the household's reminders; a source without it shows no section. */
-	Partial<Pick<DataSource, "reminders">> &
+	/** The To do card (MR-475) reads the household's reminders, and ticks or moves one; a source without them shows none. */
+	Partial<Pick<DataSource, "reminders" | "setReminderDone" | "saveReminder">> &
 	/** The same section asks the admin for this year's Social Security estimates (MR-548); a source without it asks nothing. */
 	Partial<Pick<DataSource, "retirement">>;
+
+/** A reminder ticked off or moved in this visit, kept for its Undo line. */
+export interface ReminderLine {
+	readonly row: FlagsReminderRow;
+	/** The day "Remind me in a week" moved it to; absent when it was ticked off. */
+	readonly movedTo?: IsoDate;
+	readonly text: string;
+}
 
 /** A source that can read the reminders. */
 const readsReminders = (source: FlagsSource): source is FlagsSource & Pick<DataSource, "reminders"> =>
@@ -67,8 +79,15 @@ export const FLAG_WORDS = {
 	reminded: (title: string, comesBackOn: IsoDate): string =>
 		`Reminded in a week: ${title}. It comes back on ${formatDay(comesBackOn)}.`,
 	restored: (title: string): string => `Brought back: ${title}.`,
+	/** The Undo line after "Mark done" on a reminder. */
+	done: (text: string): string => `Done: ${text}.`,
+	/** The Undo line after "Remind me in a week" on a reminder, with the day it now has. */
+	moved: (text: string, day: IsoDate): string => `Moved to ${formatDay(day)}: ${text}.`,
+	/** A moved reminder undone that falls past the card's five. */
+	backInReminders: (text: string): string => `Brought back: ${text}. It is due today, listed in Reminders.`,
+	reminderFailed: "Couldn't save that, so the reminder is still here. Try again.",
 	/** The Edit form's "Look at this later" line after a mark is put on, and after it is taken off. */
-	markedOn: "Marked to look at later. It shows in the Flags card and under the line.",
+	markedOn: "Marked to look at later. It shows on the To do card and under the line.",
 	markedOff: "The mark is off. Nothing about the transaction changed.",
 	markFailed: "Couldn't save the mark, so nothing changed. Try again.",
 	/** The line after "Yes, update the recurring amount": nothing to undo here, the Recurring page changes it back. */
@@ -138,6 +157,12 @@ export function createFlagsController(
 	const dueReminders = signal<FlagsRemindersView | undefined>(undefined);
 	/** This year's Social Security estimates are still to be entered (MR-548): the admin's, read with the reminders. */
 	const retirementNudge = signal<RetirementReminder | undefined>(undefined);
+	/** Reminders ticked off or moved in this visit, newest first, each with an Undo. */
+	const reminderLines = signal<readonly ReminderLine[]>([]);
+	/** False while the reminders read is out or after it failed: the card then doesn't claim there is nothing to do. */
+	const remindersKnown = signal(true);
+	/** A reminder brought back that falls past the card's cap: the line that says where it went. */
+	const reminderBack = signal<{ readonly id: string; readonly text: string } | undefined>(undefined);
 	/** Ids of flags with a press in flight (the buttons wait). */
 	const busy = signal<ReadonlySet<string>>(new Set());
 	/** The last thing said, for a status line (announced politely). */
@@ -151,7 +176,11 @@ export function createFlagsController(
 	 * that flag's Undo; an Undo brings the flag back, so focus goes to the flag's own control.
 	 */
 	const focus = signal<
-		| { readonly where: "undo" | "item" | "rule" | "ask"; readonly flagId: string; readonly seq: number }
+		| {
+				readonly where: "undo" | "item" | "rule" | "ask" | "failure";
+				readonly flagId: string;
+				readonly seq: number;
+		  }
 		| undefined
 	>(undefined);
 	/** Whether this person may change the Recurring page's amount (an admin, on a source that can). Read when the flags start. */
@@ -173,7 +202,7 @@ export function createFlagsController(
 	 */
 	const markSaid = signal<ReadonlyMap<string, boolean>>(new Map());
 	let focusSeq = 0;
-	const focusOn = (where: "undo" | "item" | "rule" | "ask", flagId: string): void => {
+	const focusOn = (where: "undo" | "item" | "rule" | "ask" | "failure", flagId: string): void => {
 		focusSeq += 1;
 		focus.value = { where, flagId, seq: focusSeq };
 	};
@@ -248,24 +277,174 @@ export function createFlagsController(
 		}
 	};
 
+	/** The household's day of the latest reminders read, for a card left open overnight. */
+	let remindersDay: IsoDate | undefined;
+
+	/** Takes a read of the reminders: the card's due rows and the sidebar's count. */
+	const takeReminders = (data: RemindersData, since: number): void => {
+		if (since !== remindersGeneration()) return;
+		reportDueReminders(data, since);
+		remindersDay = data.today;
+		remindersKnown.value = true;
+		const view = dueRemindersForFlags(data.reminders, data.today);
+		dueReminders.value = view.rows.length === 0 ? undefined : view;
+	};
+
 	/**
-	 * Reads the reminders for the card's "Reminders due" section (the dashboard's only: a Ledger line has no use for them). It joins a
-	 * read that is already out (the shell's, for the sidebar's count) and tells that count what it read. A failure shows nothing and
-	 * says nothing: the Reminders page has its own words for it.
+	 * Reads the reminders for the To do card (the dashboard's only: a Ledger line has no use for them). It joins a read that is
+	 * already out (the shell's, for the sidebar's count). A failure shows nothing and says nothing: the Reminders page has its own
+	 * words for it.
 	 */
 	const startReminders = async (): Promise<void> => {
 		void readRetirementNudge();
 		dueReminders.value = undefined;
 		if (!readsReminders(source)) return;
+		remindersKnown.value = false;
 		const since = remindersGeneration();
 		try {
-			const data = await readRemindersShared(source);
-			if (since !== remindersGeneration()) return;
-			reportDueReminders(data, since);
-			const view = dueRemindersForFlags(data.reminders, data.today);
-			dueReminders.value = view.rows.length === 0 ? undefined : view;
+			takeReminders(await readRemindersShared(source), since);
 		} catch {
 			dueReminders.value = undefined;
+		}
+	};
+
+	/** Reads the reminders afresh after a press. A failure keeps what is on screen. */
+	const refreshReminders = async (): Promise<void> => {
+		if (!readsReminders(source)) return;
+		const since = remindersGeneration();
+		try {
+			takeReminders(await source.reminders(), since);
+		} catch {
+			// What is on screen stays.
+		}
+	};
+
+	/** The household's day right now, from a fresh read of the reminders; the last one read when that fails. */
+	const reminderDay = async (): Promise<IsoDate | undefined> => {
+		if (!readsReminders(source)) return remindersDay;
+		try {
+			return (await source.reminders()).today;
+		} catch {
+			return remindersDay;
+		}
+	};
+
+	const failed = (id: string, kind: "dismiss" | "undo", text: string): void => {
+		batch(() => {
+			say.value = text;
+			failure.value = { flagId: id, kind, text };
+		});
+	};
+
+	const isListed = (id: string): boolean => dueReminders.value?.rows.some((r) => r.id === id) === true;
+
+	/** A refused press: its words stay on screen, and focus goes to them when the row they were about has left the list. */
+	const refused = async (id: string, kind: "dismiss" | "undo", text: string): Promise<void> => {
+		failed(id, kind, text);
+		await refreshReminders();
+		if (!isListed(id)) focusOn("failure", id);
+	};
+
+	/** A reminder leaves the list at once, with its Undo line and focus on it. */
+	const putAway = (line: ReminderLine): void => {
+		const due = dueReminders.value;
+		batch(() => {
+			if (due !== undefined) {
+				dueReminders.value = { ...due, rows: due.rows.filter((r) => r.id !== line.row.id) };
+			}
+			reminderLines.value = [line, ...reminderLines.value.filter((l) => l.row.id !== line.row.id)];
+			reminderBack.value = undefined;
+			say.value = line.text;
+			focusOn("undo", line.row.id);
+		});
+	};
+
+	/** "Mark done" on a due reminder. */
+	const reminderDone = async (row: FlagsReminderRow): Promise<void> => {
+		if (source.setReminderDone === undefined || busy.value.has(row.id)) return;
+		setBusy(row.id, true);
+		failure.value = undefined;
+		try {
+			const result = await source.setReminderDone(row.id, { requestId: idFor("done", row.id), done: true });
+			pendingIds.delete(`done:${row.id}`);
+			if (result.kind === "done") {
+				putAway({ row, text: FLAG_WORDS.done(row.text) });
+				await refreshReminders();
+			} else await refused(row.id, "dismiss", result.message);
+		} catch (error) {
+			failed(row.id, "dismiss", messageOf(error, FLAG_WORDS.reminderFailed));
+		} finally {
+			setBusy(row.id, false);
+		}
+	};
+
+	/** "Remind me in a week" on a due reminder: its day moves to a week from today. */
+	const reminderSnooze = async (row: FlagsReminderRow): Promise<void> => {
+		if (source.saveReminder === undefined || busy.value.has(row.id)) return;
+		setBusy(row.id, true);
+		failure.value = undefined;
+		try {
+			const today = await reminderDay();
+			if (today === undefined) return;
+			const request = reminderSnoozeRequest(row, today);
+			// The id is kept for a retry only for the same day, as for a flag's reminder.
+			const idKey = `move@${request.date}`;
+			const result = await source.saveReminder({ ...request, requestId: idFor(idKey, row.id) });
+			pendingIds.delete(`${idKey}:${row.id}`);
+			if (result.kind === "saved") {
+				putAway({ row, movedTo: request.date, text: FLAG_WORDS.moved(row.text, request.date) });
+			} else {
+				failed(row.id, "dismiss", result.kind === "refused" ? FLAG_WORDS.reminderFailed : result.message);
+			}
+			await refreshReminders();
+		} catch (error) {
+			failed(row.id, "dismiss", messageOf(error, FLAG_WORDS.reminderFailed));
+		} finally {
+			setBusy(row.id, false);
+		}
+	};
+
+	/** The Undo of either press on a reminder. */
+	const reminderUndo = async (id: string): Promise<void> => {
+		const line = reminderLines.value.find((l) => l.row.id === id);
+		if (line === undefined || busy.value.has(id)) return;
+		setBusy(id, true);
+		failure.value = undefined;
+		try {
+			let refusal: string | undefined;
+			if (line.movedTo === undefined) {
+				if (source.setReminderDone === undefined) return;
+				const result = await source.setReminderDone(id, { requestId: idFor("undone", id), done: false });
+				pendingIds.delete(`undone:${id}`);
+				if (result.kind !== "done") refusal = result.message;
+			} else {
+				if (source.saveReminder === undefined) return;
+				const today = await reminderDay();
+				if (today === undefined) return;
+				const request = reminderUnsnoozeRequest(line.row, line.movedTo, today);
+				const idKey = `unmove@${request.date}`;
+				const result = await source.saveReminder({ ...request, requestId: idFor(idKey, id) });
+				pendingIds.delete(`${idKey}:${id}`);
+				if (result.kind !== "saved") {
+					refusal = result.kind === "refused" ? FLAG_WORDS.undoFailed : result.message;
+				}
+			}
+			reminderLines.value = reminderLines.value.filter((l) => l.row.id !== id);
+			if (refusal !== undefined) {
+				await refused(id, "undo", refusal);
+				return;
+			}
+			say.value = FLAG_WORDS.restored(line.row.text);
+			await refreshReminders();
+			// Due today now, so with many due it can sort past the card's five: say where it is, and put focus there.
+			if (line.movedTo !== undefined && !isListed(id)) {
+				reminderBack.value = { id, text: FLAG_WORDS.backInReminders(line.row.text) };
+			}
+			focusOn("item", id);
+		} catch (error) {
+			failed(id, "undo", messageOf(error, FLAG_WORDS.undoFailed));
+		} finally {
+			setBusy(id, false);
 		}
 	};
 
@@ -623,10 +802,16 @@ export function createFlagsController(
 		askedText,
 		markBusy,
 		markStatus,
+		remindersKnown,
+		reminderBack,
+		reminderDone,
+		reminderSnooze,
+		reminderUndo,
+		reminderLines,
 		/** The shown flags (empty until loaded). */
 		shown: computed(() => (load.value.kind === "ready" ? load.value.view.flags : [])),
 	};
 }
 
-/** What the Flags card and the Ledger's line flags are wired to. */
+/** What the To do card and the Ledger's line flags are wired to. */
 export type FlagsController = ReturnType<typeof createFlagsController>;

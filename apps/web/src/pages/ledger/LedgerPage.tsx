@@ -28,6 +28,7 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			day: ctrl.day.value,
 			envelopeId: ctrl.envelopeId.value,
 			isPrivate: ctrl.isPrivate.value,
+			ownerId: ctrl.shownOwner.value,
 			tags: ctrl.pickTags.value,
 			errors: ctrl.errors.value,
 			summary: ctrl.summary.value,
@@ -46,6 +47,7 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			envelopeId: ctrl.eEnvelope.value,
 			status: ctrl.eStatus.value,
 			isPrivate: ctrl.ePrivate.value,
+			ownerId: ctrl.eOwner.value,
 			tags: ctrl.pickTags.value,
 			errors: ctrl.eErrors.value,
 			summary: ctrl.eSummary.value,
@@ -142,6 +144,7 @@ const actionsOf = (
 	setNote: ctrl.setNote,
 	setDay: ctrl.setDay,
 	setEnvelope: ctrl.setEnvelope,
+	setOwner: ctrl.setOwner,
 	setPrivate: ctrl.setPrivate,
 	add: () => {
 		void ctrl.add();
@@ -206,6 +209,7 @@ const actionsOf = (
 		setNote: ctrl.setEditNote,
 		setDay: ctrl.setEditDay,
 		setEnvelope: ctrl.setEditEnvelope,
+		setOwner: ctrl.setEditOwner,
 		setStatus: ctrl.setEditStatus,
 		setPrivate: ctrl.setEditPrivate,
 		setRename: ctrl.setRename,
@@ -272,7 +276,12 @@ export function LedgerPage({ source }: { source: DataSource }) {
 			<LineNoteContext.Provider value={noteContext}>
 				<div class="ledger">
 					<h1 class="page-title">The Lynx Ledger</h1>
-					<AskBobDock source={source} />
+					<AskBobDock
+						source={source}
+						onSaved={() => {
+							void ctrl.refresh();
+						}}
+					/>
 					<LoadStatus
 						state={state.kind}
 						title="Couldn't load the page"

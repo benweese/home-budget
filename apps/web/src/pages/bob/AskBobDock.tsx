@@ -1,20 +1,30 @@
 import { BOB_QUESTION_MAX } from "@home-budget/core";
 import type { Ref } from "preact";
 import { useContext, useEffect, useId, useRef, useState } from "preact/hooks";
-import { AppLink } from "../../components/AppLink.tsx";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { BobSuggestion, DataSource } from "../../data/data-source.ts";
-import { PATHS } from "../../paths.ts";
 import { bobChatFor } from "./bob-chat.ts";
-import type { ChipsState, Failed, Turn } from "./bob-controller.ts";
+import type { ChipsState, Failed, FocusTarget, Turn } from "./bob-controller.ts";
+import { charactersLeft } from "./bob-lines.ts";
+import type { ProposalState } from "./bob-proposals.ts";
 import { DOCK_WORDS as D } from "./bob-dock-words.ts";
 import { BOB_WORDS as W } from "./bob-words.ts";
 import { BobAnswerLink } from "./BobLink.tsx";
-import { Message, Words } from "./BobPage.tsx";
+import { Message, Words } from "./BobMessage.tsx";
 import { DockContext } from "./dock-context.ts";
+import { ProposalCard, type ProposalHandlers } from "./ProposalCard.tsx";
+import { focusQuestion, SuggestedQuestions } from "./SuggestedQuestions.tsx";
+
+/** What Bob suggests that writes, as the box holds it, and what the card's buttons do. */
+export interface DockProposal {
+	readonly state: ProposalState | undefined;
+	/** Where focus goes when `seq` counts up: the card as it arrives, then its result. */
+	readonly focus: FocusTarget;
+	readonly handlers: ProposalHandlers;
+}
 
 /** What the docked Ask Bob box (under a page's heading) is drawn from. */
 export interface AskBobDockViewProps {
@@ -30,6 +40,8 @@ export interface AskBobDockViewProps {
 	readonly failed: Failed | undefined;
 	/** The answer to show: the last turn this box asked, until Close. */
 	readonly shown: Turn | undefined;
+	/** The card for `shown`, when it is a suggestion that would write something. */
+	readonly proposal: DockProposal;
 	readonly fieldRef?: Ref<HTMLInputElement> | undefined;
 	/** Called with each suggested question's button (and null when it goes) so the box can return focus to it. */
 	readonly chipRef?: ((id: string, el: HTMLButtonElement | null) => void) | undefined;
@@ -41,43 +53,7 @@ export interface AskBobDockViewProps {
 	readonly onChipsRetry: () => void;
 }
 
-function ChipButtons({
-	chips,
-	busy,
-	chipRef,
-	onChip,
-}: {
-	chips: readonly BobSuggestion[];
-	busy: boolean;
-	chipRef: AskBobDockViewProps["chipRef"];
-	onChip: (chip: BobSuggestion) => void;
-}) {
-	return (
-		<ul class="bob-chip-list bob-dock-chips">
-			{chips.map((chip) => (
-				<li key={chip.id}>
-					<Button
-						variant="secondary"
-						busy={busy}
-						buttonRef={(el) => {
-							chipRef?.(chip.id, el);
-						}}
-						onPress={() => {
-							onChip(chip);
-						}}
-					>
-						{chip.text}
-					</Button>
-				</li>
-			))}
-		</ul>
-	);
-}
-
-/**
- * The suggested questions in one native fold, shut at every width, so they never crowd the page's own first card (and a
- * suggested question's words never share a name with the page's own buttons while the fold is shut).
- */
+/** The suggested questions, or (the box stays usable without them) why they couldn't load and a way to try again. */
 function Suggestions({
 	chips,
 	foldOpen,
@@ -99,26 +75,34 @@ function Suggestions({
 			</div>
 		);
 	}
-	if (chips.chips.length === 0) return null;
-	const buttons = <ChipButtons chips={chips.chips} busy={busy} chipRef={chipRef} onChip={onChip} />;
 	return (
-		<details class="bob-dock-suggest bob-dock-suggest--fold" open={foldOpen}>
-			<summary>{D.chipsLabel}</summary>
-			{buttons}
-		</details>
+		<SuggestedQuestions chips={chips.chips} busy={busy} open={foldOpen} chipRef={chipRef} onChip={onChip} />
 	);
 }
 
+/** A suggestion whose turn has no state yet is shown as just arrived. */
+/** No card moves focus. */
+const NO_FOCUS: FocusTarget = { id: "none", seq: 0 };
+const FRESH: ProposalState = {
+	picked: undefined,
+	working: undefined,
+	outcome: undefined,
+	undone: undefined,
+	unreachable: false,
+};
+
 /**
  * The box at the top of a page, from plain props (so `/gallery` and the tests show every state): a labelled field and an Ask
- * button, then in a status region that is in the page before it has words Bob's answer as a compact card (the Ask Bob page's
- * own words and kind lines) with "Keep talking in Ask Bob" and Close, then the suggested questions in a fold (last, so an
+ * button, then in a status region that is in the page before it has words Bob's answer as a compact card (with its kind line,
+ * and Confirm and Cancel when it would write something) with Close, then the suggested questions in a fold (last, so an
  * answer lands right under the field, not under a list).
- * Focus never moves by itself: after Ask it stays on the field or the suggested question that was pressed; Close and Try
- * again (which leave the page) send it back to where the question came from.
+ * Focus moves by itself only to a suggestion: to its card as it arrives, then to the result of a press. Otherwise it stays on
+ * the field or the suggested question that was pressed; Close and Ask again (which leave the page) send it back to where the
+ * question came from.
  */
 export function AskBobDockView(props: AskBobDockViewProps) {
-	const { chips, draft, fieldError, pending, failed, shown } = props;
+	const { chips, draft, fieldError, pending, failed, shown, proposal } = props;
+	const left = charactersLeft(draft.length, BOB_QUESTION_MAX);
 	const fieldId = useId();
 	const labelId = `${fieldId}-label`;
 	const hintId = `${fieldId}-hint`;
@@ -158,7 +142,7 @@ export function AskBobDockView(props: AskBobDockViewProps) {
 						</Button>
 					</div>
 					<p id={hintId} class="hb-hint">
-						{D.hint}
+						{left === undefined ? D.hint : `${D.hint} ${W.limit(left)}`}
 					</p>
 					<p class="hb-error" aria-live="polite">
 						{fieldError !== undefined && (
@@ -190,17 +174,29 @@ export function AskBobDockView(props: AskBobDockViewProps) {
 							{shown.answer.kind === "answer" && shown.answer.link !== undefined && (
 								<BobAnswerLink link={shown.answer.link} />
 							)}
-							{shown.answer.kind === "proposal" && <p class="bob-back">{D.proposalElsewhere}</p>}
 							{shown.back !== undefined && <p class="bob-back">{shown.back}</p>}
 						</Message>
 					</div>
 				)}
 			</div>
+			{/* Outside the status region (which is read out whole): the card has a status box of its own for what a press did. */}
+			{shown?.answer.kind === "proposal" && pending === undefined && (
+				<ProposalCard
+					key={shown.id}
+					turnId={shown.id}
+					answer={shown.answer}
+					state={
+						proposal.state ?? {
+							...FRESH,
+							picked: shown.answer.choices.length === 1 ? shown.answer.choices[0]?.id : undefined,
+						}
+					}
+					focus={proposal.focus}
+					handlers={proposal.handlers}
+				/>
+			)}
 			{shown !== undefined && pending === undefined && (
 				<div class="bob-dock-actions">
-					<AppLink href={PATHS.bob} class="bob-dock-link">
-						{D.keepTalking}
-					</AppLink>
 					<Button variant="secondary" label={D.closeLabel} onPress={props.onClose}>
 						{D.close}
 					</Button>
@@ -219,45 +215,82 @@ export function AskBobDockView(props: AskBobDockViewProps) {
 }
 
 /** The view wired to this visit's one conversation (`bobChatFor`), with the box's own field and the answer it last asked. */
-function WiredDock({ source }: { source: DataSource }) {
+function WiredDock({ source, onSaved }: { source: DataSource; onSaved: () => void }) {
 	const [chat] = useState(() => bobChatFor(source));
 	const [draft, setDraft] = useState("");
 	const [fieldError, setFieldError] = useState<string | undefined>(undefined);
-	const [shownId, setShownId] = useState<number | undefined>(undefined);
 	const field = useRef<HTMLInputElement>(null);
 	const chipEls = useRef(new Map<string, HTMLButtonElement>());
 	/** Where the last question came from: the field, or a suggested question (its id). Ask again returns focus there. */
 	const origin = useRef<string>("field");
+	// Focus follows only what was done in THIS box: a box that mounts onto an older card, or one an answer reaches after a
+	// change of page, takes none.
+	const [mountSeq] = useState(() => chat.focusTarget.value.seq);
+	const mine = useRef(false);
+	const target = chat.focusTarget.value;
+	const focus = mine.current && target.seq > mountSeq ? target : NO_FOCUS;
+	const saves = chat.saves.value;
+	const seenSaves = useRef(saves);
+	useEffect(() => {
+		if (saves === seenSaves.current) return;
+		seenSaves.current = saves;
+		onSaved();
+	}, [saves]);
 	useEffect(() => {
 		void chat.ensureChips();
 	}, [chat]);
 
 	const focusOrigin = (): void => {
 		const chip = origin.current === "field" ? undefined : chipEls.current.get(origin.current);
-		(chip ?? field.current)?.focus();
+		if (chip === undefined) field.current?.focus();
+		else focusQuestion(chip);
 	};
 	const ask = async (question: string, from: string): Promise<void> => {
 		origin.current = from;
-		setShownId(undefined);
+		mine.current = true;
 		setFieldError(undefined);
 		if (from === "field") {
 			setDraft("");
 			// Pressing the Ask button leaves focus on the button; the field is where the next question goes (Enter already is there).
 			field.current?.focus();
 		}
-		const turn = await chat.askFromDock(question);
-		if (turn !== undefined) setShownId(turn.id);
+		await chat.ask(question);
 	};
 
 	const failed = chat.failed.value;
+	const shown = chat.turns.value.find((turn) => turn.id === chat.shown.value);
+	/** A press on the card: from here on this box moves focus to what it brings back. */
+	const press = (run: (turnId: number) => unknown): void => {
+		if (shown === undefined) return;
+		mine.current = true;
+		void run(shown.id);
+	};
 	return (
 		<AskBobDockView
 			chips={chat.chips.value}
 			draft={draft}
 			fieldError={fieldError}
 			pending={chat.pending.value}
-			failed={failed?.from.kind === "dock" ? failed : undefined}
-			shown={chat.turns.value.find((turn) => turn.id === shownId)}
+			failed={failed}
+			shown={shown}
+			proposal={{
+				state: shown === undefined ? undefined : chat.proposals.states.value.get(shown.id),
+				focus,
+				handlers: {
+					onPick: (id) => {
+						if (shown !== undefined) chat.proposals.pick(shown.id, id);
+					},
+					onConfirm: () => {
+						press((id) => chat.confirm(id));
+					},
+					onCancel: () => {
+						press((id) => chat.proposals.cancel(id));
+					},
+					onUndo: () => {
+						press((id) => chat.undo(id));
+					},
+				},
+			}}
 			fieldRef={field}
 			chipRef={(id, el) => {
 				if (el === null) chipEls.current.delete(id);
@@ -281,12 +314,11 @@ function WiredDock({ source }: { source: DataSource }) {
 			}}
 			onRetry={() => {
 				focusOrigin();
-				void chat.retryFromDock().then((turn) => {
-					if (turn !== undefined) setShownId(turn.id);
-				});
+				mine.current = true;
+				void chat.retry();
 			}}
 			onClose={() => {
-				setShownId(undefined);
+				chat.dismiss();
 				field.current?.focus();
 			}}
 			onChipsRetry={() => {
@@ -298,9 +330,9 @@ function WiredDock({ source }: { source: DataSource }) {
 
 /**
  * The docked Ask Bob box: put it right under a page's heading. It draws nothing unless the page's route has the `askBobDock`
- * flag (`routes.tsx`), so the registry decides which pages have it. Not for Ask Bob's own page, Help, Emergency, Settings or
- * the editors.
+ * flag (`routes.tsx`), so the registry decides which pages have it. Not for Help, Emergency, Settings or the editors.
+ * `onSaved` reads the page's numbers again after a suggestion saved something (or was undone).
  */
-export function AskBobDock({ source }: { source: DataSource }) {
-	return useContext(DockContext) ? <WiredDock source={source} /> : null;
+export function AskBobDock({ source, onSaved }: { source: DataSource; onSaved: () => void }) {
+	return useContext(DockContext) ? <WiredDock source={source} onSaved={onSaved} /> : null;
 }

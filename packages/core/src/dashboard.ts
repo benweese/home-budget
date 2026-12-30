@@ -126,6 +126,11 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	 */
 	readonly settingsProblems?: readonly string[];
 	/**
+	 * How many entries wait for an answer on the Reconcile page (its "needs you" count), for the To do card (MR-475). The
+	 * Admin's only; a Member's snapshot leaves it out. Absent = none.
+	 */
+	readonly reconcileNeeds?: number;
+	/**
 	 * The viewer's own saved order of the dashboard's cards (MR-120): only for them, never another person's. What is stored
 	 * is read through `cleanDashboardOrder`, so an unknown or repeated id is left out. None = the app's own order.
 	 */
@@ -635,6 +640,8 @@ export interface JobHealthLine {
 	readonly text: string;
 	/** Every warning that applies, in order; empty when ok. */
 	readonly warnings: readonly string[];
+	/** Those of the warnings that are about the Settings rows, not the bank (the admin's line only). */
+	readonly settings?: readonly string[];
 	/** The last good bank pull (live or dry run), as data; none when there never was one. */
 	readonly lastGood?: UpdatedAt;
 	/** Whole hours since the last good pull; none when there never was one. */
@@ -720,6 +727,7 @@ function jobHealthOf(
 	const hoursAgo =
 		goodAt === undefined ? undefined : Math.max(0, Math.floor((now.getTime() - goodAt) / 3_600_000));
 	const failed = facts.lastFailedAt !== undefined && (goodAt === undefined || facts.lastFailedAt > goodAt);
+	const settings = settingsProblems(snapshot, today);
 	const warnings = [
 		...(facts.mode === "off" ? ["Bank pulls are off (reconcile mode is off in Settings)."] : []),
 		...(facts.mode === "dry-run" ? ["Reconcile is in dry-run: it reports but writes nothing."] : []),
@@ -731,7 +739,7 @@ function jobHealthOf(
 			? [`No bank pull has worked in ${String(hoursAgo)} hours.`]
 			: []),
 		...(failed ? ["The latest bank pull failed."] : []),
-		...settingsProblems(snapshot, today),
+		...settings,
 	];
 	const last = lastGood === undefined ? undefined : `last good pull ${formatMoment(lastGood)}`;
 	const ok = warnings.length === 0;
@@ -742,6 +750,7 @@ function jobHealthOf(
 			? `Bank: ${last ?? "no pull yet"}`
 			: [...warnings, ...(last === undefined ? [] : [`The ${last}.`])].join(" "),
 		warnings,
+		...(settings.length === 0 ? {} : { settings }),
 		...(lastGood === undefined ? {} : { lastGood }),
 		...(hoursAgo === undefined ? {} : { hoursAgo }),
 		reconcile: { label: "Reconcile", enabled: true },
@@ -902,6 +911,8 @@ export interface DashboardHome {
 	readonly banner?: { readonly text: string };
 	readonly jobHealth: JobHealthLine;
 	readonly needsNote: NeedsNoteLine;
+	/** Entries waiting on the Reconcile page; 0 for a Member. */
+	readonly reconcileNeeds: number;
 	readonly tiles: readonly DashboardTile[];
 	readonly numbers: DashboardNumbers;
 	readonly savings: SavingsWidget;
@@ -990,6 +1001,7 @@ export function dashboardHome(
 		freshness: home.freshness,
 		...(stale ? { banner: staleBanner(viewer.isAdmin, admin.name) } : {}),
 		jobHealth: jobHealthOf(snapshot, home.freshness, now, today, viewer.isAdmin, admin.name),
+		reconcileNeeds: viewer.isAdmin ? (snapshot.reconcileNeeds ?? 0) : 0,
 		needsNote: needsNoteOf(
 			needsNoteRows(snapshot.ledger.entries, today).length,
 			viewer.isAdmin,

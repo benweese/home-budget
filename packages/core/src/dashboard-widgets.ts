@@ -87,7 +87,7 @@ export const MOVABLE_WIDGETS = [
 	},
 	{
 		id: "flags",
-		title: "Flags",
+		title: "To do",
 		audience: "both",
 		cols: { min: 1, def: 3, max: 3 },
 		cols5: { min: 1, def: 5, max: 5 },

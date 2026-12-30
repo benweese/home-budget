@@ -144,9 +144,9 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-weekly-amount")).toBe(14);
 	expect(count("g-sale-events")).toBe(16);
 	expect(count("g-movements")).toBe(35);
-	expect(count("g-bob")).toBe(41);
+	expect(count("g-bob")).toBe(26);
 	expect(count("g-report")).toBe(15);
-	expect(count("g-flags")).toBe(22);
+	expect(count("g-flags")).toBe(24);
 	expect(count("g-plans")).toBe(24);
 	expect(count("g-debts")).toBe(55);
 	expect(count("g-taxes")).toBe(60);
@@ -159,7 +159,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-ledger")).toBe(67);
 	expect(count("g-find")).toBe(16);
 	expect(count("g-search")).toBe(12);
-	expect(count("g-setup")).toBe(29);
+	expect(count("g-setup")).toBe(30);
 	expect(count("g-rule-offer")).toBe(9);
 }, 120_000);
 
@@ -308,7 +308,7 @@ test("the sidebar's states: the flat list, the hub pages, the badge, the foot's 
 	};
 	const pages = (el: Element) =>
 		[...el.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
-	const EIGHT = [
+	const SEVEN = [
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
@@ -316,14 +316,13 @@ test("the sidebar's states: the flat list, the hub pages, the badge, the foot's 
 		"Bills and dates",
 		"Goals",
 		"Reports",
-		"Ask Bob",
 	];
-	// The flat list: no group, summary or heading in it, the same eight entries for both people, the current page marked.
+	// The flat list: no group, summary or heading in it, the same seven entries for both people, the current page marked.
 	const admin = state("Flat list for the admin");
-	expect(pages(admin)).toEqual(EIGHT);
+	expect(pages(admin)).toEqual(SEVEN);
 	expect(admin.querySelector("details, summary, nav h2, nav h3")).toBeNull();
 	expect(admin.querySelector("[aria-current='page']")?.textContent).toBe("Can I spend this?");
-	expect(pages(state("Flat list for a Member"))).toEqual(EIGHT);
+	expect(pages(state("Flat list for a Member"))).toEqual(SEVEN);
 	// The hub pages: one row per page, and the wide-screen page only where there is room.
 	const bills = state("A hub page: one row per page");
 	expect(
@@ -359,17 +358,17 @@ test("the sidebar's states: the flat list, the hub pages, the badge, the foot's 
 	const panel = state("The phone's panel, open, for the admin");
 	expect(panel.querySelector("dialog.site-panel")?.hasAttribute("open")).toBe(true);
 	expect(panel.querySelector("dialog.site-panel")?.matches(":modal")).toBe(false);
-	expect(pages(panel)).toEqual(EIGHT);
+	expect(pages(panel)).toEqual(SEVEN);
 	expect(panel.querySelector(".sidebar-foot-link")).not.toBeNull();
 	const member = state("The phone's panel, open, for a Member");
 	expect(member.querySelector(".sidebar-foot-link--section")).not.toBeNull();
-	// The bottom tab bar's states (ADR 0033): five tabs each, the current one marked, the words only where they are on.
+	// The bottom tab bar's states (ADR 0033): four tabs each, the current one marked, the words only where they are on.
 	const bar = (start: string): Element => state(`Tab bar${start}`);
 	const tabNames = (el: Element) =>
 		[...el.querySelectorAll(".tab-bar-tab")].map((t) => t.querySelector(".visually-hidden")?.textContent);
-	const FIVE = ["Can I spend this?", "The Lynx Ledger", "Goals", "Ask Bob", "Menu"];
-	expect(tabNames(bar(", admin, on Can I spend this?"))).toEqual(FIVE);
-	expect(tabNames(bar(", a Member, on Ask Bob"))).toEqual(FIVE);
+	const FOUR = ["Can I spend this?", "The Lynx Ledger", "Goals", "Menu"];
+	expect(tabNames(bar(", admin, on Can I spend this?"))).toEqual(FOUR);
+	expect(tabNames(bar(", a Member, on Goals"))).toEqual(FOUR);
 	expect(bar(", admin, on Can I spend this?").querySelector("[aria-current='page']")?.textContent).toBe(
 		"Can I spend this?",
 	);
@@ -386,7 +385,7 @@ test("the sidebar's states: the flat list, the hub pages, the badge, the foot's 
 	}
 	expect(bar(" while the panel is open").querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
 	expect(bar(" at 320px").querySelector(".gallery-tabbar")?.getBoundingClientRect().width).toBe(320);
-	expect(bar(" with the words switched on").querySelectorAll(".tab-bar-word")).toHaveLength(5);
+	expect(bar(" with the words switched on").querySelectorAll(".tab-bar-word")).toHaveLength(4);
 	expect(bar(" at 320px").querySelector(".tab-bar-word")).toBeNull();
 	// The extra navigations have their own landmark names, so the page's real navigations stay unique.
 	const names = [...root.querySelectorAll("nav[aria-label], dialog[aria-label]")].map((n) =>
@@ -594,7 +593,7 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Disconnect the bank",
 		"There is a problem",
 		"No setting matches that.",
-		"Showing 1 of 25.",
+		"Showing 1 of 26.",
 		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);
@@ -657,7 +656,7 @@ test("showing the Money movements states moves no focus into them, though severa
 test("the Flags states each have a caption, show the Private charge's amount with no name, and none of them moves focus", async () => {
 	const root = mount(<Gallery part="flags" />);
 	await expect
-		.element(page.getByRole("heading", { level: 1, name: /^Component gallery: Flags/ }))
+		.element(page.getByRole("heading", { level: 1, name: /^Component gallery: To do/ }))
 		.toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-flags']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
@@ -701,7 +700,7 @@ test("the docked Ask Bob box has a state for each situation, each named for the 
 	const states = [...root.querySelectorAll(".gallery-state")].filter((s) =>
 		(s.querySelector(".gallery-state-title")?.textContent ?? "").startsWith("Ask Bob box:"),
 	);
-	expect(states).toHaveLength(15);
+	expect(states).toHaveLength(26);
 	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent ?? "");
 	for (const word of [
 		"idle",
@@ -712,7 +711,17 @@ test("the docked Ask Bob box has a state for each situation, each named for the 
 		"nothing typed",
 		"thinking",
 		"an answer",
-		"suggestion that would write",
+		"thing to confirm",
+		"choices, none picked",
+		"saving",
+		"saved, with undo",
+		"then undone",
+		"cancelled",
+		"ran out of time",
+		"refused when confirmed",
+		"couldn't reach the server",
+		"length limit",
+		"week-ahead",
 		"multi-line",
 		"resting",
 		"refused",
@@ -736,47 +745,6 @@ test("the docked Ask Bob box has a state for each situation, each named for the 
 	expect(text("network error")).toContain("Ask again");
 	expect(text("multi-line")).toContain("Private: $60.00 left, of $100.00.");
 	for (const state of states) expect(state.contains(document.activeElement)).toBe(false);
-});
-
-test("the Ask Bob states each have a caption and show Bob's words as plain text, and none of them moves focus", async () => {
-	const root = mount(<Gallery part="bob" />);
-	await expect
-		.element(page.getByRole("heading", { level: 1, name: /^Component gallery: Ask Bob/ }))
-		.toBeVisible();
-	const section = root.querySelector("section[aria-labelledby='g-bob']");
-	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
-	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent ?? "");
-	for (const word of [
-		"First visit",
-		"Member view",
-		"loading",
-		"couldn't load",
-		"typed",
-		"length limit",
-		"thinking",
-		"Answer",
-		"multi-line",
-		"Resting",
-		"Refused",
-		"demo",
-		"Unavailable",
-		"Network error",
-	]) {
-		expect(
-			titles.some((t) => t.toLowerCase().includes(word.toLowerCase())),
-			word,
-		).toBe(true);
-	}
-	const text = (title: string): string =>
-		states.find((s) => s.querySelector(".gallery-state-title")?.textContent.startsWith(title))?.textContent ??
-		"";
-	expect(text("Resting")).toContain("Bob is resting");
-	expect(text("Resting")).toContain("I'll be back tomorrow.Back at 9:00 AM.");
-	expect(text("Refused (advice")).toContain("Bob can't help with that one");
-	expect(text("Unavailable")).toContain("Bob couldn't answer");
-	expect(text("Network error")).toContain("Try again");
-	expect(text("A multi-line answer")).toContain("Groceries: $120.00 left, of $200.00.");
-	expect(section?.contains(document.activeElement)).toBe(false);
 });
 
 test("the Money section shows out in red with a minus, in in green with none, and zero plain, on the page, a card and a tile", async () => {

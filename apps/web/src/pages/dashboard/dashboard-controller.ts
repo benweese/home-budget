@@ -94,7 +94,7 @@ export type DashboardSource = Pick<
 export function createDashboardController(
 	source: DashboardSource,
 	makeRequestId: () => string = newRequestId,
-	/** What the Flags card reads and writes through (the page's own source); none = no Flags card content. */
+	/** What the To do card reads and writes through (the page's own source); none = no To do card content. */
 	flagsSource?: FlagsSource,
 	/** How many columns a wide screen draws now (three, or five from 90rem of page): the wide layout is the person's on that many. */
 	initialColumns: GridColumns = LEGACY_COLUMNS,
@@ -293,7 +293,7 @@ export function createDashboardController(
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
-		// The Flags card reads on its own and is never waited for: the page's numbers come first.
+		// The To do card reads on its own and is never waited for: the page's numbers come first.
 		void flags?.start();
 		void flags?.startReminders();
 		try {
@@ -670,6 +670,12 @@ export function createDashboardController(
 		columns,
 		setColumns,
 		start,
+		/** Something was saved from outside the page's own form (Bob's box): everything a charge changes is read again. */
+		changedElsewhere: async (): Promise<void> => {
+			await refresh();
+			void refreshInsights();
+			void refreshYearReview();
+		},
 		insights,
 		loadInsights,
 		insightsRead,

@@ -31,7 +31,7 @@ export function clearDueReminders(): void {
 	);
 }
 
-/** The list of the read that is still out, shared by whoever asks meanwhile (the shell and the dashboard's Flags card: one request, not two). */
+/** The list of the read that is still out, shared by whoever asks meanwhile (the shell and the dashboard's To do card: one request, not two). */
 let reading:
 	| {
 			readonly source: Pick<DataSource, "reminders">;
