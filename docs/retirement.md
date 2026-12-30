@@ -34,7 +34,7 @@ retirement age sliders.
 - **Update balance** (admin) types this month's balance. A balance more than 35 days old says to update it.
 - **Remove** (admin) asks first. The account leaves the figures; what was typed is kept.
 - **Contribution limits:** if your own contributions for the year are over the IRS limit for your age, the page says by how much.
-- **Each January** the admin is asked to "Pull Social Security estimates from ssa.gov", on this page and in the Flags card's
+- **Each January** the admin is asked to "Pull Social Security estimates from ssa.gov", on this page and on the To do card's
   reminders due, until this year's are entered.
 
 ## Where it lives

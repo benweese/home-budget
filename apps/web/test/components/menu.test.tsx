@@ -22,8 +22,8 @@ const shown = (el: Element): boolean =>
 	el.checkVisibility({ checkVisibilityCSS: true, contentVisibilityAuto: true });
 const visibleNavLinks = (root: HTMLElement) =>
 	[...root.querySelectorAll('nav[aria-label="Switch page"] a')].filter(shown);
-/** A page's name without the count of open flags the Dashboard link may carry (", 7 flags" for a screen reader, then the digits). */
-const pageName = (text: string | null | undefined) => text?.replace(/, \d+ (flags?|due)\d+$/, "");
+/** A page's name without the to-do count the Dashboard link may carry (", 7 to do" for a screen reader, then the digits). */
+const pageName = (text: string | null | undefined) => text?.replace(/, \d+ to do\d+$/, "");
 const texts = (els: readonly Element[]) => els.map((el) => pageName(el.textContent));
 
 /** Opens the shell at a path on the mock (the query carries the role and any scenario). */

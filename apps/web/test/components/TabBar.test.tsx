@@ -197,7 +197,7 @@ test("the Menu tab opens the modal panel with the whole list (Dashboard, Envelop
 	expect(menu?.getAttribute("aria-controls")).toBe(dialog.id);
 	expect(dialog.matches(":modal")).toBe(true);
 	// The Dashboard link carries the count of open flags once they are read ("Dashboard, 8 flags8"): the page's name is what is checked.
-	const withoutCount = (text: string | null): string | null => text?.replace(/, \d+ flags?\d+$/, "") ?? null;
+	const withoutCount = (text: string | null): string | null => text?.replace(/, \d+ to do\d+$/, "") ?? null;
 	expect(
 		[...dialog.querySelectorAll("nav[aria-label='Switch page'] a")].map((a) => withoutCount(a.textContent)),
 	).toEqual([

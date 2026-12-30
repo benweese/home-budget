@@ -5,9 +5,7 @@ import {
 	REMINDER_PING_MAX_LISTED,
 	REMINDER_TEXT_MAX,
 	addDays,
-	FLAGS_REMINDERS_HEADING,
-	FLAGS_REMINDERS_MAX_LISTED,
-	FLAGS_EMPTY_WITH_REMINDERS_TEXT,
+	TODO_REMINDERS_MAX_LISTED,
 	dueReminderCount,
 	dueRemindersForFlags,
 	parseIsoDate,
@@ -327,19 +325,27 @@ describe("remindersPage", () => {
 	});
 });
 
-describe("dueRemindersForFlags (the dashboard's Flags card)", () => {
+describe("dueRemindersForFlags (the dashboard's To do card)", () => {
 	const open = (id: string, date: string, text = id) => rem({ id, text, date: d(date) });
 	it("lists nothing when nothing is due, done, or only coming", () => {
 		const view = dueRemindersForFlags(
 			[open("up", "2026-12-04"), rem({ id: "done", date: d("2026-12-01"), done: true })],
 			today,
 		);
-		expect(view).toEqual({ heading: "Reminders due", rows: [], moreCount: 0, moreText: "" });
+		expect(view).toEqual({ rows: [], moreCount: 0, moreText: "" });
 		expect(dueRemindersForFlags([], today).rows).toEqual([]);
 	});
 	it("lists a reminder due today and says so in words", () => {
 		const view = dueRemindersForFlags([open("a", "2026-12-03", "Call the crypt insurance guy")], today);
-		expect(view.rows).toEqual([{ id: "a", text: "Call the crypt insurance guy", statusText: "Due today" }]);
+		expect(view.rows).toEqual([
+			{
+				id: "a",
+				text: "Call the crypt insurance guy",
+				statusText: "Due today",
+				date: "2026-12-03",
+				basis: reminderBasis(open("a", "2026-12-03", "Call the crypt insurance guy")),
+			},
+		]);
 		expect(view.moreCount).toBe(0);
 		expect(view.moreText).toBe("");
 	});
@@ -358,7 +364,7 @@ describe("dueRemindersForFlags (the dashboard's Flags card)", () => {
 		);
 	});
 	it("lists at most five and counts the rest", () => {
-		const five = Array.from({ length: FLAGS_REMINDERS_MAX_LISTED }, (_, i) =>
+		const five = Array.from({ length: TODO_REMINDERS_MAX_LISTED }, (_, i) =>
 			open(`r${String(i)}`, "2026-12-03"),
 		);
 		const exactly = dueRemindersForFlags(five, today);
@@ -373,9 +379,5 @@ describe("dueRemindersForFlags (the dashboard's Flags card)", () => {
 			today,
 		);
 		expect(eight).toMatchObject({ moreCount: 3, moreText: "And 3 more in Reminders." });
-	});
-	it("has its words", () => {
-		expect(FLAGS_REMINDERS_HEADING).toBe("Reminders due");
-		expect(FLAGS_EMPTY_WITH_REMINDERS_TEXT).toBe("No flags to answer.");
 	});
 });

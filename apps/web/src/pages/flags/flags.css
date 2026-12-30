@@ -1,4 +1,4 @@
-/* Warning flags: the dashboard's Flags card and the flag under a Lynx Ledger line. Colours, sizes and spacing come from the tokens.
+/* Warning flags: the dashboard's To do card and the flag under a Lynx Ledger line. Colours, sizes and spacing come from the tokens.
    Severity is words in a chip (and an icon), never colour alone; nothing animates; every box can shrink, so the largest text and a
    320px screen never scroll sideways. */
 
@@ -189,36 +189,17 @@
 	font-weight: 700;
 }
 
-/* The Reminders due section of the dashboard's Flags card (MR-475): each row's status is a chip in words, wrapping beside or under its text. */
+/* Under the To do list: how many more reminders there are, and the way to them. */
 .flag-reminders {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
 	gap: var(--hb-space-2);
 	justify-items: start;
 	margin-top: var(--hb-space-3);
-	padding-top: var(--hb-space-3);
-	border-top: 1px solid var(--hb-color-border);
 }
-.flag-reminders-title {
+.flag-reminders > p {
 	margin: 0;
-}
-.flag-reminder-list {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	width: 100%;
-}
-.flag-reminder {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--hb-space-1) var(--hb-space-2);
-}
-.flag-reminder-text {
-	min-width: 0;
-	overflow-wrap: anywhere;
 }
 
 @media (forced-colors: active) {

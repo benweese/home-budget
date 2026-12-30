@@ -219,7 +219,7 @@ admin gets the numbers; a Member is told it is the admin's. It uses the same cou
 
 ## Insights, flags and "explain this flag", with no model
 
-`parseReadQuestion` (`packages/core/src/bob/read-question.ts`) reads the plain ways of asking for the Insights page or the Flags card
+`parseReadQuestion` (`packages/core/src/bob/read-question.ts`) reads the plain ways of asking for the Insights page or the To do card
 ("what are my insights?", "any flags?", "show me the open flags", "why is there a flag on Dec 3?", "explain this flag", "explain the
 double charge flag") and returns the tool call it means (`insights`, `flags`, or `explain_flag` with a `date` or a `rule`).
 `answerReadQuestion` loads only the one view that call needs (the Worker's loader also reads the household once, which is why these
@@ -251,7 +251,7 @@ anything, and a question that is not read here is not answered as if he had unde
   `explain_flag` call may carry a `date` or a `rule` only when the question names it (`explainFlagProblem`).
 - **A name is cleaned** like every other (`@everyone`, links and digits in a bank line's name never reach the answer), and a canary
   flag is worded without the first characters of the token.
-- **Not here:** a suggested question (chips take no blanks and would clash with other edits to `chips.ts`), a button on the Flags
+- **Not here:** a suggested question (chips take no blanks and would clash with other edits to `chips.ts`), a button on the To do
   card, and the reason for a flag's dismissed or snoozed state (the Flags view gives only a count of answered ones).
   The Flags page does not link to Bob; ask in the Ask Bob box or on Discord.
 
@@ -594,7 +594,7 @@ turns up in what Bob is about to send to the model, something is leaking.
   "unavailable" words, the place in the day's allowance is given back (no neurons, no model calls), and **one audit line** is written
   (`action = canary_block`: the time, the channel, the token's **first 3 characters**). Once a question has tripped it, the rest of that
   question's calls are stopped without a second line.
-- **The flag.** The Flags card shows a **high** flag ("A canary token was caught", MR-246) for 30 days, one per household day. It is
+- **The flag.** The To do card shows a **high** flag ("A canary token was caught", MR-246) for 30 days, one per household day. It is
   household-wide like every flag, so "It's fine" hides it for both people.
 - **Off by default.** With no secret, an empty one, or only short entries, the guard does nothing and the model is called as always.
 - **What is never written.** The token itself, in a log, the audit line, a flag, an error or an answer. The tests use obviously fake

@@ -149,8 +149,8 @@ async function shell(who: "admin" | "member", width = 1280, path = "/spend"): Pr
 	return root;
 }
 
-/** A page's name without the count of open flags the Dashboard link may carry (", 7 flags" for a screen reader, then the digits). */
-const pageName = (text: string | null | undefined) => text?.replace(/, \d+ flags?\d+$/, "");
+/** A page's name without the to-do count the Dashboard link may carry (", 7 to do" for a screen reader, then the digits). */
+const pageName = (text: string | null | undefined) => text?.replace(/, \d+ to do\d+$/, "");
 const everydayLinks = (root: HTMLElement) => linkTexts(root, "Switch page").map(pageName);
 
 const EVERYDAY = [

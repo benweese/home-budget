@@ -19,7 +19,7 @@ import { DesktopOnly } from "./components/DesktopOnly.tsx";
 import { LogOutFallback } from "./pages/account/LogOutFallback.tsx";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { sessionChanged } from "./session-refresh.ts";
-import { navCounts } from "./nav-counts.ts";
+import { navCounts, shownCounts } from "./nav-counts.ts";
 import { HubPage } from "./pages/hub/HubPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
@@ -735,7 +735,7 @@ export function AccountRoute({ load = getDataSource }: { load?: () => Promise<Da
 
 /** A hub: a page of links to the pages it holds. It reads nothing: the rows come from the table, the counts from the shell. */
 export function HubRoute({ hub, title }: { hub: HubId; title: string }) {
-	return <HubPage title={title} rows={hubLinks(routes, hub, navCounts.value)} />;
+	return <HubPage title={title} rows={hubLinks(routes, hub, shownCounts(navCounts.value))} />;
 }
 
 /** Help: fixed words, and the admin's name from the data (the words still show when it can't be read). */
@@ -775,9 +775,8 @@ export const routes: readonly Route[] = [
 		title: "Dashboard",
 		askBobDock: true,
 		nav: "Dashboard",
-		// The count of open warning flags (`flags-count.ts`): "3" drawn, ", 3 flags" in words, ", 1 flag" for one.
-		badgeNoun: "flags",
-		badgeNounOne: "flag",
+		// Open flags and due reminders together (`shownCounts`): "3" drawn, ", 3 to do" in words.
+		badgeNoun: "to do",
 		render: () => <DashboardRoute />,
 	},
 	{
@@ -805,8 +804,6 @@ export const routes: readonly Route[] = [
 		title: "Bills and dates",
 		nav: "Bills and dates",
 		hub: "bills",
-		// What its rows count: the reminders that are due.
-		badgeNoun: "due",
 		render: () => <HubRoute hub="bills" title="Bills and dates" />,
 	},
 	{
@@ -844,8 +841,6 @@ export const routes: readonly Route[] = [
 		nav: "Reminders",
 		home: "bills",
 		about: "The things to do by a date, shared by both of you.",
-		// The count of open reminders that are due or overdue (`reminders-count.ts`): "2" drawn, ", 2 due" in words.
-		badgeNoun: "due",
 		render: () => <RemindersRoute />,
 	},
 	{

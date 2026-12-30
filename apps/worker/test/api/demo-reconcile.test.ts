@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
-import { reconcileSnapshotSchema } from "@home-budget/core/wire";
+import { dashboardSnapshotSchema, reconcileSnapshotSchema } from "@home-budget/core/wire";
 import { demoReconcileSql } from "../../src/dev/demo-reconcile.ts";
 import { call, client, NOW, ok, seedApi } from "./helpers.ts";
 
@@ -58,6 +58,15 @@ describe("the local Reconcile demo rows (never part of the ordinary seed)", () =
 		// The page's own wire shape accepts it (people come from the session in the app).
 		const people = [{ id: "gomez", name: "Gomez", avatar: null }];
 		expect(reconcileSnapshotSchema.safeParse({ ...body, people }).success).toBe(true);
+	});
+
+	test("the Admin's dashboard counts the Didn't post and Drop this? items; the Member's has no count", async () => {
+		await apply();
+		const needs = (await read()).needsAdmin;
+		const dashboard = async (as: "gomez" | "morticia") =>
+			dashboardSnapshotSchema.parse(await (await call("/api/snapshot/dashboard", { as })).json());
+		expect((await dashboard("gomez")).reconcileNeeds).toBe(needs.didntPost.length + needs.dropAsks.length);
+		expect(await dashboard("morticia")).not.toHaveProperty("reconcileNeeds");
 	});
 
 	test("applying them twice changes nothing (alone or in any order)", async () => {

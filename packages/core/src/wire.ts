@@ -432,6 +432,7 @@ const dashboardFields = {
 		z.array(z.object({ date: isoDateSchema, cents: z.number().int(), onTypedDay: opt(z.boolean()) })),
 	),
 	settingsProblems: opt(z.array(text)),
+	reconcileNeeds: opt(z.number().int().min(0).max(100_000)),
 	dashboardOrder: opt(z.array(z.string().max(40)).max(40)),
 	dashboardLayout: opt(
 		z.strictObject({ wide: opt(layoutEntries), phone: opt(layoutEntries) }) satisfies z.ZodType<StoredLayout>,

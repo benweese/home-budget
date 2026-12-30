@@ -195,7 +195,7 @@ describe("explain a flag (MR-261)", () => {
 			'It is rated "Check soon". A pace 25% or more over is "Check soon", and one more than 10% over is "Worth a look".',
 			"It clears if the envelope held at least $97.58 for this period (it holds $75.00), for example when money is moved in.",
 			"It is checked again each time the flags are read, so it goes by itself when the pace falls inside the margin, or when the period ends, 4 days from now.",
-			"Someone can also answer it on the Flags card, which hides it for both people.",
+			"Someone can also answer it on the To do card, which hides it for both people.",
 		];
 		for (const asker of [gomez, morticia]) {
 			const text = lines(await answer("Why is there a flag on Dec 3?", asker));
@@ -214,7 +214,7 @@ describe("explain a flag (MR-261)", () => {
 			'It is rated "Worth a look". A charge of $100.00 or more is "Check soon", and anything under that is "Worth a look".',
 			"The second charge is only checked for 14 days, so this flag stops being raised after Wed, Dec 16.",
 			"It also goes if either charge is changed or removed, or the purchase is split across envelopes.",
-			"Someone can also answer it on the Flags card, which hides it for both people.",
+			"Someone can also answer it on the To do card, which hides it for both people.",
 		]);
 	});
 

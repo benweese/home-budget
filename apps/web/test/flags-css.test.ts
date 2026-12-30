@@ -30,19 +30,13 @@ describe("the flags sheet", () => {
 	});
 
 	it("keeps every grid track shrinkable (minmax(0, 1fr))", () => {
-		for (const selector of [".flag-list", ".flag-item", ".ledger-flag", ".flag-reminder-list"]) {
+		for (const selector of [".flag-list", ".flag-item", ".ledger-flag", ".flag-reminders"]) {
 			expect(body(selector), selector).toContain("grid-template-columns: minmax(0, 1fr)");
 		}
 	});
 
 	it("breaks long words and amounts instead of pushing the page sideways", () => {
-		for (const selector of [
-			".flag-title",
-			".flag-reason",
-			".flag-amount",
-			".ledger-flag-summary",
-			".flag-reminder-text",
-		]) {
+		for (const selector of [".flag-title", ".flag-reason", ".flag-amount", ".ledger-flag-summary"]) {
 			expect(body(selector), selector).toContain("overflow-wrap: anywhere");
 		}
 	});

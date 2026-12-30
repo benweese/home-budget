@@ -73,8 +73,8 @@ afterEach(() => {
 /** Every link of the sidebar: the flat page list, then the foot's one Account link. */
 const menuTexts = (root: HTMLElement) =>
 	[...root.querySelectorAll('nav[aria-label="Switch page"] a, .sidebar-foot a')].map((a) =>
-		// The Dashboard link may carry the count of open flags (", 7 flags" for a screen reader, then the digits).
-		a.textContent.replace(/, \d+ flags?\d+$/, ""),
+		// The Dashboard link may carry the to-do count (", 7 to do" for a screen reader, then the digits).
+		a.textContent.replace(/, \d+ to do\d+$/, ""),
 	);
 
 const PAGES = [
