@@ -172,7 +172,7 @@ Rows are archived (they get an `archived_at` time), never removed.
   be deleted. The Worker's own code never uses replace or upsert, and a test checks its source for them.
 - Triggers stop a stray query. They do not stop someone who has the right to change the database's structure.
 
-Undo, Skip this one, Ended, Drop this? and Undo the last reconcile (the lines it added) all work by archiving. See [the Reconcile page](./reconcile-page).
+Undo, Skip this one, Ended, Drop this? and Undo the last reconcile (the lines it added) all work by archiving. See [the Bank page](./reconcile-page).
 
 ## Rule tables are written by people only
 
@@ -215,7 +215,7 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Read or change a private plan (its maker only; nobody else, the Admin included, sees even its name) | Own   | Own    |
 | Save or remove an alias (a removal archives it)                                                     | Yes   | No     |
 | Add, change, end or remove a recurring item (a removal archives it)                                 | Yes   | No     |
-| Open the Reconcile page and press its buttons                                                       | Yes   | No     |
+| Open the Bank page and press its buttons                                                            | Yes   | No     |
 | See the trust account's balance                                                                     | Yes   | No     |
 | See the reconcile mode, last good pull and errors                                                   | Yes   | No     |
 | Planned costs: read and add; change or remove (a Member only their own)                             | Yes   | Yes    |
@@ -232,7 +232,7 @@ The Worker removes these before an answer leaves it, so the page never has them 
 
 - **The trust account.** A Member sees only the mortgage pot built from it.
 - **Reconcile detail.** A Member's "is the data fresh?" answer is the small version: whether there is trouble and the last
-  good live run. No mode, login state, bank day or error text. The Reconcile link is there but disabled.
+  good live run. No mode, login state, bank day or error text. The Bank link is there but disabled.
 - **Settings warnings.** Problems with a setting (a phone number that isn't one, a clashing tag spelling) go to the Admin only.
 - **Other people's private envelopes.** Only the person who made a private envelope sees its name, tag and id. Everyone
   else sees the name "Private", an opaque id, and `#private` where a note had its tag. The numbers stay,
@@ -316,7 +316,7 @@ Then open `http://localhost:8787/dashboard?login=gomez`, or `/spend?login=mortic
   starts the reconcile mode at `dry-run`, and gives Gomez and Morticia their stub sign-in names. Running it twice fails
   on the first duplicate: use `db:reset:local` to start over.
 - **The demo rows** are opt-in and local only. The seed has a live reconcile run and one amount that differs, but nothing
-  waiting on the Admin, so the Reconcile page's lists would all be empty. `db:seed:demo:local` adds a few made-up entries:
+  waiting on the Admin, so the Bank page's lists would all be empty. `db:seed:demo:local` adds a few made-up entries:
   three that **Didn't post** (one is Thing's manicure, so Ended has a schedule to end), one **Drop this?** and one **Not at
   bank**. None has an envelope or an adder, so they stay out of Partner's envelopes and Recently added.
 - **Safe to run twice.** Each row is inserted only if it isn't there yet (the no-replace triggers would refuse a plain

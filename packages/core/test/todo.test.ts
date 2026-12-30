@@ -22,7 +22,7 @@ const healthy: JobHealthLine = {
 	icon: "check",
 	text: "Bank: last good pull today, 9:02 AM",
 	warnings: [],
-	reconcile: { label: "Reconcile", enabled: true },
+	reconcile: { label: "Bank", enabled: true },
 };
 const sick: JobHealthLine = {
 	...healthy,
@@ -51,30 +51,30 @@ describe("bankTodo (MR-475)", () => {
 			title: "Bank",
 			severity: "high",
 			lines: [`The latest bank pull failed. The last good pull ${formatMoment(sick.lastGood ?? fail())}.`],
-			linkText: "Open Reconcile",
+			linkText: "Open Bank",
 		});
 	});
 
 	it("counts the entries waiting for the admin, one in the singular", () => {
 		expect(bankTodo(healthy, 1, true)).toMatchObject({
 			severity: "medium",
-			lines: ["1 item needs you on Reconcile."],
+			lines: ["1 item needs you on the Bank page."],
 		});
-		expect(bankTodo(healthy, 3, true)?.lines).toEqual(["3 items need you on Reconcile."]);
+		expect(bankTodo(healthy, 3, true)?.lines).toEqual(["3 items need you on the Bank page."]);
 	});
 
 	it("holds both, the warnings first", () => {
 		expect(bankTodo(sick, 2, true)).toMatchObject({
 			severity: "high",
-			lines: [expect.stringContaining("The latest bank pull failed."), "2 items need you on Reconcile."],
+			lines: [expect.stringContaining("The latest bank pull failed."), "2 items need you on the Bank page."],
 		});
 	});
 
 	it("takes the page's name from the link, so a renamed page reads right", () => {
-		const renamed: JobHealthLine = { ...healthy, reconcile: { label: "Bank", enabled: true } };
+		const renamed: JobHealthLine = { ...healthy, reconcile: { label: "Money in", enabled: true } };
 		expect(bankTodo(renamed, 2, true)).toMatchObject({
-			lines: ["2 items need you on Bank."],
-			linkText: "Open Bank",
+			lines: ["2 items need you on the Money in page."],
+			linkText: "Open Money in",
 		});
 	});
 
@@ -86,7 +86,7 @@ describe("bankTodo (MR-475)", () => {
 		expect(bankTodo(unfilled, 0, true)).toBeUndefined();
 		expect(bankTodo(unfilled, 1, true)).toMatchObject({
 			severity: "medium",
-			lines: ["1 item needs you on Reconcile."],
+			lines: ["1 item needs you on the Bank page."],
 		});
 		const both: JobHealthLine = {
 			...unfilled,
@@ -137,7 +137,7 @@ const reminder = (id: string): FlagsReminderRow => ({
 	date: day("2026-12-03"),
 	basis: "b",
 });
-const bank: TodoBankRow = { title: "Bank", severity: "high", lines: ["x"], linkText: "Open Reconcile" };
+const bank: TodoBankRow = { title: "Bank", severity: "high", lines: ["x"], linkText: "Open Bank" };
 
 describe("todoRows: one list, most urgent first (MR-475)", () => {
 	it("is empty with nothing to do", () => {

@@ -311,7 +311,7 @@ async function main() {
 		const r = await recCtx.newPage();
 		const pauseR = (ms) => r.waitForTimeout(ms);
 		await r.goto(url("reconcile", "gomez"));
-		await r.getByRole("heading", { level: 1, name: "Reconcile" }).waitFor({ timeout: 15_000 });
+		await r.getByRole("heading", { level: 1, name: "Bank" }).waitFor({ timeout: 15_000 });
 		const group = (name) =>
 			r.locator("section.rec-group").filter({ has: r.getByRole("heading", { level: 3, name }) });
 		const countOf = async (name) => {
@@ -386,7 +386,7 @@ async function main() {
 		const after = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 		const ra = await after.newPage();
 		await ra.goto(url("reconcile", "gomez"));
-		await ra.getByRole("heading", { level: 1, name: "Reconcile" }).waitFor({ timeout: 15_000 });
+		await ra.getByRole("heading", { level: 1, name: "Bank" }).waitFor({ timeout: 15_000 });
 		await ra.locator("section.rec-group").first().waitFor({ timeout: 10_000 });
 		check(
 			(await ra.getByText("Cauldron repair").count()) === 0 &&
@@ -414,7 +414,7 @@ async function main() {
 		});
 		const fp = await forced.newPage();
 		await fp.goto(url("reconcile", "gomez"));
-		await fp.getByRole("heading", { level: 1, name: "Reconcile" }).waitFor({ timeout: 15_000 });
+		await fp.getByRole("heading", { level: 1, name: "Bank" }).waitFor({ timeout: 15_000 });
 		await fp.locator("section.rec-group").first().waitFor({ timeout: 10_000 });
 		await shot(fp, "desktop-reconcile-forced-colours.png");
 		await forced.close();
@@ -423,7 +423,7 @@ async function main() {
 		const small = await browser.newContext({ viewport: { width: 390, height: 844 } });
 		const sp = await small.newPage();
 		await sp.goto(url("reconcile", "gomez"));
-		await sp.getByRole("heading", { level: 1, name: "Reconcile" }).waitFor({ timeout: 15_000 });
+		await sp.getByRole("heading", { level: 1, name: "Bank" }).waitFor({ timeout: 15_000 });
 		await sp
 			.getByRole("heading", { level: 2, name: "Last run" })
 			.waitFor({ state: "visible", timeout: 10_000 });

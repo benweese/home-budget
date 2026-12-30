@@ -12,6 +12,8 @@ import {
 	type PartnerHelp,
 	type RecentRow,
 	type ReconcileSnapshot,
+	bankAccountsView,
+	type BankAccountFacts,
 	type RecentlyAdded,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
@@ -516,6 +518,52 @@ const setView = (status: SimplefinStatus, ui: Partial<SettingsUi> = {}) => (
 	/>
 );
 
+// Made-up connected accounts for the gallery: all fine, and one of each kind of trouble.
+const bankAccount = (over: Partial<BankAccountFacts>): BankAccountFacts => ({
+	id: "checking",
+	name: "Checking",
+	institution: "Nevermore Credit Union",
+	last4: "1101",
+	balanceCents: 421_863,
+	balanceAt: "2026-12-03T09:00:00Z",
+	state: "ok",
+	stuckSince: null,
+	...over,
+});
+const BANK_FINE = [
+	bankAccount({}),
+	bankAccount({ id: "savings", name: "Savings", last4: "7702", balanceCents: 840_000 }),
+	bankAccount({ id: "retirement", name: "Retirement", last4: null, balanceCents: 6_231_000 }),
+];
+const BANK_TROUBLE = [
+	bankAccount({
+		id: "card",
+		name: "Raven card",
+		institution: "Crypt Bank",
+		last4: "4404",
+		balanceCents: -61_240,
+		state: "needs-login",
+		stuckSince: "2026-11-27T09:00:00Z",
+	}),
+	bankAccount({
+		id: "college",
+		name: "College fund",
+		last4: "6606",
+		balanceCents: 712_000,
+		balanceAt: "2026-11-27T09:00:00Z",
+		state: "stuck",
+		stuckSince: "2026-11-27T09:00:00Z",
+	}),
+	...BANK_FINE,
+];
+const bankView = (accounts: readonly BankAccountFacts[]) =>
+	bankAccountsView(accounts, {
+		now: new Date("2026-12-03T15:00:00Z"),
+		timeZone: "America/Chicago",
+		mode: "live",
+		pullFailed: false,
+	});
+
 const reconView = (snapshot: ReconcileSnapshot, filter: "all" | "dry-run" | "failed" = "all", limit = 25) =>
 	reconcilePage(snapshot, RECON_NOW, filter, limit);
 const RECON_FOCUS = { id: "status", seq: 0 } as const;
@@ -602,7 +650,7 @@ const DASH_STATES: readonly (readonly [GalleryDashboard, string])[] = [
 	["dry-run-only", "Nothing to judge yet: only dry-run pulls have worked"],
 	["member-never-read", "Nothing to judge yet: Partner's variant, the bank was never read"],
 	["stale", "Numbers that may be out of date"],
-	["member", "Partner's variant (Reconcile unavailable)"],
+	["member", "Partner's variant (Bank unavailable)"],
 	["dry-run", "A dry-run setting with a failed pull"],
 	["no-lender", "No lender's name in Settings: the card says Owed to family"],
 	["not-set-up", "Savings, Owed to family and the escrow target not set up"],
@@ -1381,7 +1429,7 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 
 			{shown("g-reconcile") && (
 				<section class="gallery-section" aria-labelledby="g-reconcile">
-					<h2 id="g-reconcile">Reconcile page states</h2>
+					<h2 id="g-reconcile">Bank page states</h2>
 					<p>
 						Items waiting (every kind), only entries to read, bank pulls off in Settings, a long history with
 						Show more (and with every run shown), a clean run, no runs yet, a failed latest pull, a dry-run
@@ -1391,6 +1439,39 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						undo), the change history (a short list, Show more, an empty area, loading, an error), loading and
 						an error.
 					</p>
+					<State title="Connected accounts, all up to date">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							bank={bankView(BANK_FINE)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Accounts in trouble">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							bank={bankView(BANK_TROUBLE)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="No connected accounts yet">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_NONE)}
+							bank={bankView([])}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
 					<State title="Items waiting, every kind">
 						<ReconcileView
 							state="ready"
@@ -1833,7 +1914,7 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<State title="An error">
 						<ReconcileView
 							state="error"
-							message="Can't load the Reconcile page right now. Check the connection and try again."
+							message="Can't load the Bank page right now. Check the connection and try again."
 							view={undefined}
 							ui={RECON_UI}
 							focus={RECON_FOCUS}
@@ -2588,8 +2669,8 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						states are checked on the page itself). Each state shows its verdict in words with an icon: okay,
 						tight, not okay (one stretch, then two, so each gets its own "Below zero" label), and nothing to
 						judge yet (no paycheck, or the bank never read). Also numbers that may be out of date, the
-						Member's variant (the Reconcile link is there but unavailable), a dry-run setting with a failed
-						pull, and Savings, Owed to family and the mortgage target not set up.
+						Member's variant (the Bank link is there but unavailable), a dry-run setting with a failed pull,
+						and Savings, Owed to family and the mortgage target not set up.
 					</p>
 					{DASH_STATES.map(([which, title]) => (
 						<State key={which} title={title}>

@@ -16,7 +16,7 @@ list is MR-240 to MR-250, MR-280 to MR-282, MR-380 and MR-390 to MR-391 ([Money 
 
 - **The dashboard's To do card** (both people, on by default; it can be moved, resized or hidden like any card). It is one list of
   what wants attention, most urgent first (MR-475): the **bank** (the admin's: pull warnings and how many entries wait on
-  [Reconcile](./reconcile-page), with an **Open Reconcile** link), then **Settings** (the admin's: a setting that is missing or wrong), then the **Check soon** flags, then what has a date (the January
+  [Bank](./reconcile-page), with an **Open Bank** link), then **Settings** (the admin's: a setting that is missing or wrong), then the **Check soon** flags, then what has a date (the January
   ask and the [reminders](./reminders) that are due or overdue), then the other flags, then the payments that need a note. A flag
   row has "Check soon", "Worth a look" or "Just so you know" in words (an icon repeats it, colour never carries it alone), the title,
   the reason, the amount and the two answers. With nothing on it the card says "Nothing to do." and when the flags were checked ("No flags to answer." if the reminders have not been read).

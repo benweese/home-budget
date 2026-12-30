@@ -11,6 +11,13 @@ import type { BankAccountFacts } from "../reconcile-page.ts";
 import { flagId, rawFlag } from "./shared.ts";
 import type { FlagBankTrouble, FlagsInput, RawFlag } from "./types.ts";
 
+/** Stuck under an error while new balances still arrive: a balance newer than the trouble means it still updates. */
+export const bankStillSends = (a: BankAccountFacts): boolean =>
+	a.state === "stuck" &&
+	a.balanceAt !== null &&
+	a.stuckSince !== null &&
+	Date.parse(a.balanceAt) > Date.parse(a.stuckSince);
+
 /** The accounts in trouble, out of every connected account; `dayOf` turns a moment into the household's day. */
 export function bankTroublesOf(
 	accounts: readonly BankAccountFacts[],
@@ -25,13 +32,8 @@ export function bankTroublesOf(
 						// The held place of a bank that sent no accounts is no account's name.
 						...(a.name === BANK_UNNAMED_LOGIN ? {} : { name: a.name }),
 						institution: a.institution,
-						// A balance newer than the trouble means it still updates: it is the error that wants a look.
-						state:
-							a.state === "stuck" &&
-							a.balanceAt !== null &&
-							Date.parse(a.balanceAt) > Date.parse(a.stuckSince)
-								? "error"
-								: a.state,
+						// Still updating, so it is the error that wants a look.
+						state: bankStillSends(a) ? "error" : a.state,
 						since: dayOf(a.stuckSince),
 					},
 				],

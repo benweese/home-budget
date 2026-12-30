@@ -23,7 +23,7 @@ export interface TodoBankRow {
 	/** High when the pulls are unhealthy (the numbers may be wrong); medium when entries only wait for an answer. */
 	readonly severity: "high" | "medium";
 	readonly lines: readonly string[];
-	/** "Open Reconcile". */
+	/** "Open Bank". */
 	readonly linkText: string;
 }
 
@@ -39,7 +39,7 @@ const pullWarnings = (health: JobHealthLine): readonly string[] =>
 
 /**
  * The bank's to-do, the admin's only (a Member can't fix it): the pull warnings with the last good pull, then how many entries
- * wait on the Reconcile page (`needsCount`). None of either is no row. The page's name is the link's own, so a renamed page
+ * wait on the Bank page (`needsCount`). None of either is no row. The page's name is the link's own, so a renamed page
  * reads right.
  */
 export function bankTodo(
@@ -54,7 +54,7 @@ export function bankTodo(
 	const lines = [
 		...(warnings.length === 0 ? [] : [[...warnings, ...last].join(" ")]),
 		...(needsCount > 0
-			? [`${String(needsCount)} ${needsCount === 1 ? "item needs" : "items need"} you on ${page}.`]
+			? [`${String(needsCount)} ${needsCount === 1 ? "item needs" : "items need"} you on the ${page} page.`]
 			: []),
 	];
 	if (lines.length === 0) return undefined;

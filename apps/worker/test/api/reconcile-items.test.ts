@@ -111,7 +111,7 @@ describe("POST /api/reconcile/actions", () => {
 			expect(await refused(res)).toMatchObject({
 				status: 403,
 				code: "forbidden",
-				message: "Only an Admin can open the Reconcile page.",
+				message: "Only an Admin can open the Bank page.",
 			});
 		}
 		expect((await rows(`SELECT archived_at FROM entries WHERE id = 'dp-late'`))[0]).toEqual({

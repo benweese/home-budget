@@ -47,7 +47,7 @@ The defaults put the backup after the first pull (so it holds the newest data) a
 
 One SimpleFIN connection can hold several banks (checking, credit cards, retirement, college savings). A problem the bank
 reports on one that isn't checking's doesn't stop the pull: checking is reconciled as usual, that login's checking, savings and trust accounts are marked
-failed in the pull log, and no balance is saved from a login that needs signing in to. When it needs a login, the Reconcile page
+failed in the pull log, and no balance is saved from a login that needs signing in to. When it needs a login, the Bank page
 says which one under the last run ("Note: Example Card needs a new login in SimpleFIN Bridge. Checking was pulled as usual.")
 and the pull's Discord line is a warning. The name is the connection's name from SimpleFIN. A problem that names neither an account
 nor a login still stops the pull, because it can't be ruled out as checking's.
@@ -63,7 +63,7 @@ Disconnecting SimpleFIN forgets every account.
 
 ### Pull now
 
-The Reconcile page has a **Pull now** button (admin only; `POST /api/reconcile/pull`, `apps/worker/src/pull/now.ts`). It runs
+The Bank page has a **Pull now** button (admin only; `POST /api/reconcile/pull`, `apps/worker/src/pull/now.ts`). It runs
 the same pull as the schedule at the moment of the press, in the mode Settings say: a dry-run pull records the run and each account's
 status, and writes no money (the button and the answer both say "dry run"), a live one writes. With the mode off, the button says why it can't
 work and the route refuses. The page is read again afterwards, so the new run shows.

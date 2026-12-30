@@ -162,7 +162,7 @@ export function jobHealthView(
 		return {
 			status: memberJobStatus(status),
 			...common,
-			reconcileLink: { enabled: false, reason: "Only an Admin can open the Reconcile page." },
+			reconcileLink: { enabled: false, reason: "Only an Admin can open the Bank page." },
 		};
 	}
 	return {

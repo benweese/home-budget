@@ -238,11 +238,11 @@ describe("Partner opening the dashboard (the Member variant)", () => {
 		expect(h.layouts.phone.find((w) => w.id === "owed-to-family")).toMatchObject({ hidden: true });
 	});
 
-	it("has the Reconcile link, disabled, with the reason in words", () => {
+	it("has the Bank link, disabled, with the reason in words", () => {
 		expect(h.jobHealth.reconcile).toEqual({
-			label: "Reconcile",
+			label: "Bank",
 			enabled: false,
-			disabledReason: "Only Gomez can open the Reconcile page.",
+			disabledReason: "Only Gomez can open the Bank page.",
 		});
 	});
 

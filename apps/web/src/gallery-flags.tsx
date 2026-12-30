@@ -47,7 +47,7 @@ const SICK_BANK: JobHealthLine = {
 	icon: "alert",
 	text: "The latest bank pull failed. The last good pull today, 5:00 AM.",
 	warnings: ["The latest bank pull failed."],
-	reconcile: { label: "Reconcile", enabled: true },
+	reconcile: { label: "Bank", enabled: true },
 };
 
 /** Thu Dec 3 2026, 10:00 in New York. */

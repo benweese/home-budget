@@ -681,11 +681,11 @@ function memberJobHealthOf(
 		text: memberLine(level),
 		warnings: level === "ok" ? [] : [memberLine(level)],
 		reconcile: isAdmin
-			? { label: "Reconcile", enabled: true }
+			? { label: "Bank", enabled: true }
 			: {
-					label: "Reconcile",
+					label: "Bank",
 					enabled: false,
-					disabledReason: `Only ${adminName} can open the Reconcile page.`,
+					disabledReason: `Only ${adminName} can open the Bank page.`,
 				},
 	};
 }
@@ -753,7 +753,7 @@ function jobHealthOf(
 		...(settings.length === 0 ? {} : { settings }),
 		...(lastGood === undefined ? {} : { lastGood }),
 		...(hoursAgo === undefined ? {} : { hoursAgo }),
-		reconcile: { label: "Reconcile", enabled: true },
+		reconcile: { label: "Bank", enabled: true },
 	};
 }
 

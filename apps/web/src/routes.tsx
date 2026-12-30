@@ -53,7 +53,7 @@ const EnvelopeChargesPage = lazyPage((p) => p.EnvelopeChargesPage, "Envelope");
 const MoneyMovementsPage = lazyPage((p) => p.MoneyMovementsPage, "Money movements");
 const LedgerPage = lazyPage((p) => p.LedgerPage, "The Lynx Ledger");
 const LedgerSearchRoute = lazyPage((p) => p.LedgerSearchRoute, "Search the Ledger");
-const ReconcilePage = lazyPage((p) => p.ReconcilePage, "Reconcile");
+const ReconcilePage = lazyPage((p) => p.ReconcilePage, "Bank");
 const AccountDetails = lazyPage((p) => p.AccountDetails, "Your account");
 const AccountPage = lazyPage((p) => p.AccountPage, "Your account");
 const SettingsPage = lazyPage((p) => p.SettingsPage, "Settings");
@@ -157,7 +157,7 @@ export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<
 	if (state.kind === "ready") return <ReconcilePage role={state.value.role} source={state.value.source} />;
 	return (
 		<div class="route-note">
-			<h1 class="page-title">Reconcile</h1>
+			<h1 class="page-title">Bank</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -951,12 +951,12 @@ export const routes: readonly Route[] = [
 	},
 	{
 		path: PATHS.reconcile,
-		title: "Reconcile",
-		nav: "Reconcile",
+		title: "Bank",
+		nav: "Bank",
 		audience: "admin",
 		home: "account",
 		accountSection: "Manage",
-		about: "Check the bank's latest lines against what was entered.",
+		about: "Account balances, and the bank's latest lines against what was entered.",
 		render: () => <ReconcileRoute />,
 	},
 	{

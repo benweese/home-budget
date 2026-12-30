@@ -488,19 +488,20 @@ const addCharge =
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
 	};
-// Reconcile (admin; every width). Below 40rem the history is one closed disclosure, so a step that needs its filter or
-// its table opens it first (`openHistory`).
+// Bank (at /reconcile; admin; every width). The history, undo and activity are closed disclosures, so a step that needs
+// something inside one opens it first.
 const RECON = "reconcile?as=admin";
-/** On a phone, opens the folded history (a no-op where it is a plain card). */
-const openHistory = async (page) => {
-	const fold = page.locator("details.rec-history");
-	if ((await fold.count()) > 0 && (await fold.getAttribute("open")) === null)
-		await fold.locator("summary").click();
+const openFold = (name) => async (page) => {
+	const fold = page.locator(`details.${name}`);
+	await fold.waitFor({ timeout: 10_000 });
+	if ((await fold.getAttribute("open")) === null) await fold.locator("summary").click();
 };
+const openHistory = openFold("rec-history");
+const openUndo = openFold("rec-undo");
 const onReconcile =
 	(...steps) =>
 	async (page) => {
-		await page.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+		await page.getByRole("heading", { level: 1, name: "Bank" }).first().waitFor({ timeout: 10_000 });
 		await page.getByRole("heading", { level: 2, name: "Last run" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
@@ -717,7 +718,7 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await openAccountPage(p);
-			for (const name of ["Reconcile", "Aliases", "Cards", "Tags", "Recurring", "Money movements"])
+			for (const name of ["Bank", "Aliases", "Cards", "Tags", "Recurring", "Money movements"])
 				await accountRow(p, name).waitFor();
 			await accountRow(p, "Settings").waitFor();
 			await accountRow(p, "Help and emergency").waitFor();
@@ -783,7 +784,7 @@ interactions.push(
 		run: onSpend(async (p) => {
 			await openAccountPage(p);
 			await accountRow(p, "Help and emergency").waitFor();
-			for (const name of ["Settings", "Reconcile", "Aliases"])
+			for (const name of ["Settings", "Bank", "Aliases"])
 				if ((await accountRow(p, name).count()) > 0) throw new Error(`a member sees ${name}`);
 		}),
 	},
@@ -917,14 +918,14 @@ interactions.push(
 		name: "reconcile: Undo the last reconcile asks first",
 		path: RECON,
 		forced: true,
-		run: onReconcile(press("Undo the last reconcile"), (p) =>
+		run: onReconcile(openUndo, press("Undo the last reconcile"), (p) =>
 			p.getByRole("button", { name: /^Yes, undo it/ }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "reconcile: Undo the last reconcile, then Yes, undo it",
 		path: RECON,
-		run: onReconcile(press("Undo the last reconcile"), press(/^Yes, undo it/), (p) =>
+		run: onReconcile(openUndo, press("Undo the last reconcile"), press(/^Yes, undo it/), (p) =>
 			p
 				.getByText(/^Undone\. /)
 				.first()
@@ -934,29 +935,26 @@ interactions.push(
 	{
 		name: "reconcile: the last run was already undone",
 		path: `${RECON}&mock=undone`,
-		run: onReconcile((p) =>
+		run: onReconcile(openUndo, (p) =>
 			p
+				.locator("details.rec-undo")
 				.getByText(/^Undone /)
 				.first()
 				.waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
-		name: "reconcile: the Activity list opened (a phone's folded disclosure, Show more and a filter)",
+		name: "reconcile: the Activity list opened (its folded disclosure, Show more and a filter)",
 		path: RECON,
 		run: onReconcile(
-			async (p) => {
-				const fold = p.locator("details.rec-activity-fold");
-				if ((await fold.count()) > 0 && (await fold.getAttribute("open")) === null)
-					await fold.locator("summary").click();
-			},
+			openFold("rec-activity-fold"),
 			(p) => p.getByText(/^Showing 25 of 32 changes\./).waitFor({ timeout: 5_000 }),
 			(p) => p.getByRole("radio", { name: "Reconcile", exact: true }).check(),
 			(p) => p.getByText(/^Showing \d+ of \d+ changes\./).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
-		name: "reconcile: the history opened (a phone's folded disclosure, the pulls table and Show more)",
+		name: "reconcile: the history opened (its folded disclosure, the pulls table and Show more)",
 		path: RECON,
 		run: onReconcile(openHistory, (p) =>
 			p.getByRole("table", { name: /Bank pulls/ }).waitFor({ timeout: 5_000 }),
@@ -992,34 +990,33 @@ interactions.push(
 		name: "reconcile: error, Try again",
 		path: `${RECON}&mock=error`,
 		run: async (p) => {
-			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+			await p.getByRole("heading", { level: 1, name: "Bank" }).first().waitFor({ timeout: 10_000 });
 			await p.getByRole("button", { name: "Try again" }).first().waitFor({ timeout: 10_000 });
 		},
 	},
 	{
-		name: "reconcile: the Account page lists Reconcile and the foot link is the current section (admin), on a phone too",
+		name: "reconcile: the Account page lists Bank and the foot link is the current section (admin), on a phone too",
 		path: "reconcile?as=admin",
 		run: async (p) => {
-			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+			await p.getByRole("heading", { level: 1, name: "Bank" }).first().waitFor({ timeout: 10_000 });
 			await openPageMenu(p);
 			await footLink(p).waitFor();
 			if (!(await footLink(p).evaluate((el) => el.classList.contains("sidebar-foot-link--section"))))
-				throw new Error("the foot link does not mark Reconcile's section");
+				throw new Error("the foot link does not mark the Bank page's section");
 			// The open panel on a phone would cover the page, which is its job, not a finding.
 			if ((await p.locator("dialog.site-panel[open]").count()) > 0) await p.keyboard.press("Escape");
 		},
 	},
 	{
-		name: "spend: the Account page has no Reconcile for a member",
+		name: "spend: the Account page has no Bank for a member",
 		path: "spend",
 		run: onSpend(async (p) => {
 			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
-			if ((await menuLink(p, "Reconcile").count()) > 0)
-				throw new Error("a member sees Reconcile in the sidebar");
+			if ((await menuLink(p, "Bank").count()) > 0) throw new Error("a member sees Bank in the sidebar");
 			if ((await p.locator("dialog.site-panel[open]").count()) > 0) await p.keyboard.press("Escape");
 			await openAccountPage(p);
-			if ((await accountRow(p, "Reconcile").count()) > 0) throw new Error("a member sees Reconcile");
+			if ((await accountRow(p, "Bank").count()) > 0) throw new Error("a member sees Bank");
 		}),
 	},
 	{
@@ -4415,7 +4412,7 @@ const PANEL_OPENING = [
 	/^dashboard: the Account page lists Manage/,
 	/^account: a Manage page is the foot link's current section/,
 	/^reconcile: the Account page lists Reconcile and the foot link/,
-	/^spend: the Account page has no Reconcile for a member/,
+	/^spend: the Account page has no Bank for a member/,
 ];
 for (const i of interactions) if (PANEL_OPENING.some((re) => re.test(i.name))) i.skipRules = ["target-size"];
 

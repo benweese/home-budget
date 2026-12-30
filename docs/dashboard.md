@@ -16,7 +16,7 @@ Under the heading is the [Ask Bob](./bob) box.
    the last ones we have." The tiles are dimmed while it shows.
 2. **The "Updated" line.** When the app last read the bank, such as "Updated today, 9:02 AM" or "Not updated yet".
 3. **The verdict.** One headline with an icon and a sentence of why.
-4. **One status card:** the bank line with the Reconcile button. While the To do card is shown, the admin's warnings and the
+4. **One status card:** the bank line with the Bank button. While the To do card is shown, the admin's warnings and the
    payment notes are on that list instead of here; hide To do and this card says them.
 5. **To do:** one list of what wants attention: bank and Settings problems (the admin's), the [warning flags](./flags), the reminders that are
    due and the payments that need a note (MR-475). Flags and reminders are answered right there. Both roles have it, on by default.
@@ -67,7 +67,7 @@ this order, with an alert icon (on the To do card's Bank and Settings rows while
 - The latest bank pull failed.
 - A Settings problem, such as the Escrow (the monthly mortgage) not being filled in.
 
-The **Reconcile** button next to it opens [the Reconcile page](./reconcile-page), which is where you decide what to do
+The **Bank** button next to it opens [the Bank page](./reconcile-page), which is where you decide what to do
 about entries the bank did not match. The details of why a pull failed stay on the server; the page only says that it did.
 
 ## The four tiles
@@ -197,8 +197,8 @@ The same page, with the admin's private parts left out. The member cannot get at
 
 - **The bank line is short.** "Bank numbers are up to date.", "a little late" or "may be out of date." No mode, no login
   state, no failures, no settings problems.
-- **The Reconcile button is switched off,** with the reason in words (it names the admin, for example "Only Gomez can open the
-  Reconcile page.") instead of being left out.
+- **The Bank button is switched off,** with the reason in words (it names the admin, for example "Only Gomez can open the
+  Bank page.") instead of being left out.
 - **The notice reads "Numbers may be out of date" and asks them to ask the admin,** by name.
 - **A line about notes** tells them to add them on their own page.
 - **Another person's private envelope reads "Private".** The numbers still add up (the Envelopes page too: the Admin reads a Member's private envelope as "Private" there as well, MR-132). See

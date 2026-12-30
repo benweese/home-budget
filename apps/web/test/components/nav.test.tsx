@@ -174,7 +174,7 @@ test("the dashboard route: Try again keeps focus (on the status box) while it lo
 test("/reconcile: the admin gets the page in the shell", async () => {
 	await page.viewport(1280, 900);
 	mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Bank" })).toBeVisible();
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
 	expect(document.body.textContent).not.toContain("Back to the dashboard");
 });
@@ -262,14 +262,14 @@ test("/reconcile on a wide screen while loading: the page's heading and Loadingâ
 	const shown = (el: Element | null) => el?.checkVisibility({ checkVisibilityCSS: true }) === true;
 	expect(shown(root.querySelector(".desktop-only-card"))).toBe(false);
 	expect([...root.querySelectorAll("h1")].filter((h) => shown(h)).map((h) => h.textContent)).toEqual([
-		"Reconcile",
+		"Bank",
 	]);
 });
 
 test("the Reconcile page has no links of its own: not for a member, not for the admin (the menu is the way)", async () => {
 	history.replaceState(null, "", "/reconcile?as=admin&mock=stale");
 	const admin = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Bank" })).toBeVisible();
 	expect(admin.querySelectorAll("a")).toHaveLength(0);
 	history.replaceState(null, "", "/reconcile?mock=stale");
 	const member = mount(<ReconcilePage role="member" source={createMockDataSource()} />);
@@ -279,7 +279,7 @@ test("the Reconcile page has no links of its own: not for a member, not for the 
 
 test("the Reconcile page component renders per role", () => {
 	const admin = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
-	expect(admin.querySelector("h1")?.textContent).toBe("Reconcile");
+	expect(admin.querySelector("h1")?.textContent).toBe("Bank");
 	const member = mount(<ReconcilePage role="member" source={createMockDataSource()} />);
 	expect(member.querySelector("h1")?.textContent).toBe("This page is for the admin");
 });
