@@ -588,6 +588,14 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 		reloadRecent: async (): Promise<void> => {
 			await refresh();
 		},
+		/** Something was saved from outside the page's own forms (Bob's box): the answer on screen was worked out before it. */
+		changedElsewhere: async (): Promise<void> => {
+			batch(() => {
+				checked.value = undefined;
+				confirmingLog.value = false;
+			});
+			await refresh();
+		},
 	};
 }
 

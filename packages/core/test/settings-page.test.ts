@@ -9,6 +9,7 @@ import {
 	SETTING_SPECS,
 	settingFormCheck,
 	settingFormStart,
+	settingOffCheck,
 	settingInputText,
 	settingRecordOf,
 	settingSpec,
@@ -132,12 +133,32 @@ describe("the catalog", () => {
 		expect(SETTING_SPECS.some((s) => SEALED_SETTING_KEYS.includes(s.key))).toBe(false);
 	});
 
-	it("gives a fixed list to reconcile_mode and the sales tax place, and none to the rest", () => {
+	it("gives a fixed list to reconcile_mode, the sales tax place and the envelope reminder, and none to the rest", () => {
 		expect(settingSpec("reconcile_mode")?.choices?.map((c) => c.value)).toEqual(["live", "dry-run", "off"]);
 		expect(SETTING_SPECS.filter((s) => s.choices !== undefined).map((s) => s.key)).toEqual([
 			"sales_tax_place",
 			"reconcile_mode",
+			"setup_envelopes",
 		]);
+		expect(settingSpec("setup_envelopes")?.choices?.map((c) => c.value)).toEqual(["ask", "skip"]);
+	});
+
+	it("offers no Turn off for the envelope reminder, where a blank would mean asking again", () => {
+		const saved = settingsSnapshotOf({
+			today: parseIsoDate("2026-12-03"),
+			timeZone: "America/New_York",
+			people: [],
+			rows: [
+				{ key: "setup_envelopes", effectiveFrom: parseIsoDate("2026-01-01"), value: "skip", label: "x" },
+			],
+		});
+		const expected = saved.settings.find((r) => r.key === "setup_envelopes")?.version ?? "";
+		expect(
+			settingOffCheck(saved, { key: "setup_envelopes", effectiveFrom: "2026-12-03", expected }),
+		).toMatchObject({ ok: false, kind: "refused" });
+		const view = settingsPage(saved);
+		const rows = [...view.featured, ...view.groups.flatMap((g) => g.rows)];
+		expect(rows.find((r) => r.key === "setup_envelopes")?.canTurnOff).toBe(false);
 	});
 });
 

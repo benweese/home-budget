@@ -6,7 +6,7 @@ to run out. Each one is a **flag** with a one-sentence reason ("This is 3.1x the
 usual is $36.67."), how much it matters in words, and **two answers**: **It's fine** and **Remind me in a week**.
 
 One more kind is not worked out at all: a **mark** a person sets by hand on a Lynx Ledger line, "look at this later" (below). It sits in
-the same Flags card and the same line disclosure, with the same two answers.
+the same To do card and the same line disclosure, with the same two answers.
 
 **There is no AI in this.** Every flag is a plain comparison against the household's own history, the same on every run: the same
 numbers give the same flags with the same ids. The rules are in `packages/core/src/flags/`, one file each, and the money rules
@@ -14,20 +14,24 @@ list is MR-240 to MR-250, MR-280 to MR-282, MR-380 and MR-390 to MR-391 ([Money 
 
 ## Where they show
 
-- **The dashboard's Flags card** (both people, on by default; it can be moved, resized or hidden like any card). It lists the
-  flags highest first: "Check soon", "Worth a look" or "Just so you know" in words (an icon repeats it, colour never carries it
-  alone), the title, the reason, the amount and the two answers. With nothing raised it says "Nothing looks off." and when it was checked.
-  More than 25 raised shows the highest 25 and "And N more." Below the flags it also lists the **reminders that are due or overdue**
-  under "Reminders due" (MR-475): each says "Due today" or "Overdue by 2 days" in words, oldest first, at most five with the rest
-  counted ("And 3 more in Reminders."), and an **Open Reminders** link. It only shows them: ticking off is on the Reminders page. With
-  none due the section is absent; with no flags but reminders due the card says "No flags to answer." instead of "Nothing looks off." The section follows the flags read: while that is loading or failed, it is not shown. The admin also sees the January nudge to type in [Retirement](./retirement) Social Security estimates there.
+- **The dashboard's To do card** (both people, on by default; it can be moved, resized or hidden like any card). It is one list of
+  what wants attention, most urgent first (MR-475): the **bank** (the admin's: pull warnings and how many entries wait on
+  [Bank](./reconcile-page), with an **Open Bank** link), then **Settings** (the admin's: a setting that is missing or wrong), then the **Check soon** flags, then what has a date (the January
+  ask and the [reminders](./reminders) that are due or overdue), then the other flags, then the payments that need a note. A flag
+  row has "Check soon", "Worth a look" or "Just so you know" in words (an icon repeats it, colour never carries it alone), the title,
+  the reason, the amount and the two answers. With nothing on it the card says "Nothing to do." and when the flags were checked ("No flags to answer." if the reminders have not been read).
+  More than 25 raised shows the highest 25 and "And N more flags." A reminder row has **Mark done** and **Remind me in a week** (its
+  day moves to a week from today), each with **Undo**; at most five are listed, the rest counted, with an **Open Reminders** link.
+  Bank, reminder and note rows show while the flags are still being read, or if that read fails. The admin also sees the January
+  nudge to type in [Retirement](./retirement) Social Security estimates there. A new kind of warning (a new flag rule) lands in this
+  list with no change to the card.
 - **A Lynx Ledger line.** A flag that is about one charge (bigger than usual, a double charge, a new subscription) also sits
   under that line as "Flag: bigger than usual" (and so on). It is a native disclosure: open it for the reason and the two answers. The
   flags about a bill that is missing or an envelope are on the card only, because no single line is theirs. A line can carry more than one
   (a charge the rules flagged that someone also marked): each has its own disclosure under the line.
-- **The Dashboard link in the sidebar** carries a count of the open flags, on every page: "3" drawn, ", 3 flags" ("1 flag") in
-  words for a screen reader, nothing at 0, "99+" over 99. It counts what is raised and not answered (the card's flags and the
-  "And N more."). The app reads it once after sign-in (a page that reads the flags itself, the dashboard or the Ledger, gives it the
+- **The Dashboard link in the sidebar** carries one count of the open flags and the due or overdue reminders, on every page: "3"
+  drawn, ", 3 to do" in words for a screen reader, nothing at 0, "99+" over 99. It counts the flags raised and not answered (the
+  card's and the "And N more flags.") plus the reminders that are due; the bank and note rows are not counted. The app reads it once after sign-in (a page that reads the flags itself, the dashboard or the Ledger, gives it the
   number instead of a second read) and every answer or Undo on any page moves it. If the flags can't be read there is no badge and
   no error. The badge is a bordered pill (not colour alone), keeps its place at the right edge of the link as the number changes, and
   follows Increase Contrast and forced colours like any badge.
@@ -67,7 +71,7 @@ An **eighth** rule, **The price went up** (MR-280), is a comparison like the fir
 
 A **tenth** rule, **A big bill is coming** (MR-380), reads the Recurring list too, but looks ahead: a yearly (or rarer) bill of $150.00 or more is flagged 90 days and again 30 days before it falls, each its own flag, with the amount to set aside from each paycheck that lands before it (rounded up to the cent; the whole amount when none does). It sets nothing aside by itself.
 
-On **The price went up**, the admin is also asked **Update the recurring amount from now on?** (MR-256), on the Flags card and under the Ledger line. **Yes, update the recurring amount** is the Recurring page's own save at the new charge's size from that charge's day, with its audit line and history; the flag is then answered. **No, just this time** is the usual "It's fine". A Member has the usual two answers and one more, **Ask the admin to update it** (MR-282): one press, kept once per flag (a table of its own, `flag_asks`), with an audit line. It changes nothing on the Recurring page and does not answer the flag. The flag then reads "You asked the admin to update the recurring amount." to that Member, "Morticia asked you to update the recurring amount." to the admin (above Yes and No, just this time) and "Morticia asked the admin to update the recurring amount." to another Member; the button is gone once asked, and a second press by anyone writes nothing. Focus moves to that line after the press. The admin has no ask button.
+On **The price went up**, the admin is also asked **Update the recurring amount from now on?** (MR-256), on the To do card and under the Ledger line. **Yes, update the recurring amount** is the Recurring page's own save at the new charge's size from that charge's day, with its audit line and history; the flag is then answered. **No, just this time** is the usual "It's fine". A Member has the usual two answers and one more, **Ask the admin to update it** (MR-282): one press, kept once per flag (a table of its own, `flag_asks`), with an audit line. It changes nothing on the Recurring page and does not answer the flag. The flag then reads "You asked the admin to update the recurring amount." to that Member, "Morticia asked you to update the recurring amount." to the admin (above Yes and No, just this time) and "Morticia asked the admin to update the recurring amount." to another Member; the button is gone once asked, and a second press by anyone writes nothing. Focus moves to that line after the press. The admin has no ask button.
 
 A **ninth** rule, **Large deposit** (MR-401), suggests moving part of an unusual deposit to savings for the backup fund (MR-400). It never moves money and is sent to the admin only. Moving the money (a Savings out line of at least half the deposit, on or after its day) clears it by itself; "It's fine" hides it for both people.
 
@@ -114,7 +118,7 @@ this").
   Grocer"), it has a status line of its own (what happened, or why it didn't), it waits while a press is on its way, and focus stays on it.
   There is no button on the Ledger's list (that would be a tab stop on every line). If the flags can't be read, the group isn't drawn.
 - **What it raises.** One flag, always "Worth a look", titled "Marked to look at later", with the chip "Flag: look at this later" under
-  the line and the reason "Morticia marked Graveside Grocer to look at later." in the Flags card, with the line's amount and day, and
+  the line and the reason "Morticia marked Graveside Grocer to look at later." in the To do card, with the line's amount and day, and
   the same answers: **It's fine**, **Remind me in a week** and **Undo**. Answering the flag hides the flag, never the mark: the form
   still says "Take the mark off". Taking the mark off removes the flag; marking again is a **new flag**, shown even if the old one was
   answered.

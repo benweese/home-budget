@@ -45,7 +45,7 @@ export const GALLERY_PARTS = {
 	movements: { title: "Money movements", sections: ["g-movements"] },
 	bob: { title: "Ask Bob", sections: ["g-bob"] },
 	report: { title: "Report a problem", sections: ["g-report"] },
-	flags: { title: "Flags", sections: ["g-flags"] },
+	flags: { title: "To do", sections: ["g-flags"] },
 	plans: { title: "Savings plans", sections: ["g-plans"] },
 	debts: { title: "Debts", sections: ["g-debts"] },
 	college: { title: "College", sections: ["g-college"] },

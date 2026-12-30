@@ -1,6 +1,7 @@
 import {
 	dashboardHome,
 	ESCROW_MISSING,
+	TODO_POINTER_TEXT,
 	type DashboardSnapshot,
 	type JobHealthFacts,
 } from "@home-budget/core";
@@ -31,6 +32,8 @@ async function open(options: MockOptions = { as: "admin" }) {
 	}
 	return { root, source };
 }
+
+const bankRow = (root: HTMLElement) => root.querySelector(".flag-item--bank");
 
 const homeOf = async (options: MockOptions = { as: "admin" }) => {
 	const source = createMockDataSource(options);
@@ -115,7 +118,7 @@ test("headings go h1, then h2s in the layout's order; no level is skipped (phone
 	expect(levels).toEqual([
 		"H1 Dashboard",
 		"H2 You're okay",
-		"H2 Flags",
+		"H2 To do",
 		"H2 At a glance",
 		"H2 Savings",
 		"H2 Checking balance, next 90 days",
@@ -146,7 +149,7 @@ test("only the big cards are named regions (At a glance, chart, envelopes, Add a
 		...root.querySelectorAll("section[aria-labelledby], section[aria-label], [role='region']"),
 	].map((el) => document.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent);
 	expect(names).toEqual([
-		"Flags",
+		"To do",
 		"At a glance",
 		"Checking balance, next 90 days",
 		"Envelopes this week",
@@ -247,9 +250,8 @@ test("stale: the amber banner, the Updated line, As of, dimmed tiles and the job
 	await expect.element(page.getByText(/^Updated Tue, Dec 1/)).toBeVisible();
 	await expect.element(page.getByText("As of Tue, Dec 1", { exact: true }).first()).toBeVisible();
 	expect(root.querySelectorAll(".dash-tile--dimmed").length).toBe(4);
-	expect(root.querySelector(".dash-health-line--warn")?.textContent).toContain(
-		"No bank pull has worked in 40 hours.",
-	);
+	expect(root.querySelector(".dash-health-line--warn")?.textContent).toBe(TODO_POINTER_TEXT);
+	await expect.poll(() => bankRow(root)?.textContent ?? "").toContain("No bank pull has worked in 40 hours.");
 	expect(root.querySelector(".dash-health-line svg")?.getAttribute("aria-hidden")).toBe("true");
 	expect(root.querySelector(".hb-banner--caution")).not.toBeNull();
 });
@@ -325,7 +327,9 @@ test("job health: a dry-run setting and a failed pull are said in words, bold, w
 	expect(home.jobHealth.warnings.length).toBeGreaterThanOrEqual(2);
 	const line = root.querySelector(".dash-health-line");
 	expect(line?.classList.contains("dash-health-line--warn")).toBe(true);
-	expect(line?.textContent.replace(/\s+/g, " ").trim()).toBe(home.jobHealth.text);
+	expect(line?.textContent).toBe(TODO_POINTER_TEXT);
+	for (const warning of home.jobHealth.warnings)
+		await expect.poll(() => bankRow(root)?.textContent ?? "").toContain(warning);
 	expect(home.jobHealth.text.toLowerCase()).toContain("dry");
 	expect(line?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 	expect(getComputedStyle(line ?? root).fontWeight).toBe("700");
@@ -338,7 +342,10 @@ test("job health: the Settings warning (no mortgage amount) is in the line, in w
 		ledger: { ...snapshot.ledger },
 	}));
 	expect(home.jobHealth.warnings).toContain(ESCROW_MISSING);
-	await expect.element(page.getByText(ESCROW_MISSING, { exact: false }).first()).toBeVisible();
+	await expect
+		.poll(() => root.querySelector(".flag-item--settings")?.textContent ?? "")
+		.toContain(ESCROW_MISSING);
+	expect(bankRow(root)?.textContent ?? "").not.toContain(ESCROW_MISSING);
 	expect(root.querySelector(".dash-health-line--warn")).not.toBeNull();
 });
 
@@ -348,7 +355,7 @@ test("a bank that needs a new login is said in words on the admin's line", async
 		freshness: { mode: "live", needsReauth: true, lastLiveOkAt: Date.parse("2026-12-03T10:00:00Z") },
 	}));
 	expect(home.jobHealth.ok).toBe(false);
-	expect(root.querySelector(".dash-health-line")?.textContent.toLowerCase()).toContain("login");
+	await expect.poll(() => bankRow(root)?.textContent.toLowerCase() ?? "").toContain("login");
 });
 
 test("savings and owed to family not set up say so instead of an amount", async () => {
@@ -407,7 +414,7 @@ test("member: the Reconcile control is there but unavailable, with its reason in
 	await expect.element(page.getByText(/your own page\.$/)).toBeVisible();
 });
 
-test("admin: the Reconcile link is a real link to /reconcile and keeps the query", async () => {
+test("admin: the Bank link is a real link to /reconcile and keeps the query", async () => {
 	history.replaceState(null, "", "/dashboard?as=admin");
 	await open();
 	const link = page.getByRole("link", { name: "Bank" });
@@ -520,22 +527,43 @@ test("every box on the page is an outlined card: 1px outline in the border token
 	probe.remove();
 });
 
-test("the bank line, the Reconcile button and the needs-a-note line share ONE card", async () => {
+test("the status card holds the bank line and the Bank button; the needs-a-note line is on the To do card", async () => {
 	const { root } = await open();
 	const cards = root.querySelectorAll(".dash-status");
 	expect(cards).toHaveLength(1);
 	const [card] = cards;
 	expect(card?.querySelector(".dash-health-line")?.textContent).toMatch(/^Bank: last good pull today, /);
 	expect(card?.querySelector("a[href*='/reconcile']")?.textContent).toBe("Bank");
-	expect(card?.querySelector(".dash-needs-note")?.textContent).toMatch(/^2 Venmo payments need a note/);
-	// The note line is under the bank line, not a second box.
-	expect(rectOf(card?.querySelector(".dash-needs-note")).top).toBeGreaterThan(
-		rectOf(card?.querySelector(".dash-health-line")).bottom - 1,
-	);
+	expect(card?.querySelector(".dash-needs-note")).toBeNull();
+	expect(root.querySelector(".dash-flags")?.textContent).toContain("2 Venmo payments need a note");
 	expect(root.querySelectorAll(".dash-w--needs-note")).toHaveLength(0);
 });
 
-test("the status card keeps the bank line and the Reconcile button when nothing needs a note", async () => {
+test("the admin's To do card counts what waits on the Bank page and links there", async () => {
+	const { root } = await open();
+	await expect
+		.poll(() => bankRow(root)?.textContent ?? "")
+		.toMatch(/\d+ items? needs? you on the Bank page\./);
+	expect(bankRow(root)?.querySelector("a[href*='/reconcile']")?.textContent).toBe("Open Bank");
+});
+
+test("a member's To do card has no Bank row, and her status line keeps its own words", async () => {
+	const { root } = await open({ scenario: "stale" });
+	expect(bankRow(root)).toBeNull();
+	expect(root.querySelector(".dash-health-line")?.textContent).not.toBe(TODO_POINTER_TEXT);
+});
+
+test("with the To do card hidden, the status card says the bank warnings and the notes itself", async () => {
+	const { root } = await open({ as: "admin", scenario: "stale" });
+	await page.getByRole("button", { name: "Edit dashboard" }).click();
+	await page.getByRole("button", { name: "Hide To do" }).click();
+	await expect
+		.poll(() => root.querySelector(".dash-health-line")?.textContent ?? "")
+		.toContain("No bank pull has worked in 40 hours.");
+	expect(root.querySelector(".dash-status .dash-needs-note")).not.toBeNull();
+});
+
+test("the status card keeps the bank line and the Bank button when nothing needs a note", async () => {
 	const source = createMockDataSource({ as: "admin" });
 	const real = source.dashboardSnapshot.bind(source);
 	vi.spyOn(source, "dashboardSnapshot").mockImplementation(async () => {
@@ -1219,9 +1247,10 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
 	}
 	// Every flag has its own two answers: one run of stops here, so they are counted once.
-	expect(stops.slice(0, 17)).toEqual([
+	expect(stops.slice(0, 18)).toEqual([
 		"Edit dashboard",
 		"Bank",
+		"Open Bank",
 		"Flag answer",
 		"Yes, update the recurring amount",
 		"No, just this time",

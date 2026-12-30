@@ -1,4 +1,4 @@
-import type { BobAnswer } from "@home-budget/core";
+import { BOB_QUESTION_MAX, type BobAnswer } from "@home-budget/core";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { App } from "../../src/App.tsx";
@@ -35,7 +35,7 @@ async function open(
 	const root = mount(
 		<DockContext.Provider value={true}>
 			<h1>A page</h1>
-			<AskBobDock source={source} />
+			<AskBobDock source={source} onSaved={() => undefined} />
 			<p>The page's own first card</p>
 		</DockContext.Provider>,
 	);
@@ -57,7 +57,7 @@ const ask = async (text: string): Promise<void> => {
 	await askButton().click();
 };
 const openFold = async (): Promise<void> => {
-	await page.getByText(D.chipsLabel, { exact: true }).click();
+	await page.getByText(W.chipsHeading, { exact: true }).click();
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -75,9 +75,9 @@ test("idle: a labelled field, one Ask button, a hint, a shut fold of suggestions
 	// Nothing in the box is a heading: the page's own h1 stays the only one.
 	expect(root.querySelectorAll("h1,h2,h3")).toHaveLength(1);
 	// The suggestions sit in one native fold, shut.
-	await expect.poll(() => root.querySelector("details.bob-dock-suggest")).not.toBeNull();
+	await expect.poll(() => root.querySelector("details.bob-suggest")).not.toBeNull();
 	expect(root.querySelector("details")?.open).toBe(false);
-	await expect.element(page.getByText(D.chipsLabel, { exact: true })).toBeVisible();
+	await expect.element(page.getByText(W.chipsHeading, { exact: true })).toBeVisible();
 });
 
 test("it doesn't take focus when the page loads", async () => {
@@ -86,12 +86,12 @@ test("it doesn't take focus when the page loads", async () => {
 });
 
 test("it draws nothing unless the page's route has the flag", () => {
-	const root = mount(<AskBobDock source={createMockDataSource({})} />);
+	const root = mount(<AskBobDock source={createMockDataSource({})} onSaved={() => undefined} />);
 	expect(root.querySelector(".bob-dock")).toBeNull();
 	expect(root.textContent).toBe("");
 });
 
-test("the registry flags exactly the pages that have the box, and never Ask Bob's own page, Help, Emergency or the editors", () => {
+test("the registry flags exactly the pages that have the box, and never Help, Emergency or the editors", () => {
 	const flagged = routes.filter((route) => route.askBobDock === true).map((route) => route.path);
 	expect(flagged.sort()).toEqual(["/dashboard", "/envelopes", "/ledger", "/spend"]);
 });
@@ -101,7 +101,7 @@ test("both people are offered every suggested question in the fold", async () =>
 		const { root } = await open({}, (s) => s, as);
 		await openFold();
 		await expect.element(page.getByRole("button", { name: "What bills are coming up?" })).toBeVisible();
-		const chips = [...root.querySelectorAll<HTMLButtonElement>(".bob-dock-chips button")];
+		const chips = [...root.querySelectorAll<HTMLButtonElement>(".bob-suggest button")];
 		expect(
 			chips.map((b) => b.textContent),
 			as,
@@ -154,19 +154,17 @@ test("Enter while Bob is still answering asks nothing more and keeps what was ty
 	expect(document.querySelector(".bob-dock-status")?.textContent).toBe(W.thinking);
 });
 
-test("a question that failed on the Ask Bob page is not shown in the box on another page", async () => {
+test("a question that failed on one page is still there on the next, with Ask again", async () => {
 	const mock = createMockDataSource({ as: "admin" });
 	const source: DataSource = { ...mock, askBob: () => Promise.reject(new DataSourceError("Down.")) };
-	await bobChatFor(source).askChip({ id: "next-payday", text: "When is the next payday?" });
-	expect(bobChatFor(source).failed.value?.from.kind).toBe("chip");
+	await bobChatFor(source).ask("When is the next payday?");
 	const root = mount(
 		<DockContext.Provider value={true}>
-			<AskBobDock source={source} />
+			<AskBobDock source={source} onSaved={() => undefined} />
 		</DockContext.Provider>,
 	);
-	await expect.element(field()).toBeVisible();
-	expect(root.textContent).not.toContain(W.errorTitle);
-	expect(status(root).textContent).toBe("");
+	await expect.element(page.getByRole("button", { name: D.askAgain })).toBeVisible();
+	expect(status(root).textContent).toContain("Down.");
 });
 
 /** What a token is in pixels now. */
@@ -181,7 +179,7 @@ function tokenPx(name: string): number {
 
 test("the empty status takes no row: the fold sits one gap under the form, and an answer sits between them with one gap each side", async () => {
 	const { root } = await open({}, answering({ kind: "answer", text: "Next payday is Fri, Dec 4." }));
-	await expect.element(page.getByText(D.chipsLabel, { exact: true })).toBeVisible();
+	await expect.element(page.getByText(W.chipsHeading, { exact: true })).toBeVisible();
 	const gap = tokenPx("--hb-space-3");
 	const form = root.querySelector(".bob-dock-form")?.getBoundingClientRect();
 	const fold = root.querySelector("details")?.getBoundingClientRect();
@@ -222,11 +220,10 @@ test("thinking: the status says so, the Ask button waits, then the answer lands 
 	expect((field().element() as HTMLInputElement).value).toBe("");
 	// The answer has no kind line (it is an answer), and a way on and a way out.
 	expect(root.querySelector(".bob-kind")).toBeNull();
-	await expect.element(page.getByRole("link", { name: D.keepTalking })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: D.closeLabel })).toBeVisible();
 });
 
-test("a suggestion that would write something says its Confirm is in Ask Bob, and never has buttons that save in the box", async () => {
+test("a suggestion that would write something has its Confirm and Cancel right in the box, and takes focus", async () => {
 	const { root } = await open(
 		{},
 		answering({
@@ -237,14 +234,76 @@ test("a suggestion that would write something says its Confirm is in Ask Bob, an
 		}),
 	);
 	await ask("add a charge of $12.50 at Corner Market on Groceries");
-	await expect.element(page.getByText(D.proposalElsewhere)).toBeVisible();
+	const heading = page.getByRole("heading", { level: 2, name: W.proposal.heading });
+	await expect.element(heading).toBeVisible();
+	expect(document.activeElement).toBe(heading.element());
 	expect(status(root).textContent).toContain("Here is the charge I would add.");
 	expect(root.querySelector(".bob-kind")?.textContent).toBe(W.kindLine.proposal);
-	// Only Close and the suggested questions are buttons here: no Confirm, no Cancel.
-	const buttons = [...root.querySelectorAll("button")].map((button) => button.textContent);
-	expect(buttons).not.toContain("Confirm");
-	expect(buttons).not.toContain("Cancel");
-	await expect.element(page.getByRole("link", { name: D.keepTalking })).toBeVisible();
+	for (const name of [W.proposal.confirm, W.proposal.cancel]) {
+		await expect.element(page.getByRole("button", { name, exact: true })).toBeVisible();
+	}
+});
+
+test("the counter joins the hint only near the limit, and says when the limit is reached", async () => {
+	const { root } = await open();
+	const hint = (): string => root.querySelector(".hb-field > .hb-hint")?.textContent ?? "";
+	await field().fill("x".repeat(BOB_QUESTION_MAX - 51));
+	expect(hint()).toBe(D.hint);
+	await field().fill("x".repeat(BOB_QUESTION_MAX - 50));
+	expect(hint()).toBe(`${D.hint} ${W.limit(50)}`);
+	await field().fill("x".repeat(BOB_QUESTION_MAX + 20));
+	expect(hint()).toBe(`${D.hint} ${W.limit(0)}`);
+});
+
+test("a resting Bob who is back some other day says which day", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		askBob: () =>
+			Promise.resolve({
+				kind: "resting",
+				text: "I'm resting.",
+				resetsAt: new Date(source.now().getTime() + 72 * 3_600_000).toISOString(),
+			}),
+	}));
+	await ask("anything");
+	await expect.element(page.getByText(/^Bob is back \w{3}, \w{3} \d{1,2} at /)).toBeVisible();
+	expect(status(root).textContent).toContain("I'm resting.");
+});
+
+test("an ordinary answer has no kind line; refused, unavailable and resting each differ by outline as well as words", async () => {
+	const looks: string[] = [];
+	for (const answer of [
+		{ kind: "answer", text: "Plain." },
+		{ kind: "refused", text: "No." },
+		{ kind: "unavailable", text: "Not now." },
+		{ kind: "resting", text: "Later.", resetsAt: "2099-01-01T00:00:00Z" },
+	] satisfies BobAnswer[]) {
+		const { root } = await open({}, answering(answer));
+		await ask("anything");
+		await expect.element(page.getByText(answer.text, { exact: true })).toBeVisible();
+		const message = root.querySelector(".bob-msg--bob");
+		if (message === null) throw new Error("no answer");
+		const style = getComputedStyle(message);
+		looks.push(`${style.borderInlineStartWidth} ${style.borderInlineStartColor}`);
+		expect(root.querySelector(".bob-kind") === null, answer.kind).toBe(answer.kind === "answer");
+		mountedCleanup();
+	}
+	expect(new Set(looks).size).toBe(4);
+});
+
+test("the fold's summary is a Tab stop before its questions, and Enter and Space work it and them", async () => {
+	const { root } = await open();
+	await expect.poll(() => root.querySelector("summary")).not.toBeNull();
+	root.querySelector("summary")?.focus();
+	await userEvent.keyboard("{Enter}");
+	expect(root.querySelector("details")?.open).toBe(true);
+	await userEvent.tab();
+	const first = root.querySelector(".bob-suggest button");
+	expect(document.activeElement).toBe(first);
+	await userEvent.keyboard("{Enter}");
+	await expect.element(page.getByText(/^Checking today is/)).toBeVisible();
+	await userEvent.keyboard(" ");
+	await expect.poll(() => root.querySelectorAll(".bob-dock-turn")).toHaveLength(1);
 });
 
 test("a suggested question answers from the mock household's facts and focus stays on that question", async () => {
@@ -271,7 +330,7 @@ test("a multi-line answer keeps its lines, and markup in a question or answer is
 	expect(status(root).textContent).toContain("<img src=x onerror=alert(1)>");
 });
 
-test("the other kinds of answer have a written kind line, the same words as the Ask Bob page", async () => {
+test("the other kinds of answer have a written kind line", async () => {
 	for (const [answer, line] of [
 		[{ kind: "refused", text: "I can't help with investing." }, W.kindLine.refused],
 		[{ kind: "unavailable", text: "I can't read the numbers right now." }, W.kindLine.unavailable],
@@ -367,6 +426,27 @@ test("Ask again after a suggested question returns focus to that question", asyn
 	expect(document.activeElement).toBe(chip.element());
 });
 
+test("Ask again after a suggested question opens the fold again if it was shut, and returns focus there", async () => {
+	let calls = 0;
+	const { root } = await open({}, (source) => ({
+		...source,
+		askBob: (question) => {
+			calls += 1;
+			return calls === 1 ? Promise.reject(new DataSourceError("Down.")) : source.askBob(question);
+		},
+	}));
+	await openFold();
+	const chip = page.getByRole("button", { name: "When is the next payday?" });
+	await chip.click();
+	await expect.element(page.getByText(W.errorTitle)).toBeVisible();
+	await openFold();
+	expect(root.querySelector("details")?.open).toBe(false);
+	await page.getByRole("button", { name: D.askAgain }).click();
+	await expect.element(page.getByText(/^Next payday/)).toBeVisible();
+	expect(root.querySelector("details")?.open).toBe(true);
+	expect(document.activeElement).toBe(chip.element());
+});
+
 test("the suggested questions failing doesn't stop the field, and Load the questions again reads them", async () => {
 	let calls = 0;
 	await open({}, (source) => ({
@@ -380,13 +460,13 @@ test("the suggested questions failing doesn't stop the field, and Load the quest
 	await ask("In my own words");
 	await expect.element(page.getByText(DEMO_FREE_TEXT_WORDS)).toBeVisible();
 	await page.getByRole("button", { name: D.chipsRetry }).click();
-	await expect.element(page.getByText(D.chipsLabel, { exact: true })).toBeVisible();
+	await expect.element(page.getByText(W.chipsHeading, { exact: true })).toBeVisible();
 });
 
 test("the suggested questions loading: the field is there and nothing else is drawn for them", async () => {
 	const { root } = await open({ scenario: "loading" });
 	await expect.element(field()).toBeVisible();
-	expect(root.querySelector(".bob-dock-suggest")).toBeNull();
+	expect(root.querySelector(".bob-suggest")).toBeNull();
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -407,13 +487,13 @@ test("the Close button's name starts with its visible word", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// In the app: where it sits, and one conversation with the Ask Bob page
+// In the app: where it sits
 
 const PLACED = ["/spend", "/dashboard", "/ledger", "/envelopes"] as const;
 
 for (const as of ["admin", "member"] as const) {
 	for (const path of PLACED) {
-		test(`${as} on ${path}: the box is right under the one h1, before the page's first card, and is not drawn on Ask Bob's own page`, async () => {
+		test(`${as} on ${path}: the box is right under the one h1, before the page's first card, and is the only one`, async () => {
 			history.replaceState(null, "", `${path}?as=${as}`);
 			navigate(path, { replace: true });
 			const root = mount(<App />);
@@ -443,15 +523,7 @@ test("on Can I spend this? the box sits above the check form, and Check is still
 	expect(page.getByRole("button", { name: "Check" }).elements()).toHaveLength(1);
 });
 
-for (const path of [
-	"/bob",
-	"/help",
-	"/emergency",
-	"/settings",
-	"/account",
-	"/reconcile",
-	"/aliases",
-] as const) {
+for (const path of ["/help", "/emergency", "/settings", "/account", "/reconcile", "/aliases"] as const) {
 	test(`${path} has no docked box`, async () => {
 		history.replaceState(null, "", `${path}?as=admin`);
 		navigate(path, { replace: true });
@@ -461,23 +533,29 @@ for (const path of [
 	});
 }
 
-test("Keep talking in Ask Bob opens the page with the same conversation, and a question there is kept when you come back", async () => {
+test("the old Ask Bob address goes to Can I spend this?, with its switches, and Back doesn't return to it", async () => {
+	history.replaceState(null, "", "/bob?as=member");
+	navigate("/bob?as=member", { replace: true });
+	const before = history.length;
+	mount(<App />);
+	await expect.poll(() => location.pathname).toBe("/spend");
+	expect(location.search).toBe("?as=member");
+	expect(history.length).toBe(before);
+	await expect.element(field()).toBeVisible();
+});
+
+test("nothing in the app links to the old page: not the menu, the tab bar or the box", async () => {
 	history.replaceState(null, "", "/spend?as=admin");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
-	await expect.element(field()).toBeVisible();
 	await ask("In my own words");
 	await expect.element(page.getByText(DEMO_FREE_TEXT_WORDS)).toBeVisible();
-	await page.getByRole("link", { name: D.keepTalking }).click();
-	await expect.poll(() => location.pathname).toBe("/bob");
-	expect(location.search).toBe("?as=admin");
-	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
-	await expect.element(page.getByText("In my own words")).toBeVisible();
-	await expect.element(page.getByText(DEMO_FREE_TEXT_WORDS)).toBeVisible();
-	expect(root.querySelectorAll(".bob-turns > li")).toHaveLength(1);
+	const links = [...root.querySelectorAll("a")].map((a) => new URL(a.href).pathname);
+	expect(links).toContain("/ledger");
+	expect(links).not.toContain("/bob");
 });
 
-test("switching the demo to the other person starts a new conversation: nothing the admin asked is in the Member's box or on Ask Bob", async () => {
+test("switching the demo to the other person starts a new conversation: nothing the admin asked is in the Member's box", async () => {
 	history.replaceState(null, "", "/spend?as=admin");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
@@ -489,10 +567,6 @@ test("switching the demo to the other person starts a new conversation: nothing 
 	await expect.element(field()).toBeVisible();
 	await expect.element(page.getByText("What the admin asked")).not.toBeInTheDocument();
 	expect(root.querySelector(".bob-dock-turn")).toBeNull();
-	navigate("/bob", { replace: true });
-	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
-	expect(root.querySelectorAll(".bob-turns > li")).toHaveLength(0);
-	expect(root.textContent).not.toContain("What the admin asked");
 });
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { OWNER_CARD_DECIDES, OWNER_HINT } from "@home-budget/core";
+import { demoNow } from "@home-budget/mocks";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { galleryEdit, galleryLedger, galleryLedgerUi, type GalleryEdit } from "../../src/gallery-ledger.ts";
@@ -28,6 +30,7 @@ const ACTIONS: LedgerActions = {
 	setDay: noop,
 	setEnvelope: noop,
 	setPrivate: noop,
+	setOwner: noop,
 	add: noop,
 	undo: noop,
 	openEntry: noop,
@@ -38,6 +41,7 @@ const ACTIONS: LedgerActions = {
 		setEnvelope: noop,
 		setStatus: noop,
 		setPrivate: noop,
+		setOwner: noop,
 		setRename: noop,
 		save: noop,
 		askRemove: noop,
@@ -902,4 +906,35 @@ test("the unlock confirm box is named by its question, described by what it does
 	root.append(probe);
 	expect(border).not.toBe(getComputedStyle(probe).borderTopColor);
 	probe.remove();
+});
+
+test("whose it is can be picked on a Planned charge", async () => {
+	state("planned");
+	const open = page.getByLabelText("Whose is it?");
+	await expect.element(open).not.toBeDisabled();
+	await expect.element(open).toHaveAccessibleDescription(OWNER_HINT);
+});
+
+test("whose it is is closed with its reason on a pending line", async () => {
+	state("pending");
+	const closed = page.getByLabelText("Whose is it?");
+	await expect.element(closed).toBeDisabled();
+	await expect.element(closed).toHaveAccessibleDescription(OWNER_CARD_DECIDES);
+});
+
+test("the add form shows the person the note's #tag names", async () => {
+	const source = createMockDataSource({ as: "admin", now: demoNow });
+	mount(<LedgerPage source={source} />);
+	await userEvent.click(page.getByRole("button", { name: "Add a transaction" }).first());
+	await userEvent.fill(page.getByLabelText("What is it?"), "Coffee #morticia");
+	await expect.element(page.getByLabelText("Whose is it?")).toHaveValue("morticia");
+});
+
+test("picking another person on the page and saving moves the line to them", async () => {
+	const source = createMockDataSource({ as: "admin", now: demoNow });
+	mount(<LedgerPage source={source} />);
+	await userEvent.click(page.getByRole("button", { name: /Edit Lurch Hardware/ }));
+	await userEvent.selectOptions(page.getByLabelText("Whose is it?"), "Morticia");
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect.element(page.getByText(/It is Morticia's now\./)).toBeVisible();
 });

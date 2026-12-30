@@ -682,7 +682,7 @@ interactions.push(
 		}),
 	},
 	{
-		name: "dashboard: the sidebar is one flat list of the eight entries, with no group and no Manage link",
+		name: "dashboard: the sidebar is one flat list of the seven entries, with no group and no Manage link",
 		path: DASH,
 		run: onDash(async (p) => {
 			await openPageMenu(p);
@@ -694,7 +694,6 @@ interactions.push(
 				"Bills and dates",
 				"Goals",
 				"Reports",
-				"Ask Bob",
 			])
 				await (
 					name === "Dashboard"
@@ -868,8 +867,8 @@ interactions.push(
 					sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
 				};
 			});
-			if (bar.tabs !== 5 || bar.rows !== 1)
-				throw new Error(`the tab bar is not one row of five (${JSON.stringify(bar)})`);
+			if (bar.tabs !== 4 || bar.rows !== 1)
+				throw new Error(`the tab bar is not one row of four (${JSON.stringify(bar)})`);
 			if ((bar.barHeight ?? 999) > bar.height * 0.25)
 				throw new Error(`the tab bar takes too much of the screen (${JSON.stringify(bar)})`);
 			if ((bar.footerBottom ?? 9999) > (bar.barTop ?? 0) + 0.5)
@@ -1924,69 +1923,6 @@ interactions.push(
 			}
 			await openPageMenu(p);
 			await p.getByRole("link", { name: "Envelopes" }).first().waitFor();
-		}),
-	},
-);
-
-// Ask Bob (/bob): the first visit, a suggested question and its answer, a typed question (the demo answers suggested questions only), the Member's list, and the menu.
-const BOB = "bob?as=admin";
-const onBob =
-	(...steps) =>
-	async (page) => {
-		await page.getByRole("button", { name: "When is the next payday?" }).waitFor({ timeout: 10_000 });
-		for (const step of steps) await step(page);
-	};
-const askTyped = (text) => async (page) => {
-	await page.getByLabel("Your question").fill(text);
-	await page.getByRole("button", { name: "Ask Bob", exact: true }).click();
-};
-interactions.push(
-	{
-		name: "bob: a suggested question is answered",
-		path: BOB,
-		forced: true,
-		run: onBob(press("When is the next payday?"), (p) =>
-			p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "bob: an answer of several lines",
-		path: BOB,
-		run: onBob(press("What is left in each envelope?"), (p) =>
-			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "bob: two questions, the newest on top",
-		path: BOB,
-		run: onBob(
-			press("When is the next payday?"),
-			(p) => p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
-			press("How are the funds doing?"),
-			(p) => p.locator(".bob-turns > li").nth(1).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "bob: a typed question gets the demo's plain answer",
-		path: BOB,
-		forced: true,
-		run: onBob(askTyped("Can we afford a trip?"), (p) =>
-			p.getByText(/^Typing your own question needs the real app/).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "bob: the Member is offered every question, answered",
-		path: "bob?as=member",
-		run: onBob(press("What is left in each envelope?"), (p) =>
-			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "bob: the Menu lists Ask Bob for both",
-		path: BOB,
-		run: onBob(async (p) => {
-			await openPageMenu(p);
-			await p.getByRole("link", { name: "Ask Bob" }).first().waitFor();
 		}),
 	},
 );
@@ -3336,21 +3272,26 @@ interactions.push(
 );
 
 // The docked Ask Bob box (under the heading of Can I spend this?, the Dashboard, the Ledger and Envelopes): its suggested questions in the
-// fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, and the Member's box.
+// fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, the Member's box, and
+// a suggestion that would write, before and after Confirm.
+const openSuggestions = (page) => page.locator("summary", { hasText: "Suggested questions" }).click();
 const dockField = (page) => page.getByRole("textbox", { name: "Ask Bob", exact: true });
-const openDockFold = (page) => page.getByText("Suggested questions", { exact: true }).click();
 const onDock =
 	(...steps) =>
 	async (page) => {
 		await dockField(page).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
+const askDock = (text) => async (page) => {
+	await dockField(page).fill(text);
+	await page.getByRole("button", { name: "Ask", exact: true }).click();
+};
 interactions.push(
 	{
 		name: "dock: Can I spend this? with the box idle, the fold open",
 		path: "spend?as=admin",
 		forced: true,
-		run: onDock(openDockFold, (p) =>
+		run: onDock(openSuggestions, (p) =>
 			p.getByRole("button", { name: "What bills are coming up?" }).waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -3358,14 +3299,14 @@ interactions.push(
 		name: "dock: a suggested question is answered in place (Member)",
 		path: "spend?as=member",
 		forced: true,
-		run: onDock(openDockFold, press("When is the next payday?"), (p) =>
+		run: onDock(openSuggestions, press("When is the next payday?"), (p) =>
 			p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "dock: an answer of several lines on the Dashboard",
 		path: "dashboard?as=admin",
-		run: onDock(openDockFold, press("What is left in each envelope?"), (p) =>
+		run: onDock(openSuggestions, press("What is left in each envelope?"), (p) =>
 			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -3374,12 +3315,25 @@ interactions.push(
 		path: "ledger?as=admin",
 		forced: true,
 		run: onDock(
-			async (p) => {
-				await dockField(p).fill("Can we afford a trip?");
-				await p.getByRole("button", { name: "Ask", exact: true }).click();
-			},
+			askDock("Can we afford a trip?"),
 			(p) => p.getByText(/^Typing your own question needs the real app/).waitFor({ timeout: 5_000 }),
 			press("Close Bob's answer"),
+		),
+	},
+	{
+		name: "dock: a suggestion to confirm",
+		path: "spend?as=member",
+		forced: true,
+		run: onDock(askDock("I put $25 toward the greenhouse"), (p) =>
+			p.getByRole("button", { name: "Confirm", exact: true }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dock: a suggestion confirmed, with Undo",
+		path: "spend?as=member",
+		forced: true,
+		run: onDock(askDock("I put $25 toward the greenhouse"), press("Confirm"), (p) =>
+			p.getByRole("button", { name: "Undo", exact: true }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -3550,7 +3504,7 @@ interactions.push(
 		path: VALUES,
 		run: onValues(
 			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
-			(p) => p.getByText("Showing 1 of 25.", { exact: false }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Showing 1 of 26.", { exact: false }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -4551,11 +4505,6 @@ const result = await runA11yChecks({
 				"envelopes/nope?as=admin",
 				"envelopes/groceries?as=admin&mock=loading",
 				"envelopes/groceries?as=admin&mock=error",
-				"bob?as=admin",
-				"bob?as=member",
-				"bob?as=admin&mock=loading",
-				"bob?as=admin&mock=error",
-				"bob",
 				"plans?as=member",
 				"report?as=member",
 				"plans?as=admin",
@@ -4665,8 +4614,6 @@ const result = await runA11yChecks({
 				"bill-calendar?as=member&mock=tight",
 				"envelopes/groceries?as=admin",
 				"envelopes/fester?as=admin",
-				"bob?as=admin",
-				"bob?as=member",
 				"account?as=admin",
 				"spend",
 				"spend?mock=stale",

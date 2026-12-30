@@ -28,7 +28,6 @@ const ROUTES: readonly Route[] = [
 	page(PATHS.envelopes, "Envelopes"),
 	page(PATHS.goals, "Goals", { hub: "goals" }),
 	page(PATHS.plans, "Savings plans", { home: "goals" }),
-	page(PATHS.bob, "Ask Bob"),
 	page(PATHS.account, "Account", { home: "foot" }),
 ];
 
@@ -64,8 +63,8 @@ export const tabBarStates = (): readonly (readonly [string, ComponentChildren])[
 		<Frame tag="admin spend" path={PATHS.spend} />,
 	],
 	[
-		"Tab bar, a Member, on Ask Bob: the same five tabs",
-		<Frame tag="member bob" path={PATHS.bob} role="member" />,
+		"Tab bar, a Member, on Goals: the same four tabs",
+		<Frame tag="member goals" path={PATHS.goals} role="member" />,
 	],
 	[
 		"Tab bar on the Lynx Ledger and on Goals: the current page is the tab, nothing else is marked",

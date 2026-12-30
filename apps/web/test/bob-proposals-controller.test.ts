@@ -9,8 +9,7 @@ const stateOf = (ctrl: ReturnType<typeof createBobController>, turnId: number) =
 async function asked(question: string, wrap: (s: DataSource) => DataSource = (s) => s) {
 	const mock = createMockDataSource({ as: "member" });
 	const ctrl = createBobController(wrap(mock));
-	ctrl.setDraft(question);
-	await ctrl.submit();
+	await ctrl.ask(question);
 	return { ctrl, mock };
 }
 

@@ -68,9 +68,9 @@ export function ProposalCard({
 
 	return (
 		<div class="bob-proposal" data-decided={decided ? "yes" : "no"}>
-			<h3 class="bob-proposal-heading" id={headingId} tabIndex={-1} ref={heading}>
+			<h2 class="bob-proposal-heading" id={headingId} tabIndex={-1} ref={heading}>
 				{W.proposal.heading}
-			</h3>
+			</h2>
 			{!decided && choices.length === 1 && <p class="bob-proposal-text">{choices[0]?.text}</p>}
 			{!decided && choices.length > 1 && (
 				<fieldset class="bob-proposal-pick">

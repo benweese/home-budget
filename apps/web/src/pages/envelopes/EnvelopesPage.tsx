@@ -1196,7 +1196,12 @@ export function EnvelopesPage({ role, source }: { role: Role; source: DataSource
 	return (
 		<div class="env">
 			<h1 class="page-title">{W.title}</h1>
-			<AskBobDock source={source} />
+			<AskBobDock
+				source={source}
+				onSaved={() => {
+					void ctrl.refresh();
+				}}
+			/>
 			<EnvelopesBody ctrl={ctrl} weekly={weekly} />
 			{/* Under the envelopes once they have loaded: while the page itself is loading or has failed, it says so once. */}
 			{ctrl.load.value.kind === "ready" && <SaleEventsSection role={role} source={source} />}

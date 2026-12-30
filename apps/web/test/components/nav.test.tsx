@@ -64,11 +64,11 @@ test("after a switch the foot follows the new person, and the Account page's Man
 	const root = await shell("member", 1280, 900);
 	const bar = () =>
 		[...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) =>
-			// The Dashboard link may carry the count of open flags (", 7 flags" for a screen reader, then the digits).
-			a.textContent.replace(/, \d+ flags?\d+$/, ""),
+			// The Dashboard link may carry the to-do count (", 7 to do" for a screen reader, then the digits).
+			a.textContent.replace(/, \d+ to do\d+$/, ""),
 		);
 	const foot = () => root.querySelector(".sidebar-foot-link")?.textContent;
-	const SIX = [
+	const PAGES = [
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
@@ -76,15 +76,14 @@ test("after a switch the foot follows the new person, and the Account page's Man
 		"Bills and dates",
 		"Goals",
 		"Reports",
-		"Ask Bob",
 	];
 	await expect.poll(foot).toBe("Morticia Account and settings");
-	expect(bar()).toEqual(SIX);
+	expect(bar()).toEqual(PAGES);
 	await page.getByRole("button", { name: "Logged in as Morticia" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Gomez" })).toBeVisible();
 	await expect.poll(foot).toBe("Gomez Account and settings");
 	// The sidebar's list is the same for both people: the admin's pages are on the Account page.
-	expect(bar()).toEqual(SIX);
+	expect(bar()).toEqual(PAGES);
 	await page.getByRole("link", { name: "Gomez Account and settings" }).click();
 	await expect.element(page.getByRole("heading", { level: 2, name: "Manage" })).toBeVisible();
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
