@@ -327,7 +327,7 @@ const cardsStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => 
 	],
 	[
 		"Look up, an alias gives it an owner",
-		view(LIST, looked(LIST, "Purchase authorized on 12/03 HOBBY DEPOT NJ Card 4242")),
+		view(LIST, looked(LIST, "Purchase authorized on 12/03 HOBBY DEPOT NJ Card 3333")),
 	],
 	["Look up, a payment to a household card", view(LIST, looked(LIST, "Union Card payment thank you"))],
 	["Look up, a money movement", view(LIST, looked(LIST, "Online transfer to mortgage escrow"))],

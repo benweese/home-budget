@@ -228,7 +228,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			const rebind = matches.find((m) => m.row.id === a.id)?.rebind;
 			return accountFromRow(rebind === undefined ? a : { ...a, bankAccountId: rebind });
 		});
-		// An entry a person typed or has changed since is theirs to own: the bank never changes its owner.
+		// Who a person typed or has changed: with no card on the bank line, its owner is left alone (MR-186).
 		const personEdited = await loadPersonEditedIds(db);
 		const oldRoll = new Map(rollRows.map((r) => [r.entryId, rollStateFromRow(r)]));
 		const result = pullReconcile({
@@ -248,7 +248,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			mortgageWords: settings.mortgageWords,
 			paycheckWords: settings.paycheckWords,
 			virtualCardOwner: settings.virtualCardOwner,
-			// Who each entry belongs to, so a bank line can give an entry nobody owned the card's or alias's owner (MR-186).
+			// Who each entry belongs to, so a bank line can give it the owner of the card used (MR-186).
 			entryOwners: new Map(
 				household.entries.map((e) => [
 					e.id,

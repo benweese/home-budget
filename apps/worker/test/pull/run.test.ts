@@ -830,7 +830,7 @@ describe("what a live pull does to entries that need care", () => {
 		});
 	});
 
-	test("a card line gives the entry it pairs with the card's owner, unless a person typed that entry (MR-186)", async () => {
+	test("a card line gives the entry it pairs with the card's owner, one a person typed for someone else too (MR-186)", async () => {
 		const at = "2026-12-08T11:30:00.000Z";
 		const base = {
 			date: "2026-12-08",
@@ -885,7 +885,7 @@ describe("what a live pull does to entries that need care", () => {
 			owner: "morticia",
 		});
 		const typed = (await db().select().from(t.entries).where(eq(t.entries.id, "entry-card-typed"))).at(0);
-		expect(typed).toMatchObject({ status: "posted", owner: "household" });
+		expect(typed).toMatchObject({ status: "posted", owner: "morticia" });
 		// The owner change is in the audit line, with the amounts and day and no bank text.
 		const audit = (
 			await db()
@@ -897,7 +897,7 @@ describe("what a live pull does to entries that need care", () => {
 		expect(JSON.parse(audit?.after ?? "{}")).toMatchObject({ owner: "morticia", why: "bank" });
 	});
 
-	test("an entry a person has changed keeps its owner, and a dry run writes no owner (MR-186)", async () => {
+	test("the card used also takes a bank line's entry a person has changed, and a dry run writes no owner (MR-186)", async () => {
 		const at = "2026-12-08T11:35:00.000Z";
 		const base = {
 			date: "2026-12-08",
@@ -911,7 +911,7 @@ describe("what a live pull does to entries that need care", () => {
 		await db()
 			.insert(t.entries)
 			.values([
-				{ ...base, id: "entry-card-edited", amountCents: -1_700, note: "Cobweb Cafe" },
+				{ ...base, id: "entry-card-edited", amountCents: -1_700, note: "Cobweb Cafe", source: "bank" },
 				{ ...base, id: "entry-card-dry", amountCents: -1_800, note: "Corner Bakery" },
 			]);
 		// A person changed the first one's note after it was made.
@@ -963,7 +963,7 @@ describe("what a live pull does to entries that need care", () => {
 			send: bank(answer).send,
 		});
 		expect(await owners()).toEqual([
-			["entry-card-edited", "posted", "household"],
+			["entry-card-edited", "posted", "morticia"],
 			["entry-card-dry", "posted", "morticia"],
 		]);
 	});

@@ -679,7 +679,7 @@ describe("Owners", () => {
 describe("Who a bank line's entry belongs to (MR-186)", () => {
 	rule(
 		"MR-186",
-		"a Planned bill nobody owned takes Morticia's card as it posts; a typed charge and an alias's household keep theirs",
+		"a Planned bill nobody owned takes Morticia's card as it posts, and so does a charge typed for someone else; with no registered card it stays",
 		() => {
 			const planned = (id: string, note: string, more: Partial<ReconcileEntry> = {}): ReconcileEntry => ({
 				id,
@@ -718,7 +718,9 @@ describe("Who a bank line's entry belongs to (MR-186)", () => {
 					rollCapDays: 3,
 				}).updates.at(0)?.owner;
 			expect(ownerOf(planned("e1", "Cobweb Cafe"), "Cobweb Cafe Card 1031")).toBe("morticia");
-			expect(ownerOf(planned("e2", "Cobweb Cafe"), "Cobweb Cafe Card 1031", true)).toBeUndefined();
+			// Typed for the household, paid on Morticia's card: hers.
+			expect(ownerOf(planned("e2", "Cobweb Cafe"), "Cobweb Cafe Card 1031", true)).toBe("morticia");
+			expect(ownerOf(planned("e4", "Cobweb Cafe"), "Cobweb Cafe", true)).toBeUndefined();
 			expect(ownerOf(planned("e3", "Cobweb Cafe"), "Cobweb Cafe Card 4444")).toBeUndefined();
 			// A card beats "a recurring item is the household's" (MR-040 order).
 			expect(
@@ -2796,6 +2798,26 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 				demoNow,
 			);
 			expect(back.ok && back.plan.write).toMatchObject({ amountCents: -100, status: "charged" });
+			// Whose it is can be changed while Charged; the bank's pending charge is the card's to say.
+			const whose = ledgerEditCheck(gomez, { ...request, status: "charged", ownerId: "morticia" }, demoNow);
+			expect(whose.ok && whose.plan.write.ownerId).toBe("morticia");
+			const closed = ledgerEditCheck(
+				gomez,
+				{
+					...request,
+					entryId: roost,
+					amountText: "26.50",
+					note: "The Raven's Roost",
+					date: "2026-12-02",
+					envelopeId: "eatingout",
+					status: "pending",
+					ownerId: "morticia",
+				},
+				demoNow,
+			);
+			expect(!closed.ok && closed.kind === "refused" && closed.message).toBe(
+				"Pending, posted and bank charges follow the card used, so this can't be changed here.",
+			);
 			// Moving onto Tue Dec 1 (posted and locked) is refused in words.
 			const moved = ledgerEditCheck(gomez, { ...request, date: "2026-12-01" }, demoNow);
 			expect(!moved.ok && moved.kind === "fields" && moved.problems).toEqual([
