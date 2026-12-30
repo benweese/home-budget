@@ -97,7 +97,7 @@ export function AccountTrouble({ bank }: { bank: BankAccountsView }) {
 							target="_blank"
 							rel="noreferrer"
 						>
-							Open SimpleFIN Bridge
+							Open SimpleFIN Bridge<span class="visually-hidden"> (opens in a new tab)</span>
 						</a>
 					</li>
 				))}

@@ -95,7 +95,7 @@ test("in trouble: the tile says so in words, and the section below says what to 
 		"Sign in to Crypt Bank again.",
 		"Come back and press Pull now.",
 	]);
-	const links = page.getByRole("link", { name: "Open SimpleFIN Bridge" });
+	const links = page.getByRole("link", { name: "Open SimpleFIN Bridge (opens in a new tab)" });
 	await expect.element(links.first()).toHaveAttribute("href", "https://beta-bridge.simplefin.org/");
 	await expect.element(links.first()).toHaveAttribute("rel", "noreferrer");
 	for (const link of root.querySelectorAll("a")) {
