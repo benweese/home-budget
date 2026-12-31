@@ -230,7 +230,7 @@ function kidRow(p: Projection, assumptions: CollegeAssumptions, today: IsoDate):
 		savingParts: [
 			"529 balance ",
 			{ cents: kid.balanceCents },
-			` as of ${dayWords(kid.balanceAsOf)}. Adding `,
+			` as of ${dayWords(kid.balanceAsOf)}${kid.balanceFromBank === true ? ", from the bank" : ""}. Adding `,
 			{ cents: kid.monthlyCents, plain: true },
 			" a month.",
 		],

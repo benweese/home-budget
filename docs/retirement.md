@@ -46,10 +46,10 @@ retirement age sliders.
 
 - `packages/core/src/retirement/`: `math.ts` (growth, months, Social Security), `limits.ts` (contribution limits by year, with their
   sources; add a year there), `checks.ts`, `page.ts` (`retirementPage`, the view model, run again as a slider moves), `reminder.ts`,
-  `bank.ts` (which bank account fills which retirement account) and `wire.ts`. `packages/core/src/deposits.ts` reads the
-  deposits.
+  `wire.ts`. Which bank account fills which account is
+  `packages/core/src/bank-link.ts`, shared with debts and college. `packages/core/src/deposits.ts` reads the deposits.
 - `apps/worker/src/api/`: `retirement-data.ts`, `retirement-writes.ts` and `routes/retirement.ts`;
-  `apps/worker/src/pull/retirement.ts` saves the bank's balances and `pull/deposits.ts` the lines after a live pull.
+  `apps/worker/src/pull/linked.ts` saves the bank's balances and `pull/deposits.ts` the lines after a live pull.
 - `apps/web/src/pages/retirement/`: `retirement-controller.ts`, `retirement-form.ts`, `RetirementPage.tsx`, `retirement-words.ts`.
   The mock is `data/mock-retirement.ts` (`?retirement=list|empty|over|due|stale`).
 - Tables (migration 0063): `retirement_profiles`, `retirement_accounts`, `retirement_balances`, `retirement_estimates` and

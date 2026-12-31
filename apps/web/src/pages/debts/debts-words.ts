@@ -11,7 +11,7 @@ export const DEBTS_WORDS = {
 	glance: "Totals",
 	totalOwed: "Owed in all",
 	totalPayments: "Payments each month",
-	asOf: "Each balance is what was last typed in, on the day shown on its card. The plan counts from",
+	asOf: "Each balance was typed in or read from the bank, on the day shown on its card. The plan counts from",
 	planHeading: "The payoff plan",
 	extraLabel: "Extra each month",
 	extraHint: "Money set aside on top of the payments, in dollars. Leave 0 to pay only what is due.",
@@ -74,6 +74,17 @@ export const DEBTS_WORDS = {
 	promoDeadlineHint: "The last day to pay it in full without the interest charged back.",
 	deferred: "Interest held back so far",
 	deferredHint: "Optional. The amount the statement shows. Leave blank if it shows none.",
+	last4: "Last 4 digits at the bank (optional)",
+	last4Hint:
+		"Lets the bank pull fill what is owed when it finds one account ending in these. Tagged Ledger lines then stop moving the balance, because the bank's number already includes them.",
+	balanceHintBank:
+		"In dollars, as the statement says. With the last 4 filled in, the bank pull replaces this with the bank's number.",
+	managed: "A debt management agency handles this one",
+	managedHint:
+		"The agency pays it out of the money it takes each month, at the rate and amount it gave you. Leave this unticked if you pay it yourself.",
+	newPlanName: "Name of the agency or plan",
+	newPlanNameHint:
+		"For example, Example Credit Counseling. Saving sets up the plan, and you can put more debts in it.",
 	familyLoan: "This is the family loan",
 	familyLoanHint:
 		"Family-loan lines from Money movements, and lines with this debt's tag, change this balance (borrowed adds, paid back takes off). The dashboard's Owed card reads it. Only one debt can be the family loan.",
@@ -92,9 +103,10 @@ export const DEBTS_WORDS = {
 	// The debt management plan (MR-480 to MR-483).
 	planSectionHeading: "Debt management plan",
 	planWhat:
-		"A debt management plan is one monthly payment to an agency, which splits it across the cards and loans in the plan at lowered rates.",
+		"A debt management plan is money an agency takes from you each month and splits across the cards and loans in the plan at lowered rates.",
 	planTermName: "Plan",
-	planTermPayment: "One monthly payment",
+	planTermPayment: "To the debts each month",
+	planTermPulls: "Taken from checking",
 	planTermBill: "Bill",
 	planTermRollover: "Where a paid-off debt's payment goes",
 	planTermFree: "Debt free by",
@@ -108,20 +120,33 @@ export const DEBTS_WORDS = {
 	planRateTerm: "Rate in the plan",
 	planAmountTerm: "Monthly amount",
 	planPayoffTerm: "Paid off",
+	planAgencyDayTerm: "Agency pays it",
+	planAgencyPayoffTerm: "Agency's estimated payoff",
 	planSetUp: "Set up a debt management plan",
 	planSetUpHeading: "Set up a debt management plan",
 	planSetUpHelp:
-		"Give the plan a name and, if you like, the bill you pay it with. You can put your cards and loans in it afterwards.",
+		"Give the plan a name and what the agency takes from checking. You can put your cards and loans in it afterwards.",
 	planChange: "Change plan",
 	planChangeHeading: "Change the plan",
 	planSave: "Save the plan",
 	planSaveChanges: "Save the changes",
 	planName: "Plan name",
 	planNameHint: "For example, Example Credit Counseling.",
-	planBill: "Bill that pays the plan",
-	planBillHint:
-		"Optional. The one bill on the Recurring items list that sends the plan's payment. Ending the plan ends this bill.",
-	planBillNone: "None",
+	pullLabel: ["First pull from checking", "Second pull from checking"],
+	pullHint:
+		"What the agency takes. If it is already on the Recurring items list, pick it here so it isn't counted twice.",
+	pullHintSecond: "Leave this as None if the agency takes money once a month.",
+	pullNone: "None",
+	pullAdd: "Add it for me",
+	pullGone: "A bill that was removed (pick None to unlink it)",
+	pullAmountLabel: ["Amount of the first pull", "Amount of the second pull"],
+	pullAmountHint: "In dollars.",
+	pullDayLabel: ["Day of the month of the first pull", "Day of the month of the second pull"],
+	pullDayHint:
+		"From 1 to 31. A shorter month uses its last day. Saving adds a monthly bill named after the plan.",
+	pullChange: "To change the amount or the day, change it on the Recurring items page.",
+	pullUnlink:
+		"Taking a bill off the plan leaves it on the Recurring items list. End it there if the money stops.",
 	planRollover: "Where a paid-off debt's payment goes",
 	planRolloverHint:
 		"Your agency picks this. Match what it does, or ask it. It only changes the dates and interest shown here.",
@@ -130,7 +155,7 @@ export const DEBTS_WORDS = {
 	planEnd: "End plan",
 	planEndAsk: "End this plan?",
 	planEndWords:
-		"The plan's bill ends today. The plan stays on the list as ended and can't be changed after, and its debts stay as paid off.",
+		"Any bill linked to the plan ends today. The plan stays on the list as ended and can't be changed after, and its debts stay as paid off.",
 	planEndYes: (name: string): string => `Yes, end the ${name} plan`,
 	planEndKeep: "Keep the plan",
 	planGone:
@@ -138,12 +163,16 @@ export const DEBTS_WORDS = {
 	planBasisMissing: "This plan may have changed, so it was not saved. The list is being read again.",
 	inPlan: (plan: string): string => `In the ${plan} plan`,
 	inPlanHint:
-		"The agency pays this debt out of your one monthly payment, at the rate and amount it gave you. Only a credit card or a loan can be in the plan, and the debt gets no extra money from the plan below.",
+		"The agency pays this debt out of the money it takes each month, at the rate and amount it gave you. Only a credit card or a loan can be in the plan, and the debt gets no extra money from the plan below.",
 	aprInPlan: "Rate in the plan (%)",
 	aprInPlanHint: "The lowered rate the agency gave you. Use 0 if there is none.",
 	minimumInPlan: "Monthly amount in the plan",
 	minimumInPlanHint: "What the agency applies to this debt each month, in dollars.",
-	recurringInPlan: "The plan's bill pays this debt, so it has no payment link of its own.",
+	recurringInPlan: "The money the agency takes pays this debt, so it has no payment link of its own.",
+	agencyDay: "Day of the month the agency pays it (optional)",
+	agencyDayHint: "From 1 to 31, as the agency lists it. Only shown: no money moves on this day.",
+	agencyPayoffDate: "Agency's estimated payoff date (optional)",
+	agencyPayoffDateHint: "As the agency lists it. The plan below works out its own date.",
 } as const;
 
 /** The reminder stage in words (also shown as text, never colour alone). */

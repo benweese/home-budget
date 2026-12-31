@@ -72,7 +72,16 @@ export interface Debt {
 	 * family loan may have one too, on top of the Money movements words (MR-137).
 	 */
 	readonly tag?: string | undefined;
+	/** The balance was read from the bank (MR-551): it already holds every payment, so tagged lines don't move it. */
+	readonly balanceFromBank?: boolean | undefined;
+	/** The day of the month the agency says it pays this debt (MR-509). Only for a debt in the plan; shown, never used in any sum. */
+	readonly agencyDay?: number | undefined;
+	/** The payoff date the agency lists for this debt (MR-509). Only for a debt in the plan; shown, never used in any sum. */
+	readonly agencyPayoffDate?: IsoDate | undefined;
 }
+
+/** Which kinds can be filled from a bank account (MR-551): money owed to a person has none. */
+export const isBankDebtKind = (kind: DebtKind): boolean => kind !== "informal";
 
 /** The kinds that may be enrolled in a debt management plan (MR-480): the ones an agency takes in. */
 export const isPlanKind = (kind: DebtKind): boolean => kind === "revolving" || kind === "installment";
@@ -114,7 +123,10 @@ export type DebtField =
 	| "deferredInterest"
 	| "familyLoan"
 	| "plan"
-	| "tag";
+	| "tag"
+	| "last4"
+	| "agencyDay"
+	| "agencyPayoffDate";
 
 /** What the form sends, already read into numbers (the page parses the typed text). */
 export interface DebtInput {
@@ -131,6 +143,12 @@ export interface DebtInput {
 	readonly inPlan?: boolean | undefined;
 	/** The word a Ledger note types after `#` to move this debt (blank = none). Whether it is free is the Worker's check (`debtTagProblem`). */
 	readonly tag?: string | undefined;
+	/** The last 4 digits of the account at the bank, so the bank pull can fill the balance (MR-551); blank = none. */
+	readonly last4?: string | undefined;
+	/** The day of the month the agency pays this debt (MR-509); only for a debt in the plan. */
+	readonly agencyDay?: number | undefined;
+	/** The agency's estimated payoff date (MR-509); only for a debt in the plan, blank = none. */
+	readonly agencyPayoffDate?: string | undefined;
 }
 
 /** The debt as it would be saved. */
@@ -149,6 +167,11 @@ export interface DebtDraft {
 	readonly inPlan?: true;
 	/** The tag, tidied (lower case, no `#`); left out when there is none. */
 	readonly tag?: string;
+	/** Left out when there is none. It is saved beside the debt and never part of {@link Debt}, which both people read. */
+	readonly last4?: string;
+	/** Left out when there is none. */
+	readonly agencyDay?: number;
+	readonly agencyPayoffDate?: IsoDate;
 }
 
 /** The checked debt ready to save, or what to fix. */
@@ -166,8 +189,11 @@ const FIELD_ORDER: readonly DebtField[] = [
 	"kind",
 	"plan",
 	"balance",
+	"last4",
 	"apr",
 	"minimum",
+	"agencyDay",
+	"agencyPayoffDate",
 	"endDate",
 	"promoDeadline",
 	"deferredInterest",
@@ -191,6 +217,9 @@ const isCents = (n: number): boolean => Number.isSafeInteger(n) && n >= 0 && n <
  * - money owed to a person has no rate (blank or 0 is fine, anything else is refused), no end day and no deadline, and may have no set payment;
  *   only that kind may be marked as the family loan (`tracksFamilyLoan`);
  * - any kind may have a tag (MR-484): lower case letters and single hyphens, up to 30 characters, a leading `#` dropped;
+ * - any kind but money owed to a person may have the last 4 digits of its account at the bank (MR-551);
+ * - a debt in a debt management plan may also carry the day of the month the agency pays it (1 to 31) and the agency's estimated payoff date
+ *   (MR-509); outside the plan both are refused;
  * - a debt in a debt management plan (`inPlan`) is a credit card or a loan with an end day only (MR-480); its rate is the plan's (0 is fine) and its payment
  *   the monthly amount the agency applies to it, so the rules above hold for it as they do for the kind.
  * A field that does not apply to the kind is refused rather than dropped, so nothing is saved that the page did not show.
@@ -263,6 +292,28 @@ export function debtCheck(input: DebtInput): DebtCheck {
 		if (problem !== undefined) errors.tag = problem;
 	}
 
+	const last4 = input.last4?.trim() ?? "";
+	if (last4 !== "") {
+		if (!/^[0-9]{4}$/.test(last4)) errors.last4 = "Enter the last 4 digits, or leave this blank.";
+		else if (!isBankDebtKind(kind))
+			errors.last4 = "Money owed to a person has no bank account. Leave this blank.";
+	}
+
+	const agencyDay = input.agencyDay;
+	if (agencyDay !== undefined) {
+		if (input.inPlan !== true) errors.agencyDay = "Only a debt in the plan has an agency payment day.";
+		else if (!Number.isInteger(agencyDay) || agencyDay < 1 || agencyDay > 31)
+			errors.agencyDay = "Enter a day from 1 to 31, or leave this blank.";
+	}
+
+	let agencyPayoffDate: IsoDate | undefined;
+	if (input.agencyPayoffDate !== undefined && input.agencyPayoffDate !== "") {
+		if (input.inPlan !== true) errors.agencyPayoffDate = "Only a debt in the plan has an agency payoff date.";
+		else if (!isIsoDate(input.agencyPayoffDate) || input.agencyPayoffDate > DEBT_LAST_DAY)
+			errors.agencyPayoffDate = "Pick a real day before 2101.";
+		else agencyPayoffDate = input.agencyPayoffDate;
+	}
+
 	const first = FIELD_ORDER.find((field) => Object.hasOwn(errors, field));
 	if (first !== undefined) return { ok: false, errors, first };
 	const debt: DebtDraft = {
@@ -277,6 +328,9 @@ export function debtCheck(input: DebtInput): DebtCheck {
 		...(input.tracksFamilyLoan === true ? { tracksFamilyLoan: true as const } : {}),
 		...(input.inPlan === true ? { inPlan: true as const } : {}),
 		...(tag === "" ? {} : { tag }),
+		...(last4 === "" ? {} : { last4 }),
+		...(agencyDay === undefined ? {} : { agencyDay }),
+		...(agencyPayoffDate === undefined ? {} : { agencyPayoffDate }),
 	};
 	return { ok: true, debt };
 }

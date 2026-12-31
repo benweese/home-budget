@@ -43,7 +43,7 @@ import {
 import { matchAccounts, type AccountMatch } from "./accounts.ts";
 import { saveDepositLines } from "./deposits.ts";
 import { savePull, type HealthUpdate, type PullLogLine, type RunOutcome, type RunRecord } from "./persist.ts";
-import { pullRetirementBalances, retirementDepositHolders } from "./retirement.ts";
+import { pullLinkedBalances, retirementDepositHolders } from "./linked.ts";
 import { saveBankAccountStatus } from "./status.ts";
 
 /** A pull that did not work. `code` is a short fixed word (never bank text); the message is a plain sentence. */
@@ -93,8 +93,8 @@ function loginSentence(errors: readonly BankError[], unnamed: string): string | 
 /** Said after the pull's own line when the account status couldn't be saved: the pull itself was. */
 export const STATUS_NOT_UPDATED = " Account status wasn't updated.";
 
-/** Said after the pull's own line when the retirement step failed: the pull itself was saved. */
-export const RETIREMENT_NOT_UPDATED = " Retirement balances or deposits weren't updated.";
+/** Said after the pull's own line when the step for linked balances or deposits failed: the pull itself was saved. */
+export const LINKED_NOT_UPDATED = " Retirement, debt and college balances or deposits weren't all updated.";
 
 const NO_COUNTS = { matched: 0, amountDiffers: 0, missing: 0, extra: 0, pending: 0 } as const;
 
@@ -345,8 +345,8 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			mode === "live"
 				? `Pulled the bank (live): ${String(c.matched)} matched, ${String(saved.added)} added, ${String(saved.changed)} changed, ${String(c.pending)} pending.`
 				: `Pulled the bank (dry-run, nothing written): ${String(c.matched)} matched, ${String(c.missing)} would be added, ${String(touched.size)} would change.`;
-		// The pull is saved. Retirement balances come after, on their own: a failure here is said in words and changes nothing else.
-		let retirement = "";
+		// The pull is saved. Retirement, debt and college balances come after, on their own: a failure here is said in words and changes nothing else.
+		let linked = "";
 		if (mode === "live") {
 			const answer = {
 				accounts: bank.accounts,
@@ -357,9 +357,9 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 				at,
 			};
 			try {
-				await pullRetirementBalances(db, { ...answer, today });
+				await pullLinkedBalances(db, { ...answer, today });
 			} catch {
-				retirement = RETIREMENT_NOT_UPDATED;
+				linked = LINKED_NOT_UPDATED;
 			}
 			// After the balances, which link an account, so its lines are read the same pull. A try of their own.
 			try {
@@ -370,14 +370,14 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 					to: today,
 				});
 			} catch {
-				retirement = RETIREMENT_NOT_UPDATED;
+				linked = LINKED_NOT_UPDATED;
 			}
 		}
 		const refused =
 			result.skipped.length > 0
 				? ` ${String(result.skipped.length)} change(s) refused by the entry rules.`
 				: "";
-		return `${done}${refused}${retirement}${status}${login === undefined ? "" : ` ${login}`}`;
+		return `${done}${refused}${linked}${status}${login === undefined ? "" : ` ${login}`}`;
 	} catch (error) {
 		// Anything that goes wrong after the bank answered (the rules, or a database that refuses the batch, which rolls back
 		// whole) is still saved as a failed run, so the Reconcile page and the health row say so; then it is thrown.

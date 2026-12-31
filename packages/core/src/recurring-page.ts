@@ -210,7 +210,7 @@ export function dayWithYear(date: IsoDate): string {
 }
 
 /** 1 → "1st", 22 → "22nd", 13 → "13th". */
-function ordinal(n: number): string {
+export function ordinal(n: number): string {
 	const rest = n % 100;
 	if (rest >= 11 && rest <= 13) return `${String(n)}th`;
 	switch (n % 10) {

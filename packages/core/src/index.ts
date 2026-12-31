@@ -394,6 +394,7 @@ export {
 	DEBT_NAME_MAX,
 	debtCheck,
 	isPayoffTarget,
+	isBankDebtKind,
 	isPlanKind,
 	PLAN_KIND_WORDS,
 	monthlyInterestCents,
@@ -416,10 +417,17 @@ export {
 	planBillWords,
 	PLAN_ROLLOVER_WORDS,
 	planSummary,
+	newPlanPullsCheck,
+	planPullFields,
+	planPulls,
 	type DebtPlan,
 	type DebtPlanNameCheck,
 	type DebtPlanSummary,
+	type NewPlanPull,
+	type NewPlanPullsCheck,
 	type PlanDebtLine,
+	type PlanPull,
+	type PlanPullField,
 } from "./debt-plans.ts";
 export {
 	monthsText,
@@ -437,6 +445,7 @@ export {
 	type PayoffWarning,
 } from "./debts-payoff.ts";
 export {
+	midSentence,
 	aprText,
 	DEBT_KIND_WORDS,
 	debtsPage,
@@ -2340,8 +2349,9 @@ export {
 	type MonthlyDeposits,
 } from "./deposits.ts";
 export {
-	retirementBankBalances,
+	bankBalanceWins,
+	bankLinkBalances,
 	type BankBalanceFacts,
-	type RetirementBankBalance,
-	type RetirementLinkRow,
-} from "./retirement/bank.ts";
+	type BankLinkBalance,
+	type BankLinkRow,
+} from "./bank-link.ts";

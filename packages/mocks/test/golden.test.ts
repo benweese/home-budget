@@ -84,7 +84,6 @@ import {
 	monthsUntilRetirement,
 	projectBalanceCents,
 	retirementBalanceCheck,
-	retirementBankBalances,
 	retirementMonth,
 	retirementPage,
 	retirementReminder,
@@ -103,6 +102,10 @@ import {
 	parseBillEmail,
 	type BillItem,
 	addDays,
+	bankBalanceWins,
+	bankLinkBalances,
+	newPlanPullsCheck,
+	planPulls,
 	auditHistoryView,
 	classifyAuditLine,
 	withoutSkippedAdds,
@@ -5253,7 +5256,7 @@ describe("Debts (MR-420 to MR-425)", () => {
 	);
 });
 
-describe("Debt management plan (MR-480 to MR-483)", () => {
+describe("Debt management plan (MR-480 to MR-483, MR-508, MR-509)", () => {
 	const enrolled = (id: string, name: string, balance: number, apr: number, minimum: number): Debt => ({
 		id,
 		name,
@@ -5465,6 +5468,101 @@ describe("Debt management plan (MR-480 to MR-483)", () => {
 				debtsPage({ today: demoToday, debts: [done], extraCents: 0, paychecksLeft: {}, plan }, "member")
 					.canEdit,
 			).toBe(false);
+		},
+	);
+
+	rule(
+		"MR-508",
+		"two pulls are two fixed bills named after the plan; the plan reads their amounts and days, never their names",
+		() => {
+			const made = newPlanPullsCheck({ today: demoToday, items: [] }, "Example Credit Counseling", [
+				{ amountCents: 20_000, day: 5 },
+				{ amountCents: 16_500, day: 20 },
+			]);
+			if (!made.ok) throw new Error(made.first);
+			const bills = made.fields.flatMap((fields, slot) =>
+				fields === undefined ? [] : [{ ...fields, id: `pull-${String(slot)}` }],
+			);
+			expect(bills).toMatchObject([
+				{ name: "Example Credit Counseling", amountCents: -20_000, kind: "fixed" },
+				{ name: "Example Credit Counseling", amountCents: -16_500, kind: "fixed" },
+			]);
+			expect(bills.at(0)?.schedule).toEqual({
+				unit: "month",
+				every: 1,
+				day: 5,
+				start: demoToday,
+				shift: "after",
+			});
+			const pulls = planPulls(["pull-0", "pull-1"], bills, demoToday);
+			const page = debtsPage(
+				{
+					today: demoToday,
+					debts: [planA],
+					extraCents: 0,
+					paychecksLeft: {},
+					plan: { ...plan, pulls },
+				},
+				"member",
+			);
+			expect(page.plan?.pulls).toEqual([
+				{ cents: 20_000, text: "on the 5th of every month" },
+				{ cents: 16_500, text: "on the 20th of every month" },
+			]);
+			expect(
+				newPlanPullsCheck({ today: demoToday, items: [] }, "Plan", [{ amountCents: 0, day: 5 }]),
+			).toMatchObject({ ok: false, first: "pullAmount1" });
+		},
+	);
+
+	rule("MR-509", "the agency's day and payoff date are only shown, and only for a debt in the plan", () => {
+		const listed = { ...planA, agencyDay: 12, agencyPayoffDate: d("2029-03-12") };
+		const read = (debt: Debt) =>
+			debtsPage({ today: demoToday, debts: [debt], extraCents: 0, paychecksLeft: {}, plan }, "member");
+		expect(read(listed).active.at(0)?.agencyText).toBe(
+			"The agency pays this on the 12th of each month. Its estimated payoff date is Mar 12, 2029.",
+		);
+		expect(read(listed).plan?.debtFreeDate).toBe(read(planA).plan?.debtFreeDate);
+		expect(
+			debtCheck({
+				name: "Outside Card",
+				kind: "revolving",
+				balanceCents: 50_000,
+				aprBp: 2400,
+				minimumCents: 5_000,
+				agencyDay: 12,
+			}),
+		).toMatchObject({ ok: false, first: "agencyDay" });
+	});
+
+	rule(
+		"MR-551",
+		"a debt takes the bank's balance as money owed, a typed figure holds for its day, and tags don't move it",
+		() => {
+			const found = bankLinkBalances({
+				rows: [
+					{
+						id: "card",
+						last4: "0042",
+						bankAccountId: "",
+						blockedLast4: new Set<string>(),
+						owed: true,
+						maxCents: 1_000_000,
+					},
+				],
+				accounts: [{ id: "b1", name: "Example Card (0042)", balanceCents: -123_456 }],
+				claimed: new Set<string>(),
+				errored: new Set<string>(),
+				today: demoToday,
+			});
+			expect(found).toMatchObject([{ cents: 123_456, asOf: demoToday, rebind: true }]);
+			const typedToday = { asOf: demoToday, fromBank: false };
+			expect(bankBalanceWins(typedToday, { asOf: demoToday, rebind: false })).toBe(false);
+			expect(bankBalanceWins(typedToday, { asOf: addDays(demoToday, 1), rebind: false })).toBe(true);
+			const filled: Debt = { ...planA, tag: "examplecard", balanceFromBank: true };
+			expect(
+				debtLiveCents(filled, [{ debtId: "a", date: demoToday, cents: -5_000 }], demoToday),
+			).toBeUndefined();
 		},
 	);
 });
@@ -6710,19 +6808,19 @@ describe("Retirement (MR-540 to MR-550)", () => {
 	});
 
 	rule("MR-549", "the bank fills the account whose last 4 one unclaimed bank account holds", () => {
+		const row = { id: "ret-001", last4: "0042", bankAccountId: "", maxCents: 1_000 };
 		const input = {
-			rows: [{ id: "ret-001", last4: "0042", bankAccountId: "" }],
+			rows: [{ ...row, blockedLast4: new Set<string>() }],
 			accounts: [{ id: "b1", name: "Brokerage (0042)", balanceCents: 100 }],
 			claimed: new Set<string>(),
-			householdLast4: new Set<string>(),
 			errored: new Set<string>(),
 			today: day,
 		};
-		expect(retirementBankBalances(input)).toEqual([
-			{ id: "ret-001", bankAccountId: "b1", cents: 100, asOf: day, rebind: true },
+		expect(bankLinkBalances(input)).toMatchObject([
+			{ bankAccountId: "b1", cents: 100, asOf: day, rebind: true },
 		]);
-		expect(retirementBankBalances({ ...input, claimed: new Set(["b1"]) })).toEqual([]);
-		expect(retirementBankBalances({ ...input, householdLast4: new Set(["0042"]) })).toEqual([]);
+		expect(bankLinkBalances({ ...input, claimed: new Set(["b1"]) })).toEqual([]);
+		expect(bankLinkBalances({ ...input, rows: [{ ...row, blockedLast4: new Set(["0042"]) }] })).toEqual([]);
 	});
 
 	rule("MR-550", "the admin changes it, and a day after today is refused", () => {
@@ -6779,7 +6877,7 @@ describe("deposits read from the bank (MR-590 to MR-593)", () => {
 	});
 });
 
-describe("college (MR-560 to MR-566)", () => {
+describe("college (MR-560 to MR-567)", () => {
 	const list = collegeScenario("list");
 	const [kidA, kidB] = list.kids;
 	if (kidA === undefined || kidB === undefined) throw new Error("no kids");
@@ -6875,6 +6973,22 @@ describe("college (MR-560 to MR-566)", () => {
 		});
 		expect(Object.keys(kidA)).not.toContain("birthDay");
 		expect(collegePage(list, "member").canEdit).toBe(false);
+	});
+
+	rule("MR-567", "the bank fills a kid's 529 from the account with its last 4, never a household one", () => {
+		const row = { id: "kid-001", last4: "0042", bankAccountId: "", maxCents: 1_000_000 };
+		const input = {
+			rows: [{ ...row, blockedLast4: new Set<string>() }],
+			accounts: [{ id: "b1", name: "Example Savings (0042)", balanceCents: 825_000 }],
+			claimed: new Set<string>(),
+			errored: new Set<string>(),
+			today: demoToday,
+		};
+		expect(bankLinkBalances(input)).toMatchObject([{ bankAccountId: "b1", cents: 825_000 }]);
+		expect(bankLinkBalances({ ...input, rows: [{ ...row, blockedLast4: new Set(["0042"]) }] })).toEqual([]);
+		expect(bankBalanceWins({ asOf: demoToday, fromBank: false }, { asOf: demoToday, rebind: false })).toBe(
+			false,
+		);
 	});
 });
 

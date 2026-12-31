@@ -260,6 +260,9 @@ export function debtOfRow(row: typeof t.debts.$inferSelect): Debt {
 		...(row.tracksFamilyLoan ? { tracksFamilyLoan: true } : {}),
 		...(row.planId === null ? {} : { planId: row.planId }),
 		...(row.tag === null ? {} : { tag: row.tag }),
+		...(row.balanceFromBank ? { balanceFromBank: true } : {}),
+		...(row.agencyDay === null ? {} : { agencyDay: row.agencyDay }),
+		...(row.agencyPayoffDate === null ? {} : { agencyPayoffDate: parseIsoDate(row.agencyPayoffDate) }),
 	};
 }
 

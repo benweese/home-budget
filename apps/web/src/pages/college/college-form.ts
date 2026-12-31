@@ -35,6 +35,8 @@ export interface CollegeKidFormInput {
 	readonly monthlyText: string;
 	/** Blank = the household's figure for the goal. */
 	readonly yearCostText: string;
+	/** The last 4 of the 529 at its company (MR-567); "" for none. */
+	readonly last4: string;
 }
 
 /** The assumptions as typed. */
@@ -61,6 +63,7 @@ export const KID_FIELD_OF = {
 	balanceAsOf: "balanceAsOf",
 	monthlyText: "monthly",
 	yearCostText: "yearCost",
+	last4: "last4",
 } as const satisfies Record<keyof CollegeKidFormInput, CollegeKidField>;
 
 /** Which of core's field names each assumptions box reports its mistake under. */
@@ -82,10 +85,11 @@ export const blankKidForm = (today: IsoDate): CollegeKidFormInput => ({
 	balanceAsOf: today,
 	monthlyText: "",
 	yearCostText: "",
+	last4: "",
 });
 
 /** The form filled in with a saved kid, for changing them. */
-export const kidFormOf = (kid: CollegeKid): CollegeKidFormInput => ({
+export const kidFormOf = (kid: CollegeKid, last4 = ""): CollegeKidFormInput => ({
 	name: kid.name,
 	birthMonth: String(kid.birthMonth),
 	birthYear: String(kid.birthYear),
@@ -95,6 +99,7 @@ export const kidFormOf = (kid: CollegeKid): CollegeKidFormInput => ({
 	balanceAsOf: kid.balanceAsOf,
 	monthlyText: centsInputText(kid.monthlyCents),
 	yearCostText: kid.yearCostCents === undefined ? "" : centsInputText(kid.yearCostCents),
+	last4,
 });
 
 /**
@@ -145,6 +150,7 @@ export function kidFormRead(form: CollegeKidFormInput, today: IsoDate): CollegeK
 		balanceAsOf: form.balanceAsOf,
 		monthlyCents,
 		...(yearCostCents === undefined ? {} : { yearCostCents }),
+		...(form.last4.trim() === "" ? {} : { last4: form.last4 }),
 	};
 	const checked = collegeKidCheck(kid, today);
 	// A typed problem is shown in its own words, with core's words for the other fields, all in the form's order (the summary's).

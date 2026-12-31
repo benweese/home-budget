@@ -14,7 +14,7 @@ import {
 	type DebtKind,
 	type PromoReminder,
 } from "./debts.ts";
-import { PLAN_ROLLOVER_WORDS, planSummary, type DebtPlan } from "./debt-plans.ts";
+import { PLAN_ROLLOVER_WORDS, planSummary, type DebtPlan, type PlanPull } from "./debt-plans.ts";
 import {
 	monthsText,
 	PAYOFF_MAX_MONTHS,
@@ -24,6 +24,7 @@ import {
 } from "./debts-payoff.ts";
 import { daysBetween, type IsoDate } from "./dates.ts";
 import { formatMoney } from "./format.ts";
+import { ordinal } from "./recurring-page.ts";
 
 /** The rows the Debts page is worked out from (MR-423). */
 export interface DebtsSnapshot {
@@ -110,6 +111,8 @@ export interface DebtRow {
 	readonly tagText: string;
 	/** One line on what the tag does (MR-485); empty with no tag. */
 	readonly tagHelp: string;
+	/** What the agency says about an active debt in the plan (MR-509): its payment day and payoff date; empty when it says neither. */
+	readonly agencyText: string;
 }
 
 /** One debt inside the plan: its rate in the plan, its monthly amount and when it is paid off. */
@@ -125,6 +128,17 @@ export interface PlanDebtRow {
 	readonly monthlyText: string;
 	/** "Paid off by Feb 3, 2027" or "Does not pay off at this amount". */
 	readonly payoffText: string;
+	/** "The 12th of each month", or empty (MR-509). */
+	readonly agencyDayText: string;
+	/** "Mar 5, 2029", or empty (MR-509). */
+	readonly agencyPayoffText: string;
+}
+
+/** One bill that takes money from checking for the plan (MR-508). */
+export interface PlanPullRow {
+	readonly cents: number;
+	/** "On the 5th of every month", plus when it starts or ended. */
+	readonly text: string;
 }
 
 /** The debt management plan on the page (MR-482): one monthly payment, the debts it covers and when it is paid off. */
@@ -134,6 +148,8 @@ export interface DebtPlanSection {
 	readonly state: "paid_off" | "never" | "none";
 	readonly billLinked: boolean;
 	readonly billText: string;
+	/** What each linked bill takes from checking (MR-508). */
+	readonly pulls: readonly PlanPullRow[];
 	/** Who gets the money a debt in the plan frees (MR-488), and it in words. */
 	readonly rolloverOrder: PlanRolloverOrder;
 	readonly rolloverText: string;
@@ -220,6 +236,11 @@ const rateOf = (debt: Debt): string => {
 
 /** Added to "Balance as of ..." on a tagged debt: the number on the card is the typed balance plus the Ledger lines since. */
 export const TAGGED_BALANCE_WORDS = " plus tagged Ledger lines";
+/** Added to "Balance as of ..." when the bank pull filled the balance (MR-551). */
+export const BANK_BALANCE_WORDS = ", from the bank";
+/** What a tag does on a debt the bank fills: it files the payment and moves nothing. */
+export const DEBT_TAG_HELP_FROM_BANK =
+	"The bank fills this balance, so tagged Ledger lines don't move it. The tag still keeps the payment out of the envelopes.";
 /** What a tag does, in one line (MR-485). */
 export const DEBT_TAG_HELP =
 	"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in. Lines dated the day shown or later count.";
@@ -231,6 +252,39 @@ export const DEBT_TAG_HELP_IN_PLAN =
 
 const daysWord = (n: number): string => `${String(n)} ${n === 1 ? "day" : "days"}`;
 
+/** A schedule's words as they read after a comma: "on the 5th of every month". Only the first letter changes. */
+export const midSentence = (words: string): string => `${words.charAt(0).toLowerCase()}${words.slice(1)}`;
+
+const agencyDayWords = (day: number | undefined): string =>
+	day === undefined ? "" : `The ${ordinal(day)} of each month`;
+
+/** What the agency says about a debt, in one line (MR-509). */
+function agencyWords(debt: Debt): string {
+	const pays =
+		debt.agencyDay === undefined
+			? ""
+			: `The agency pays this on the ${ordinal(debt.agencyDay)} of each month.`;
+	const off =
+		debt.agencyPayoffDate === undefined
+			? ""
+			: `Its estimated payoff date is ${dayWords(debt.agencyPayoffDate)}.`;
+	return [pays, off].filter((part) => part !== "").join(" ");
+}
+
+const pullRow = (pull: PlanPull): PlanPullRow => ({
+	cents: pull.cents,
+	text: `${midSentence(pull.when)}${pull.from === undefined ? "" : `, from ${dayWords(pull.from)}`}${pull.until === undefined ? "" : `, until ${dayWords(pull.until)}`}${pull.ended === undefined ? "" : `, ended ${dayWords(pull.ended)}`}`,
+});
+
+/** The line about the plan's bills, by how many it links and how many are still on the list. */
+function billWords(plan: DebtPlan, pulls: number): string {
+	if (!plan.billLinked) return "No bill is linked to this plan yet.";
+	if (pulls === 0) return "A linked bill is no longer on the Recurring items list.";
+	return pulls === 1
+		? "One bill on the Recurring items list takes this plan's money from checking."
+		: "Two bills on the Recurring items list take this plan's money from checking.";
+}
+
 function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow {
 	const words = DEBT_KIND_WORDS[debt.kind];
 	const paidOff = debt.status === "paid_off";
@@ -238,6 +292,7 @@ function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow 
 	const inPlan = !paidOff && plan !== undefined && debt.planId === plan.id;
 	// An active debt with a tag: its balance is live (MR-485). A paid-off debt's tag stays its own but moves nothing.
 	const tagged = !paidOff && debt.tag !== undefined;
+	const fromBank = !paidOff && debt.balanceFromBank === true;
 	const facts: DebtFact[] = [
 		{ id: "owed", term: "Owed", text: formatMoney(debt.balanceCents) },
 		{
@@ -293,7 +348,7 @@ function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow 
 		balanceText: formatMoney(debt.balanceCents),
 		asOfText: paidOff
 			? ""
-			: `Balance as of ${dayWords(debt.balanceAsOf)}${tagged ? TAGGED_BALANCE_WORDS : ""}`,
+			: `Balance as of ${dayWords(debt.balanceAsOf)}${fromBank ? BANK_BALANCE_WORDS : tagged ? TAGGED_BALANCE_WORDS : ""}`,
 		rateText: rate,
 		paymentText: debt.minimumCents > 0 ? `${formatMoney(debt.minimumCents)} a month` : "No set payment",
 		summary,
@@ -303,13 +358,16 @@ function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow 
 		promoNear: !paidOff && daysToDeadline !== undefined && daysToDeadline <= PROMO_FIRST_REMINDER_DAYS,
 		tracksFamilyLoan: !paidOff && debt.tracksFamilyLoan === true,
 		planText: inPlan ? `In the ${plan.name} plan` : "",
+		agencyText: inPlan ? agencyWords(debt) : "",
 		tagText: tagged ? `#${debt.tag ?? ""}` : "",
 		tagHelp: tagged
-			? inPlan
-				? DEBT_TAG_HELP_IN_PLAN
-				: debt.tracksFamilyLoan === true
-					? DEBT_TAG_HELP_FAMILY_LOAN
-					: DEBT_TAG_HELP
+			? fromBank
+				? DEBT_TAG_HELP_FROM_BANK
+				: inPlan
+					? DEBT_TAG_HELP_IN_PLAN
+					: debt.tracksFamilyLoan === true
+						? DEBT_TAG_HELP_FAMILY_LOAN
+						: DEBT_TAG_HELP
 			: "",
 	};
 }
@@ -427,9 +485,8 @@ function planSectionOf(snapshot: DebtsSnapshot, payoff: PayoffSummary | null): D
 		billLinked: plan.billLinked,
 		rolloverOrder: rolloverOf(plan),
 		rolloverText: PLAN_ROLLOVER_WORDS[rolloverOf(plan)].text,
-		billText: plan.billLinked
-			? "One bill on the Recurring items list pays this plan."
-			: "No bill is linked to this plan yet.",
+		billText: billWords(plan, plan.pulls?.length ?? 0),
+		pulls: (plan.pulls ?? []).map(pullRow),
 		paymentCents: summary.monthlyPaymentCents,
 		paymentText: `${formatMoney(summary.monthlyPaymentCents)} a month`,
 		headline,
@@ -441,17 +498,23 @@ function planSectionOf(snapshot: DebtsSnapshot, payoff: PayoffSummary | null): D
 			state === "paid_off"
 				? `About ${formatMoney(summary.totalInterestCents)} of interest inside the plan, at the rates typed.`
 				: "",
-		debts: summary.debts.map((line) => ({
-			debtId: line.debtId,
-			name: line.name,
-			status: line.status,
-			rateText: line.aprBp === 0 ? "No interest" : `${aprText(line.aprBp)} a year`,
-			aprBp: line.aprBp,
-			monthlyCents: line.monthlyCents,
-			monthlyText: `${formatMoney(line.monthlyCents)} a month`,
-			payoffText:
-				line.date === undefined ? "Does not pay off at this amount" : `Paid off by ${dayWords(line.date)}`,
-		})),
+		debts: summary.debts.map((line) => {
+			const debt = enrolled.find((d) => d.id === line.debtId);
+			const off = debt?.agencyPayoffDate;
+			return {
+				agencyDayText: agencyDayWords(debt?.agencyDay),
+				agencyPayoffText: off === undefined ? "" : dayWords(off),
+				debtId: line.debtId,
+				name: line.name,
+				status: line.status,
+				rateText: line.aprBp === 0 ? "No interest" : `${aprText(line.aprBp)} a year`,
+				aprBp: line.aprBp,
+				monthlyCents: line.monthlyCents,
+				monthlyText: `${formatMoney(line.monthlyCents)} a month`,
+				payoffText:
+					line.date === undefined ? "Does not pay off at this amount" : `Paid off by ${dayWords(line.date)}`,
+			};
+		}),
 		outsideNote: OUTSIDE_NOTE,
 		canEnd,
 		endHint: canEnd ? "" : "To end the plan, mark every debt in it paid off first.",

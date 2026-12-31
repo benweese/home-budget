@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseIsoDate } from "../../src/dates.ts";
-import { retirementBankBalances, type BankBalanceFacts } from "../../src/retirement/bank.ts";
+import {
+	bankBalanceWins,
+	bankLinkBalances,
+	type BankBalanceFacts,
+	type BankLinkRow,
+} from "../src/bank-link.ts";
+import { parseIsoDate } from "../src/dates.ts";
 
 const today = parseIsoDate("2026-12-03");
 
@@ -12,28 +17,40 @@ const bank = (id: string, name: string, over: Partial<BankBalanceFacts> = {}): B
 	...over,
 });
 
+type Typed = Pick<BankLinkRow, "id" | "last4" | "bankAccountId">;
+
 const run = (
-	rows: Parameters<typeof retirementBankBalances>[0]["rows"],
+	rows: readonly Typed[],
 	accounts: readonly BankBalanceFacts[],
 	claimed: readonly string[] = [],
 	errored: readonly string[] = [],
+	over: Partial<BankLinkRow> = {},
 ) =>
-	retirementBankBalances({
-		rows,
+	bankLinkBalances({
+		rows: rows.map((r) => ({ ...r, blockedLast4: new Set<string>(), maxCents: 1_000_000_000, ...over })),
 		accounts,
 		claimed: new Set(claimed),
-		householdLast4: new Set(),
 		errored: new Set(errored),
 		today,
-	});
+	}).map(({ row: { id }, bankAccountId, cents, asOf, rebind }) => ({
+		id,
+		bankAccountId,
+		cents,
+		asOf,
+		rebind,
+	}));
 
 const row = { id: "ret-1", last4: "0042", bankAccountId: "" };
 
-describe("matching a retirement account to the bank", () => {
+describe("matching a typed balance to the bank", () => {
 	it("takes the one unclaimed account whose name holds the last 4, and remembers it", () => {
 		expect(run([row], [bank("b1", "Brokerage (0042)"), bank("b2", "Savings (1111)")])).toEqual([
 			{ id: "ret-1", bankAccountId: "b1", cents: 500_000, asOf: "2026-12-02", rebind: true },
 		]);
+	});
+
+	it("looks for nothing with a blank last 4", () => {
+		expect(run([{ ...row, last4: "" }], [bank("b1", "Brokerage (0042)")])).toEqual([]);
 	});
 
 	it("never guesses between two", () => {
@@ -70,17 +87,54 @@ describe("matching a retirement account to the bank", () => {
 		}
 	});
 
-	it("never takes an account whose last 4 belong to a card or a household account", () => {
+	it("never newly takes an account whose last 4 is blocked for that row", () => {
+		const blocked = { blockedLast4: new Set(["0042"]) };
+		expect(run([row], [bank("b1", "Visa (0042)")], [], [], blocked)).toEqual([]);
+		expect(run([{ ...row, bankAccountId: "b1" }], [bank("b1", "Visa (0042)")], [], [], blocked)).toHaveLength(
+			1,
+		);
+	});
+
+	it("blocks a last 4 for one row and not the next", () => {
+		const rows = [
+			{ ...row, blockedLast4: new Set(["0042"]), maxCents: 1_000_000 },
+			{
+				id: "debt-1",
+				last4: "0042",
+				bankAccountId: "",
+				blockedLast4: new Set<string>(),
+				maxCents: 1_000_000,
+			},
+		];
+		const found = bankLinkBalances({
+			rows,
+			accounts: [bank("b1", "Visa (0042)", { balanceCents: 5 })],
+			claimed: new Set(),
+			errored: new Set(),
+			today,
+		});
+		expect(found.map((f) => f.row.id)).toEqual(["debt-1"]);
+	});
+
+	it("reads what is owed whichever sign the bank gives it, only for a debt", () => {
+		for (const balanceCents of [-12_345, 12_345]) {
+			expect(run([row], [bank("b1", "Card 0042", { balanceCents })], [], [], { owed: true })).toMatchObject([
+				{ cents: 12_345 },
+			]);
+		}
+		expect(run([row], [bank("b1", "Card 0042", { balanceCents: -12_345 })])).toEqual([]);
 		expect(
-			retirementBankBalances({
-				rows: [row],
-				accounts: [bank("b1", "Visa (0042)")],
-				claimed: new Set(),
-				householdLast4: new Set(["0042"]),
-				errored: new Set(),
-				today,
-			}),
+			run([row], [bank("b1", "Card 0042", { balanceCents: -101 })], [], [], { owed: true, maxCents: 100 }),
 		).toEqual([]);
+	});
+
+	it("keeps each row's own limit", () => {
+		expect(run([row], [bank("b1", "Plan 0042", { balanceCents: 101 })], [], [], { maxCents: 100 })).toEqual(
+			[],
+		);
+		expect(
+			run([row], [bank("b1", "Plan 0042", { balanceCents: 100 })], [], [], { maxCents: 100 }),
+		).toHaveLength(1);
 	});
 
 	it("doesn't take an account another row already holds by its saved id", () => {
@@ -117,5 +171,24 @@ describe("matching a retirement account to the bank", () => {
 		expect(asOf("2026-12-03")).toBe("2026-12-03");
 		expect(asOf("2026-12-09")).toBe("2026-12-03");
 		expect(asOf()).toBe("2026-12-03");
+	});
+});
+
+describe("whether the bank's figure replaces the saved one", () => {
+	const day = parseIsoDate("2026-12-02");
+	const wins = (fromBank: boolean, asOf: string, rebind = false) =>
+		bankBalanceWins({ asOf: day, fromBank }, { asOf: parseIsoDate(asOf), rebind });
+
+	it("takes a later day and never an earlier one", () => {
+		expect(wins(false, "2026-12-03")).toBe(true);
+		expect(wins(true, "2026-12-03")).toBe(true);
+		expect(wins(true, "2026-12-01")).toBe(false);
+		expect(wins(false, "2026-12-01", true)).toBe(false);
+	});
+
+	it("leaves a typed figure for its own day, unless the row is being linked", () => {
+		expect(wins(false, "2026-12-02")).toBe(false);
+		expect(wins(false, "2026-12-02", true)).toBe(true);
+		expect(wins(true, "2026-12-02")).toBe(true);
 	});
 });

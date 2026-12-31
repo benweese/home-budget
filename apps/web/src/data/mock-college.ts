@@ -61,10 +61,11 @@ export function createMockCollege(options: {
 	const { role, fail, days } = options;
 	const today = dateInZone(options.clock, settings.timeZone);
 	const fixture = collegeScenario(options.start ?? "list");
-	let kids: readonly { readonly kid: CollegeKid; readonly version: number }[] = fixture.kids.map((kid) => ({
-		kid: { ...kid, balanceAsOf: addDays(kid.balanceAsOf, days) },
-		version: 1,
-	}));
+	let kids: readonly { readonly kid: CollegeKid; readonly version: number; readonly last4?: string }[] =
+		fixture.kids.map((kid) => ({
+			kid: { ...kid, balanceAsOf: addDays(kid.balanceAsOf, days) },
+			version: 1,
+		}));
 	let assumptions: CollegeAssumptions = COLLEGE_DEFAULTS;
 	let assumptionsVersion = 0;
 	let made = 0;
@@ -116,7 +117,16 @@ export function createMockCollege(options: {
 			return {
 				snapshot: { today, kids: kids.map((k) => k.kid), assumptions },
 				canEdit: role === "admin",
-				meta: Object.fromEntries(kids.map((k) => [k.kid.id, { basis: basisOf(k.version) }])),
+				// The last 4 is the admin's only, as on the Worker.
+				meta: Object.fromEntries(
+					kids.map((k) => [
+						k.kid.id,
+						{
+							basis: basisOf(k.version),
+							...(role === "admin" && k.last4 !== undefined ? { last4: k.last4 } : {}),
+						},
+					]),
+				),
 				assumptionsBasis: assumptionsBasis(),
 			};
 		},
@@ -137,7 +147,14 @@ export function createMockCollege(options: {
 				}
 				made += 1;
 				const id = `college-new-${String(made)}`;
-				kids = [...kids, { kid: { id, ...collegeKidPriced(check.kid, undefined, today) }, version: 1 }];
+				kids = [
+					...kids,
+					{
+						kid: { id, ...collegeKidPriced(check.kid, undefined, today) },
+						version: 1,
+						...(check.last4 === undefined ? {} : { last4: check.last4 }),
+					},
+				];
 				return saved(id);
 			}),
 
@@ -154,8 +171,26 @@ export function createMockCollege(options: {
 						first: check.first,
 					};
 				}
-				const priced = { id, ...collegeKidPriced(check.kid, row.kid, today) };
-				kids = kids.map((k) => (k.kid.id === id ? { kid: priced, version: k.version + 1 } : k));
+				// As on the Worker: a typed figure or another last 4 is no longer the bank's (MR-567).
+				const bank =
+					row.kid.balanceFromBank === true &&
+					check.last4 === row.last4 &&
+					check.kid.balanceCents === row.kid.balanceCents &&
+					check.kid.balanceAsOf === row.kid.balanceAsOf;
+				const priced = {
+					id,
+					...collegeKidPriced(check.kid, row.kid, today),
+					...(bank ? { balanceFromBank: true } : {}),
+				};
+				kids = kids.map((k) =>
+					k.kid.id === id
+						? {
+								kid: priced,
+								version: k.version + 1,
+								...(check.last4 === undefined ? {} : { last4: check.last4 }),
+							}
+						: k,
+				);
 				return saved(id);
 			}),
 
