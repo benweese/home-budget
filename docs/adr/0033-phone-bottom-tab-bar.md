@@ -1,6 +1,6 @@
 # 0033. A bottom tab bar of five icons on a phone, with the Menu as the fifth
 
-- **Status:** Accepted
+- **Status:** Accepted (the Ask Bob tab was dropped later, see Update)
 - **Date:** 2026-12-12
 - **Supersedes:** only the "Menu" button in the header on a phone, from [ADR 0031](./0031-a-grouped-sidebar-replaces-the-top-menu)
   and [ADR 0032](./0032-flat-sidebar-and-account-page). What still stands there: the sidebar is a 15rem column from 74rem of the
@@ -75,3 +75,9 @@ Menu's panel, and the Menu marks it as the current section), so the bar's pages 
   the header (the header grows to three rows at 200% text, [ADR 0032](./0032-flat-sidebar-and-account-page)); a floating
   action button or a swipe (no keyboard or screen reader path); hiding the bar while scrolling (a control that moves is hard to
   press for a low-vision reader).
+
+## Update
+
+The Ask Bob page was removed: Bob is the box at the top of Can I spend this? and three other pages, so a page of his own did the
+same job twice. The bar now has three page tabs (Can I spend this?, the Lynx Ledger, Goals) and the Menu. The old `/bob` address
+redirects to Can I spend this?.

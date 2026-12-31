@@ -1,5 +1,5 @@
 /**
- * The warning flags' states for `/gallery`: the dashboard's Flags card (reading, can't read, nothing raised, a list as Gomez sees it with
+ * The warning flags' states for `/gallery`: the dashboard's To do card (reading, can't read, nothing raised, a list as Gomez sees it with
  * both answers on each flag, more than fit, after "It's fine", after "Remind me in a week", an answer that failed) and a Lynx Ledger
  * line's flag (closed, open with both answers, after each answer, a failure), a line someone marked "to look at later" (closed, open),
  * and the Edit form's "Look at this later" group (not marked, marked, a press on its way, just marked, just taken off, a failure).
@@ -22,6 +22,7 @@ import {
 	remindInAWeek,
 	type Flag,
 	type FlagFacts,
+	type JobHealthLine,
 	type FlagSeverity,
 	type FlagSubject,
 	type FlagsView,
@@ -39,6 +40,15 @@ import {
 import { FlagsContext } from "./pages/flags/flags-context.ts";
 import { EntryFlag } from "./pages/flags/EntryFlag.tsx";
 import { FlagsCard } from "./pages/flags/FlagsCard.tsx";
+
+/** A bank whose latest pull failed, as the dashboard would hand it to the card. */
+const SICK_BANK: JobHealthLine = {
+	ok: false,
+	icon: "alert",
+	text: "The latest bank pull failed. The last good pull today, 5:00 AM.",
+	warnings: ["The latest bank pull failed."],
+	reconcile: { label: "Bank", enabled: true },
+};
 
 /** Thu Dec 3 2026, 10:00 in New York. */
 const NOW = new Date("2026-12-03T15:00:00Z");
@@ -222,7 +232,10 @@ function still(load: FlagsLoad, extra: (ctrl: FlagsController) => void = () => u
 }
 
 const ready = (view: FlagsView): FlagsLoad => ({ kind: "ready", view });
-const card = (ctrl: FlagsController): ComponentChildren => <FlagsCard flags={ctrl} />;
+const card = (
+	ctrl: FlagsController,
+	rest: { health?: JobHealthLine; reconcileNeeds?: number; needsNote?: string; isAdmin?: boolean } = {},
+): ComponentChildren => <FlagsCard flags={ctrl} {...rest} />;
 
 /** The Addams household's reminders on the gallery's Thursday: one overdue, one for today, one coming (never listed). */
 const gardenReminders = (more = 0): readonly Reminder[] => [
@@ -255,7 +268,7 @@ const gardenReminders = (more = 0): readonly Reminder[] => [
 		createdBy: "morticia",
 	})),
 ];
-/** The card's "Reminders due" section for these reminders, on the gallery's Thursday. */
+/** The To do card's rows for these reminders, on the gallery's Thursday. */
 const dueOn = (ctrl: FlagsController, reminders: readonly Reminder[]): void => {
 	ctrl.dueReminders.value = dueRemindersForFlags(reminders, day("2026-12-03"));
 };
@@ -290,7 +303,7 @@ function ledgerLine(
 	);
 }
 
-/** Every `/gallery` state of the dashboard's Flags card and of the flag under a Lynx Ledger line. */
+/** Every `/gallery` state of the dashboard's To do card and of the flag under a Lynx Ledger line. */
 export function flagsStates(): readonly { title: string; node: ComponentChildren }[] {
 	const gomez = viewFor("gomez");
 	const bigLine = gomez.flags.find((f) => f.subject.entryIds.includes("led-043"));
@@ -306,11 +319,11 @@ export function flagsStates(): readonly { title: string; node: ComponentChildren
 			node: card(still({ kind: "error", message: FLAG_WORDS.unreadable })),
 		},
 		{
-			title: "Card: nothing looks off, with when it was checked",
+			title: "Card: nothing to do, with when it was checked",
 			node: card(still(ready({ ...gomez, flags: [], moreCount: 0 }))),
 		},
 		{
-			title: "Card: nothing looks off, with reminders due",
+			title: "Card: no flags, only reminders due",
 			node: card(
 				still(ready({ ...gomez, flags: [], moreCount: 0 }), (ctrl) => {
 					dueOn(ctrl, gardenReminders());
@@ -330,6 +343,30 @@ export function flagsStates(): readonly { title: string; node: ComponentChildren
 			node: card(
 				still(ready({ ...gomez, flags: [], moreCount: 0 }), (ctrl) => {
 					dueOn(ctrl, gardenReminders(6));
+				}),
+			),
+		},
+		{
+			title: "Card: Gomez's To do list with the bank on top, a reminder and a payment note",
+			node: card(
+				still(ready(gomez), (ctrl) => {
+					dueOn(ctrl, gardenReminders());
+				}),
+				{ health: SICK_BANK, reconcileNeeds: 2, needsNote: "1 Venmo payment needs a note.", isAdmin: true },
+			),
+		},
+		{
+			title: "Card: after Mark done and Remind me in a week on reminders, with Undo",
+			node: card(
+				still(ready({ ...gomez, flags: [], moreCount: 0 }), (ctrl) => {
+					ctrl.reminderLines.value = gardenReminders()
+						.slice(0, 2)
+						.map((r, i) => {
+							const row = { id: r.id, text: r.text, statusText: "Due today", date: r.date, basis: "" };
+							return i === 0
+								? { row, text: FLAG_WORDS.done(r.text) }
+								: { row, movedTo: day("2026-12-10"), text: FLAG_WORDS.moved(r.text, day("2026-12-10")) };
+						});
 				}),
 			),
 		},

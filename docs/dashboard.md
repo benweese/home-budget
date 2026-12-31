@@ -16,10 +16,10 @@ Under the heading is the [Ask Bob](./bob) box.
    the last ones we have." The tiles are dimmed while it shows.
 2. **The "Updated" line.** When the app last read the bank, such as "Updated today, 9:02 AM" or "Not updated yet".
 3. **The verdict.** One headline with an icon and a sentence of why.
-4. **One status card:** the bank line with the Reconcile button and, under it, a line about payments that need a
-   note (only when there are some).
-5. **Flags:** the warning flags (below): unusually big charges, likely double charges, new subscriptions, missing bills and
-   envelopes on pace to run out, and any Ledger line someone marked "to look at later", each with a plain reason and two answers (It's fine, Remind me in a week). Both roles have it, on by default.
+4. **One status card:** the bank line with the Bank button. While the To do card is shown, the admin's warnings and the
+   payment notes are on that list instead of here; hide To do and this card says them.
+5. **To do:** one list of what wants attention: bank and Settings problems (the admin's), the [warning flags](./flags), the reminders that are
+   due and the payments that need a note (MR-475). Flags and reminders are answered right there. Both roles have it, on by default.
    **At a glance:** one outlined card holding the four tiles (below).
 6. **Savings** and **Owed to family** (two outlined cards side by side on a wide screen), then **the balance chart** and
    **Envelopes this week**, each its own outlined card.
@@ -56,8 +56,8 @@ already overdrawn today keeps its real verdict, whatever its income.
 This line reads the last pull the app has on record. The scheduled bank pull that fills it ([Hourly jobs](./hourly-jobs)) is built and tested
 against a fake bank, so the times and warnings come from the pulls it records.
 
-"Bank: last good pull today, 9:02 AM" with a check mark means all is well. When something is off the line lists what, in
-this order, with an alert icon:
+"Bank: last good pull today, 9:02 AM" with a check mark means all is well. When something is off it lists what, in
+this order, with an alert icon (on the To do card's Bank and Settings rows while that card is shown, with this line pointing to it):
 
 - Bank pulls are off (the reconcile mode in Settings is off).
 - Reconcile is in dry-run: it reports but writes nothing.
@@ -67,7 +67,7 @@ this order, with an alert icon:
 - The latest bank pull failed.
 - A Settings problem, such as the Escrow (the monthly mortgage) not being filled in.
 
-The **Reconcile** button next to it opens [the Reconcile page](./reconcile-page), which is where you decide what to do
+The **Bank** button next to it opens [the Bank page](./reconcile-page), which is where you decide what to do
 about entries the bank did not match. The details of why a pull failed stay on the server; the page only says that it did.
 
 ## The four tiles
@@ -122,7 +122,8 @@ the page are read again.
 
 ## Needs a note
 
-"2 Venmo payments need a note — Morticia can add them on their own page." The line only counts the payments still
+"2 Venmo payments need a note — Morticia can add them on their own page." It is a row on the To do card (on the status card
+when To do is hidden). The line only counts the payments still
 waiting for a note. The member writes the notes on their own page, so there is nothing for the admin to press here.
 
 ## Editing the dashboard
@@ -166,7 +167,7 @@ on five columns with the same cards in the same order. Only an edit saves, and i
 Each edit is saved for that person only (the Member's page keeps its own layouts). A Member never gets a widget that is for
 the admin only.
 
-**Flags** is a widget (`flags`, both roles): the list, "Nothing looks off." when there is none, and an Undo line under it after an answer. The Dashboard link in the sidebar shows how many flags are open. It reads on its own, so the page's numbers never wait for it. Details: [Warning flags](./flags).
+**To do** is a widget (`flags`, both roles): the list, "Nothing to do." when there is none, and an Undo line under it after an answer. The Dashboard link in the sidebar shows how many flags and due reminders there are. It reads on its own, so the page's numbers never wait for it. Details: [Warning flags](./flags).
 
 **The Insights widgets** (Highlights, This month vs last month, Spend by envelope, Top stores, Last few months, Tag totals) are
 cards like the others: add, hide, move and size them the same way. Highlights is on from the start for both people; the other
@@ -196,8 +197,8 @@ The same page, with the admin's private parts left out. The member cannot get at
 
 - **The bank line is short.** "Bank numbers are up to date.", "a little late" or "may be out of date." No mode, no login
   state, no failures, no settings problems.
-- **The Reconcile button is switched off,** with the reason in words (it names the admin, for example "Only Gomez can open the
-  Reconcile page.") instead of being left out.
+- **The Bank button is switched off,** with the reason in words (it names the admin, for example "Only Gomez can open the
+  Bank page.") instead of being left out.
 - **The notice reads "Numbers may be out of date" and asks them to ask the admin,** by name.
 - **A line about notes** tells them to add them on their own page.
 - **Another person's private envelope reads "Private".** The numbers still add up (the Envelopes page too: the Admin reads a Member's private envelope as "Private" there as well, MR-132). See

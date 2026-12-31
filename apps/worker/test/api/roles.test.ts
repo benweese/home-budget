@@ -89,9 +89,7 @@ describe("the refusals the plan names, one by one", () => {
 	});
 
 	test("the Reconcile page", async () => {
-		expect((await member("GET", "/api/reconcile")).message).toBe(
-			"Only an Admin can open the Reconcile page.",
-		);
+		expect((await member("GET", "/api/reconcile")).message).toBe("Only an Admin can open the Bank page.");
 		expect((await member("GET", "/api/reconcile?run=run-001")).status).toBe(403);
 	});
 

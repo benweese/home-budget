@@ -23,7 +23,7 @@ test("the real app, the admin: name, role, what the role opens, how to switch pe
 	const rows = [...root.querySelectorAll(".acct-row")].map((row) => row.textContent);
 	expect(rows).toEqual(["NameGomez", "RoleAdmin"]);
 	await expect
-		.element(page.getByText("You can open every page, including Reconcile, Aliases and Settings."))
+		.element(page.getByText("You can open every page, including Bank, Aliases and Settings."))
 		.toBeVisible();
 	await expect
 		.element(page.getByText(/^To switch person, log out, then sign in with the other person/))
@@ -38,7 +38,7 @@ test("a Member sees their own name and role, and what they can't open", async ()
 	const rows = [...root.querySelectorAll(".acct-row")].map((row) => row.textContent);
 	expect(rows).toEqual(["NameMorticia", "RoleMember"]);
 	await expect
-		.element(page.getByText("You can't open the admin's pages: Reconcile, Aliases and Settings."))
+		.element(page.getByText("You can't open the admin's pages: Bank, Aliases and Settings."))
 		.toBeVisible();
 });
 
@@ -158,7 +158,7 @@ test("the route says it couldn't load, with Try again, when the session can't be
 // The lists of pages (ADR 0032)
 
 const ADMIN_ROWS = [
-	["Reconcile", "Check the bank's latest lines against what was entered."],
+	["Bank", "Account balances, and the bank's latest lines against what was entered."],
 	["Aliases", "Bank words that name a merchant, and the envelope they usually go to."],
 	["Merchant cleanup", "Walk the merchants the bank names, one at a time, and give each a clean name."],
 	["Cards", "Which card ends in which four digits, and who it belongs to."],
@@ -189,7 +189,7 @@ test("the admin's page lists Manage (the seven editors) then Settings and help (
 	for (const row of rowsOf(sections[1])) expect(row[1]?.length ?? 0).toBeGreaterThan(10);
 	// Real links to the pages, named by the page's name alone; the plain line describes it.
 	await expect
-		.element(page.getByRole("link", { name: "Reconcile", exact: true }))
+		.element(page.getByRole("link", { name: "Bank", exact: true }))
 		.toHaveAttribute("href", expect.stringMatching(/^\/reconcile(\?|$)/));
 	await expect
 		.element(page.getByRole("link", { name: "Help and emergency", exact: true }))

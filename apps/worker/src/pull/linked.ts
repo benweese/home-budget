@@ -22,6 +22,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { BankAccount } from "../simplefin/client.ts";
+import type { DepositHolder } from "./deposits.ts";
 
 /** A retirement, debt or college row as the match reads it, with what is needed to save its balance. */
 type Linked = BankLinkRow &
@@ -35,6 +36,21 @@ const linkOf = (row: { readonly last4: string | null; readonly bankAccountId: st
 	bankAccountId: row.bankAccountId,
 	...(row.last4 === null ? {} : { last4: row.last4 }),
 });
+
+/** Every savings row the pull has linked to a bank account (retirement accounts and kids' 529s): the ones whose lines are read for deposits (MR-590, MR-594). */
+export async function depositHolders(db: Db): Promise<DepositHolder[]> {
+	const [retirement, kids] = await db.batch([
+		db
+			.select({ holderId: t.retirementAccounts.id, bankAccountId: t.retirementAccounts.bankAccountId })
+			.from(t.retirementAccounts)
+			.where(isNull(t.retirementAccounts.archivedAt)),
+		db
+			.select({ holderId: t.collegeKids.id, bankAccountId: t.collegeKids.bankAccountId })
+			.from(t.collegeKids)
+			.where(isNull(t.collegeKids.archivedAt)),
+	]);
+	return [...retirement, ...kids].filter((row) => row.bankAccountId !== "");
+}
 
 /** A retirement balance is one row a day: the bank's replaces an earlier bank figure for that day, never a typed one. */
 async function saveRetirement(db: Db, found: BankLinkBalance<Linked>, at: string): Promise<void> {

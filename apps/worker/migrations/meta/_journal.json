@@ -362,15 +362,22 @@
     {
       "idx": 64,
       "version": "6",
-      "when": 1798555006261,
-      "tag": "0068_deposits",
+      "when": 1798562801211,
+      "tag": "0068_bank_accounts",
       "breakpoints": true
     },
     {
       "idx": 65,
       "version": "6",
-      "when": 1798556000000,
-      "tag": "0069_bank_links_and_agency_schedule",
+      "when": 1798665587569,
+      "tag": "0069_deposits",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "6",
+      "when": 1798677190553,
+      "tag": "0070_bank_links_and_agency_schedule",
       "breakpoints": true
     }
   ]

@@ -26,7 +26,6 @@ export type IconName =
 	| "spend"
 	| "ledger"
 	| "savings"
-	| "bob"
 	| "goals"
 	| "note";
 
@@ -59,9 +58,9 @@ const paths: Record<IconName, string> = {
 	menu: "M4 7h16M4 12h16M4 17h16",
 	// A head and shoulders: the account button when there is no avatar to show (the word "Account" is beside it).
 	user: "M12 4.5a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM4.5 20c.6-3.7 3.7-5.6 7.5-5.6s6.9 1.9 7.5 5.6",
-	// The phone's bottom tabs (ADR 0033), four shapes that differ without colour: a wallet with its clasp (Can I spend this?), an
-	// open ledger book (The Lynx Ledger), a piggy bank in profile with a coin dropping into the slot on its back (Savings plans)
-	// and a bobcat's face with pointed ears (Ask Bob). The Menu tab uses `menu` above.
+	// The phone's bottom tabs (ADR 0033), shapes that differ without colour: a wallet with its clasp (Can I spend this?), an
+	// open ledger book (The Lynx Ledger), a piggy bank in profile with a coin dropping into the slot on its back (Savings plans).
+	// The Menu tab uses `menu` above.
 	spend: "M4 8h15a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8zM4 8V6.5A1.5 1.5 0 0 1 5.5 5H17M16 14h.01",
 	ledger: "M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4zM5 18a2 2 0 0 1 2-2h12M9 8.5h6M9 12h4",
 	// The pig faces right: a back line broken at the slot (the coin is a ring above the gap), a pointed ear, a round body, two
@@ -70,7 +69,6 @@ const paths: Record<IconName, string> = {
 		"M12.5 9.4H15.2L16.5 7L19.2 9.8C20.4 10.8 21.2 12.3 21.2 14.1C21.2 16.9 19.4 19 16.8 19.5H6.6C4 18.6 2.3 16.7 2.3 14.2C2.3 11.5 4.4 9.4 7 9.4H7.5M7.2 19.5v2.2M16 19.5v2.2M17.2 13.6h.01M10 2.1a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z",
 	// A page with a folded corner and two lines of writing: a person's note on a Ledger line (the word "Note" is beside it).
 	note: "M6 3.5h8.5L18 7v13.5H6zM14.5 3.5V7H18M9 11.5h6M9 15.5h6",
-	bob: "M5 4l3.5 3.5h7L19 4v9a7 7 0 0 1-14 0V4zM9.5 12h.01M14.5 12h.01M10.5 16h3",
 	// A target, two rings and a centre: the Goals tab. Two rings, so it is not the Ledger's one-ring status marks.
 	goals: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.8a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4zM12 12h.01",
 	// Two columns of three dots: a bar to drag a card by (its words say "Move").

@@ -5,7 +5,7 @@ import { App } from "../../src/App.tsx";
 import { navigate } from "../../src/router.ts";
 import { mount } from "./render.tsx";
 
-// The count of open flags on the Dashboard link of the sidebar: read once by the shell after sign-in, so every page shows it, and
+// The count of things to do (open flags and due reminders) on the Dashboard link of the sidebar: read once by the shell after sign-in, so every page shows it, and
 // moved by an answer on any page.
 
 afterEach(async () => {
@@ -36,10 +36,10 @@ test("a page that is not the dashboard shows the count on the Dashboard link: th
 	await expect.poll(() => badgeOf(root)?.textContent).toMatch(/^\d+$/);
 	const count = Number(badgeOf(root)?.textContent);
 	expect(count).toBeGreaterThan(1);
-	expect(wordsOf(root)).toBe(`, ${String(count)} flags`);
+	expect(wordsOf(root)).toBe(`, ${String(count)} to do`);
 	expect(badgeOf(root)?.getAttribute("aria-hidden")).toBe("true");
 	// The link's name starts with its visible word and says how many.
-	expect(dashboardLink(root)?.textContent).toBe(`Dashboard, ${String(count)} flags${String(count)}`);
+	expect(dashboardLink(root)?.textContent).toBe(`Dashboard, ${String(count)} to do${String(count)}`);
 });
 
 test("the member sees it too", async () => {
@@ -57,7 +57,7 @@ test("an answer on the dashboard moves the number at once, and the badge stays p
 		.first()
 		.click();
 	await expect.poll(() => Number(badgeOf(root)?.textContent)).toBe(before - 1);
-	expect(wordsOf(root)).toBe(`, ${String(before - 1)} flags`);
+	expect(wordsOf(root)).toBe(`, ${String(before - 1)} to do`);
 	expect(badgeOf(root)?.getBoundingClientRect().right).toBe(right);
 	await page
 		.getByRole("button", { name: /^Remind me in a week: / })

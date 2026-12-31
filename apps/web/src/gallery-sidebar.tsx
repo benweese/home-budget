@@ -23,7 +23,6 @@ const PAGES: readonly NavLink[] = [
 	{ path: "/bills", label: "Bills and dates", current: false, desktopOnly: false },
 	{ path: "/goals", label: "Goals", current: false, desktopOnly: false },
 	{ path: "/reports", label: "Reports", current: false, desktopOnly: false },
-	{ path: "/bob", label: "Ask Bob", current: false, desktopOnly: false },
 ];
 /** Goals while one of the pages it holds is shown. */
 const GOALS_SECTION: NavLink = {
@@ -120,7 +119,7 @@ export const sidebarStates = (): readonly (readonly [string, ComponentChildren])
 		<Column>{body("admin", "/spend")}</Column>,
 	],
 	[
-		"Flat list for a Member on a page the Goals hub holds: the same eight entries, Goals marked as the current section",
+		"Flat list for a Member on a page the Goals hub holds: the same seven entries, Goals marked as the current section",
 		<Column>{body("member", "/debts", { swap: [GOALS_SECTION] })}</Column>,
 	],
 	[
@@ -137,7 +136,7 @@ export const sidebarStates = (): readonly (readonly [string, ComponentChildren])
 			{body("badge", "/spend", {
 				swap: [
 					DASHBOARD_BADGE,
-					{ ...DASHBOARD_BADGE, path: "/bob", label: "Ask Bob", badge: { count: 120, words: "120 new" } },
+					{ ...DASHBOARD_BADGE, path: "/reports", label: "Reports", badge: { count: 120, words: "120 new" } },
 				],
 			})}
 		</Column>,
@@ -184,7 +183,7 @@ export const sidebarStates = (): readonly (readonly [string, ComponentChildren])
 		"The phone's panel, open, for a Member, on a page the Account page leads to",
 		<div class="gallery-panel">
 			<MenuPanel label="Menu, member example" open modal={false}>
-				{body("panel member", "/bob", { person: MEMBER, foot: "section" })}
+				{body("panel member", "/settings", { person: MEMBER, foot: "section" })}
 			</MenuPanel>
 		</div>,
 	],

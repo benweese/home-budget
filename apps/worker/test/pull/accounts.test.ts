@@ -62,6 +62,55 @@ describe("matchAccounts", () => {
 		expect(out[0]).toEqual({ row: row("c", "checking", "4401", "gone") });
 	});
 
+	test("several called Checking (a second bank): only the one whose name holds the row's last 4", () => {
+		const out = matchAccounts(
+			[row("c", "checking", "4401", "gone")],
+			[bank("x1", "Checking (1111)"), bank("x2", "Checking (4401)")],
+		);
+		expect(out[0]?.rebind).toBe("x2");
+	});
+
+	test("while the bank reports an error, a name alone finds nothing", () => {
+		const out = matchAccounts(
+			[row("c", "checking", "4401", "gone"), row("s", "savings", "7702", "gone2")],
+			[bank("x1", "Other Bank Checking"), bank("x2", "Card 7702")],
+			{ answerHasErrors: true },
+		);
+		expect(out.map((m) => m.bank)).toEqual([undefined, undefined]);
+	});
+
+	test("while the bank reports an error, checking is still found by a name that holds its last 4", () => {
+		const out = matchAccounts(
+			[row("c", "checking", "4401", "gone")],
+			[bank("x1", "Other Bank Checking"), bank("x2", "Checking (4401)")],
+			{ answerHasErrors: true },
+		);
+		expect(out[0]?.rebind).toBe("x2");
+	});
+
+	test("with no last 4 on the row, an error means no guess at all", () => {
+		const out = matchAccounts([row("c", "checking", "", "")], [bank("x1", "Checking")], {
+			answerHasErrors: true,
+		});
+		expect(out[0]?.bank).toBeUndefined();
+	});
+
+	test("an id two connections both use is no match when the names can't tell them apart", () => {
+		const out = matchAccounts(
+			[row("c", "checking", "4401", "a")],
+			[bank("a", "Everyday Checking"), bank("a", "Other Checking")],
+		);
+		expect(out[0]?.bank).toBeUndefined();
+	});
+
+	test("an id two connections both use goes to the one the name fits", () => {
+		const out = matchAccounts(
+			[row("c", "checking", "4401", "a")],
+			[bank("a", "Rewards Card"), bank("a", "Everyday Checking")],
+		);
+		expect(out[0]?.bank?.name).toBe("Everyday Checking");
+	});
+
 	test("an account another row already has by id can't be claimed by name", () => {
 		const out = matchAccounts(
 			[row("c", "checking", "4401", "a"), row("c2", "checking", "1111", "gone")],

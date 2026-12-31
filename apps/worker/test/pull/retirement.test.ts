@@ -139,6 +139,24 @@ describe("the retirement step of a pull", () => {
 			await env.DB.prepare("DROP TRIGGER test_retirement_fails").run();
 		}
 	});
+
+	test("leaves an account alone while its bank login has trouble", async () => {
+		const before = await balances("ret-001");
+		const send: Fetch = () =>
+			Promise.resolve(
+				new Response(
+					JSON.stringify({
+						errlist: [{ code: "con.auth", msg: "x", conn_id: "c-plan" }],
+						accounts: [
+							...household.map((a) => ({ ...a, conn_id: "c-home" })),
+							{ ...plan("999999.00", "2026-12-04"), conn_id: "c-plan" },
+						],
+					}),
+				),
+			);
+		await pull(send, "2026-12-04T13:00:00Z");
+		expect(await balances("ret-001")).toEqual(before);
+	});
 });
 
 describe("the deposits a pull reads (MR-590, MR-591)", () => {
@@ -190,7 +208,7 @@ describe("the deposits a pull reads (MR-590, MR-591)", () => {
 		);
 		const run = await pull(bank(withLines([tx("d-boom", "2027-01-10", "450.00")])), "2027-01-10T19:00:00Z");
 		await db().run(sql`DROP TRIGGER deposit_boom`);
-		expect(run).toContain("Savings deposits weren't updated.");
+		expect(run).toContain(LINKED_NOT_UPDATED);
 		expect((await stored()).map((l) => l.bankLineId)).not.toContain("d-boom");
 	});
 

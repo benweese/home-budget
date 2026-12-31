@@ -39,6 +39,11 @@ describe("what a tick tells the channel", () => {
 		});
 	});
 
+	test("a pull that asks for a new bank login is a warning", () => {
+		const line = "Pulled the bank (live). Crypt Card needs a new login in SimpleFIN Bridge.";
+		expect(tickNotice(tick([{ job: job("pull"), action: "run", message: line }]))?.level).toBe("warn");
+	});
+
 	test("a dry-run pull counts as real work (it ran)", () => {
 		const out = tickNotice(
 			tick([{ job: job("pull"), action: "dry-run", message: "Pulled the bank (dry-run)." }]),

@@ -39,7 +39,7 @@ retirement age sliders.
 - **Update balance** (admin) types this month's balance. A balance more than 35 days old says to update it.
 - **Remove** (admin) asks first. The account leaves the figures; what was typed is kept.
 - **Contribution limits:** if your own contributions for the year are over the IRS limit for your age, the page says by how much.
-- **Each January** the admin is asked to "Pull Social Security estimates from ssa.gov", on this page and in the Flags card's
+- **Each January** the admin is asked to "Pull Social Security estimates from ssa.gov", on this page and on the To do card's
   reminders due, until this year's are entered.
 
 ## Where it lives
@@ -53,7 +53,7 @@ retirement age sliders.
 - `apps/web/src/pages/retirement/`: `retirement-controller.ts`, `retirement-form.ts`, `RetirementPage.tsx`, `retirement-words.ts`.
   The mock is `data/mock-retirement.ts` (`?retirement=list|empty|over|due|stale`).
 - Tables (migration 0063): `retirement_profiles`, `retirement_accounts`, `retirement_balances`, `retirement_estimates` and
-  `retirement_assumptions` ([data model](./data-model)); migration 0068 adds `retirement_pay`, `deposit_feeds` and `deposit_lines`.
+  `retirement_assumptions` ([data model](./data-model)); migration 0069 adds `retirement_pay`, `deposit_feeds` and `deposit_lines`.
 
 ## The API (Worker)
 

@@ -6,7 +6,7 @@
  */
 
 import { depositCoverage, parseIsoDate, type IsoDate } from "@home-budget/core";
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
@@ -16,23 +16,6 @@ import type { BankAccount } from "../simplefin/client.ts";
 export interface DepositHolder {
 	readonly holderId: string;
 	readonly bankAccountId: string;
-}
-
-/**
- * Every savings row the pull has linked to a bank account: retirement accounts and kids' 529s. Removed rows are left out.
- */
-export async function depositHolders(db: Db): Promise<DepositHolder[]> {
-	const [retirement, kids] = await db.batch([
-		db
-			.select({ holderId: t.retirementAccounts.id, bankAccountId: t.retirementAccounts.bankAccountId })
-			.from(t.retirementAccounts)
-			.where(and(isNull(t.retirementAccounts.archivedAt), ne(t.retirementAccounts.bankAccountId, ""))),
-		db
-			.select({ holderId: t.collegeKids.id, bankAccountId: t.collegeKids.bankAccountId })
-			.from(t.collegeKids)
-			.where(and(isNull(t.collegeKids.archivedAt), ne(t.collegeKids.bankAccountId, ""))),
-	]);
-	return [...retirement, ...kids];
 }
 
 /** Saves the posted lines of each holder's bank account from a live pull's answer. One that fails doesn't stop the others. */

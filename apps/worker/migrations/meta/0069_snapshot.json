@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "133e0321-48bf-46f7-befc-c33ad0ba944e",
-  "prevId": "f5f53bab-a8aa-4eeb-931c-edb45d136540",
+  "id": "2a592856-81a9-44c5-9f00-e4b4311de137",
+  "prevId": "39ed4a96-6757-4868-894c-76039d83824e",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -378,6 +378,134 @@
         "audit_log_json": {
           "name": "audit_log_json",
           "value": "(\"audit_log\".\"before\" IS NULL OR json_valid(\"audit_log\".\"before\")) AND (\"audit_log\".\"after\" IS NULL OR json_valid(\"audit_log\".\"after\"))"
+        }
+      }
+    },
+    "bank_accounts": {
+      "name": "bank_accounts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bank_account_id": {
+          "name": "bank_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "institution": {
+          "name": "institution",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last4": {
+          "name": "last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "balance_cents": {
+          "name": "balance_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "balance_at": {
+          "name": "balance_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "problem": {
+          "name": "problem",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "problem_since": {
+          "name": "problem_since",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "missing_since": {
+          "name": "missing_since",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "bank_accounts_bank_unique": {
+          "name": "bank_accounts_bank_unique",
+          "columns": [
+            "connection_id",
+            "bank_account_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "bank_accounts_name": {
+          "name": "bank_accounts_name",
+          "value": "length(trim(\"bank_accounts\".\"name\")) > 0"
+        },
+        "bank_accounts_last4": {
+          "name": "bank_accounts_last4",
+          "value": "(\"bank_accounts\".\"last4\" IS NULL OR \"bank_accounts\".\"last4\" GLOB '[0-9][0-9][0-9][0-9]')"
+        },
+        "bank_accounts_balance": {
+          "name": "bank_accounts_balance",
+          "value": "(\"bank_accounts\".\"balance_cents\" IS NULL OR (typeof(\"bank_accounts\".\"balance_cents\") = 'integer' AND \"bank_accounts\".\"balance_cents\" BETWEEN -9007199254740991 AND 9007199254740991))"
+        },
+        "bank_accounts_problem": {
+          "name": "bank_accounts_problem",
+          "value": "\"bank_accounts\".\"problem\" IN ('login', 'error', 'missing')"
+        },
+        "bank_accounts_problem_since": {
+          "name": "bank_accounts_problem_since",
+          "value": "(\"bank_accounts\".\"problem\" IS NULL) = (\"bank_accounts\".\"problem_since\" IS NULL)"
+        },
+        "bank_accounts_times": {
+          "name": "bank_accounts_times",
+          "value": "(\"bank_accounts\".\"balance_at\" IS NULL OR (substr(\"bank_accounts\".\"balance_at\", 11, 1) = 'T'\n\t\tAND substr(\"bank_accounts\".\"balance_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"bank_accounts\".\"balance_at\", 1, 10)) IS substr(\"bank_accounts\".\"balance_at\", 1, 10)\n\t\tAND substr(\"bank_accounts\".\"balance_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"bank_accounts\".\"balance_at\", 12, 8)) IS substr(\"bank_accounts\".\"balance_at\", 12, 8)\n\t\tAND ((length(\"bank_accounts\".\"balance_at\") = 20 AND substr(\"bank_accounts\".\"balance_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"bank_accounts\".\"balance_at\") BETWEEN 22 AND 30 AND substr(\"bank_accounts\".\"balance_at\", 20, 1) = '.' AND substr(\"bank_accounts\".\"balance_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"bank_accounts\".\"balance_at\", 21, length(\"bank_accounts\".\"balance_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"bank_accounts\".\"problem_since\" IS NULL OR (substr(\"bank_accounts\".\"problem_since\", 11, 1) = 'T'\n\t\tAND substr(\"bank_accounts\".\"problem_since\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"bank_accounts\".\"problem_since\", 1, 10)) IS substr(\"bank_accounts\".\"problem_since\", 1, 10)\n\t\tAND substr(\"bank_accounts\".\"problem_since\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"bank_accounts\".\"problem_since\", 12, 8)) IS substr(\"bank_accounts\".\"problem_since\", 12, 8)\n\t\tAND ((length(\"bank_accounts\".\"problem_since\") = 20 AND substr(\"bank_accounts\".\"problem_since\", 20, 1) = 'Z')\n\t\t\tOR (length(\"bank_accounts\".\"problem_since\") BETWEEN 22 AND 30 AND substr(\"bank_accounts\".\"problem_since\", 20, 1) = '.' AND substr(\"bank_accounts\".\"problem_since\", -1) = 'Z'\n\t\t\t\tAND substr(\"bank_accounts\".\"problem_since\", 21, length(\"bank_accounts\".\"problem_since\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"bank_accounts\".\"missing_since\" IS NULL OR (substr(\"bank_accounts\".\"missing_since\", 11, 1) = 'T'\n\t\tAND substr(\"bank_accounts\".\"missing_since\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"bank_accounts\".\"missing_since\", 1, 10)) IS substr(\"bank_accounts\".\"missing_since\", 1, 10)\n\t\tAND substr(\"bank_accounts\".\"missing_since\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"bank_accounts\".\"missing_since\", 12, 8)) IS substr(\"bank_accounts\".\"missing_since\", 12, 8)\n\t\tAND ((length(\"bank_accounts\".\"missing_since\") = 20 AND substr(\"bank_accounts\".\"missing_since\", 20, 1) = 'Z')\n\t\t\tOR (length(\"bank_accounts\".\"missing_since\") BETWEEN 22 AND 30 AND substr(\"bank_accounts\".\"missing_since\", 20, 1) = '.' AND substr(\"bank_accounts\".\"missing_since\", -1) = 'Z'\n\t\t\t\tAND substr(\"bank_accounts\".\"missing_since\", 21, length(\"bank_accounts\".\"missing_since\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"bank_accounts\".\"checked_at\" IS NULL OR (substr(\"bank_accounts\".\"checked_at\", 11, 1) = 'T'\n\t\tAND substr(\"bank_accounts\".\"checked_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"bank_accounts\".\"checked_at\", 1, 10)) IS substr(\"bank_accounts\".\"checked_at\", 1, 10)\n\t\tAND substr(\"bank_accounts\".\"checked_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"bank_accounts\".\"checked_at\", 12, 8)) IS substr(\"bank_accounts\".\"checked_at\", 12, 8)\n\t\tAND ((length(\"bank_accounts\".\"checked_at\") = 20 AND substr(\"bank_accounts\".\"checked_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"bank_accounts\".\"checked_at\") BETWEEN 22 AND 30 AND substr(\"bank_accounts\".\"checked_at\", 20, 1) = '.' AND substr(\"bank_accounts\".\"checked_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"bank_accounts\".\"checked_at\", 21, length(\"bank_accounts\".\"checked_at\") - 21) NOT GLOB '*[^0-9]*'))))"
         }
       }
     },
@@ -1909,29 +2037,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "last4": {
-          "name": "last4",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "bank_account_id": {
-          "name": "bank_account_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
-        "balance_from_bank": {
-          "name": "balance_from_bank",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         }
       },
       "indexes": {},
@@ -2000,14 +2105,6 @@
         "college_kids_archived_at": {
           "name": "college_kids_archived_at",
           "value": "(\"college_kids\".\"archived_at\" IS NULL OR (substr(\"college_kids\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"college_kids\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"college_kids\".\"archived_at\", 1, 10)) IS substr(\"college_kids\".\"archived_at\", 1, 10)\n\t\tAND substr(\"college_kids\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"college_kids\".\"archived_at\", 12, 8)) IS substr(\"college_kids\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"college_kids\".\"archived_at\") = 20 AND substr(\"college_kids\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"college_kids\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"college_kids\".\"archived_at\", 20, 1) = '.' AND substr(\"college_kids\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"college_kids\".\"archived_at\", 21, length(\"college_kids\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
-        },
-        "college_kids_last4": {
-          "name": "college_kids_last4",
-          "value": "\"college_kids\".\"last4\" IS NULL OR (\"college_kids\".\"last4\" IS NULL OR \"college_kids\".\"last4\" GLOB '[0-9][0-9][0-9][0-9]')"
-        },
-        "college_kids_balance_from_bank": {
-          "name": "college_kids_balance_from_bank",
-          "value": "\"college_kids\".\"balance_from_bank\" IN (0, 1)"
         }
       }
     },
@@ -2078,13 +2175,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'smallest_balance'"
-        },
-        "second_recurring_id": {
-          "name": "second_recurring_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -2092,13 +2182,6 @@
           "name": "debt_plans_recurring_idx",
           "columns": [
             "recurring_id"
-          ],
-          "isUnique": true
-        },
-        "debt_plans_second_recurring_idx": {
-          "name": "debt_plans_second_recurring_idx",
-          "columns": [
-            "second_recurring_id"
           ],
           "isUnique": true
         },
@@ -2137,19 +2220,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "debt_plans_second_recurring_id_recurring_id_fk": {
-          "name": "debt_plans_second_recurring_id_recurring_id_fk",
-          "tableFrom": "debt_plans",
-          "tableTo": "recurring",
-          "columnsFrom": [
-            "second_recurring_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2178,10 +2248,6 @@
         "debt_plans_updated_at": {
           "name": "debt_plans_updated_at",
           "value": "(\"debt_plans\".\"updated_at\" IS NULL OR (substr(\"debt_plans\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"debt_plans\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"debt_plans\".\"updated_at\", 1, 10)) IS substr(\"debt_plans\".\"updated_at\", 1, 10)\n\t\tAND substr(\"debt_plans\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"debt_plans\".\"updated_at\", 12, 8)) IS substr(\"debt_plans\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"debt_plans\".\"updated_at\") = 20 AND substr(\"debt_plans\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"debt_plans\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"debt_plans\".\"updated_at\", 20, 1) = '.' AND substr(\"debt_plans\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"debt_plans\".\"updated_at\", 21, length(\"debt_plans\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND \"debt_plans\".\"updated_at\" IS NOT NULL"
-        },
-        "debt_plans_second_recurring": {
-          "name": "debt_plans_second_recurring",
-          "value": "\"debt_plans\".\"second_recurring_id\" IS NULL OR \"debt_plans\".\"second_recurring_id\" IS NOT \"debt_plans\".\"recurring_id\""
         }
       }
     },
@@ -2304,43 +2370,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "last4": {
-          "name": "last4",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "bank_account_id": {
-          "name": "bank_account_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
-        "balance_from_bank": {
-          "name": "balance_from_bank",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "agency_day": {
-          "name": "agency_day",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "agency_payoff_date": {
-          "name": "agency_payoff_date",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -2456,22 +2485,6 @@
         "debts_tag": {
           "name": "debts_tag",
           "value": "\"debts\".\"tag\" IS NULL OR (length(\"debts\".\"tag\") BETWEEN 1 AND 30 AND \"debts\".\"tag\" GLOB '[a-z]*' AND \"debts\".\"tag\" NOT GLOB '*[^a-z-]*' AND \"debts\".\"tag\" NOT GLOB '*--*' AND \"debts\".\"tag\" NOT GLOB '*-')"
-        },
-        "debts_last4": {
-          "name": "debts_last4",
-          "value": "\"debts\".\"last4\" IS NULL OR (\"debts\".\"last4\" IS NULL OR \"debts\".\"last4\" GLOB '[0-9][0-9][0-9][0-9]')"
-        },
-        "debts_balance_from_bank": {
-          "name": "debts_balance_from_bank",
-          "value": "\"debts\".\"balance_from_bank\" IN (0, 1)"
-        },
-        "debts_agency_day": {
-          "name": "debts_agency_day",
-          "value": "\"debts\".\"agency_day\" IS NULL OR (\"debts\".\"plan_id\" IS NOT NULL AND typeof(\"debts\".\"agency_day\") = 'integer' AND \"debts\".\"agency_day\" BETWEEN 1 AND 31)"
-        },
-        "debts_agency_payoff_date": {
-          "name": "debts_agency_payoff_date",
-          "value": "\"debts\".\"agency_payoff_date\" IS NULL OR (\"debts\".\"plan_id\" IS NOT NULL AND (\"debts\".\"agency_payoff_date\" IS NULL OR (\"debts\".\"agency_payoff_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"debts\".\"agency_payoff_date\") IS \"debts\".\"agency_payoff_date\")))"
         },
         "debts_name": {
           "name": "debts_name",
