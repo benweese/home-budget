@@ -12,12 +12,12 @@ Cloudflare Workers + D1, accessible by default. Built for one household, and in 
 
 ## What it does
 
-- **Can I spend this?** and a 90-day forecast, with the admin's **Dashboard** and **the Lynx Ledger** (day by day).
+- **Can I spend this?** and a 90-day forecast, with the admin's **Dashboard** (to-do list, net worth) and **the Lynx Ledger** (day by day).
 - **Envelopes**, weekly or custom, and funds.
 - **Bills and dates:** bill calendar, reminders, planned costs, receipts.
 - **Goals:** savings plans, Christmas, debts, retirement, college.
 - **Reports:** monthly recap, year in review, spending breakdown, what if, taxes.
-- **Bank sync** through SimpleFIN, with Reconcile, and a nightly encrypted backup.
+- **Bank sync** through SimpleFIN, with reconcile and a Bank page for every connected account, and a nightly encrypted backup.
 - **Ask Bob**, a Discord bot and Discord messages, and bills forwarded by email.
 
 ## Develop
