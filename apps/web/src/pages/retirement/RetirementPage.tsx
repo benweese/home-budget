@@ -23,6 +23,7 @@ import {
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { AvatarName } from "../../components/Avatar.tsx";
+import { BankLines } from "../../components/BankLines.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Chip } from "../../components/Chip.tsx";
@@ -170,29 +171,6 @@ function payItems({ pay }: RetirementAccountView): SummaryItem[] {
 	];
 }
 
-/** The newest lines the bank listed, so it can be seen what counts and what doesn't (MR-590). */
-function BankLines({ name, lines }: { name: string; lines: RetirementAccountView["bankLines"] }) {
-	return (
-		<details class="retirement-lines">
-			<summary>
-				{W.bankLines(lines.length)}
-				<span class="visually-hidden">{`, ${name}`}</span>
-			</summary>
-			<ul>
-				{lines.map((line, i) => (
-					<li key={`${String(i)}:${line.dayText}`}>
-						<span>
-							{line.dayText}: <Money cents={line.cents} flow />
-						</span>
-						<span>{line.text === "" ? W.noBankText : line.text}</span>
-						<span class="retirement-muted">{line.counted ? W.counted : W.notCounted}</span>
-					</li>
-				))}
-			</ul>
-		</details>
-	);
-}
-
 function AccountCard({
 	account,
 	canEdit,
@@ -242,7 +220,7 @@ function AccountCard({
 			<p class="retirement-muted">{account.asOfText}</p>
 			{account.linkText !== "" && <p class="retirement-muted">{account.linkText}</p>}
 			{account.depositsText !== "" && <p class="retirement-muted">{account.depositsText}</p>}
-			{account.bankLines.length > 0 && <BankLines name={account.name} lines={account.bankLines} />}
+			<BankLines name={account.name} lines={account.bankLines} />
 			{canEdit &&
 				(confirming ? (
 					<div class="retirement-confirm" role="group" aria-labelledby={askId}>

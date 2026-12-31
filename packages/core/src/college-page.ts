@@ -7,6 +7,7 @@
 import {
 	COLLEGE_DEFAULTS,
 	collegeCostOf,
+	collegeMonthlyCents,
 	collegeMonthlyNeededCents,
 	collegeOutlook,
 	collegePhase,
@@ -24,6 +25,7 @@ import {
 	type CollegeSpan,
 } from "./college.ts";
 import type { IsoDate } from "./dates.ts";
+import { depositsText, listedLineViews, type ListedDepositLineView } from "./deposits.ts";
 import type { MoneyPart } from "./format.ts";
 
 /** Everything the College page is worked out from. */
@@ -94,6 +96,10 @@ export interface CollegeKidRow {
 	readonly whenText: string;
 	/** The 529 balance, its day and the monthly deposit. */
 	readonly savingParts: readonly MoneyPart[];
+	/** Where the monthly deposit is from, or "" for an account whose bank lines were never read (MR-594). */
+	readonly depositsText: string;
+	/** The linked account's newest bank lines: the admin's only, else none. */
+	readonly bankLines: readonly ListedDepositLineView[];
 	readonly costParts: readonly MoneyPart[];
 	readonly phase: CollegePhase;
 	readonly outlook?: CollegeOutlook;
@@ -231,9 +237,11 @@ function kidRow(p: Projection, assumptions: CollegeAssumptions, today: IsoDate):
 			"529 balance ",
 			{ cents: kid.balanceCents },
 			` as of ${dayWords(kid.balanceAsOf)}${kid.balanceFromBank === true ? ", from the bank" : ""}. Adding `,
-			{ cents: kid.monthlyCents, plain: true },
-			" a month.",
+			{ cents: collegeMonthlyCents(kid), plain: true },
+			kid.deposits?.monthly === undefined ? " a month." : " a month, by the bank's deposits.",
 		],
+		depositsText: depositsText(kid.deposits, "figure"),
+		bankLines: listedLineViews(kid.bankLines),
 		costParts: [
 			"A school year costs ",
 			{ cents: price.cents, plain: true },
@@ -321,7 +329,7 @@ function monthlyTotal(saving: readonly Projection[], growthBp: number) {
 	const counted = saving.filter((p) => p.needed !== undefined);
 	const stuck = listWords(saving.filter((p) => p.needed === undefined).map((p) => p.kid.name));
 	const neededCents = counted.reduce((sum, p) => sum + (p.needed ?? 0), 0);
-	const savingCents = counted.reduce((sum, p) => sum + p.kid.monthlyCents, 0);
+	const savingCents = counted.reduce((sum, p) => sum + collegeMonthlyCents(p.kid), 0);
 	const totals = (totalParts: readonly MoneyPart[], totalNotes: readonly string[] = []) => ({
 		neededCents,
 		savingCents,

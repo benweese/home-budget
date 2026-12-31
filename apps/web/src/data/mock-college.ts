@@ -32,8 +32,9 @@ import {
 	type CollegeKidResult,
 	type CollegeResponse,
 } from "@home-budget/core/wire";
-import { collegeScenario, settings, type CollegeScenario } from "@home-budget/mocks";
+import { COLLEGE_LAST4, collegeScenario, settings, type CollegeScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
+import { monthsBetween, shiftDeposits } from "./shift-deposits.ts";
 
 /** The College page calls of the mock data source. */
 export interface MockCollege {
@@ -47,6 +48,14 @@ export interface MockCollege {
 const USED = "That request id was already used for something else. Make a new request.";
 const NOT_FOR_YOU =
 	"Only an Admin can add, change or remove a kid on the College page, or change its assumptions.";
+
+/** The bank's lines are the admin's only, as on the Worker (MR-594). */
+const shownTo = (role: Role, kid: CollegeKid): CollegeKid => {
+	if (role === "admin") return kid;
+	const rest = { ...kid };
+	delete rest.bankLines;
+	return rest;
+};
 
 /** Builds the mock college store, seeded by the `?college=` switch. */
 export function createMockCollege(options: {
@@ -62,10 +71,18 @@ export function createMockCollege(options: {
 	const today = dateInZone(options.clock, settings.timeZone);
 	const fixture = collegeScenario(options.start ?? "list");
 	let kids: readonly { readonly kid: CollegeKid; readonly version: number; readonly last4?: string }[] =
-		fixture.kids.map((kid) => ({
-			kid: { ...kid, balanceAsOf: addDays(kid.balanceAsOf, days) },
-			version: 1,
-		}));
+		fixture.kids.map((kid) => {
+			// A linked kid has the digits it was linked by, as on the Worker.
+			const last4 = COLLEGE_LAST4[kid.id];
+			return {
+				kid: shiftDeposits(
+					{ ...kid, balanceAsOf: addDays(kid.balanceAsOf, days) },
+					monthsBetween(fixture.today, addDays(fixture.today, days)),
+				),
+				version: 1,
+				...(last4 === undefined ? {} : { last4 }),
+			};
+		});
 	let assumptions: CollegeAssumptions = COLLEGE_DEFAULTS;
 	let assumptionsVersion = 0;
 	let made = 0;
@@ -115,7 +132,7 @@ export function createMockCollege(options: {
 			const failed = fail();
 			if (failed !== undefined) return failed;
 			return {
-				snapshot: { today, kids: kids.map((k) => k.kid), assumptions },
+				snapshot: { today, kids: kids.map((k) => shownTo(role, k.kid)), assumptions },
 				canEdit: role === "admin",
 				// The last 4 is the admin's only, as on the Worker.
 				meta: Object.fromEntries(
@@ -181,6 +198,13 @@ export function createMockCollege(options: {
 					id,
 					...collegeKidPriced(check.kid, row.kid, today),
 					...(bank ? { balanceFromBank: true } : {}),
+					// Another last 4 is another account, so the old one's lines go with it.
+					...(check.last4 === row.last4 && row.kid.deposits !== undefined
+						? { deposits: row.kid.deposits }
+						: {}),
+					...(check.last4 === row.last4 && row.kid.bankLines !== undefined
+						? { bankLines: row.kid.bankLines }
+						: {}),
 				};
 				kids = kids.map((k) =>
 					k.kid.id === id

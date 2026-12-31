@@ -2365,8 +2365,13 @@ export {
 export {
 	accountDeposits,
 	DEPOSIT_MIN_DAYS,
+	DEPOSIT_LINES_SHOWN,
 	DEPOSIT_MONTHS,
 	depositBy,
+	depositsText,
+	listedLines,
+	type ListedDepositLine,
+	type ListedDepositLineView,
 	depositCoverage,
 	type AccountDeposits,
 	type DepositBy,

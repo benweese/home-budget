@@ -61,7 +61,8 @@ const balance: z.ZodType<RetirementBalance> = z.object({
 
 const month = z.string().regex(/^\d{4}-\d{2}$/);
 
-const deposits: z.ZodType<AccountDeposits> = z.object({
+/** Checks what an account's lines say has gone in (also the College page's). */
+export const accountDepositsSchema: z.ZodType<AccountDeposits> = z.object({
 	since: day,
 	soFarCents: cents,
 	monthly: opt(z.object({ cents, ownCents: opt(cents), fromMonth: month, toMonth: month })),
@@ -74,7 +75,8 @@ const pay: z.ZodType<RetirementPay> = z.object({
 	salaryCents: opt(cents),
 });
 
-const bankLine: z.ZodType<RetirementBankLine> = z.object({
+/** Checks one listed bank line. */
+export const listedDepositLineSchema: z.ZodType<RetirementBankLine> = z.object({
 	day,
 	cents,
 	text: z.string(),
@@ -91,9 +93,9 @@ const account: z.ZodType<RetirementAccount> = z.object({
 	last4: opt(z.string()),
 	linked: z.boolean(),
 	balance: opt(balance),
-	deposits: opt(deposits),
+	deposits: opt(accountDepositsSchema),
 	pay: opt(pay),
-	bankLines: opt(z.array(bankLine)),
+	bankLines: opt(z.array(listedDepositLineSchema)),
 });
 
 const estimate: z.ZodType<RetirementEstimate> = z.object({

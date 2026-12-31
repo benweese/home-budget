@@ -7,6 +7,8 @@
  */
 
 import { addDays, daysBetween, parseIsoDate, type IsoDate } from "./dates.ts";
+import { formatDay, formatMoney } from "./format.ts";
+import { monthYearText } from "./retirement/math.ts";
 
 /** One posted line of a savings account: its day, its signed cents and the bank's words for it. */
 export interface DepositLine {
@@ -24,6 +26,8 @@ export const DEPOSIT_MONTHS = 3;
 export const DEPOSIT_MIN_DAYS = 2;
 /** An account whose lines haven't been read for more than this many days gives no usual month. */
 export const DEPOSIT_STALE_DAYS = 35;
+/** How many of an account's newest lines a page lists. */
+export const DEPOSIT_LINES_SHOWN = 6;
 
 // "Company" alone is often just the payer's name, so it only counts beside "match" or "contribution".
 const EMPLOYER =
@@ -138,4 +142,50 @@ export function accountDeposits(
 			toMonth: monthText(running - 1),
 		},
 	};
+}
+
+/** One of an account's newest bank lines, and whether it counts as a deposit (MR-590). */
+export interface ListedDepositLine extends DepositLine {
+	readonly counted: boolean;
+}
+
+/** The newest `count` lines, each marked. `lines` are newest first. */
+export const listedLines = (lines: readonly DepositLine[], count: number): ListedDepositLine[] =>
+	lines.slice(0, count).map((line) => ({ ...line, counted: depositBy(line) !== undefined }));
+
+/** A listed line in words. */
+export interface ListedDepositLineView {
+	readonly dayText: string;
+	readonly cents: number;
+	readonly text: string;
+	readonly counted: boolean;
+}
+
+const dayWithYear = (day: IsoDate): string => `${formatDay(day)}, ${day.slice(0, 4)}`;
+
+export const listedLineViews = (lines: readonly ListedDepositLine[] | undefined): ListedDepositLineView[] =>
+	(lines ?? []).map(({ day, cents, text, counted }) => ({ dayText: dayWithYear(day), cents, text, counted }));
+
+/**
+ * Says where the monthly figure is from, or why the typed one is still used; "" for an account whose lines were never read. `typed`
+ * is what the page types: two figures on Retirement, one on College.
+ */
+export function depositsText(deposits: AccountDeposits | undefined, typed: "figure" | "figures"): string {
+	if (deposits === undefined) return "";
+	const [kept, used] =
+		typed === "figure"
+			? ["typed figure is", "typed figure is used"]
+			: ["typed figures are", "typed figures are used"];
+	const { monthly, since, soFarCents, readThrough } = deposits;
+	if (readThrough !== undefined)
+		return `The bank's lines haven't been read since ${dayWithYear(readThrough)}, so the ${used}.`;
+	if (monthly !== undefined) {
+		const from = monthYearText(monthly.fromMonth);
+		const months =
+			monthly.fromMonth === monthly.toMonth ? from : `${from} to ${monthYearText(monthly.toMonth)}`;
+		return `Worked out from the bank's deposits, ${months}. The ${kept} kept in case the bank stops showing deposits.`;
+	}
+	return soFarCents === 0
+		? `No deposits seen in the bank's lines since ${dayWithYear(since)}, so the ${used}.`
+		: `The bank has shown ${formatMoney(soFarCents)} in deposits since ${dayWithYear(since)}. Until a full month has two deposit days, the ${used}.`;
 }

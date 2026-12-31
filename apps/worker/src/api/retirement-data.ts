@@ -7,7 +7,7 @@
 
 import {
 	accountDeposits,
-	depositBy,
+	listedLines,
 	parseIsoDate,
 	RETIREMENT_BANK_LINES_SHOWN,
 	RETIREMENT_DEFAULT_AGE,
@@ -93,9 +93,7 @@ export async function loadRetirementResponse(
 					}),
 			...(admin && lines.length > 0
 				? {
-						bankLines: lines
-							.slice(0, RETIREMENT_BANK_LINES_SHOWN)
-							.map((line) => ({ ...line, counted: depositBy(line) !== undefined })),
+						bankLines: listedLines(lines, RETIREMENT_BANK_LINES_SHOWN),
 					}
 				: {}),
 			...(balance === undefined
