@@ -543,3 +543,28 @@ test("a kid takes the 529 account's last 4: four digits or nothing, and it is th
 	await page.getByRole("button", { name: "Change Kid A" }).click();
 	await expect.element(last4).toHaveValue("0000");
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Deposits read from the bank (MR-594)
+
+test("a linked 529 says where its monthly figure is from, with the latest lines in a fold", async () => {
+	const { root } = await open({}, "admin", 320);
+	expect(cardText("Kid A")).toContain("$500.00 a month, by the bank's deposits.");
+	expect(cardText("Kid A")).toContain(
+		"Worked out from the bank's deposits, September 2026 to November 2026.",
+	);
+	const fold = root.querySelector<HTMLDetailsElement>(".bank-lines");
+	expect(fold?.open).toBe(false);
+	// The fold's name ends with the kid's, so a screen reader's list of them can be told apart.
+	await page.getByText("Latest lines from the bank (6), Kid A").click();
+	expect(fold?.open).toBe(true);
+	await expect.element(page.getByText("Counted as a deposit").first()).toBeVisible();
+	expect(cardText("Kid B")).not.toContain("by the bank's deposits");
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+});
+
+test("a Member is told where the figure is from, and sent no bank line", async () => {
+	const { root } = await open({}, "member");
+	expect(cardText("Kid A")).toContain("by the bank's deposits");
+	expect(root.querySelector(".bank-lines")).toBeNull();
+});

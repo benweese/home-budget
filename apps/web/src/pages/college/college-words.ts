@@ -79,7 +79,7 @@ export const COLLEGE_WORDS = {
 	balanceAsOf: "Balance as of",
 	balanceAsOfHint: "The day you read that balance. Changing the balance sets it to today.",
 	monthly: "Monthly saving",
-	monthlyHint: "What goes in each month. Blank means nothing.",
+	monthlyHint: "What goes in each month. Blank means nothing. Used until the bank shows deposits.",
 	yearCost: "Cost a year (optional)",
 	yearCostHint: (year: string): string =>
 		`A new or changed amount counts as ${year} prices. Blank uses the household's figure for the goal.`,

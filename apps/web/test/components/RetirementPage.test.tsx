@@ -1,3 +1,4 @@
+import { BANK_LINES_WORDS as BANK } from "../../src/components/BankLines.tsx";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DataSourceError, type DataSource, type Role } from "../../src/data/data-source.ts";
@@ -274,13 +275,13 @@ describe("deposits read from the bank", () => {
 		expect(text).toContain("Worked out from the bank's deposits, September 2026 to November 2026.");
 		expect(text).toContain("6%");
 		expect(text).toContain("$180,000.00 a year");
-		const fold = root.querySelector<HTMLDetailsElement>(".retirement-lines");
+		const fold = root.querySelector<HTMLDetailsElement>(".bank-lines");
 		expect(fold?.open).toBe(false);
 		// The fold's name ends with its account's, so a screen reader's list of them can be told apart.
-		await page.getByText(`${W.bankLines(6)}, Sample 401(k)`).click();
+		await page.getByText(`${BANK.title(6)}, Sample 401(k)`).click();
 		expect(fold?.open).toBe(true);
 		await expect.element(page.getByText("Employer match").first()).toBeVisible();
-		await expect.element(page.getByText(W.counted).first()).toBeVisible();
+		await expect.element(page.getByText(BANK.counted).first()).toBeVisible();
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
 	});
 
@@ -288,7 +289,7 @@ describe("deposits read from the bank", () => {
 		const { root } = await open({}, "member");
 		expect(root.textContent).toContain("by the bank's deposits");
 		expect(root.textContent).not.toContain("180,000.00 a year");
-		expect(root.querySelector(".retirement-lines")).toBeNull();
+		expect(root.querySelector(".bank-lines")).toBeNull();
 		expect(root.textContent).not.toContain(W.salaryTerm);
 	});
 

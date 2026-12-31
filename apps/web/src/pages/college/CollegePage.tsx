@@ -14,6 +14,7 @@ import {
 	type IsoDate,
 } from "@home-budget/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { BankLines } from "../../components/BankLines.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
@@ -129,6 +130,8 @@ function KidCard({ row, canEdit, ui }: { row: CollegeKidRow; canEdit: boolean; u
 			<p class="college-line">
 				<MoneyParts parts={row.savingParts} />
 			</p>
+			{row.depositsText !== "" && <p class="college-line college-muted">{row.depositsText}</p>}
+			<BankLines name={row.name} lines={row.bankLines} />
 			<p class="college-line college-muted">
 				<MoneyParts parts={row.costParts} />
 			</p>

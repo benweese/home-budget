@@ -109,9 +109,12 @@ describe("reading a kid form", () => {
 	it("fills the form from a saved kid so that reading it gives the same kid back", () => {
 		for (const scenario of ["list", "edges"] as const) {
 			for (const saved of collegeScenario(scenario).kids) {
-				// The price year is not typed: the server keeps or sets it.
+				// The price year is not typed: the server keeps or sets it, as it does what the bank says (MR-567, MR-594).
 				const kid = Object.fromEntries(
-					Object.entries(saved).filter(([name]) => name !== "id" && name !== "yearCostPriceYear"),
+					Object.entries(saved).filter(
+						([name]) =>
+							!["id", "yearCostPriceYear", "balanceFromBank", "deposits", "bankLines"].includes(name),
+					),
 				);
 				expect(kidFormRead(kidFormOf(saved), today)).toEqual({ ok: true, kid });
 			}

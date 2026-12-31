@@ -43,7 +43,7 @@ import {
 import { matchAccounts, type AccountMatch } from "./accounts.ts";
 import { saveDepositLines } from "./deposits.ts";
 import { savePull, type HealthUpdate, type PullLogLine, type RunOutcome, type RunRecord } from "./persist.ts";
-import { pullLinkedBalances, retirementDepositHolders } from "./linked.ts";
+import { depositHolders, pullLinkedBalances } from "./linked.ts";
 import { saveBankAccountStatus } from "./status.ts";
 
 /** A pull that did not work. `code` is a short fixed word (never bank text); the message is a plain sentence. */
@@ -365,7 +365,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			try {
 				await saveDepositLines(db, {
 					...answer,
-					holders: await retirementDepositHolders(db),
+					holders: await depositHolders(db),
 					from,
 					to: today,
 				});

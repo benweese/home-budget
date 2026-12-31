@@ -6877,9 +6877,22 @@ describe("deposits read from the bank (MR-590 to MR-593)", () => {
 	});
 });
 
+describe("a 529's deposits read from the bank (MR-594)", () => {
+	rule("MR-594", "the bank's usual month stands in for the typed monthly saving", () => {
+		const list = collegeScenario("list");
+		const typedOver = { ...list, kids: list.kids.map((k) => ({ ...k, monthlyCents: 0 })) };
+		const [first] = collegePage(typedOver, "admin").kids;
+		expect(first).toEqual(collegePage(list, "admin").kids.at(0));
+		expect(first?.savingParts).toContainEqual({ cents: 50_000, plain: true });
+	});
+});
+
 describe("college (MR-560 to MR-567)", () => {
 	const list = collegeScenario("list");
-	const [kidA, kidB] = list.kids;
+	const [linked, kidB] = list.kids;
+	// These rules are about typed figures, so Kid A goes without the demo's bank deposits (MR-594 covers those).
+	const kidA = linked === undefined ? undefined : { ...linked };
+	delete kidA?.deposits;
 	if (kidA === undefined || kidB === undefined) throw new Error("no kids");
 	const view = collegePage(list, "admin");
 
