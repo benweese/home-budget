@@ -577,6 +577,40 @@ function PayoffSection({ view, ui }: { view: DebtsPageView; ui: DebtsUi }) {
 	);
 }
 
+/** What the bank account and the agency's estimate say about one debt (MR-620 to MR-623). Words and an icon, never colour alone. */
+function DebtWatch({ watch }: { watch: DebtRow["watch"] }) {
+	const chargesId = useId();
+	return (
+		<>
+			{(watch.paymentState === "missing" || watch.missedText !== "") && (
+				<div class="debts-chips">
+					<Chip tone="caution" icon="alert">
+						{W.paymentMissing}
+					</Chip>
+				</div>
+			)}
+			{watch.paymentText !== "" && <p class="debts-line">{watch.paymentText}</p>}
+			{watch.missedText !== "" && <p class="debts-line">{watch.missedText}</p>}
+			{watch.newCharges.length > 0 && (
+				<div class="debts-warnings">
+					<p id={chargesId} class="debts-line">
+						<strong>{W.newCharges}</strong>
+					</p>
+					<ul aria-labelledby={chargesId}>
+						{watch.newCharges.map((charge, i) => (
+							<li key={i} class="debts-line">
+								{charge}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
+			{watch.progressText !== "" && <p class="debts-line">{watch.progressText}</p>}
+			{watch.chargesText !== "" && <p class="debts-line debts-muted">{watch.chargesText}</p>}
+		</>
+	);
+}
+
 /** One debt: what it is, what is owed and paid, its dates and its buttons (the admin's only). */
 function DebtCard({
 	row,
@@ -612,6 +646,7 @@ function DebtCard({
 			{row.asOfText !== "" && <p class="debts-line debts-muted">{row.asOfText}</p>}
 			{row.planText !== "" && <p class="debts-line debts-in-plan">{row.planText}</p>}
 			{row.agencyText !== "" && <p class="debts-line">{row.agencyText}</p>}
+			<DebtWatch watch={row.watch} />
 			{row.tagText !== "" && (
 				<>
 					<p class="debts-line debts-tag">

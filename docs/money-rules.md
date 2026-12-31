@@ -678,6 +678,21 @@ What the household owes, and when it is paid off: `packages/core/src/debts.ts` (
 - **MR-425: Store-deal reminders.** `promoReminders` gives one reminder for each active store deal that still owes something: **at 60 days or fewer before the deadline** ("sixty"), **at 30 days or fewer, the day itself included** ("thirty") and **after it** ("past due"); more than 60 days out gives none. It says what to set aside **from each paycheck left before the deadline: the balance divided by the paychecks, rounded up** (the caller counts the paychecks from the schedule and passes the number); with none left it says to pay it in full now, and past due says to check the statement. The most urgent comes first.
   - Example: Sample Furniture ($900.01 owed, deadline Feb 1, 2027) on Jan 2, 2027 (30 days) with 4 paychecks left: "set aside $225.01 from each of the 4 paychecks left"; on Dec 3, 2026 (60 days) it is the 60-day reminder; on Dec 1 (62 days) there is none; on Feb 4 it is 3 days past due.
 
+## Debt accounts
+
+What a debt's own bank account says: `packages/core/src/debt-bank.ts`, and the two flags in `flags/debt-alerts.ts`. These lines are never Ledger lines and never move checking: the money left checking once, in the payment that was made.
+
+- **MR-620: Did the payment land?** Each debt with a pay day and a monthly amount has one payment a month to look for on its own account. A pay day of 29, 30 or 31 falls on the month's last day when the month has no such day. A payment posted from **10 days before** a pay day until the next one's 10 days begin belongs to that pay day. It is **paid** when those payments add up to the monthly amount, or up to $1.00 short. Interest or a fee given back, and a refund or return credit, is not a payment. A returned payment takes back the latest payment of the same amount. What a later pay day got beyond its amount covers an earlier one that had too little, so a late payment clears its miss once the next month's is in too. It is **missing** only once the pay day is **more than 5 days past** and the bank's data for the account reaches that far. A pay day from before the app started watching the account is never warned about, and watching starts over from today when the debt's plan, pay day or monthly amount changes, or after days the pull never read. Up to 3 missed pay days are listed, going back at most 12 months.
+  - Example: $80.00 on the 15th. A payment of $80.00 posted Feb 16 is paid. With none, Feb 20 is still waiting and Feb 21 is missing.
+- **MR-621: Interest and fees.** A line whose words hold "interest" or "finance charge" is interest; "fee", "late charge", "penalty" or "over limit" is a fee. A reversal of either takes it back off. Each debt shows this month and this year.
+  - Example: $20.00 and $15.00 of interest, a $35.00 late fee and its reversal, and a $7.00 annual fee come to $35.00 of interest and $7.00 of fees.
+- **MR-622: A charge on a closed card.** A debt in the debt management plan is a closed account (MR-486), so any other money out on it is a **new charge**: listed for 30 days, newest first. Interest, fees and payments are not.
+  - Example: a $12.00 charge on Feb 1 is listed; the $35.00 late fee on Feb 3 is not.
+- **MR-623: Ahead of or behind the estimate.** The payoff plan's date for a debt (MR-421, run on its real balance) is compared by month with the payoff date the agency lists. **Within one month is on track**; otherwise it is that many months ahead or behind. A debt the plan never pays off says so, and a balance of $0.00 is paid off.
+  - Example: estimated Jun 2029 and on course for Apr 2029 is 2 months ahead.
+- **MR-624: The two debt alerts.** A missing payment (MR-620) and a new charge on a closed card (MR-622) are each a warning flag, "Check soon", seen by both people and dismissed like any other. A missing payment's flag clears by itself when the payment counts for that pay day.
+  - Example: the $80.00 payment due Tue, Nov 24 with nothing posted on Dec 3 raises "A debt payment hasn't shown up".
+
 ## Planned costs
 
 Things the household knows it will pay for, written down ahead of time. The pure parts are in `packages/core/src/planned-costs.ts` (`plannedNeedsOf`,

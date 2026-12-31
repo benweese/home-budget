@@ -113,6 +113,18 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		since: day,
 		accounts: days,
 	}),
+	z.strictObject({
+		rule: z.literal("debt-payment"),
+		debtId: z.string().min(1).max(64),
+		dueDate: day,
+		monthlyCents: cents,
+		daysLate: days,
+	}),
+	z.strictObject({
+		rule: z.literal("closed-card-charge"),
+		debtId: z.string().min(1).max(64),
+		chargeCents: cents,
+	}),
 ]);
 
 const id64 = z.string().min(1).max(64);

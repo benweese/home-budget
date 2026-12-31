@@ -43,6 +43,7 @@ import {
 import { matchAccounts, type AccountMatch } from "./accounts.ts";
 import { saveDepositLines } from "./deposits.ts";
 import { savePull, type HealthUpdate, type PullLogLine, type RunOutcome, type RunRecord } from "./persist.ts";
+import { saveDebtBankLines } from "./debt-lines.ts";
 import { depositHolders, pullLinkedBalances } from "./linked.ts";
 import { saveBankAccountStatus } from "./status.ts";
 
@@ -369,6 +370,11 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 					from,
 					to: today,
 				});
+			} catch {
+				linked = LINKED_NOT_UPDATED;
+			}
+			try {
+				await saveDebtBankLines(db, { ...answer, from, today });
 			} catch {
 				linked = LINKED_NOT_UPDATED;
 			}

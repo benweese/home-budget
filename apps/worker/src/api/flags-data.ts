@@ -20,6 +20,9 @@ import {
 	computeFlags,
 	dateInZone,
 	daysBetween,
+	debtAlerts,
+	type DebtBankWatches,
+	type Debt,
 	flagsFor,
 	hidesOn,
 	type FlagAskedBy,
@@ -47,8 +50,10 @@ import type { Db } from "../db/index.ts";
 import type { FlagDismissalKind } from "../db/enums.ts";
 import * as t from "../db/schema.ts";
 import { householdSettings } from "../db/settings.ts";
+import { loadDebtBank } from "./debt-bank-data.ts";
+import { loadDebtRows } from "./debts-data.ts";
 import type { Clock, Viewer } from "./env.ts";
-import { loadHousehold, type Household } from "./load.ts";
+import { debtOfRow, loadHousehold, type Household } from "./load.ts";
 import { forecastEntriesOf, forecastRecurringOf } from "./model.ts";
 
 /** How many days of entries the flags read: the longest look-back any rule has (90 days) and a margin. */
@@ -84,6 +89,7 @@ export function flagsInputOf(
 	canaryHits: readonly FlagCanaryHit[] = [],
 	marks: readonly FlagMark[] = [],
 	bankTroubles: readonly FlagBankTrouble[] = [],
+	debts: { readonly rows: readonly Debt[]; readonly bank: DebtBankWatches } = { rows: [], bank: {} },
 ): FlagsInput {
 	const entriesFrom = addDays(today, -FLAG_HISTORY_DAYS);
 	const settings = householdSettings(household.settingRows, today);
@@ -119,6 +125,7 @@ export function flagsInputOf(
 		marks,
 		bankTroubles,
 		markedEntries: entries.filter((entry) => old(entry) && markedIds.has(entry.id)),
+		...debtAlerts(debts.rows, debts.bank, today),
 	};
 }
 
@@ -204,6 +211,10 @@ export async function raisedFlags(db: Db, clock: Clock): Promise<RawFlag[]> {
 		entriesFrom: addDays(clock.today, -FLAG_HISTORY_DAYS),
 		alsoEntryIds: marks.map((mark) => mark.entryId),
 	});
+	const debts = {
+		rows: (await loadDebtRows(db)).map(debtOfRow),
+		bank: await loadDebtBank(db, clock.today),
+	};
 	return computeFlags(
 		flagsInputOf(
 			household,
@@ -211,6 +222,7 @@ export async function raisedFlags(db: Db, clock: Clock): Promise<RawFlag[]> {
 			await canaryHitsOf(db, clock),
 			marks,
 			await bankTroublesNow(db, clock),
+			debts,
 		),
 	);
 }

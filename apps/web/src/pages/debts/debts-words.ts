@@ -60,6 +60,8 @@ export const DEBTS_WORDS = {
 		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out and raises it when money comes in. Lowercase letters and hyphens only. A word from your Tags page works too; it then means this debt, not that tag.",
 	tagHintInPlan:
 		"A word to type after # in a Ledger note, like examplecard. A note with it lowers this balance when money goes out. Money coming in is ignored, because the accounts in the plan are closed. Lowercase letters and hyphens only. A word from your Tags page works too; it then means this debt, not that tag.",
+	paymentMissing: "Payment not showing",
+	newCharges: "New charges on this closed card",
 	tagLabel: "Tag",
 	apr: "Yearly rate (%)",
 	aprHint: "For example 24.99. Use 0 if there is none.",

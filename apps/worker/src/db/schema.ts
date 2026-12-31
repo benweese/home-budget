@@ -623,6 +623,58 @@ export const debts = sqliteTable(
 );
 
 /**
+ * What the bank pull has read from a debt's own account (MR-620): which account, since when the app has watched it, how current the
+ * bank's data is, and the last pay day a missing payment was posted to Discord for. Working data like `bank_links`: rows are updated.
+ */
+export const debtBankWatch = sqliteTable(
+	"debt_bank_watch",
+	{
+		debtId: text("debt_id")
+			.primaryKey()
+			.notNull()
+			.references(() => debts.id),
+		/** The account the lines came from: a debt linked to another one starts over. */
+		bankAccountId: text("bank_account_id").notNull(),
+		since: text("since").notNull(),
+		/** The day payment checks start: moves up when the plan's terms change or days went unread. */
+		paySince: text("pay_since").notNull(),
+		/** The debt's plan ("" for none) and pay day and amount when last read: a change restarts the checks. */
+		planId: text("plan_id").notNull(),
+		terms: text("terms").notNull(),
+		through: text("through").notNull(),
+		alertedDue: text("alerted_due"),
+	},
+	(t) => [
+		check("debt_bank_watch_since", isoDate(t.since)),
+		check("debt_bank_watch_pay_since", isoDate(t.paySince)),
+		check("debt_bank_watch_through", isoDate(t.through)),
+		check("debt_bank_watch_alerted_due", sql`${t.alertedDue} IS NULL OR ${isoDate(t.alertedDue)}`),
+	],
+);
+
+/**
+ * The posted lines of a debt's own account that a check reads (MR-620 to MR-622): payments, interest and fees, and for a debt in the
+ * plan its purchases too. Never Ledger lines. Money paid to the debt is positive. The description is the bank's text, cleaned.
+ */
+export const debtBankLines = sqliteTable(
+	"debt_bank_lines",
+	{
+		debtId: text("debt_id")
+			.notNull()
+			.references(() => debts.id),
+		bankLineId: text("bank_line_id").notNull(),
+		day: text("day").notNull(),
+		amountCents: integer("amount_cents").notNull(),
+		description: text("description").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.debtId, t.bankLineId] }),
+		check("debt_bank_lines_day", isoDate(t.day)),
+		check("debt_bank_lines_amount", wholeCents(t.amountCents)),
+	],
+);
+
+/**
  * A tax year the household keeps a checklist for (MR-446, MR-447): tax year 2025 is filed in 2026. `year` is unique (one row per year,
  * so two copies of one press can only start it once). `appointment_date` is optional and is a day in the filing year. Edited in place
  * (the appointment); set aside with `archived_at` (MR-455) and never deleted, except by the guarded delete of a set-aside year more than 4 tax years old (MR-456; the trigger wants its tombstone audit line). `updated_at` is the row's `basis`: a change made since the page read it is stale.
@@ -2305,6 +2357,8 @@ export const TABLES = [
 	occurrenceChanges,
 	debtPlans,
 	debts,
+	debtBankWatch,
+	debtBankLines,
 	taxYears,
 	taxItems,
 	receipts,

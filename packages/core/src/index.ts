@@ -386,6 +386,32 @@ export {
 	type DebtTagMove,
 } from "./debt-tag.ts";
 export {
+	debtAlerts,
+	debtWatchRow,
+	type DebtBankWatch,
+	type DebtBankWatches,
+	type DebtWatchRow,
+} from "./debt-watch.ts";
+export {
+	cardLineKind,
+	cardTotals,
+	closedCardCharges,
+	dueDateIn,
+	NEW_CHARGE_DAYS,
+	PAYMENT_EARLY_DAYS,
+	PAYMENT_GRACE_DAYS,
+	PAYMENT_SHORT_CENTS,
+	paymentCheck,
+	payoffProgress,
+	type CardLineKind,
+	type ChargeTotals,
+	type DebtBankLine,
+	type PaymentCheck,
+	type PaymentCheckInput,
+	type PaymentState,
+	type PayoffProgress,
+} from "./debt-bank.ts";
+export {
 	addMonthsClamped,
 	DEBT_KINDS,
 	DEBT_LAST_DAY,

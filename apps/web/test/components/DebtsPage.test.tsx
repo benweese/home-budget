@@ -1225,3 +1225,30 @@ test("a card takes the last 4 at the bank, four digits or nothing, and money owe
 	await expect.element(page.getByText("Saved.")).toBeVisible();
 	expect(source.debtAudit()).toHaveLength(1);
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// What the bank account says (MR-620 to MR-623)
+
+test("the plan's cards say what the bank shows: paid, missing, charges and the estimate", async () => {
+	await open({ debts: "plan" });
+	const text = (name: string) => card(name).last().element().textContent;
+	await expect.element(card("Sample Store Card").last()).toBeVisible();
+	const store = text("Sample Store Card");
+	expect(store).toContain("Paid: $120.00 landed Tue, Dec 1.");
+	expect(store).toContain(W.newCharges);
+	expect(store).toContain("DEMO STREAMING CLUB");
+	expect(store).toContain("$23.97 this year");
+	expect(store).toContain("On track for the estimate of May 2029.");
+	expect(store).not.toContain(W.paymentMissing);
+	const medical = text("Sample Medical Card");
+	expect(medical).toContain("$35.00 this year");
+	expect(medical).not.toContain(W.paymentMissing);
+	expect(text("Sample Personal Loan")).toContain(W.paymentMissing);
+});
+
+test("a debt with nothing from the bank says nothing about it", async () => {
+	const { root } = await open();
+	expect(root.textContent).not.toContain(W.paymentMissing);
+	expect(root.textContent).not.toContain(W.newCharges);
+	expect(root.textContent).not.toMatch(/Interest: |the estimate of/i);
+});

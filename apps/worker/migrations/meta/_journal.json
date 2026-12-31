@@ -379,6 +379,13 @@
       "when": 1798677190553,
       "tag": "0070_bank_links_and_agency_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1798735644802,
+      "tag": "0071_debt_bank_lines",
+      "breakpoints": true
     }
   ]
 }

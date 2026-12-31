@@ -224,6 +224,18 @@ The same tick, after the monthly recap, posts the free-form reminders that came 
   post is tried again at the next tick and a reminder never pings twice. Changing a reminder's day clears it.
 - **Never throws, never logs, never changes what the tick did.**
 
+## The missed debt payment ping
+
+The same tick, after the reminders, posts a debt's payment that has not shown up (`apps/worker/src/jobs/debt-alerts.ts`, the rules are
+[MR-620 and MR-624](./money-rules#debt-accounts)). It has **no cron of its own**.
+
+- **On only when** the `DISCORD_WEBHOOK_URL` secret is set.
+- **When:** at each tick from 07:00 up to, not including, 21:00 household time, as **one message** for every missed payment nobody has been
+  told about.
+- **Once each:** the debt remembers the pay day posted (`debt_bank_watch.alerted_due`), written only after Discord took the post, so a
+  failed post is tried again at the next tick.
+- **Never throws, never logs, never changes what the tick did.**
+
 ## The low-balance alert
 
 The same tick also checks, after the brief, whether the forecast dips under the household's cushion (`apps/worker/src/jobs/low-balance.ts`, words in

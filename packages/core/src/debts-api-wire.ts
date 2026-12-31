@@ -65,6 +65,15 @@ const row: z.ZodType<DebtRow> = z.object({
 	tagText: z.string(),
 	tagHelp: z.string(),
 	agencyText: z.string(),
+	watch: z.object({
+		paymentState: opt(z.enum(["upcoming", "due", "paid", "missing", "unknown"])),
+		paymentText: z.string(),
+		missedText: z.string(),
+		chargesText: z.string(),
+		newCharges: z.array(z.string()),
+		progressState: opt(z.enum(["ahead", "on_track", "behind", "never", "paid"])),
+		progressText: z.string(),
+	}),
 });
 
 const planDebtRow: z.ZodType<PlanDebtRow> = z.object({

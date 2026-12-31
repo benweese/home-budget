@@ -422,6 +422,7 @@ describe("the real write routes feed the limit", () => {
 		expect(await momentsOf("gomez", now)).toEqual([]);
 	});
 
+	// 121 writes through the whole Worker take about 4 seconds on a CI runner: too close to the 5 second default.
 	test("120 real writes in a minute are accepted and the 121st is told to wait", async () => {
 		const start = Date.parse(NOW) + 10 * 60_000;
 		const stamp = (i: number): string => new Date(start + i * 100).toISOString();
@@ -438,7 +439,7 @@ describe("the real write routes feed the limit", () => {
 		expect(
 			(await write("morticia", new Date(start + 60_000 + 100).toISOString(), "rl-loop-0121")).status,
 		).toBe(200);
-	});
+	}, 20_000);
 });
 
 describe("the index the limit reads through", () => {

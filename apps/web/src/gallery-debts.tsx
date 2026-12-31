@@ -8,6 +8,7 @@ import {
 	debtsPage,
 	parseIsoDate,
 	type Debt,
+	type DebtBankWatches,
 	type DebtPlan,
 	type DebtsPage,
 	type IsoDate,
@@ -37,6 +38,7 @@ type DebtsScenario =
 	| "planNever"
 	| "planEmpty"
 	| "planPaid"
+	| "planBank"
 	| "tagged";
 
 const PLAN: DebtPlan = {
@@ -82,6 +84,36 @@ const planDebts = (): readonly Debt[] => [
 	enrolled("p2", "Sample Medical Card", "revolving", 150_000, 0, 6_500, "medicalcard"),
 	enrolled("p3", "Sample Personal Loan", "installment", 540_000, 799, 18_000, "personalloan"),
 ];
+
+/** The plan's debts with the pay day and estimate the agency gave, for the bank-line states (MR-620 to MR-623). */
+const bankDebts = (): readonly Debt[] =>
+	planDebts().map((x) => ({
+		...x,
+		agencyDay: x.id === "p2" ? 20 : 1,
+		agencyPayoffDate: d(x.id === "p2" ? "2027-01-01" : "2029-05-01"),
+	}));
+
+/** Made-up bank lines: one card paid with interest and a purchase it should not have, one whose payment is missing. */
+const planBank = (): DebtBankWatches => {
+	const watch = (...lines: [string, number, string][]) => ({
+		since: d("2026-11-01"),
+		through: demoToday,
+		lines: lines.map(([day, amountCents, description], i) => ({
+			id: `line-${String(i)}`,
+			day: d(day),
+			amountCents,
+			description,
+		})),
+	});
+	return {
+		p1: watch(
+			["2026-11-27", -2_397, "INTEREST CHARGE"],
+			["2026-11-30", -1_299, "DEMO STREAMING CLUB"],
+			["2026-12-01", 12_000, "PAYMENT RECEIVED"],
+		),
+		p2: watch(["2026-11-02", -3_500, "LATE FEE"]),
+	};
+};
 
 const base = (): readonly Debt[] => [
 	{
@@ -162,12 +194,20 @@ function debtsScenario(scenario: DebtsScenario): {
 	debts: readonly Debt[];
 	paychecksLeft: Record<string, number>;
 	plan?: DebtPlan;
+	bank?: DebtBankWatches;
 } {
 	const all = base();
 	const outside = all.filter((x) => x.id === "d1" || x.id === "d2" || x.id === "d5" || x.id === "d6");
 	switch (scenario) {
 		case "plan":
 			return { debts: [...outside, ...planDebts()], paychecksLeft: {}, plan: PLAN };
+		case "planBank":
+			return {
+				debts: [...outside, ...bankDebts()],
+				paychecksLeft: {},
+				plan: PLAN,
+				bank: planBank(),
+			};
 		case "planNoBill":
 			return {
 				debts: [...outside, ...planDebts()],
@@ -309,10 +349,17 @@ interface Read {
 }
 
 function read(scenario: DebtsScenario, role: "admin" | "member", extraCents = 0): Read {
-	const { debts, paychecksLeft, plan } = debtsScenario(scenario);
+	const { debts, paychecksLeft, plan, bank } = debtsScenario(scenario);
 	return {
 		view: debtsPage(
-			{ today: demoToday, debts, extraCents, paychecksLeft, ...(plan === undefined ? {} : { plan }) },
+			{
+				today: demoToday,
+				debts,
+				extraCents,
+				paychecksLeft,
+				...(plan === undefined ? {} : { plan }),
+				...(bank === undefined ? {} : { bank }),
+			},
 			role,
 		),
 		debts,
@@ -627,6 +674,7 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 			title: "Debt management plan: a Member reads the same, with no buttons",
 			node: page(read("plan", "member")),
 		},
+		{ title: "Debt management plan: what the bank shows", node: page(read("planBank", "member")) },
 		{ title: "Debt management plan: no bill linked yet", node: page(read("planNoBill", "admin")) },
 		{
 			title: "Debt management plan: one debt never pays off, so the plan never does",

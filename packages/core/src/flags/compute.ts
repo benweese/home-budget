@@ -11,6 +11,7 @@ import { bankAccountFlags } from "./bank-account.ts";
 import { bigBillFlags } from "./big-bill.ts";
 import { bigChargeFlags } from "./big-charge.ts";
 import { canaryHitFlags } from "./canary-hit.ts";
+import { closedCardChargeFlags, debtPaymentFlags } from "./debt-alerts.ts";
 import { doubleChargeFlags } from "./double-charge.ts";
 import { largeDepositFlags } from "./large-deposit.ts";
 import { lookLaterFlags } from "./look-later.ts";
@@ -50,6 +51,8 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...bigBillFlags(input, limits),
 		...probablyEndedFlags(input, limits),
 		...bankAccountFlags(input),
+		...debtPaymentFlags(input),
+		...closedCardChargeFlags(input),
 	].sort(compareFlags);
 }
 

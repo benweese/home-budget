@@ -114,6 +114,24 @@ export const debtsSnapshotSchema: z.ZodType<DebtsSnapshot> = z.object({
 	extraCents: cents,
 	paychecksLeft: z.record(id, z.number().int().min(0)),
 	plan: opt(debtPlanSchema),
+	bank: opt(
+		z.record(
+			id,
+			z.object({
+				since: day,
+				paymentsSince: day.optional(),
+				through: day,
+				lines: z.array(
+					z.object({
+						id: z.string().max(200),
+						day,
+						amountCents: z.number().int(),
+						description: z.string().max(400),
+					}),
+				),
+			}),
+		),
+	),
 });
 
 /** A promo deadline reminder on the wire. */
