@@ -41,8 +41,9 @@ import {
 	type Fetch,
 } from "../simplefin/client.ts";
 import { matchAccounts, type AccountMatch } from "./accounts.ts";
+import { saveDepositLines } from "./deposits.ts";
 import { savePull, type HealthUpdate, type PullLogLine, type RunOutcome, type RunRecord } from "./persist.ts";
-import { pullRetirementBalances } from "./retirement.ts";
+import { pullRetirementBalances, retirementDepositHolders } from "./retirement.ts";
 import { saveBankAccountStatus } from "./status.ts";
 
 /** A pull that did not work. `code` is a short fixed word (never bank text); the message is a plain sentence. */
@@ -93,7 +94,7 @@ function loginSentence(errors: readonly BankError[], unnamed: string): string | 
 export const STATUS_NOT_UPDATED = " Account status wasn't updated.";
 
 /** Said after the pull's own line when the retirement step failed: the pull itself was saved. */
-export const RETIREMENT_NOT_UPDATED = " Retirement balances weren't updated.";
+export const RETIREMENT_NOT_UPDATED = " Retirement balances or deposits weren't updated.";
 
 const NO_COUNTS = { matched: 0, amountDiffers: 0, missing: 0, extra: 0, pending: 0 } as const;
 
@@ -347,15 +348,26 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 		// The pull is saved. Retirement balances come after, on their own: a failure here is said in words and changes nothing else.
 		let retirement = "";
 		if (mode === "live") {
+			const answer = {
+				accounts: bank.accounts,
+				claimed: new Set(matches.flatMap((m) => (m.bank === undefined ? [] : [m.bank.id]))),
+				errored: new Set(
+					bank.accounts.filter((a) => bank.errors.some((e) => errorTouches(e, a))).map((a) => a.id),
+				),
+				at,
+			};
 			try {
-				await pullRetirementBalances(db, {
-					accounts: bank.accounts,
-					claimed: new Set(matches.flatMap((m) => (m.bank === undefined ? [] : [m.bank.id]))),
-					errored: new Set(
-						bank.accounts.filter((a) => bank.errors.some((e) => errorTouches(e, a))).map((a) => a.id),
-					),
-					today,
-					at,
+				await pullRetirementBalances(db, { ...answer, today });
+			} catch {
+				retirement = RETIREMENT_NOT_UPDATED;
+			}
+			// After the balances, which link an account, so its lines are read the same pull. A try of their own.
+			try {
+				await saveDepositLines(db, {
+					...answer,
+					holders: await retirementDepositHolders(db),
+					from,
+					to: today,
 				});
 			} catch {
 				retirement = RETIREMENT_NOT_UPDATED;

@@ -3,6 +3,7 @@ import { retirementResponseSchema } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
 import { DataSourceError } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
+import { createMockRetirement } from "../src/data/mock-retirement.ts";
 
 const account = {
 	name: "Test IRA",
@@ -20,6 +21,49 @@ describe("the mock Retirement data", () => {
 		expect(admin.snapshot.accounts.some((a) => a.last4 !== undefined)).toBe(true);
 		expect(member.canEdit).toBe(false);
 		expect(member.snapshot.accounts.every((a) => a.last4 === undefined)).toBe(true);
+	});
+
+	it("keeps percents and salary, clears them when blank, and drops the bank's lines with a new last 4", async () => {
+		const source = createMockDataSource({ as: "admin" });
+		const read = async () => {
+			const answer = await source.retirement();
+			const found = answer.snapshot.accounts.find((a) => a.id === "ret-001");
+			return { found, basis: answer.meta.accounts["ret-001"] ?? "" };
+		};
+		let n = 0;
+		const edit = async (last4: string, pay?: object) => {
+			n += 1;
+			return source.editRetirementAccount("ret-001", {
+				requestId: `r-pay-${String(n)}-abcdef`,
+				basis: (await read()).basis,
+				account: {
+					name: "Sample 401(k)",
+					kind: "workplace",
+					ownMonthlyCents: 90_000,
+					employerMonthlyCents: 30_000,
+					last4,
+					...(pay === undefined ? {} : { pay }),
+				},
+			});
+		};
+		await edit("0042");
+		expect((await read()).found?.pay?.ownPercentBp).toBe(600);
+		expect((await read()).found?.deposits?.monthly?.cents).toBe(120_000);
+		await edit("0042", {});
+		expect((await read()).found).not.toHaveProperty("pay");
+		await edit("7788", { salaryCents: 100 });
+		const { found } = await read();
+		expect(found?.pay).toEqual({ salaryCents: 100 });
+		expect(found).not.toHaveProperty("deposits");
+		expect(found).not.toHaveProperty("bankLines");
+	});
+
+	it("sends a member no percents, salary or bank lines", async () => {
+		const member = await createMockDataSource({ as: "member" }).retirement();
+		expect(member.snapshot.accounts.every((a) => a.pay === undefined && a.bankLines === undefined)).toBe(
+			true,
+		);
+		expect(member.snapshot.accounts.some((a) => a.deposits !== undefined)).toBe(true);
 	});
 
 	it("refuses a member's write", async () => {
@@ -72,4 +116,24 @@ describe("the mock Retirement data", () => {
 	it("the error scenario rejects the read", async () => {
 		await expect(createMockDataSource({ as: "admin", scenario: "error" }).retirement()).rejects.toThrow();
 	});
+
+	it.each([
+		[27, "2026-09", "2026-11", "2026-11-30"],
+		[62, "2026-11", "2027-01", "2027-01-28"],
+	])(
+		"%i days on, the demo's deposit months move by whole months only",
+		async (days, fromMonth, toMonth, newest) => {
+			const answer = await createMockRetirement({
+				role: "admin",
+				start: undefined,
+				clock: new Date(Date.UTC(2026, 11, 2 + days, 18)),
+				timeZone: "America/Chicago",
+				days,
+				fail: () => undefined,
+			}).retirement();
+			const found = answer.snapshot.accounts.find((a) => a.id === "ret-001");
+			expect(found?.deposits?.monthly).toMatchObject({ fromMonth, toMonth });
+			expect(found?.bankLines?.at(0)?.day).toBe(newest);
+		},
+	);
 });

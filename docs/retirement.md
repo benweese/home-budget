@@ -2,13 +2,18 @@
 
 A place to see **what the household may have to live on when it stops working**: 401(k), 403(b) and IRA balances, what goes in each
 month, and Social Security estimates from ssa.gov. Every figure is in **today's dollars** and is shown as a **range**
-([MR-540 to MR-550](./money-rules), [ADR 0051](./adr/0051-retirement-ranges-in-todays-dollars)). It is a rule of thumb, not advice.
+([MR-540 to MR-550 and MR-590 to MR-593](./money-rules), [ADR 0051](./adr/0051-retirement-ranges-in-todays-dollars)). It is a rule of thumb, not advice.
 
 ## In plain words
 
 - **Each person** has a birth month (the month and year, never the day), a retirement age (65 unless changed) and their accounts.
 - **Each account** is a 401(k) or 403(b), or an IRA, with what you put in each month, what the employer puts in (not on an IRA) and
   its balance. The balance is typed each month, or filled by the bank pull when the bank shows the account.
+- **Deposits are read off a linked account's own bank lines**, so they needn't be typed: after a full month with two deposit days,
+  the average of up to the last three full months stands in for the typed figures. A bank that sends no lines, or words them in a way
+  the app doesn't know, leaves the typed figures in charge. The account says which it is using, and the admin can open the latest
+  lines to see what counted.
+- **Your percent, the company's percent and your salary** can be noted on a 401(k) or 403(b). They are only shown, to the admin.
 - **Social Security** is typed once a year from your statement at ssa.gov: the monthly amount claiming at 62, 67 and 70.
 - **The assumptions** (the admin's to change): growth after inflation 4% a year, low and high 2% either side, 4% of the savings
   taken each year, and a low case for Social Security of 78% of the estimate.
@@ -41,13 +46,14 @@ retirement age sliders.
 
 - `packages/core/src/retirement/`: `math.ts` (growth, months, Social Security), `limits.ts` (contribution limits by year, with their
   sources; add a year there), `checks.ts`, `page.ts` (`retirementPage`, the view model, run again as a slider moves), `reminder.ts`,
-  `bank.ts` (which bank account fills which retirement account) and `wire.ts`.
+  `bank.ts` (which bank account fills which retirement account) and `wire.ts`. `packages/core/src/deposits.ts` reads the
+  deposits.
 - `apps/worker/src/api/`: `retirement-data.ts`, `retirement-writes.ts` and `routes/retirement.ts`;
-  `apps/worker/src/pull/retirement.ts` saves the bank's balances after a live pull.
+  `apps/worker/src/pull/retirement.ts` saves the bank's balances and `pull/deposits.ts` the lines after a live pull.
 - `apps/web/src/pages/retirement/`: `retirement-controller.ts`, `retirement-form.ts`, `RetirementPage.tsx`, `retirement-words.ts`.
   The mock is `data/mock-retirement.ts` (`?retirement=list|empty|over|due|stale`).
 - Tables (migration 0063): `retirement_profiles`, `retirement_accounts`, `retirement_balances`, `retirement_estimates` and
-  `retirement_assumptions` ([data model](./data-model)).
+  `retirement_assumptions` ([data model](./data-model)); migration 0069 adds `retirement_pay`, `deposit_feeds` and `deposit_lines`.
 
 ## The API (Worker)
 

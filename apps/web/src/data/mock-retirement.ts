@@ -8,6 +8,8 @@
 
 import {
 	dateInZone,
+	parseIsoDate,
+	type IsoDate,
 	RETIREMENT_ACCOUNTS_MAX,
 	retirementAccountCheck,
 	retirementAssumptionsCheck,
@@ -17,6 +19,7 @@ import {
 	type RetirementAccount,
 	type RetirementErrors,
 	type RetirementField,
+	type RetirementPay,
 	type RetirementSnapshot,
 } from "@home-budget/core";
 import type {
@@ -61,6 +64,44 @@ const refused = (errors: RetirementErrors, first: RetirementField): RetirementWr
 	first,
 });
 
+/** What an account keeps of the percents and salary: nothing when all are blank. */
+const payPart = (pay: RetirementPay | undefined): { readonly pay?: RetirementPay } =>
+	pay === undefined || Object.keys(pay).length === 0 ? {} : { pay };
+
+/**
+ * The public demo follows today, so the bank lines and the months they were worked from move with it, by whole months: a line keeps its
+ * day of the month (the 28th at most), so the current month never turns into a full one.
+ */
+const shiftLines = (account: RetirementAccount, months: number): RetirementAccount => {
+	const { deposits, bankLines } = account;
+	if (months === 0 || deposits === undefined || bankLines === undefined) return account;
+	const month = (text: string): string => {
+		const index = Number(text.slice(0, 4)) * 12 + Number(text.slice(5, 7)) - 1 + months;
+		return `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}`;
+	};
+	const day = (from: IsoDate): IsoDate =>
+		parseIsoDate(`${month(from)}-${String(Math.min(28, Number(from.slice(8)))).padStart(2, "0")}`);
+	const { monthly } = deposits;
+	return {
+		...account,
+		deposits: {
+			...deposits,
+			since: day(deposits.since),
+			...(monthly === undefined
+				? {}
+				: { monthly: { ...monthly, fromMonth: month(monthly.fromMonth), toMonth: month(monthly.toMonth) } }),
+		},
+		bankLines: bankLines.map((line) => ({ ...line, day: day(line.day) })),
+	};
+};
+
+/** How many months `days` whole days past `from` lands in. */
+const monthsOn = (from: IsoDate, days: number): number => {
+	const to = shiftDay(from, days);
+	const index = (day: string): number => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7));
+	return index(to) - index(from);
+};
+
 /** Builds the mock retirement household, seeded by the `?retirement=` switch. */
 export function createMockRetirement(options: {
 	readonly role: Role;
@@ -81,9 +122,13 @@ export function createMockRetirement(options: {
 	let state: RetirementSnapshot = {
 		...seed,
 		today,
-		accounts: seed.accounts.map((a) =>
-			a.balance === undefined ? a : { ...a, balance: { ...a.balance, asOf: shiftDay(a.balance.asOf, days) } },
-		),
+		accounts: seed.accounts
+			.map((a) =>
+				a.balance === undefined
+					? a
+					: { ...a, balance: { ...a.balance, asOf: shiftDay(a.balance.asOf, days) } },
+			)
+			.map((a) => shiftLines(a, monthsOn(seed.today, days))),
 		estimates: seed.estimates.map((e) => ({ ...e, enteredYear: e.enteredYear - seedYear + year })),
 	};
 	let made = 0;
@@ -137,6 +182,8 @@ export function createMockRetirement(options: {
 						accounts: state.accounts.map((a) => {
 							const rest = { ...a };
 							delete rest.last4;
+							delete rest.pay;
+							delete rest.bankLines;
 							return rest;
 						}),
 					};
@@ -185,7 +232,7 @@ export function createMockRetirement(options: {
 					);
 				}
 				const id = `ret-${body.requestId}`;
-				const { last4, ...fields } = checked.value;
+				const { last4, pay, ...fields } = checked.value;
 				state = {
 					...state,
 					accounts: [
@@ -195,6 +242,7 @@ export function createMockRetirement(options: {
 							personId: body.personId,
 							...fields,
 							...(last4 === "" ? {} : { last4 }),
+							...payPart(pay),
 							linked: false,
 							...(balance === undefined ? {} : { balance: { ...balance.value, source: "manual" as const } }),
 						},
@@ -211,13 +259,18 @@ export function createMockRetirement(options: {
 				if (versions.get(id) !== body.basis) return stale;
 				const checked = retirementAccountCheck(body.account);
 				if (!checked.ok) return refused(checked.errors, checked.first);
-				const { last4, ...fields } = checked.value;
-				const { last4: before, ...rest } = row;
+				const { last4, pay, ...fields } = checked.value;
+				const { last4: before, pay: heldPay, deposits, bankLines, ...rest } = row;
+				const same = (before ?? "") === last4;
 				putAccount({
 					...rest,
 					...fields,
 					...(last4 === "" ? {} : { last4 }),
-					linked: (before ?? "") === last4 && row.linked,
+					...payPart(pay ?? heldPay),
+					// New last 4 digits name a different account: its lines and what they said go with the old one.
+					...(same && deposits !== undefined ? { deposits } : {}),
+					...(same && bankLines !== undefined ? { bankLines } : {}),
+					linked: same && row.linked,
 				});
 				versions.set(id, nextVersion());
 				return saved;
