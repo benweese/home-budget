@@ -6,16 +6,20 @@
  */
 
 import {
+	addDays,
 	parseIsoDate,
 	type AddedFact,
 	type ChristmasGift,
+	type DebtBankWatches,
 	type Envelope,
 	type EnvelopeFacts,
 	type IsoDate,
 	type LedgerSnapshot,
 	type RecurringRecord,
 } from "@home-budget/core";
+import { demoToday } from "./addams.ts";
 import { christmasGiftFixtures } from "./christmas.ts";
+import { DEMO_PLAN_ID, debtsScenario } from "./debts.ts";
 import { envelopeFacts } from "./envelopes.ts";
 import { forecastRecurring } from "./forecast.ts";
 import { bankPosted, ledgerRecurring, ledgerSnapshot, type LedgerExtras } from "./ledger.ts";
@@ -145,4 +149,58 @@ export function showcaseNextChristmas(year: number, today: IsoDate): ChristmasGi
 			id: `next-${gift.id}`,
 			...(gift.id === "xmas-2" ? { purchasedOn: today, actualCents: 4_500 } : {}),
 		}));
+}
+
+/** What the demo's bank shows for the plan's three accounts, dated back from `today`. */
+function showcaseDebtBank(today: IsoDate): DebtBankWatches {
+	const watch = (watched: number, ...lines: [number, number, string][]) => ({
+		since: addDays(today, -watched),
+		through: today,
+		lines: lines.map(([ago, amountCents, description]) => ({
+			id: `show-${String(ago)}-${String(amountCents)}`,
+			day: addDays(today, -ago),
+			amountCents,
+			description,
+		})),
+	});
+	return {
+		"debt-007": watch(
+			21,
+			[3, 12_000, "PAYMENT RECEIVED"],
+			[4, -1_299, "DEMO STREAMING CLUB"],
+			[5, -2_397, "INTEREST CHARGE"],
+		),
+		"debt-008": watch(45, [30, -3_500, "LATE FEE"]),
+		"debt-009": watch(21),
+	};
+}
+
+/**
+ * The public demo's Debts page: the usual list plus the debt management plan of the `plan` scenario, with one balance filled from
+ * the bank. The debts are in the demo's own days, for the web mock to move; the bank lines and the agency's pay days are worked
+ * out from `today` (the demo's own), so on any day one payment has landed, one is missing and the closed card has a new charge.
+ */
+export function showcaseDebts(today: IsoDate) {
+	const lastFour: Readonly<Record<string, string>> = { "debt-001": "1881" };
+	const usual = debtsScenario("list");
+	const planned = debtsScenario("plan");
+	const payDay = (ago: number): number => Number(addDays(today, -ago).slice(8));
+	const payDays: Readonly<Record<string, number>> = { "debt-007": payDay(3), "debt-009": payDay(7) };
+	const enrolled = planned.debts
+		.filter((debt) => debt.planId === DEMO_PLAN_ID)
+		.map((debt) => {
+			const day = payDays[debt.id];
+			return day === undefined ? debt : { ...debt, agencyDay: day };
+		});
+	const listed = usual.debts.map((debt) =>
+		debt.id === "debt-001" ? { ...debt, balanceAsOf: demoToday, balanceFromBank: true } : debt,
+	);
+	return {
+		debts: [...listed, ...enrolled],
+		paychecksLeft: usual.paychecksLeft,
+		...(planned.plan === undefined ? {} : { plan: planned.plan }),
+		bank: showcaseDebtBank(today),
+		/** The made-up last 4 a bank-filled debt is matched by. */
+		lastFour,
+	};
 }

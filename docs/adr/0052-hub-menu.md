@@ -32,3 +32,8 @@ tiles. The owner picked the hubs.
 - The menu fits a phone screen without scrolling at default text size.
 - Nine pages that were in the menu are one press further away (the three from the Account page are no further). Nothing is nested more than once.
 - No folding groups, pop-ups or remembered state, as before.
+
+## Update (2026-12-29)
+
+Ask Bob is no longer a menu entry: the page was removed, and Bob is the box at the top of Can I spend this? and three other
+pages ([ADR 0033](./0033-phone-bottom-tab-bar)). The menu has seven entries.

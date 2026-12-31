@@ -1,6 +1,7 @@
 import {
 	dashboardHome,
 	daysUntilChristmas,
+	debtsPage,
 	ledgerView,
 	parseIsoDate,
 	partnerCheck,
@@ -20,6 +21,16 @@ import { mockOptionsFromSearch } from "../src/data/mock-options.ts";
 const AFTER_XMAS = new Date("2026-12-26T18:00:00Z");
 /** A real day in the spring: no Christmas in sight. */
 const SPRING = new Date("2027-03-17T16:00:00Z");
+
+/** Days in different months and both halves of one, so the debts' payment checks can't depend on the date. */
+const ANY_DAY = [
+	AFTER_XMAS,
+	SPRING,
+	new Date("2027-01-02T18:00:00Z"),
+	new Date("2027-02-27T18:00:00Z"),
+	new Date("2027-07-20T18:00:00Z"),
+	new Date("2027-11-30T18:00:00Z"),
+];
 
 const demo = (as: "admin" | "member", followToday = AFTER_XMAS) =>
 	createMockDataSource({ followToday, showcase: true, as });
@@ -218,5 +229,60 @@ describe("the showcase household", () => {
 		expect(last.closedOn).toBe("2026-12-26");
 		expect(last.gifts.length).toBeGreaterThan(0);
 		expect(last.gifts.every((g) => g.purchasedOn !== undefined && g.purchasedOn <= "2026-12-25")).toBe(true);
+	});
+
+	it.each(ANY_DAY)(
+		"Debts shows a payment made, one missing and a charge on a closed card (%s)",
+		async (real) => {
+			const { snapshot, meta } = await demo("admin", real).debts(0);
+			// The card filled from the bank keeps the last 4 it is matched by, so saving its form doesn't unlink it.
+			expect(meta["debt-001"]?.last4).toBe("1881");
+			const page = debtsPage(snapshot, "admin");
+			const row = (name: string) => page.active.find((debt) => debt.name === name);
+			expect(page.plan?.name).toBe("Example Credit Counseling");
+			expect(row("Sample Store Card")?.watch.paymentState).toBe("paid");
+			expect(row("Sample Store Card")?.watch.newCharges).toHaveLength(1);
+			expect(row("Sample Personal Loan")?.watch.paymentState).toBe("missing");
+			// The agency's estimates move with the demo, so the store card never drifts behind its own.
+			expect(row("Sample Store Card")?.watch.progressState).toBe("on_track");
+			expect(row("Sample Medical Card")?.watch.paymentState).toBeUndefined();
+			expect(row("Example Card")?.asOfText).toContain("from the bank");
+			// The store deal the landing page's picture shows is still first to watch.
+			expect(page.nextPromo?.name).toBe("Sample Furniture Deal");
+		},
+	);
+
+	it.each(ANY_DAY)("To do names the missing payment and the closed card (%s)", async (real) => {
+		const { flags } = await demo("admin", real).flagsSnapshot();
+		const rules = flags.map((flag) => flag.rule);
+		expect(rules.filter((rule) => rule === "debt-payment")).toHaveLength(1);
+		expect(rules.filter((rule) => rule === "closed-card-charge")).toHaveLength(1);
+		// Counted from the demo's day, not the day the other planted flags were made for.
+		for (const flag of flags) {
+			if (flag.facts.rule === "debt-payment") expect(flag.facts.daysLate).toBe(7);
+		}
+	});
+
+	it("To do tells the admin about the accounts the Bank page shows in trouble, and not the member", async () => {
+		const bankFlags = async (as: "admin" | "member") =>
+			(await demo(as).flagsSnapshot()).flags.filter((flag) => flag.rule === "bank-account");
+		expect((await bankFlags("admin")).map((flag) => flag.name).toSorted()).toEqual([
+			"Crypt Card",
+			"Retirement Plan at Nevermore Investments",
+		]);
+		expect(await bankFlags("member")).toEqual([]);
+	});
+
+	it("without the showcase neither is there", async () => {
+		const plain = createMockDataSource({ followToday: AFTER_XMAS, as: "admin" });
+		expect((await plain.debts(0)).snapshot.plan).toBeUndefined();
+		const rules = (await plain.flagsSnapshot()).flags.map((flag) => flag.rule);
+		expect(rules).not.toContain("bank-account");
+		expect(rules).not.toContain("debt-payment");
+	});
+
+	it("an explicit debts list wins over the filled one", async () => {
+		const source = createMockDataSource({ showcase: true, as: "admin", debts: "empty" });
+		expect((await source.debts(0)).snapshot.debts).toEqual([]);
 	});
 });

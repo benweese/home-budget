@@ -57,6 +57,7 @@ import {
 	type AddPlan,
 	type DashboardSnapshot,
 	needsItemIds,
+	bankTroublesOf,
 	type EnvelopeMove,
 	type ForecastEntry,
 	type LedgerEntryFacts,
@@ -968,6 +969,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const debtsMock = createMockDebts({
 		role,
 		start: options.debts,
+		showcase,
 		clock,
 		timeZone: reconcileStart.timeZone,
 		days,
@@ -1547,6 +1549,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			timeZone: reconcileStart.timeZone,
 			fail: () => (broken ? unreachable() : undefined),
 			debtAlerts: () => debtsMock.debtAlerts(),
+			// The public demo's To do names the accounts its Bank page shows in trouble (the admin's only, MR-601).
+			...(showcase && role === "admin"
+				? {
+						bankTroubles: () =>
+							bankTroublesOf(reconcileRead().bankAccounts, (moment) =>
+								dateInZone(new Date(moment), reconcileStart.timeZone),
+							),
+					}
+				: {}),
 			lineOf: (entryId) => {
 				const state = rawState(entryId);
 				if (state === undefined) return undefined;

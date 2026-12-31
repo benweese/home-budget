@@ -22,6 +22,7 @@ import {
 	type Debt,
 	debtAlerts,
 	type DebtBankWatches,
+	type IsoDate,
 	type DebtPlan,
 	type DebtsSnapshot,
 	type DebtTagEntry,
@@ -52,7 +53,7 @@ import {
 	type DebtWriteResult,
 } from "@home-budget/core/wire";
 import { dateInZone } from "@home-budget/core";
-import { debtsScenario, shiftDay, tagWords, type DebtsScenario } from "@home-budget/mocks";
+import { debtsScenario, shiftDay, showcaseDebts, tagWords, type DebtsScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 import type { MockBills } from "./mock-recurring.ts";
 
@@ -71,7 +72,7 @@ export interface MockDebts {
 	/** The debts' tags as the Ledger's note reader takes them (MR-484): a debt's tag in a note is a part of a split. */
 	debtTagWords(): readonly { readonly tag: string; readonly debtId: string }[];
 	/** The missed payments and closed-card charges the flags raise (MR-624). */
-	debtAlerts(): ReturnType<typeof debtAlerts>;
+	debtAlerts(): ReturnType<typeof debtAlerts> & { readonly today: IsoDate };
 }
 
 const USED = "That request id was already used for something else. Make a new request.";
@@ -136,12 +137,16 @@ const shiftDebt = (debt: Debt, days: number): Debt => ({
 	...(debt.endDate === undefined ? {} : { endDate: shiftDay(debt.endDate, days) }),
 	...(debt.promoDeadline === undefined ? {} : { promoDeadline: shiftDay(debt.promoDeadline, days) }),
 	...(debt.endedAt === undefined ? {} : { endedAt: shiftDay(debt.endedAt, days) }),
+	// The agency's estimate moves too, or the public demo's plan would fall further behind it every month.
+	...(debt.agencyPayoffDate === undefined ? {} : { agencyPayoffDate: shiftDay(debt.agencyPayoffDate, days) }),
 });
 
 /** Builds the mock debts store, seeded by the `?debts=` switch. */
 export function createMockDebts(options: {
 	readonly role: Role;
 	readonly start: DebtsScenario | undefined;
+	/** True: the public demo's filled list, unless `start` names another. */
+	readonly showcase?: boolean;
 	readonly clock: Date;
 	readonly timeZone: string;
 	/** Whole days the public demo follows today by (0 for a scenario). */
@@ -157,12 +162,19 @@ export function createMockDebts(options: {
 }): MockDebts {
 	const { role, fail, days } = options;
 	const today = dateInZone(options.clock, options.timeZone);
-	const seed = debtsScenario(options.start ?? "list");
-	let rows: readonly Held[] = seed.debts.map((debt) => ({
-		debt: shiftDebt(debt, days),
-		recurringId: null,
-		version: 1,
-	}));
+	const filled = options.showcase === true && options.start === undefined ? showcaseDebts(today) : undefined;
+	const seed = filled ?? debtsScenario(options.start ?? "list");
+	let rows: readonly Held[] = seed.debts.map((debt) => {
+		const last4 = filled?.lastFour[debt.id];
+		return {
+			debt: shiftDebt(debt, days),
+			recurringId: null,
+			version: 1,
+			...(last4 === undefined ? {} : { last4 }),
+		};
+	});
+	// The filled list's bank lines are already dated from today, so they don't move.
+	const bankDays = filled === undefined ? days : 0;
 	const bank: DebtBankWatches | undefined =
 		seed.bank === undefined
 			? undefined
@@ -170,9 +182,9 @@ export function createMockDebts(options: {
 					Object.entries(seed.bank).map(([id, watch]) => [
 						id,
 						{
-							since: shiftDay(watch.since, days),
-							through: shiftDay(watch.through, days),
-							lines: watch.lines.map((line) => ({ ...line, day: shiftDay(line.day, days) })),
+							since: shiftDay(watch.since, bankDays),
+							through: shiftDay(watch.through, bankDays),
+							lines: watch.lines.map((line) => ({ ...line, day: shiftDay(line.day, bankDays) })),
 						},
 					]),
 				);
@@ -717,12 +729,14 @@ export function createMockDebts(options: {
 				});
 			}),
 
-		debtAlerts: () =>
-			debtAlerts(
+		debtAlerts: () => ({
+			...debtAlerts(
 				rows.map((r) => r.debt),
 				bank ?? {},
 				today,
 			),
+			today,
+		}),
 		debtAudit: () => audit,
 		debtTagWords: () => debtTagWords(rows.map((r) => r.debt)),
 	};

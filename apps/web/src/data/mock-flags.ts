@@ -17,6 +17,7 @@ import {
 	MARK_LIMIT,
 	SNOOZE_REFUSED_WORDS,
 	computeFlags,
+	daysBetween,
 	dateInZone,
 	flagsFor,
 	hidesOn,
@@ -55,7 +56,9 @@ export interface MockFlagsParts {
 	 */
 	readonly lineOf?: (entryId: string) => FlagEntry | undefined;
 	/** The debts' missed payments and closed-card charges, from the mock debts store (MR-624). */
-	readonly debtAlerts?: () => Pick<FlagsInput, "missedPayments" | "closedCardCharges">;
+	readonly debtAlerts?: () => Pick<FlagsInput, "missedPayments" | "closedCardCharges" | "today">;
+	/** Connected accounts in trouble (MR-601), from the mock Bank page; left out = none. */
+	readonly bankTroubles?: () => NonNullable<FlagsInput["bankTroubles"]>;
 }
 
 /** The warning-flag and "Look at this later" calls of the mock data source. */
@@ -82,9 +85,13 @@ export function createMockFlags(parts: MockFlagsParts): MockFlags {
 		parts.lineOf === undefined ? baseLines.has(entryId) : parts.lineOf(entryId) !== undefined;
 	const raisedNow = () => {
 		const marks = [...marksOn.values()].filter((mark) => known(mark.entryId));
-		return computeFlags({
+		const alerts = parts.debtAlerts?.();
+		const raised = computeFlags({
 			...base,
-			...parts.debtAlerts?.(),
+			...(alerts === undefined
+				? {}
+				: { missedPayments: alerts.missedPayments, closedCardCharges: alerts.closedCardCharges }),
+			...(parts.bankTroubles === undefined ? {} : { bankTroubles: parts.bankTroubles() }),
 			marks,
 			// The line as it is now, so an edit shows in the flag.
 			markedEntries: marks.flatMap((mark) => {
@@ -92,6 +99,12 @@ export function createMockFlags(parts: MockFlagsParts): MockFlags {
 				return line === undefined ? [] : [line];
 			}),
 		});
+		// A missed payment's days late count from the debts' own day: the public demo moves that one, not the planted flags' day.
+		return raised.map((flag) =>
+			alerts !== undefined && flag.facts.rule === "debt-payment"
+				? { ...flag, facts: { ...flag.facts, daysLate: daysBetween(flag.facts.dueDate, alerts.today) } }
+				: flag,
+		);
 	};
 	/** The newest answer for each flag (a reminder's last day, or none for good); an Undo is the newest answer `undone`. */
 	const newest = new Map<
