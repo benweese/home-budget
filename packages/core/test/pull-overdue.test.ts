@@ -236,7 +236,8 @@ describe("clock changes", () => {
 				).toBe(false);
 			}
 		}
-	});
+		// About 60,000 time-zone conversions: under 1 s alone, past the 5 s default on a busy runner with coverage on.
+	}, 30_000);
 });
 
 describe("old and odd timestamps", () => {
