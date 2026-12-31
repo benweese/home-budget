@@ -490,6 +490,19 @@ describe("the day each balance was last typed in", () => {
 	});
 });
 
+describe("a balance from the bank on the page (MR-551)", () => {
+	it("says so on the card, over the tag's words, and only while the debt is open", () => {
+		const filled = {
+			...debt({ id: "a", kind: "revolving", balanceCents: 1_000, minimumCents: 500 }),
+			tag: "examplecard",
+			balanceFromBank: true,
+		};
+		const row = debtsPage(snap([filled]), "member").active.at(0);
+		expect(row?.asOfText).toBe("Balance as of Dec 1, 2026, from the bank");
+		expect(row?.tagHelp).toContain("bank");
+	});
+});
+
 describe("debtsPage: the family loan", () => {
 	const loan = (over: Partial<Debt> = {}): Debt =>
 		debt({
@@ -561,13 +574,14 @@ describe("debtsPage: the debt management plan section (MR-482)", () => {
 		expect(debtsPage(snap([outside], { plan: ended }), "admin").plan).toBeNull();
 	});
 	it("words the plan: its payment, its bill, the date it is paid off and each debt", () => {
-		const section = debtsPage(snap([a, b, outside], { plan }), "admin").plan;
+		const linked = { ...plan, pulls: [{ cents: 30_000, when: "On the 5th of every month" }] };
+		const section = debtsPage(snap([a, b, outside], { plan: linked }), "admin").plan;
 		expect(section).toMatchObject({
 			id: "plan-1",
 			name: "Example Credit Counseling",
 			state: "paid_off",
 			billLinked: true,
-			billText: "One bill on the Recurring items list pays this plan.",
+			billText: "One bill on the Recurring items list takes this plan's money from checking.",
 			paymentCents: 30_000,
 			paymentText: "$300.00 a month",
 			headline: "The plan is paid off in 2 months, by Feb 3, 2027.",
@@ -609,7 +623,52 @@ describe("debtsPage: the debt management plan section (MR-482)", () => {
 	});
 	it("says when no bill is linked", () => {
 		const section = debtsPage(snap([a], { plan: { ...plan, billLinked: false } }), "member").plan;
-		expect(section).toMatchObject({ billLinked: false, billText: "No bill is linked to this plan yet." });
+		expect(section).toMatchObject({
+			billLinked: false,
+			billText: "No bill is linked to this plan yet.",
+			pulls: [],
+		});
+	});
+	it("words what each linked bill takes from checking, for both people (MR-508)", () => {
+		const pulls = [
+			{ cents: 20_000, when: "On the 5th of every month" },
+			{ cents: 16_500, when: "Every Friday", from: d("2026-12-04"), ended: d("2026-12-01") },
+		];
+		for (const role of ["admin", "member"] as const) {
+			const section = debtsPage(snap([a], { plan: { ...plan, pulls } }), role).plan;
+			expect(section?.billText).toBe(
+				"Two bills on the Recurring items list take this plan's money from checking.",
+			);
+			expect(section?.pulls).toEqual([
+				{ cents: 20_000, text: "on the 5th of every month" },
+				{ cents: 16_500, text: "every Friday, from Dec 4, 2026, ended Dec 1, 2026" },
+			]);
+		}
+		const removed = debtsPage(snap([a], { plan: { ...plan, pulls: [] } }), "admin").plan;
+		expect(removed?.billText).toBe("A linked bill is no longer on the Recurring items list.");
+	});
+	it("words what the agency lists, on the plan's list and on the debt's card (MR-509)", () => {
+		const both = { ...a, agencyDay: 22, agencyPayoffDate: d("2029-03-12") };
+		const day = { ...b, agencyDay: 1 };
+		const page = debtsPage(snap([both, day, outside], { plan }), "member");
+		expect(page.plan?.debts.map((x) => [x.debtId, x.agencyDayText, x.agencyPayoffText])).toEqual([
+			["b", "The 1st of each month", ""],
+			["a", "The 22nd of each month", "Mar 12, 2029"],
+		]);
+		expect(Object.fromEntries(page.active.map((r) => [r.id, r.agencyText]))).toEqual({
+			a: "The agency pays this on the 22nd of each month. Its estimated payoff date is Mar 12, 2029.",
+			b: "The agency pays this on the 1st of each month.",
+			o: "",
+		});
+		const dateOnly = debtsPage(snap([{ ...a, agencyPayoffDate: d("2029-03-12") }], { plan }), "admin");
+		expect(dateOnly.active.at(0)?.agencyText).toBe("Its estimated payoff date is Mar 12, 2029.");
+		// A paid-off debt says nothing of the agency any more.
+		const done = { ...both, status: "paid_off" as const, balanceCents: 0, endedAt: d("2026-12-01") };
+		expect(debtsPage(snap([done], { plan }), "admin").paidOff.at(0)?.agencyText).toBe("");
+		// The agency's day and date never move the page's own numbers.
+		const plain = debtsPage(snap([a, b, outside], { plan }), "member");
+		expect(page.plan?.headline).toBe(plain.plan?.headline);
+		expect(page.totals).toEqual(plain.totals);
 	});
 	it("a member reads the same section; only the admin may end it", () => {
 		const admin = debtsPage(snap([outside], { plan }), "admin").plan;

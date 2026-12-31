@@ -7,11 +7,14 @@
  */
 
 import {
+	compareDates,
 	debtLiveCents,
 	debtsPage,
 	familyLoanDebtOwed,
 	paydaysBetween,
+	planPulls,
 	type Debt,
+	type DebtBankWatches,
 	type DebtPlan,
 	type DebtsSnapshot,
 	type IsoDate,
@@ -22,8 +25,10 @@ import { asc, eq } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
+import { loadDebtBank } from "./debt-bank-data.ts";
 import { debtOfRow, loadHousehold, type Household } from "./load.ts";
 import { debtTagMovesOf, familyLoanMovesOf } from "./model.ts";
+import { earlierRows } from "./recurring-writes.ts";
 
 type DebtRow = typeof t.debts.$inferSelect;
 
@@ -37,12 +42,36 @@ type PlanRow = typeof t.debtPlans.$inferSelect;
 export const loadActivePlanRow = (db: Db): Promise<PlanRow | undefined> =>
 	db.select().from(t.debtPlans).where(eq(t.debtPlans.status, "active")).get();
 
-/** The plan as core reads it. Its bill's name is never here: only the admin reads the Recurring items list. */
-export const planOfRow = (row: PlanRow): DebtPlan => ({
+/**
+ * The bills the plan page lists: each linked one, after any row it replaced that is still running (a new rule that has not started).
+ */
+async function pullIdsOf(db: Db, row: PlanRow, items: Household["recurring"], today: IsoDate) {
+	const ids: (string | null)[] = [];
+	for (const linked of [row.recurringId, row.secondRecurringId]) {
+		const start = items.find((i) => i.id === linked)?.schedule.start;
+		if (linked !== null && start !== undefined && compareDates(start, today) > 0) {
+			for (const id of await earlierRows(db, linked)) {
+				const end = items.find((i) => i.id === id)?.schedule.end;
+				if (end !== undefined && compareDates(end, today) >= 0) ids.push(id);
+			}
+		}
+		ids.push(linked);
+	}
+	return ids;
+}
+
+/** The plan as core reads it, with what each linked bill takes (MR-508). A bill's name is never here: only the admin reads that list. */
+export const planOfRow = (
+	row: PlanRow,
+	items: Household["recurring"],
+	today: IsoDate,
+	pullIds: readonly (string | null)[] = [row.recurringId, row.secondRecurringId],
+): DebtPlan => ({
 	id: row.id,
 	name: row.name,
 	status: row.status,
-	billLinked: row.recurringId !== null,
+	billLinked: row.recurringId !== null || row.secondRecurringId !== null,
+	pulls: planPulls(pullIds, items, today),
 	rolloverOrder: row.rolloverOrder,
 	...(row.endedAt === null ? {} : { endedAt: parseIsoDate(row.endedAt) }),
 });
@@ -80,6 +109,9 @@ export function debtsSnapshotFrom(
 	clock: Clock,
 	extraCents: number,
 	plan?: PlanRow,
+	/** The bills the plan lists as its pulls (`pullIdsOf`); the linked ones when left out. */
+	pullIds?: readonly (string | null)[],
+	bank?: DebtBankWatches,
 ): DebtsSnapshot {
 	const moves = familyLoanMovesOf(household);
 	const tagMoves = debtTagMovesOf(household);
@@ -103,17 +135,23 @@ export function debtsSnapshotFrom(
 		debts,
 		extraCents,
 		paychecksLeft: paychecksLeftBefore(household, debts, clock.today),
-		...(plan === undefined ? {} : { plan: planOfRow(plan) }),
+		...(plan === undefined ? {} : { plan: planOfRow(plan, household.recurring, clock.today, pullIds) }),
+		...(bank === undefined ? {} : { bank }),
 	};
 }
 
-/** What the page needs to write a debt back. */
-export const metaOf = (row: DebtRow): DebtMeta => ({ basis: row.updatedAt, recurringId: row.recurringId });
+/** What the page needs to write a debt back. The last 4 is the admin's only (MR-551). */
+export const metaOf = (row: DebtRow, admin: boolean): DebtMeta => ({
+	basis: row.updatedAt,
+	recurringId: row.recurringId,
+	...(admin && row.last4 !== null ? { last4: row.last4 } : {}),
+});
 
 /** What the page needs to change or end the plan. */
 export const planMetaOf = (row: PlanRow): DebtPlanMeta => ({
 	basis: row.updatedAt,
 	recurringId: row.recurringId,
+	secondRecurringId: row.secondRecurringId,
 });
 
 /** Reads everything the page needs, fresh, for one viewer. */
@@ -128,11 +166,21 @@ export async function loadDebtsResponse(
 		loadDebtRows(db),
 		loadActivePlanRow(db),
 	]);
-	const snapshot = debtsSnapshotFrom(household, rows, clock, extraCents, plan);
+	const pullIds =
+		plan === undefined ? undefined : await pullIdsOf(db, plan, household.recurring, clock.today);
+	const snapshot = debtsSnapshotFrom(
+		household,
+		rows,
+		clock,
+		extraCents,
+		plan,
+		pullIds,
+		await loadDebtBank(db, clock.today),
+	);
 	return {
 		snapshot,
 		page: debtsPage(snapshot, viewer.role === "admin" ? "admin" : "member"),
-		meta: Object.fromEntries(rows.map((row) => [row.id, metaOf(row)])),
+		meta: Object.fromEntries(rows.map((row) => [row.id, metaOf(row, viewer.role === "admin")])),
 		planMeta: plan === undefined ? null : planMetaOf(plan),
 	};
 }

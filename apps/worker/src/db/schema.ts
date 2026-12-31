@@ -20,6 +20,7 @@ import {
 	ACCOUNT_ROLES,
 	ACTOR_KINDS,
 	BALANCE_HISTORY_KINDS,
+	BANK_PROBLEMS,
 	BOB_ASK_KINDS,
 	BOB_CHANNELS,
 	CADENCE_KINDS,
@@ -480,11 +481,13 @@ export const debtPlans = sqliteTable(
 			.references(() => people.id),
 		createdAt: text("created_at").notNull(),
 		updatedAt: text("updated_at").notNull(),
-		/** Who gets the money a debt in the plan frees when it is paid off (MR-488). Last, as the migration adds it (ALTER TABLE ADD). */
+		/** Who gets the money a debt in the plan frees when it is paid off (MR-488). Added by ALTER TABLE ADD, as the next one is. */
 		rolloverOrder: text("rollover_order")
 			.$type<(typeof DEBT_PLAN_ROLLOVER_ORDERS)[number]>()
 			.notNull()
 			.default("smallest_balance"),
+		/** The second bill, when the agency takes money from checking twice a month (MR-508). */
+		secondRecurringId: text("second_recurring_id").references(() => recurring.id),
 	},
 	(t) => [
 		check("debt_plans_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
@@ -497,6 +500,11 @@ export const debtPlans = sqliteTable(
 		check("debt_plans_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
 		check("debt_plans_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
 		uniqueIndex("debt_plans_recurring_idx").on(t.recurringId),
+		uniqueIndex("debt_plans_second_recurring_idx").on(t.secondRecurringId),
+		check(
+			"debt_plans_second_recurring",
+			sql`${t.secondRecurringId} IS NULL OR ${t.secondRecurringId} IS NOT ${t.recurringId}`,
+		),
 		uniqueIndex("debt_plans_one_active_idx")
 			.on(t.status)
 			.where(sql`${t.status} = 'active'`),
@@ -533,6 +541,16 @@ export const debts = sqliteTable(
 		planId: text("plan_id").references(() => debtPlans.id),
 		/** The word a Ledger note types after `#` to move this debt's balance (MR-484); null = none. Lower case letters and hyphens. */
 		tag: text("tag"),
+		/** The last 4 the bank pull looks for (MR-551); null = none. */
+		last4: text("last4"),
+		/** The bank account it was filled from before (MR-551), or "". */
+		bankAccountId: text("bank_account_id").notNull().default(""),
+		/** The balance was read from the bank, so tagged lines don't move it (MR-551). */
+		balanceFromBank: bool("balance_from_bank").notNull().default(false),
+		/** The day of the month the agency says it pays this debt (MR-509); shown only, and only for a debt in the plan. */
+		agencyDay: integer("agency_day"),
+		/** The payoff date the agency lists (MR-509); shown only, and only for a debt in the plan. */
+		agencyPayoffDate: text("agency_payoff_date"),
 		createdBy: text("created_by")
 			.notNull()
 			.references(() => people.id),
@@ -559,6 +577,16 @@ export const debts = sqliteTable(
 			sql`${t.tag} IS NULL OR (length(${t.tag}) BETWEEN 1 AND 30 AND ${t.tag} GLOB '[a-z]*' AND ${t.tag} NOT GLOB '*[^a-z-]*' AND ${t.tag} NOT GLOB '*--*' AND ${t.tag} NOT GLOB '*-')`,
 		),
 		uniqueIndex("debts_tag_idx").on(t.tag),
+		check("debts_last4", sql`${t.last4} IS NULL OR ${fourDigits(t.last4)}`),
+		check("debts_balance_from_bank", sql`${t.balanceFromBank} IN (0, 1)`),
+		check(
+			"debts_agency_day",
+			sql`${t.agencyDay} IS NULL OR (${t.planId} IS NOT NULL AND typeof(${t.agencyDay}) = 'integer' AND ${t.agencyDay} BETWEEN 1 AND 31)`,
+		),
+		check(
+			"debts_agency_payoff_date",
+			sql`${t.agencyPayoffDate} IS NULL OR (${t.planId} IS NOT NULL AND ${isoDate(t.agencyPayoffDate)})`,
+		),
 		check("debts_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
 		check("debts_kind", oneOf(t.kind, DEBT_KINDS)),
 		check("debts_balance", sql`${wholeCents(t.balanceCents)} AND ${t.balanceCents} BETWEEN 0 AND 100000000`),
@@ -593,6 +621,58 @@ export const debts = sqliteTable(
 		// A payment rule belongs to one debt, ever.
 		uniqueIndex("debts_recurring_idx").on(t.recurringId),
 		index("debts_status_idx").on(t.status),
+	],
+);
+
+/**
+ * What the bank pull has read from a debt's own account (MR-620): which account, since when the app has watched it, how current the
+ * bank's data is, and the last pay day a missing payment was posted to Discord for. Working data like `bank_links`: rows are updated.
+ */
+export const debtBankWatch = sqliteTable(
+	"debt_bank_watch",
+	{
+		debtId: text("debt_id")
+			.primaryKey()
+			.notNull()
+			.references(() => debts.id),
+		/** The account the lines came from: a debt linked to another one starts over. */
+		bankAccountId: text("bank_account_id").notNull(),
+		since: text("since").notNull(),
+		/** The day payment checks start: moves up when the plan's terms change or days went unread. */
+		paySince: text("pay_since").notNull(),
+		/** The debt's plan ("" for none) and pay day and amount when last read: a change restarts the checks. */
+		planId: text("plan_id").notNull(),
+		terms: text("terms").notNull(),
+		through: text("through").notNull(),
+		alertedDue: text("alerted_due"),
+	},
+	(t) => [
+		check("debt_bank_watch_since", isoDate(t.since)),
+		check("debt_bank_watch_pay_since", isoDate(t.paySince)),
+		check("debt_bank_watch_through", isoDate(t.through)),
+		check("debt_bank_watch_alerted_due", sql`${t.alertedDue} IS NULL OR ${isoDate(t.alertedDue)}`),
+	],
+);
+
+/**
+ * The posted lines of a debt's own account that a check reads (MR-620 to MR-622): payments, interest and fees, and for a debt in the
+ * plan its purchases too. Never Ledger lines. Money paid to the debt is positive. The description is the bank's text, cleaned.
+ */
+export const debtBankLines = sqliteTable(
+	"debt_bank_lines",
+	{
+		debtId: text("debt_id")
+			.notNull()
+			.references(() => debts.id),
+		bankLineId: text("bank_line_id").notNull(),
+		day: text("day").notNull(),
+		amountCents: integer("amount_cents").notNull(),
+		description: text("description").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.debtId, t.bankLineId] }),
+		check("debt_bank_lines_day", isoDate(t.day)),
+		check("debt_bank_lines_amount", wholeCents(t.amountCents)),
 	],
 );
 
@@ -1630,6 +1710,41 @@ export const bankLinks = sqliteTable(
 );
 
 /**
+ * How every account SimpleFIN returns is doing (MR-600): one row per account, rewritten by each pull that gets an answer, so it is
+ * working data (no guards, and disconnecting deletes it). Status only: nothing is added up from it. `bank_account_id` is empty for
+ * the held place of a bank that needs a login and sent no accounts; `connection_id` is empty when the bank didn't say.
+ */
+export const bankAccounts = sqliteTable(
+	"bank_accounts",
+	{
+		id: text("id").primaryKey().notNull(),
+		bankAccountId: text("bank_account_id").notNull(),
+		connectionId: text("connection_id").notNull(),
+		name: text("name").notNull(),
+		institution: text("institution"),
+		last4: text("last4"),
+		balanceCents: integer("balance_cents"),
+		balanceAt: text("balance_at"),
+		problem: text("problem", { enum: BANK_PROBLEMS }),
+		problemSince: text("problem_since"),
+		missingSince: text("missing_since"),
+		checkedAt: text("checked_at").notNull(),
+	},
+	(t) => [
+		check("bank_accounts_name", sql`length(trim(${t.name})) > 0`),
+		check("bank_accounts_last4", fourDigits(t.last4)),
+		check("bank_accounts_balance", wholeCents(t.balanceCents)),
+		check("bank_accounts_problem", oneOf(t.problem, BANK_PROBLEMS)),
+		check("bank_accounts_problem_since", sql`(${t.problem} IS NULL) = (${t.problemSince} IS NULL)`),
+		check(
+			"bank_accounts_times",
+			sql`${isoTimestamp(t.balanceAt)} AND ${isoTimestamp(t.problemSince)} AND ${isoTimestamp(t.missingSince)} AND ${isoTimestamp(t.checkedAt)}`,
+		),
+		uniqueIndex("bank_accounts_bank_unique").on(t.connectionId, t.bankAccountId),
+	],
+);
+
+/**
  * What one live reconcile run wrote to one entry, kept so the admin can take the run back (docs/reconcile-page.md "Undo the last
  * run", MR-370). One row per entry a live pull added (`added`) or changed (`changed`, with the entry as it was in `before_json`,
  * and its roll state), written in the pull's own batch and only for a change that landed. `bank_line_id` is the bank's own id for
@@ -1954,6 +2069,83 @@ export const retirementBalances = sqliteTable(
 	],
 );
 
+/** A workplace plan's percents and salary (MR-593): typed to look at, and nothing is worked out from them. */
+export const retirementPay = sqliteTable(
+	"retirement_pay",
+	{
+		accountId: text("account_id")
+			.primaryKey()
+			.references(() => retirementAccounts.id),
+		ownPercentBp: integer("own_percent_bp"),
+		employerPercentBp: integer("employer_percent_bp"),
+		salaryCents: integer("salary_cents"),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check(
+			"retirement_pay_own",
+			sql`${t.ownPercentBp} IS NULL OR (typeof(${t.ownPercentBp}) = 'integer' AND ${t.ownPercentBp} BETWEEN 0 AND 10000)`,
+		),
+		check(
+			"retirement_pay_employer",
+			sql`${t.employerPercentBp} IS NULL OR (typeof(${t.employerPercentBp}) = 'integer' AND ${t.employerPercentBp} BETWEEN 0 AND 10000)`,
+		),
+		check(
+			"retirement_pay_salary",
+			sql`${t.salaryCents} IS NULL OR (${wholeCents(t.salaryCents)} AND ${t.salaryCents} BETWEEN 0 AND 1000000000)`,
+		),
+		check("retirement_pay_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("retirement_pay_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+	],
+);
+
+// Savings accounts' bank lines (MR-590, MR-591). `holder_id` is the row of ours the bank account fills (a retirement account, and
+// any other savings row that reads deposits later), so it names no table.
+
+/** The days one holder's bank account has been seen without a gap. */
+export const depositFeeds = sqliteTable(
+	"deposit_feeds",
+	{
+		holderId: text("holder_id").notNull(),
+		bankAccountId: text("bank_account_id").notNull(),
+		sinceDay: text("since_day").notNull(),
+		throughDay: text("through_day").notNull(),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.holderId, t.bankAccountId] }),
+		check("deposit_feeds_since", sql`${isoDate(t.sinceDay)} AND ${t.sinceDay} IS NOT NULL`),
+		check("deposit_feeds_through", sql`${isoDate(t.throughDay)} AND ${t.throughDay} IS NOT NULL`),
+		check("deposit_feeds_order", sql`${t.sinceDay} <= ${t.throughDay}`),
+		check("deposit_feeds_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("deposit_feeds_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+	],
+);
+
+/** A posted line of a holder's bank account, kept as first seen. Which lines are deposits is worked out when read. */
+export const depositLines = sqliteTable(
+	"deposit_lines",
+	{
+		holderId: text("holder_id").notNull(),
+		bankLineId: text("bank_line_id").notNull(),
+		bankAccountId: text("bank_account_id").notNull(),
+		postedOn: text("posted_on").notNull(),
+		cents: integer("cents").notNull(),
+		description: text("description").notNull(),
+		createdAt: text("created_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.holderId, t.bankLineId] }),
+		check("deposit_lines_posted_on", sql`${isoDate(t.postedOn)} AND ${t.postedOn} IS NOT NULL`),
+		check("deposit_lines_cents", wholeCents(t.cents)),
+		check("deposit_lines_description", sql`length(${t.description}) <= 200`),
+		check("deposit_lines_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		index("deposit_lines_day_idx").on(t.holderId, t.postedOn),
+	],
+);
+
 /** A year's Social Security estimate for a person. Entering it again archives the old row, so what was typed stays. */
 export const retirementEstimates = sqliteTable(
 	"retirement_estimates",
@@ -2068,6 +2260,12 @@ export const collegeKids = sqliteTable(
 		createdAt: text("created_at").notNull(),
 		updatedAt: text("updated_at").notNull(),
 		archivedAt: text("archived_at"),
+		/** The last 4 the bank pull looks for (MR-567); null = none. */
+		last4: text("last4"),
+		/** The bank account it was filled from before (MR-567), or "". */
+		bankAccountId: text("bank_account_id").notNull().default(""),
+		/** The balance was read from the bank (MR-567). */
+		balanceFromBank: bool("balance_from_bank").notNull().default(false),
 	},
 	(t) => [
 		check("college_kids_name", sql`length(${t.name}) BETWEEN 1 AND 40 AND ${t.name} = trim(${t.name})`),
@@ -2100,6 +2298,8 @@ export const collegeKids = sqliteTable(
 		check("college_kids_created_at", isoTimestamp(t.createdAt)),
 		check("college_kids_updated_at", isoTimestamp(t.updatedAt)),
 		check("college_kids_archived_at", isoTimestamp(t.archivedAt)),
+		check("college_kids_last4", sql`${t.last4} IS NULL OR ${fourDigits(t.last4)}`),
+		check("college_kids_balance_from_bank", sql`${t.balanceFromBank} IN (0, 1)`),
 	],
 );
 
@@ -2153,6 +2353,7 @@ export const TABLES = [
 	entryParts,
 	rollState,
 	bankLinks,
+	bankAccounts,
 	ledgerWork,
 	aliases,
 	moneyMovements,
@@ -2183,6 +2384,8 @@ export const TABLES = [
 	occurrenceChanges,
 	debtPlans,
 	debts,
+	debtBankWatch,
+	debtBankLines,
 	taxYears,
 	taxItems,
 	receipts,
@@ -2193,5 +2396,8 @@ export const TABLES = [
 	retirementAssumptions,
 	collegeKids,
 	collegeAssumptions,
+	retirementPay,
+	depositFeeds,
+	depositLines,
 	balanceHistory,
 ] as const;

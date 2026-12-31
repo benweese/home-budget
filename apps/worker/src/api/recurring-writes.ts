@@ -1,6 +1,7 @@
 /**
  * The writes behind the Recurring items page (MR-124): a new item, a change in place, a new rule (the old row ends the day before
- * and a new row starts), an end day, and a removal (archive). Like `alias-writes.ts`: core decides (`recurringSaveCheck`,
+ * and a new row starts), an end day, and a removal (archive). A rule change also moves the active debt management plan's link to the
+ * new row (MR-508), so the plan keeps showing what really leaves checking. Like `alias-writes.ts`: core decides (`recurringSaveCheck`,
  * `recurringEndCheck`, `recurringRemoveCheck`), this file persists exactly that in one `db.batch`, with an audit line that also keeps
  * the request id, what was asked and the answer, so a repeat of the same request gets the first answer back and writes nothing.
  * Nothing is deleted: a removal sets `archived_at`, a rule change ends a row and adds another.
@@ -111,6 +112,42 @@ const columnsOf = (f: RecurringFields) => ({
 	...scheduleColumns(f.schedule),
 });
 
+/** One new row to add only while `when` holds (the columns are in the table's order), with its audit line. */
+export interface ItemWhen {
+	readonly id: string;
+	readonly fields: RecurringFields;
+	readonly at: string;
+	readonly actorId: string;
+	/** The audit line's `after`. */
+	readonly after: unknown;
+}
+
+/**
+ * The two statements that add a row inside another write's batch, both guarded by that write's own audit line: a rule change's new
+ * row, and the bills the debt management plan's form adds (MR-508).
+ */
+export function itemInsertWhen(
+	db: Db,
+	item: ItemWhen,
+	when: ReturnType<typeof sql>,
+): [BatchItem<"sqlite">, BatchItem<"sqlite">] {
+	const { id, at, actorId, after } = item;
+	const c = columnsOf(item.fields);
+	const subkind = kindColumns(item.fields.kind).subkind;
+	return [
+		db.insert(t.recurring).select(
+			sql`SELECT ${id}, ${c.name}, ${c.amountCents}, ${c.kind}, ${c.paycheck}, ${c.unit}, ${c.every}, ${c.weekday ?? null},
+				${c.dayOfMonth ?? null}, ${c.lastDay ? 1 : 0}, ${c.startDate}, ${c.endDate ?? null}, ${c.shift}, ${at}, NULL, ${subkind}
+				WHERE ${when}`,
+		),
+		auditWhen(
+			db,
+			{ at, actorId, action: "create", table: "recurring", recordId: id, before: null, after },
+			sql`${when} AND EXISTS (SELECT 1 FROM recurring WHERE id = ${id})`,
+		),
+	];
+}
+
 /** A new recurring item that core accepted (Admin only, MR-124). */
 export interface NewItemWrite extends Common {
 	readonly fields: RecurringFields;
@@ -190,8 +227,7 @@ export async function persistRuleChange(db: Db, write: ChangeRuleWrite): Promise
 	const { id, requestId, request, viewer, clock, before, endOn, fields, answer } = write;
 	const at = clock.now.toISOString();
 	const newId = recurringIdFor(requestId);
-	const c = columnsOf(fields);
-	const subkind = kindColumns(fields.kind).subkind;
+	const written = lineWritten(id, requestId, at);
 	const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
 		auditWhen(
 			db,
@@ -209,31 +245,50 @@ export async function persistRuleChange(db: Db, write: ChangeRuleWrite): Promise
 		db
 			.update(t.recurring)
 			.set({ endDate: endOn })
-			.where(and(eq(t.recurring.id, id), isNull(t.recurring.archivedAt), lineWritten(id, requestId, at)))
+			.where(and(eq(t.recurring.id, id), isNull(t.recurring.archivedAt), written))
 			.returning({ id: t.recurring.id }),
-		// The new row, only when the old row's line was written (the columns are in the table's order).
-		db.insert(t.recurring).select(
-			sql`SELECT ${newId}, ${c.name}, ${c.amountCents}, ${c.kind}, ${c.paycheck}, ${c.unit}, ${c.every}, ${c.weekday ?? null},
-				${c.dayOfMonth ?? null}, ${c.lastDay ? 1 : 0}, ${c.startDate}, ${c.endDate ?? null}, ${c.shift}, ${at}, NULL, ${subkind}
-				WHERE ${lineWritten(id, requestId, at)}`,
-		),
-		auditWhen(
+		// The new row, only when the old row's line was written.
+		...itemInsertWhen(
 			db,
-			{
-				at,
-				actorId: viewer.id,
-				action: "create",
-				table: "recurring",
-				recordId: newId,
-				before: null,
-				after: { ...auditFieldsOf(fields), replaces: id },
-			},
-			sql`${lineWritten(id, requestId, at)} AND EXISTS (SELECT 1 FROM recurring WHERE id = ${newId})`,
+			{ id: newId, fields, at, actorId: viewer.id, after: { ...auditFieldsOf(fields), replaces: id } },
+			written,
 		),
+		// The active plan's link follows the rule to its new row; its `updated_at` moves, so a page read before this is stale.
+		db
+			.update(t.debtPlans)
+			.set({ recurringId: newId, updatedAt: at })
+			.where(and(eq(t.debtPlans.recurringId, id), eq(t.debtPlans.status, "active"), written)),
+		db
+			.update(t.debtPlans)
+			.set({ secondRecurringId: newId, updatedAt: at })
+			.where(and(eq(t.debtPlans.secondRecurringId, id), eq(t.debtPlans.status, "active"), written)),
 	];
 	const results: unknown[] = await db.batch(statements);
 	const ended = results.at(1);
 	return Array.isArray(ended) && ended.length > 0;
+}
+
+/**
+ * The rows a bill's rule changes replaced (MR-022), oldest first: a change ends the old row and starts a new one, and the old row's
+ * audit line says which. An old row can still be running, when the new rule starts later.
+ */
+export async function earlierRows(db: Db, id: string): Promise<string[]> {
+	const found: string[] = [];
+	for (let next = id; ;) {
+		const line = await db
+			.select({ id: t.auditLog.recordId })
+			.from(t.auditLog)
+			.where(
+				and(
+					eq(t.auditLog.tableName, "recurring"),
+					sql`json_extract(${t.auditLog.after}, '$.replacedBy') = ${next}`,
+				),
+			)
+			.get();
+		if (line === undefined || found.includes(line.id)) return found;
+		found.unshift(line.id);
+		next = line.id;
+	}
 }
 
 /** Setting or clearing a recurring item's last day (Admin only). */

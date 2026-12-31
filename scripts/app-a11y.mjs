@@ -488,19 +488,20 @@ const addCharge =
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
 	};
-// Reconcile (admin; every width). Below 40rem the history is one closed disclosure, so a step that needs its filter or
-// its table opens it first (`openHistory`).
+// Bank (at /reconcile; admin; every width). The history, undo and activity are closed disclosures, so a step that needs
+// something inside one opens it first.
 const RECON = "reconcile?as=admin";
-/** On a phone, opens the folded history (a no-op where it is a plain card). */
-const openHistory = async (page) => {
-	const fold = page.locator("details.rec-history");
-	if ((await fold.count()) > 0 && (await fold.getAttribute("open")) === null)
-		await fold.locator("summary").click();
+const openFold = (name) => async (page) => {
+	const fold = page.locator(`details.${name}`);
+	await fold.waitFor({ timeout: 10_000 });
+	if ((await fold.getAttribute("open")) === null) await fold.locator("summary").click();
 };
+const openHistory = openFold("rec-history");
+const openUndo = openFold("rec-undo");
 const onReconcile =
 	(...steps) =>
 	async (page) => {
-		await page.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+		await page.getByRole("heading", { level: 1, name: "Bank" }).first().waitFor({ timeout: 10_000 });
 		await page.getByRole("heading", { level: 2, name: "Last run" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
@@ -681,7 +682,7 @@ interactions.push(
 		}),
 	},
 	{
-		name: "dashboard: the sidebar is one flat list of the eight entries, with no group and no Manage link",
+		name: "dashboard: the sidebar is one flat list of the seven entries, with no group and no Manage link",
 		path: DASH,
 		run: onDash(async (p) => {
 			await openPageMenu(p);
@@ -693,7 +694,6 @@ interactions.push(
 				"Bills and dates",
 				"Goals",
 				"Reports",
-				"Ask Bob",
 			])
 				await (
 					name === "Dashboard"
@@ -718,7 +718,7 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await openAccountPage(p);
-			for (const name of ["Reconcile", "Aliases", "Cards", "Tags", "Recurring", "Money movements"])
+			for (const name of ["Bank", "Aliases", "Cards", "Tags", "Recurring", "Money movements"])
 				await accountRow(p, name).waitFor();
 			await accountRow(p, "Settings").waitFor();
 			await accountRow(p, "Help and emergency").waitFor();
@@ -784,7 +784,7 @@ interactions.push(
 		run: onSpend(async (p) => {
 			await openAccountPage(p);
 			await accountRow(p, "Help and emergency").waitFor();
-			for (const name of ["Settings", "Reconcile", "Aliases"])
+			for (const name of ["Settings", "Bank", "Aliases"])
 				if ((await accountRow(p, name).count()) > 0) throw new Error(`a member sees ${name}`);
 		}),
 	},
@@ -867,8 +867,8 @@ interactions.push(
 					sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
 				};
 			});
-			if (bar.tabs !== 5 || bar.rows !== 1)
-				throw new Error(`the tab bar is not one row of five (${JSON.stringify(bar)})`);
+			if (bar.tabs !== 4 || bar.rows !== 1)
+				throw new Error(`the tab bar is not one row of four (${JSON.stringify(bar)})`);
 			if ((bar.barHeight ?? 999) > bar.height * 0.25)
 				throw new Error(`the tab bar takes too much of the screen (${JSON.stringify(bar)})`);
 			if ((bar.footerBottom ?? 9999) > (bar.barTop ?? 0) + 0.5)
@@ -918,14 +918,14 @@ interactions.push(
 		name: "reconcile: Undo the last reconcile asks first",
 		path: RECON,
 		forced: true,
-		run: onReconcile(press("Undo the last reconcile"), (p) =>
+		run: onReconcile(openUndo, press("Undo the last reconcile"), (p) =>
 			p.getByRole("button", { name: /^Yes, undo it/ }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "reconcile: Undo the last reconcile, then Yes, undo it",
 		path: RECON,
-		run: onReconcile(press("Undo the last reconcile"), press(/^Yes, undo it/), (p) =>
+		run: onReconcile(openUndo, press("Undo the last reconcile"), press(/^Yes, undo it/), (p) =>
 			p
 				.getByText(/^Undone\. /)
 				.first()
@@ -935,29 +935,26 @@ interactions.push(
 	{
 		name: "reconcile: the last run was already undone",
 		path: `${RECON}&mock=undone`,
-		run: onReconcile((p) =>
+		run: onReconcile(openUndo, (p) =>
 			p
+				.locator("details.rec-undo")
 				.getByText(/^Undone /)
 				.first()
 				.waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
-		name: "reconcile: the Activity list opened (a phone's folded disclosure, Show more and a filter)",
+		name: "reconcile: the Activity list opened (its folded disclosure, Show more and a filter)",
 		path: RECON,
 		run: onReconcile(
-			async (p) => {
-				const fold = p.locator("details.rec-activity-fold");
-				if ((await fold.count()) > 0 && (await fold.getAttribute("open")) === null)
-					await fold.locator("summary").click();
-			},
+			openFold("rec-activity-fold"),
 			(p) => p.getByText(/^Showing 25 of 32 changes\./).waitFor({ timeout: 5_000 }),
 			(p) => p.getByRole("radio", { name: "Reconcile", exact: true }).check(),
 			(p) => p.getByText(/^Showing \d+ of \d+ changes\./).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
-		name: "reconcile: the history opened (a phone's folded disclosure, the pulls table and Show more)",
+		name: "reconcile: the history opened (its folded disclosure, the pulls table and Show more)",
 		path: RECON,
 		run: onReconcile(openHistory, (p) =>
 			p.getByRole("table", { name: /Bank pulls/ }).waitFor({ timeout: 5_000 }),
@@ -993,34 +990,33 @@ interactions.push(
 		name: "reconcile: error, Try again",
 		path: `${RECON}&mock=error`,
 		run: async (p) => {
-			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+			await p.getByRole("heading", { level: 1, name: "Bank" }).first().waitFor({ timeout: 10_000 });
 			await p.getByRole("button", { name: "Try again" }).first().waitFor({ timeout: 10_000 });
 		},
 	},
 	{
-		name: "reconcile: the Account page lists Reconcile and the foot link is the current section (admin), on a phone too",
+		name: "reconcile: the Account page lists Bank and the foot link is the current section (admin), on a phone too",
 		path: "reconcile?as=admin",
 		run: async (p) => {
-			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+			await p.getByRole("heading", { level: 1, name: "Bank" }).first().waitFor({ timeout: 10_000 });
 			await openPageMenu(p);
 			await footLink(p).waitFor();
 			if (!(await footLink(p).evaluate((el) => el.classList.contains("sidebar-foot-link--section"))))
-				throw new Error("the foot link does not mark Reconcile's section");
+				throw new Error("the foot link does not mark the Bank page's section");
 			// The open panel on a phone would cover the page, which is its job, not a finding.
 			if ((await p.locator("dialog.site-panel[open]").count()) > 0) await p.keyboard.press("Escape");
 		},
 	},
 	{
-		name: "spend: the Account page has no Reconcile for a member",
+		name: "spend: the Account page has no Bank for a member",
 		path: "spend",
 		run: onSpend(async (p) => {
 			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
-			if ((await menuLink(p, "Reconcile").count()) > 0)
-				throw new Error("a member sees Reconcile in the sidebar");
+			if ((await menuLink(p, "Bank").count()) > 0) throw new Error("a member sees Bank in the sidebar");
 			if ((await p.locator("dialog.site-panel[open]").count()) > 0) await p.keyboard.press("Escape");
 			await openAccountPage(p);
-			if ((await accountRow(p, "Reconcile").count()) > 0) throw new Error("a member sees Reconcile");
+			if ((await accountRow(p, "Bank").count()) > 0) throw new Error("a member sees Bank");
 		}),
 	},
 	{
@@ -1931,69 +1927,6 @@ interactions.push(
 	},
 );
 
-// Ask Bob (/bob): the first visit, a suggested question and its answer, a typed question (the demo answers suggested questions only), the Member's list, and the menu.
-const BOB = "bob?as=admin";
-const onBob =
-	(...steps) =>
-	async (page) => {
-		await page.getByRole("button", { name: "When is the next payday?" }).waitFor({ timeout: 10_000 });
-		for (const step of steps) await step(page);
-	};
-const askTyped = (text) => async (page) => {
-	await page.getByLabel("Your question").fill(text);
-	await page.getByRole("button", { name: "Ask Bob", exact: true }).click();
-};
-interactions.push(
-	{
-		name: "bob: a suggested question is answered",
-		path: BOB,
-		forced: true,
-		run: onBob(press("When is the next payday?"), (p) =>
-			p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "bob: an answer of several lines",
-		path: BOB,
-		run: onBob(press("What is left in each envelope?"), (p) =>
-			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "bob: two questions, the newest on top",
-		path: BOB,
-		run: onBob(
-			press("When is the next payday?"),
-			(p) => p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
-			press("How are the funds doing?"),
-			(p) => p.locator(".bob-turns > li").nth(1).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "bob: a typed question gets the demo's plain answer",
-		path: BOB,
-		forced: true,
-		run: onBob(askTyped("Can we afford a trip?"), (p) =>
-			p.getByText(/^Typing your own question needs the real app/).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "bob: the Member is offered every question, answered",
-		path: "bob?as=member",
-		run: onBob(press("What is left in each envelope?"), (p) =>
-			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "bob: the Menu lists Ask Bob for both",
-		path: BOB,
-		run: onBob(async (p) => {
-			await openPageMenu(p);
-			await p.getByRole("link", { name: "Ask Bob" }).first().waitFor();
-		}),
-	},
-);
-
 // Report a problem (/report): the form with the page prefilled, a blank Send (the error on its field), words typed, sent (the logged number), the limit, a failed send, and the resting page when reporting isn't set up.
 const REPORT = "report?as=member";
 const onReport =
@@ -2255,6 +2188,15 @@ const fillCollegeKid = async (page) => {
 };
 interactions.push(
 	{
+		name: "college: the latest bank lines opened",
+		path: COLLEGE,
+		forced: true,
+		run: onCollege(async (p) => {
+			await p.locator(".bank-lines summary").first().click();
+			await p.getByText("Counted as a deposit").first().waitFor();
+		}),
+	},
+	{
 		name: "college: the Member's page, read only",
 		path: "college?as=member",
 		forced: true,
@@ -2416,6 +2358,15 @@ interactions.push(
 		path: RETIREMENT,
 		run: onRetirement(press("Change assumptions"), (p) =>
 			p.getByLabel("Growth after inflation, % a year").waitFor(),
+		),
+	},
+	{
+		name: "retirement: the latest bank lines opened",
+		path: RETIREMENT,
+		forced: true,
+		run: onRetirement(
+			(p) => p.locator(".bank-lines summary").first().click(),
+			(p) => p.getByText("Counted as a deposit").first().waitFor(),
 		),
 	},
 	{
@@ -3339,21 +3290,26 @@ interactions.push(
 );
 
 // The docked Ask Bob box (under the heading of Can I spend this?, the Dashboard, the Ledger and Envelopes): its suggested questions in the
-// fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, and the Member's box.
+// fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, the Member's box, and
+// a suggestion that would write, before and after Confirm.
+const openSuggestions = (page) => page.locator("summary", { hasText: "Suggested questions" }).click();
 const dockField = (page) => page.getByRole("textbox", { name: "Ask Bob", exact: true });
-const openDockFold = (page) => page.getByText("Suggested questions", { exact: true }).click();
 const onDock =
 	(...steps) =>
 	async (page) => {
 		await dockField(page).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
+const askDock = (text) => async (page) => {
+	await dockField(page).fill(text);
+	await page.getByRole("button", { name: "Ask", exact: true }).click();
+};
 interactions.push(
 	{
 		name: "dock: Can I spend this? with the box idle, the fold open",
 		path: "spend?as=admin",
 		forced: true,
-		run: onDock(openDockFold, (p) =>
+		run: onDock(openSuggestions, (p) =>
 			p.getByRole("button", { name: "What bills are coming up?" }).waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -3361,14 +3317,14 @@ interactions.push(
 		name: "dock: a suggested question is answered in place (Member)",
 		path: "spend?as=member",
 		forced: true,
-		run: onDock(openDockFold, press("When is the next payday?"), (p) =>
+		run: onDock(openSuggestions, press("When is the next payday?"), (p) =>
 			p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "dock: an answer of several lines on the Dashboard",
 		path: "dashboard?as=admin",
-		run: onDock(openDockFold, press("What is left in each envelope?"), (p) =>
+		run: onDock(openSuggestions, press("What is left in each envelope?"), (p) =>
 			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -3377,12 +3333,25 @@ interactions.push(
 		path: "ledger?as=admin",
 		forced: true,
 		run: onDock(
-			async (p) => {
-				await dockField(p).fill("Can we afford a trip?");
-				await p.getByRole("button", { name: "Ask", exact: true }).click();
-			},
+			askDock("Can we afford a trip?"),
 			(p) => p.getByText(/^Typing your own question needs the real app/).waitFor({ timeout: 5_000 }),
 			press("Close Bob's answer"),
+		),
+	},
+	{
+		name: "dock: a suggestion to confirm",
+		path: "spend?as=member",
+		forced: true,
+		run: onDock(askDock("I put $25 toward the greenhouse"), (p) =>
+			p.getByRole("button", { name: "Confirm", exact: true }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dock: a suggestion confirmed, with Undo",
+		path: "spend?as=member",
+		forced: true,
+		run: onDock(askDock("I put $25 toward the greenhouse"), press("Confirm"), (p) =>
+			p.getByRole("button", { name: "Undo", exact: true }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -3553,7 +3522,7 @@ interactions.push(
 		path: VALUES,
 		run: onValues(
 			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
-			(p) => p.getByText("Showing 1 of 25.", { exact: false }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Showing 1 of 26.", { exact: false }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -4461,7 +4430,7 @@ const PANEL_OPENING = [
 	/^dashboard: the Account page lists Manage/,
 	/^account: a Manage page is the foot link's current section/,
 	/^reconcile: the Account page lists Reconcile and the foot link/,
-	/^spend: the Account page has no Reconcile for a member/,
+	/^spend: the Account page has no Bank for a member/,
 ];
 for (const i of interactions) if (PANEL_OPENING.some((re) => re.test(i.name))) i.skipRules = ["target-size"];
 
@@ -4554,11 +4523,6 @@ const result = await runA11yChecks({
 				"envelopes/nope?as=admin",
 				"envelopes/groceries?as=admin&mock=loading",
 				"envelopes/groceries?as=admin&mock=error",
-				"bob?as=admin",
-				"bob?as=member",
-				"bob?as=admin&mock=loading",
-				"bob?as=admin&mock=error",
-				"bob",
 				"plans?as=member",
 				"report?as=member",
 				"plans?as=admin",
@@ -4668,8 +4632,6 @@ const result = await runA11yChecks({
 				"bill-calendar?as=member&mock=tight",
 				"envelopes/groceries?as=admin",
 				"envelopes/fester?as=admin",
-				"bob?as=admin",
-				"bob?as=member",
 				"account?as=admin",
 				"spend",
 				"spend?mock=stale",

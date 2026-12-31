@@ -1,5 +1,5 @@
 /**
- * Warning flags, put together: `computeFlags` runs the ten rules over one input and sorts what they raise; `flagsFor` turns that
+ * Warning flags, put together: `computeFlags` runs every rule over one input and sorts what they raise; `flagsFor` turns that
  * into what one person is sent (the dismissed ones taken out, the names of what is private to someone else withheld, the
  * highest ones kept). The Worker and the demo both call these two and nothing else: there is no flag logic outside this folder.
  */
@@ -7,9 +7,11 @@
 import { dateInZone, type IsoDate } from "../dates.ts";
 import { formatMoment } from "../format.ts";
 import { updatedAtOf } from "../freshness.ts";
+import { bankAccountFlags } from "./bank-account.ts";
 import { bigBillFlags } from "./big-bill.ts";
 import { bigChargeFlags } from "./big-charge.ts";
 import { canaryHitFlags } from "./canary-hit.ts";
+import { closedCardChargeFlags, debtPaymentFlags } from "./debt-alerts.ts";
 import { doubleChargeFlags } from "./double-charge.ts";
 import { largeDepositFlags } from "./large-deposit.ts";
 import { lookLaterFlags } from "./look-later.ts";
@@ -30,7 +32,7 @@ import {
 } from "./types.ts";
 
 /**
- * Every flag the ten rules raise for this input, highest severity first, then newest day, then id. Not capped and not
+ * Every flag the rules raise for this input, highest severity first, then newest day, then id. Not capped and not
  * filtered: a dismissal is the caller's (the Worker keeps them), and `flagsFor` caps what is shown. Pure: the same input gives the
  * same flags with the same ids, in the same order.
  */
@@ -48,6 +50,9 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...largeDepositFlags(input, limits),
 		...bigBillFlags(input, limits),
 		...probablyEndedFlags(input, limits),
+		...bankAccountFlags(input),
+		...debtPaymentFlags(input),
+		...closedCardChargeFlags(input),
 	].sort(compareFlags);
 }
 
@@ -122,8 +127,8 @@ export interface FlagsView {
 /** What is said when no flag is raised. */
 export const FLAGS_EMPTY_TEXT = "Nothing looks off.";
 
-/** The rules whose flags only the admin is sent: they speak of savings. */
-export const ADMIN_ONLY_RULES: ReadonlySet<FlagRule> = new Set<FlagRule>(["large-deposit"]);
+/** The rules whose flags only the admin is sent: they speak of savings, or of the bank connections. */
+export const ADMIN_ONLY_RULES: ReadonlySet<FlagRule> = new Set<FlagRule>(["large-deposit", "bank-account"]);
 
 /** The flags one person is sent. */
 export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): FlagsView {

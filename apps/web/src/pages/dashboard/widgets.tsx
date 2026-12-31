@@ -19,6 +19,7 @@ import {
 	formatMoment,
 	tilesShown,
 	widgetTitle,
+	TODO_POINTER_TEXT,
 	type ChartDays,
 	type DashboardHome,
 	type DashboardMode,
@@ -68,7 +69,9 @@ export interface SettingsContext {
 /** What the page adds to a widget's facts. */
 export interface WidgetView {
 	/** The card's content, or null when it draws nothing now. */
-	readonly render: (ctx: WidgetContext & { readonly noteInStatus: boolean }) => ComponentChild;
+	readonly render: (
+		ctx: WidgetContext & { readonly noteInStatus: boolean; readonly todoShown: boolean },
+	) => ComponentChild;
 	/** The name the card shows, when it isn't the table's (Owed to family reads "Owed to <lender>"). */
 	readonly titleFor?: (home: DashboardHome) => string;
 	/** The controls for what the card shows, when it has any (`settings` in the table says which kind). */
@@ -85,14 +88,16 @@ function Verdict({ home }: { home: DashboardHome }) {
 }
 
 /** The bank-pull line (words + icon) and the Reconcile link: on for the admin, off with its reason for anyone else. */
-function JobHealth({ home }: { home: DashboardHome }) {
+function JobHealth({ home, onTodo }: { home: DashboardHome; onTodo: boolean }) {
 	const { jobHealth } = home;
 	const { reconcile } = jobHealth;
+	// The admin's warnings are a row of the To do card while it is shown, so they are not said twice.
+	const pointer = onTodo && home.viewer.isAdmin && !jobHealth.ok;
 	return (
 		<div class="dash-health">
 			<p class={`dash-health-line${jobHealth.ok ? "" : " dash-health-line--warn"}`}>
 				<Icon name={jobHealth.icon} />
-				<span>{jobHealth.text}</span>
+				<span>{pointer ? TODO_POINTER_TEXT : jobHealth.text}</span>
 			</p>
 			{reconcile.enabled ? (
 				<LinkButton href={PATHS.reconcile} internal>
@@ -111,11 +116,11 @@ function JobHealth({ home }: { home: DashboardHome }) {
  * One outlined card for the two status lines under the verdict: the bank pull (with the Reconcile button) and, when
  * there are any, the payments that need a note. Every fact and state is still there; only the box is shared.
  */
-function StatusCard({ home, withNote }: { home: DashboardHome; withNote: boolean }) {
+function StatusCard({ home, withNote, onTodo }: { home: DashboardHome; withNote: boolean; onTodo: boolean }) {
 	return (
 		<div class="card dash-status">
-			<JobHealth home={home} />
-			{withNote && <NeedsNoteLine home={home} />}
+			<JobHealth home={home} onTodo={onTodo} />
+			{withNote && !onTodo && <NeedsNoteLine home={home} />}
 		</div>
 	);
 }
@@ -309,9 +314,24 @@ const insights = (id: InsightsWidgetId, settingsView?: WidgetView["settingsView"
 /** Every widget's view. A new id in the core table is a type error here until it has one. */
 export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	verdict: { render: ({ home }) => <Verdict home={home} /> },
-	"job-health": { render: ({ home, noteInStatus }) => <StatusCard home={home} withNote={noteInStatus} /> },
-	// The Flags card reads on its own (the dashboard controller's `flags`); without one (the gallery's plain views) it draws nothing.
-	flags: { render: ({ ctrl }) => (ctrl?.flags === undefined ? null : <FlagsCard flags={ctrl.flags} />) },
+	"job-health": {
+		render: ({ home, noteInStatus, todoShown }) => (
+			<StatusCard home={home} withNote={noteInStatus} onTodo={todoShown} />
+		),
+	},
+	// The To do card (MR-475) reads on its own (the dashboard controller's `flags`); without one (the gallery's plain views) it draws nothing.
+	flags: {
+		render: ({ home, ctrl }) =>
+			ctrl?.flags === undefined ? null : (
+				<FlagsCard
+					flags={ctrl.flags}
+					health={home.jobHealth}
+					reconcileNeeds={home.reconcileNeeds}
+					needsNote={home.needsNote.text}
+					isAdmin={home.viewer.isAdmin}
+				/>
+			),
+	},
 	tiles: { render: ({ home, widget }) => <Tiles home={home} widget={widget} />, settingsView: TileSettings },
 	"week-ahead": { render: ({ home }) => <WeekAheadCardView card={home.week} /> },
 	savings: { render: ({ home }) => <Savings home={home} /> },
@@ -363,9 +383,11 @@ export function cardBody(
 	if (!widget.shown || widget.hidden) return null;
 	const isShown = (id: DashboardWidget["id"]): boolean =>
 		layout.some((w) => w.id === id && w.shown && !w.hidden);
+	// Whether the To do card is on this page: it then carries the bank problems and the notes.
+	const todoShown = ctrl?.flags !== undefined && isShown("flags");
 	if (widget.id === "needs-note") {
-		// Shown inside the bank-status card; only when that card is not shown does it get its own.
-		return isShown("job-health") || home.needsNote.count === 0 ? null : (
+		// On the To do card when that is shown; else inside the bank-status card; only without both does it get its own.
+		return todoShown || isShown("job-health") || home.needsNote.count === 0 ? null : (
 			<div class="card dash-status">
 				<NeedsNoteLine home={home} />
 			</div>
@@ -384,5 +406,6 @@ export function cardBody(
 		ctrl,
 		insightsMonths,
 		noteInStatus: isShown("needs-note"),
+		todoShown,
 	});
 }

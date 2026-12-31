@@ -19,7 +19,7 @@ import { DesktopOnly } from "./components/DesktopOnly.tsx";
 import { LogOutFallback } from "./pages/account/LogOutFallback.tsx";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { sessionChanged } from "./session-refresh.ts";
-import { navCounts } from "./nav-counts.ts";
+import { navCounts, shownCounts } from "./nav-counts.ts";
 import { HubPage } from "./pages/hub/HubPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
@@ -33,7 +33,6 @@ const CleanupPage = lazyPage((p) => p.CleanupPage, "Merchant cleanup");
 const CardsPage = lazyPage((p) => p.CardsPage, "Cards");
 const TagsPage = lazyPage((p) => p.TagsPage, "Tags");
 const RecurringPage = lazyPage((p) => p.RecurringPage, "Recurring items");
-const BobPage = lazyPage((p) => p.BobPage, "Ask Bob");
 const BreakdownPage = lazyPage((p) => p.BreakdownPage, "Spending breakdown");
 const EnvelopesPage = lazyPage((p) => p.EnvelopesPage, "Envelopes");
 const ReportPage = lazyPage((p) => p.ReportPage, "Report a problem");
@@ -54,7 +53,7 @@ const EnvelopeChargesPage = lazyPage((p) => p.EnvelopeChargesPage, "Envelope");
 const MoneyMovementsPage = lazyPage((p) => p.MoneyMovementsPage, "Money movements");
 const LedgerPage = lazyPage((p) => p.LedgerPage, "The Lynx Ledger");
 const LedgerSearchRoute = lazyPage((p) => p.LedgerSearchRoute, "Search the Ledger");
-const ReconcilePage = lazyPage((p) => p.ReconcilePage, "Reconcile");
+const ReconcilePage = lazyPage((p) => p.ReconcilePage, "Bank");
 const AccountDetails = lazyPage((p) => p.AccountDetails, "Your account");
 const AccountPage = lazyPage((p) => p.AccountPage, "Your account");
 const SettingsPage = lazyPage((p) => p.SettingsPage, "Settings");
@@ -84,6 +83,14 @@ export function Landing({ load = getDataSource }: { load?: () => Promise<DataSou
 			/>
 		</div>
 	);
+}
+
+/** A page that is gone: replaces itself with where its job went (Back doesn't return here). */
+export function Moved({ to }: { to: string }) {
+	useEffect(() => {
+		navigate(to, { replace: true });
+	}, [to]);
+	return null;
 }
 
 /** Partner's page once its data source is ready (or "Loading…" / an error with Try again until then). */
@@ -150,7 +157,7 @@ export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<
 	if (state.kind === "ready") return <ReconcilePage role={state.value.role} source={state.value.source} />;
 	return (
 		<div class="route-note">
-			<h1 class="page-title">Reconcile</h1>
+			<h1 class="page-title">Bank</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -618,23 +625,6 @@ export function ReportRoute({ load = getDataSource }: { load?: () => Promise<Dat
 	);
 }
 
-/** Ask Bob: both people use it and it reads nothing of its own (Bob answers for whoever is signed in), so it needs no role. */
-export function BobRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
-	const [state, retry] = useLoaded(load);
-	if (state.kind === "ready") return <BobPage source={state.value} />;
-	return (
-		<div class="route-note">
-			<h1 class="page-title">Ask Bob</h1>
-			<LoadStatus
-				state={state.kind}
-				title="Couldn't load the page"
-				message="Check the connection and try again."
-				onRetry={retry}
-			/>
-		</div>
-	);
-}
-
 /**
  * One envelope's charges (`/envelopes/:id`): reads the Lynx Ledger's snapshot, so it needs no role. The id is the address's
  * (an empty one, from a broken address, is no envelope: the page says so). It fits a phone, so no desktop-only wrapper.
@@ -745,7 +735,7 @@ export function AccountRoute({ load = getDataSource }: { load?: () => Promise<Da
 
 /** A hub: a page of links to the pages it holds. It reads nothing: the rows come from the table, the counts from the shell. */
 export function HubRoute({ hub, title }: { hub: HubId; title: string }) {
-	return <HubPage title={title} rows={hubLinks(routes, hub, navCounts.value)} />;
+	return <HubPage title={title} rows={hubLinks(routes, hub, shownCounts(navCounts.value))} />;
 }
 
 /** Help: fixed words, and the admin's name from the data (the words still show when it can't be read). */
@@ -785,9 +775,8 @@ export const routes: readonly Route[] = [
 		title: "Dashboard",
 		askBobDock: true,
 		nav: "Dashboard",
-		// The count of open warning flags (`flags-count.ts`): "3" drawn, ", 3 flags" in words, ", 1 flag" for one.
-		badgeNoun: "flags",
-		badgeNounOne: "flag",
+		// Open flags and due reminders together (`shownCounts`): "3" drawn, ", 3 to do" in words.
+		badgeNoun: "to do",
 		render: () => <DashboardRoute />,
 	},
 	{
@@ -815,8 +804,6 @@ export const routes: readonly Route[] = [
 		title: "Bills and dates",
 		nav: "Bills and dates",
 		hub: "bills",
-		// What its rows count: the reminders that are due.
-		badgeNoun: "due",
 		render: () => <HubRoute hub="bills" title="Bills and dates" />,
 	},
 	{
@@ -835,9 +822,10 @@ export const routes: readonly Route[] = [
 	},
 	{
 		path: PATHS.bob,
-		title: "Ask Bob",
-		nav: "Ask Bob",
-		render: () => <BobRoute />,
+		title: "Can I spend this?",
+		navExcluded:
+			"The old Ask Bob page: sends an old link or bookmark to Can I spend this?, which has the box",
+		render: () => <Moved to={PATHS.spend} />,
 	},
 	{
 		path: PATHS.billCalendar,
@@ -853,8 +841,6 @@ export const routes: readonly Route[] = [
 		nav: "Reminders",
 		home: "bills",
 		about: "The things to do by a date, shared by both of you.",
-		// The count of open reminders that are due or overdue (`reminders-count.ts`): "2" drawn, ", 2 due" in words.
-		badgeNoun: "due",
 		render: () => <RemindersRoute />,
 	},
 	{
@@ -965,12 +951,12 @@ export const routes: readonly Route[] = [
 	},
 	{
 		path: PATHS.reconcile,
-		title: "Reconcile",
-		nav: "Reconcile",
+		title: "Bank",
+		nav: "Bank",
 		audience: "admin",
 		home: "account",
 		accountSection: "Manage",
-		about: "Check the bank's latest lines against what was entered.",
+		about: "Account balances, and the bank's latest lines against what was entered.",
 		render: () => <ReconcileRoute />,
 	},
 	{

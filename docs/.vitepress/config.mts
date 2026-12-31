@@ -54,7 +54,7 @@ export default defineConfig({
 					{ text: "Monthly recap", link: "/recap" },
 					{ text: "Spending breakdown", link: "/breakdown" },
 					{ text: "The Lynx Ledger", link: "/ledger-page" },
-					{ text: "The Reconcile page", link: "/reconcile-page" },
+					{ text: "The Bank page", link: "/reconcile-page" },
 					{ text: "The Aliases page", link: "/aliases-page" },
 					{ text: "The Merchant cleanup page", link: "/cleanup-page" },
 					{ text: "The Cards page", link: "/cards-page" },

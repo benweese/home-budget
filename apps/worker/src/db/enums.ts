@@ -6,6 +6,7 @@
 
 import type {
 	AccountRole,
+	BankProblem,
 	BobChannel,
 	EntrySource,
 	EntryStatus,
@@ -45,6 +46,8 @@ export const CADENCE_KINDS = allOf<Cadence["kind"]>()(["weekly", "custom"]);
 export const SHIFTS = allOf<Shift>()(["before", "after", "none"]);
 /** The accounts the app tracks. */
 export const ACCOUNT_ROLES = allOf<AccountRole>()(["checking", "savings", "trust"]);
+/** Why an account SimpleFIN returns isn't fine (`bank_accounts.problem`). */
+export const BANK_PROBLEMS = allOf<BankProblem>()(["login", "error", "missing"]);
 /** The units a recurring schedule repeats in. */
 export const SCHEDULE_UNITS = allOf<"week" | "month" | "year">()(["week", "month", "year"]);
 

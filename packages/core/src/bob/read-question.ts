@@ -125,6 +125,12 @@ const RULE_WORDS: readonly (readonly [FlagRule, RegExp])[] = [
 	["large-deposit", /\b(?:large|big) deposit\b/g],
 	["big-bill", /\b(?:big bill|annual bill|yearly bill)\b/g],
 	["probably-ended", /\b(?:probably ended|may have ended|ended bill)\b/g],
+	["bank-account", /\bfix (?:this |that |the )?account\b/g],
+	[
+		"debt-payment",
+		/\b(?:missed payment|debt payment(?: missing)?|payment hasnt shown up|payment has not shown up)\b/g,
+	],
+	["closed-card-charge", /\b(?:closed card(?: charge| charged)?|charge on a closed card)\b/g],
 ];
 
 interface Parts {

@@ -22,7 +22,7 @@ const routes: readonly Route[] = [
 	entry(PATHS.bills, "Bills and dates", { hub: "bills" }),
 	entry(PATHS.goals, "Goals", { hub: "goals" }),
 	entry(PATHS.reports, "Reports", { hub: "reports" }),
-	entry(PATHS.bob, "Ask Bob"),
+	entry(PATHS.bob, undefined),
 	entry(PATHS.reminders, "Reminders", { home: "bills" }),
 	entry(PATHS.plans, "Savings plans", { home: "goals" }),
 	entry(PATHS.debts, "Debts", { home: "goals" }),
@@ -50,7 +50,6 @@ const quiet = (current: string) => ({
 		["/spend", current === "/spend" ? "page" : undefined],
 		["/ledger", current === "/ledger" ? "page" : undefined],
 		["/goals", current === "/goals" ? "page" : undefined],
-		["/bob", current === "/bob" ? "page" : undefined],
 	],
 	menu: undefined,
 });
@@ -60,14 +59,13 @@ describe("the tab bar's model", () => {
 		expect(TAB_BAR_SHOWS_WORDS).toBe(false);
 	});
 
-	it("has the four pages in the owner's order, named exactly as the sidebar names them, then the Menu", () => {
+	it("has the three pages in the owner's order, named exactly as the sidebar names them, then the Menu", () => {
 		const model = tabBar(routes, "/spend", "admin");
-		expect(TAB_ORDER).toEqual([PATHS.spend, PATHS.ledger, PATHS.goals, PATHS.bob]);
+		expect(TAB_ORDER).toEqual([PATHS.spend, PATHS.ledger, PATHS.goals]);
 		expect(model.tabs.map((t) => [t.path, t.label])).toEqual([
 			["/spend", "Can I spend this?"],
 			["/ledger", "The Lynx Ledger"],
 			["/goals", "Goals"],
-			["/bob", "Ask Bob"],
 		]);
 		expect(model.menu.label).toBe("Menu");
 	});
@@ -80,14 +78,14 @@ describe("the tab bar's model", () => {
 	it("gives every tab its own icon and a short word that is part of its full name", () => {
 		const model = tabBar(routes, "/spend", "member");
 		const all = [...model.tabs, model.menu];
-		expect(new Set(all.map((t) => t.icon)).size).toBe(5);
-		expect(all.map((t) => t.icon)).toEqual(["spend", "ledger", "goals", "bob", "menu"]);
-		expect(model.tabs.map((t) => t.word)).toEqual(["Spend", "Ledger", "Goals", "Ask Bob"]);
+		expect(new Set(all.map((t) => t.icon)).size).toBe(4);
+		expect(all.map((t) => t.icon)).toEqual(["spend", "ledger", "goals", "menu"]);
+		expect(model.tabs.map((t) => t.word)).toEqual(["Spend", "Ledger", "Goals"]);
 		// WCAG 2.5.3: the word drawn under an icon is in the name a voice user hears.
 		for (const tab of all) expect(tab.label.toLowerCase(), tab.word).toContain(tab.word.toLowerCase());
 	});
 
-	for (const path of ["/spend", "/ledger", "/goals", "/bob"]) {
+	for (const path of ["/spend", "/ledger", "/goals"]) {
 		it(`marks only ${path} as the current page when you are on it`, () => {
 			expect(states(path, "admin")).toEqual(quiet(path));
 			expect(states(path, "member")).toEqual(quiet(path));
@@ -103,7 +101,6 @@ describe("the tab bar's model", () => {
 			["/spend", undefined],
 			["/ledger", "section"],
 			["/goals", undefined],
-			["/bob", undefined],
 		]);
 		expect(states(PATHS.ledgerSearch, "admin").menu).toBeUndefined();
 		for (const role of ["admin", "member"] as const) {
@@ -119,7 +116,6 @@ describe("the tab bar's model", () => {
 					["/spend", undefined],
 					["/ledger", undefined],
 					["/goals", "section"],
-					["/bob", undefined],
 				]);
 				expect(found.menu, path).toBeUndefined();
 			}
@@ -178,7 +174,7 @@ describe("the tab bar's model", () => {
 	});
 
 	it("marks nothing on the landing redirect, the gallery or a page that isn't there", () => {
-		for (const path of ["/", PATHS.gallery, "/nope", "/spend/extra"]) {
+		for (const path of ["/", PATHS.gallery, PATHS.bob, "/nope", "/spend/extra"]) {
 			expect(states(path, "admin"), path).toEqual(quiet(""));
 		}
 	});
@@ -192,25 +188,24 @@ describe("the tab bar's model", () => {
 		const closed: Route[] = routes.map((r) =>
 			r.path === "/ledger" ? { ...r, audience: "admin" as const } : r,
 		);
-		expect(tabBar(closed, "/spend", "member").tabs.map((t) => t.path)).toEqual(["/spend", "/goals", "/bob"]);
-		expect(tabBar(closed, "/spend", undefined).tabs.map((t) => t.path)).toEqual(["/spend", "/goals", "/bob"]);
+		expect(tabBar(closed, "/spend", "member").tabs.map((t) => t.path)).toEqual(["/spend", "/goals"]);
+		expect(tabBar(closed, "/spend", undefined).tabs.map((t) => t.path)).toEqual(["/spend", "/goals"]);
 		expect(tabBar(closed, "/spend", "admin").tabs.map((t) => t.path)).toEqual([
 			"/spend",
 			"/ledger",
 			"/goals",
-			"/bob",
 		]);
 	});
 
-	it("gives a Member and the admin the same five today (no everyday page is the admin's)", () => {
+	it("gives a Member and the admin the same tabs today (no everyday page is the admin's)", () => {
 		expect(tabBar(routes, "/spend", "member").tabs.map((t) => t.path)).toEqual(
 			tabBar(routes, "/spend", "admin").tabs.map((t) => t.path),
 		);
-		expect(tabBar(routes, "/spend", undefined).tabs).toHaveLength(4);
+		expect(tabBar(routes, "/spend", undefined).tabs).toHaveLength(3);
 	});
 
 	it("a tab for a page the table has no `nav` words for is left out rather than drawn without a name", () => {
-		const bare: Route[] = routes.map((r) => (r.path === "/bob" ? entry("/bob", undefined) : r));
-		expect(tabBar(bare, "/spend", "admin").tabs.map((t) => t.path)).toEqual(["/spend", "/ledger", "/goals"]);
+		const bare: Route[] = routes.map((r) => (r.path === "/goals" ? entry("/goals", undefined) : r));
+		expect(tabBar(bare, "/spend", "admin").tabs.map((t) => t.path)).toEqual(["/spend", "/ledger"]);
 	});
 });

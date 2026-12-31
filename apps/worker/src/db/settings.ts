@@ -123,6 +123,8 @@ export const SETTING_KEYS = {
 	sanityCap: "add_sanity_cap",
 	salesTaxPlace: "sales_tax_place",
 	adminPhone: "admin_phone",
+	/** The household's "Don't ask about envelopes" (core `setup-wizard.ts`, read in the browser; no money rule reads it). */
+	setupEnvelopes: "setup_envelopes",
 	/** The Discord user ids of the admin and the member (`discord/people.ts`). */
 	discordUserAdmin: "discord_user_admin",
 	discordUserMember: "discord_user_member",

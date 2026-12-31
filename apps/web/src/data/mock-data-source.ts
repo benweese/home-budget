@@ -56,6 +56,7 @@ import {
 	type AddedFact,
 	type AddPlan,
 	type DashboardSnapshot,
+	needsItemIds,
 	type EnvelopeMove,
 	type ForecastEntry,
 	type LedgerEntryFacts,
@@ -70,7 +71,6 @@ import {
 	type ReconcileActionPlan,
 	type ReconcileLists,
 	type ReconcileSnapshot,
-	type RecurringRecord,
 	type SaveNoteRequest,
 	type SaveNoteResult,
 	type SpendRequest,
@@ -109,7 +109,6 @@ import {
 	reconcileRecurring,
 	reconcileSnapshot,
 	followDays,
-	recurringSnapshot,
 	showcaseEnvelopeFacts,
 	showcaseLedgerSnapshot,
 	showcaseRecurringRecords,
@@ -300,7 +299,7 @@ const RECONCILE_SCENARIO: Partial<Record<MockScenario, ReconcileScenario>> = {
 	undone: "undone",
 };
 
-const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
+const NOT_FOR_YOU = "Only the admin can use the Bank page.";
 
 export { LEDGER_UNDO_STALE };
 
@@ -353,10 +352,6 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	// The public demo's filled household: the ordinary state only, like following today.
 	const showcase = options.showcase === true && scenario === undefined;
 	const filled = showcase ? ("list" as const) : undefined;
-	const recurringItems = (): readonly RecurringRecord[] =>
-		showcase && options.recurring === undefined
-			? showcaseRecurringRecords()
-			: recurringSnapshot(options.recurring ?? "list").items;
 	// "unlocked" is a Tuesday in the middle of the month; every other state is the demo Thursday.
 	const base = scenario === "unlocked" ? unlockedNow : demoNow;
 	const clock = options.now ?? (days === 0 ? base : new Date(shiftEpoch(base.getTime(), days)));
@@ -641,8 +636,18 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** The signed-in person's own layouts of the dashboard, in memory (a screen that isn't there is the app's own). */
 	let dashboardLayout: StoredLayout = {};
 
+	/** The dashboard's "items need you": the mock Reconcile page's own count, the admin's only. */
+	const reconcileNeeds = (snapshot: DashboardSnapshot): { reconcileNeeds?: number } => {
+		const viewer = snapshot.people.find((p) => p.id === snapshot.viewerId);
+		const count = viewer?.role === "admin" ? needsItemIds(reconcileRead()).length : 0;
+		return count === 0 ? {} : { reconcileNeeds: count };
+	};
+
+	const dashboardFacts = (): DashboardSnapshot => shiftDashboardFacts(withDashboardFacts(read()), days);
+
 	const readDashboard = (): DashboardSnapshot => ({
-		...shiftDashboardFacts(withDashboardFacts(read()), days),
+		...dashboardFacts(),
+		...reconcileNeeds(dashboardFacts()),
 		...(dashboardLayout.wide === undefined && dashboardLayout.phone === undefined ? {} : { dashboardLayout }),
 	});
 
@@ -949,6 +954,16 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		fail: () => (broken ? unreachable() : undefined),
 	});
 
+	const { bills, ...recurring } = createMockRecurring(
+		role,
+		options.recurring,
+		() => (broken ? unreachable() : undefined),
+		{
+			days,
+			...(showcase && options.recurring === undefined ? { items: showcaseRecurringRecords() } : {}),
+		},
+	);
+
 	// The tag pickers also offer the sale events that are on or coming (MR-443), unless the list already has the word.
 	const debtsMock = createMockDebts({
 		role,
@@ -956,7 +971,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		clock,
 		timeZone: reconcileStart.timeZone,
 		days,
-		recurringItems,
+		bills,
 		// The Ledger as the mock shows it now, so a line typed in the Ledger with a debt's tag moves that debt (MR-485).
 		ledger: () => {
 			const snapshot = readLedger();
@@ -1037,11 +1052,6 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			return saved.ok ? saved.undoId : undefined;
 		},
 		undoOne: undoLedgerChange,
-	});
-
-	const recurring = createMockRecurring(role, options.recurring, () => (broken ? unreachable() : undefined), {
-		days,
-		...(showcase && options.recurring === undefined ? { items: showcaseRecurringRecords() } : {}),
 	});
 
 	const mock: MockDataSource = {
@@ -1536,6 +1546,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			now: base,
 			timeZone: reconcileStart.timeZone,
 			fail: () => (broken ? unreachable() : undefined),
+			debtAlerts: () => debtsMock.debtAlerts(),
 			lineOf: (entryId) => {
 				const state = rawState(entryId);
 				if (state === undefined) return undefined;

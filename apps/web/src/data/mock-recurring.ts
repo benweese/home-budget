@@ -46,6 +46,16 @@ export interface MockRecurring {
 	archivedRecurring(): readonly RecurringRecord[];
 }
 
+/** What the mock's debt management plan does with the recurring table (MR-508): read it, add a bill, end one and follow a rule change. */
+export interface MockBills {
+	items(): readonly RecurringRecord[];
+	add(record: RecurringRecord): void;
+	/** Ends a bill on `on`, or removes it when it has not started by then. */
+	end(id: string, on: IsoDate): void;
+	/** Calls back when a rule change moves an item to a new row. */
+	onRuleChange(listener: (oldId: string, newId: string) => void): void;
+}
+
 const NOT_FOR_YOU = "Only the admin can use the Recurring items page.";
 
 /** Builds the mock recurring table for one viewer, seeded by the `?recurring=` switch. */
@@ -56,7 +66,7 @@ export function createMockRecurring(
 	fail: () => Promise<never> | undefined,
 	/** The public demo: the whole days it follows today by, and the items it lists instead. */
 	demo: { readonly days: number; readonly items?: readonly RecurringRecord[] } = { days: 0 },
-): MockRecurring {
+): MockRecurring & { readonly bills: MockBills } {
 	const table = recurringSnapshot(start ?? "list");
 	// Weekly rules move with the household, as they do in the forecast; monthly and yearly ones stay on the calendar.
 	const seed = {
@@ -68,6 +78,26 @@ export function createMockRecurring(
 	};
 	let rows: readonly RecurringRecord[] = seed.items;
 	const archived: RecurringRecord[] = [];
+	const ruleListeners: ((oldId: string, newId: string) => void)[] = [];
+	const bills: MockBills = {
+		items: () => rows,
+		add: (record) => {
+			rows = [...rows, record];
+		},
+		end: (id, on) => {
+			const row = rows.find((r) => r.id === id);
+			if (row === undefined) return;
+			if (row.schedule.start > on) {
+				archived.push(row);
+				rows = rows.filter((r) => r.id !== id);
+			} else if (row.schedule.end === undefined || row.schedule.end > on) {
+				rows = rows.map((r) => (r.id === id ? { ...r, schedule: withEnd(r.schedule, on) } : r));
+			}
+		},
+		onRuleChange: (listener) => {
+			ruleListeners.push(listener);
+		},
+	};
 	/** Answers by request id, kept only for a press that wrote (a refusal, a stale page or a "gone" can be pressed again with the same id). */
 	const seenSaves = new Map<string, RecurringSaveResult>();
 	const seenEnds = new Map<string, RecurringEndResult>();
@@ -129,6 +159,7 @@ export function createMockRecurring(
 					withIdentity(id, plan.fields),
 				];
 				result = { kind: "saved", id, change: "changed", endedOn: plan.endOn };
+				for (const listener of ruleListeners) listener(plan.id, id);
 			}
 			seenSaves.set(requestId, result);
 			return Promise.resolve(result);
@@ -164,5 +195,6 @@ export function createMockRecurring(
 			return Promise.resolve(result);
 		},
 		archivedRecurring: () => archived,
+		bills,
 	};
 }

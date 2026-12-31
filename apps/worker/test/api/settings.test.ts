@@ -551,6 +551,7 @@ describe("the catalog matches what the app reads", () => {
 				SETTING_KEYS.backupFundTarget,
 				SETTING_KEYS.hoursPerWeek,
 				SETTING_KEYS.tagAliases,
+				SETTING_KEYS.setupEnvelopes,
 				...Object.values(JOB_SETTING_KEYS),
 			].sort(),
 		);

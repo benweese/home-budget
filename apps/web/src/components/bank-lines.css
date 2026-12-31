@@ -1,0 +1,22 @@
+/* The bank's latest lines, folded away: each is its day and amount, the bank's words, and whether it counts. */
+.bank-lines > summary {
+	min-height: var(--hb-target-min);
+	padding-block: var(--hb-space-3);
+	cursor: pointer;
+}
+.bank-lines ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.bank-lines li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	overflow-wrap: anywhere;
+}
+.bank-lines-note {
+	color: var(--hb-color-text-muted);
+}

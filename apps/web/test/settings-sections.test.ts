@@ -69,7 +69,7 @@ describe("the sections", () => {
 			"discord_user_member",
 			"virtual_card_owner",
 		]);
-		expect(keysIn("household")).toEqual(["hours_per_week", "time_zone"]);
+		expect(keysIn("household")).toEqual(["hours_per_week", "time_zone", "setup_envelopes"]);
 	});
 
 	it("keep going live with the risky changes, and the bank's own wording under the words", () => {
@@ -162,7 +162,8 @@ describe("the list of sections", () => {
 	});
 
 	it("lists every setting when there are no more than two, with no 'and more'", () => {
-		const household = sectionEntry({ plan: plan("household"), shown: shownOf("household"), missing: [] });
+		const shown = shownOf("household").slice(0, 2);
+		const household = sectionEntry({ plan: plan("household"), shown, missing: [] });
 		expect(household.summary).toBe("Hours worked in a week: Not set, Household time zone: Not set");
 	});
 

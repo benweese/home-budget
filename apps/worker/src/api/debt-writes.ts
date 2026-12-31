@@ -41,7 +41,7 @@ import {
 	debtWriteResultSchema,
 	type DebtWriteResult,
 } from "@home-budget/core/wire";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
@@ -57,8 +57,11 @@ import { sha256 } from "./sha256.ts";
 
 /** The id a new debt gets from the request that made it; its own prefix, so it never meets a seeded id. */
 export const debtIdFor = (requestId: string): string => `debt-${requestId}`;
-/** The request id the recurring writers get when a debt's payment is ended (theirs must differ from the debt's own audit line's). */
-const endRequestIdFor = (requestId: string): string => `debt-end-${requestId}`;
+/**
+ * The request id the recurring writers get when a payment is ended (theirs must differ from the debt's own audit line's, and from
+ * each other when a plan ends two bills).
+ */
+const endRequestIdFor = (requestId: string, tag: string): string => `debt-end${tag}-${requestId}`;
 
 /**
  * The 409 words for a request id that was already used for another write or by another person; the debt plan and college
@@ -158,6 +161,10 @@ const fieldsOf = (row: typeof t.debts.$inferSelect) => ({
 	tracksFamilyLoan: row.tracksFamilyLoan,
 	planId: row.planId,
 	tag: row.tag,
+	// Whether it is linked, never the digits.
+	bankLink: row.last4 !== null,
+	agencyDay: row.agencyDay,
+	agencyPayoffDate: row.agencyPayoffDate,
 });
 
 const FAMILY_LOAN_TAKEN = "Another debt is already the family loan. Only one debt can be.";
@@ -247,7 +254,7 @@ async function linkProblem(db: Db, clock: Clock, recurringId: string): Promise<s
 	const plan = await db
 		.select({ id: t.debtPlans.id })
 		.from(t.debtPlans)
-		.where(eq(t.debtPlans.recurringId, recurringId))
+		.where(or(eq(t.debtPlans.recurringId, recurringId), eq(t.debtPlans.secondRecurringId, recurringId)))
 		.get();
 	if (plan !== undefined) return LINK_WORDS.plan;
 	return undefined;
@@ -262,7 +269,7 @@ const linkStillOk = (recurringId: string | null, debtId: string, isNew: boolean)
 		? sql`1`
 		: sql`EXISTS (SELECT 1 FROM recurring WHERE id = ${recurringId} AND archived_at IS NULL)
 			AND NOT EXISTS (SELECT 1 FROM debts WHERE recurring_id = ${recurringId} AND id <> ${debtId})
-			AND NOT EXISTS (SELECT 1 FROM debt_plans WHERE recurring_id = ${recurringId})`;
+			AND NOT EXISTS (SELECT 1 FROM debt_plans WHERE recurring_id = ${recurringId} OR second_recurring_id = ${recurringId})`;
 
 /** This request's audit line for the debt, written at this moment. */
 const lineWritten = (id: string, requestId: string, at: string) =>
@@ -351,6 +358,9 @@ export async function addDebt(
 					recurringId,
 					planId,
 					tag: d.tag ?? null,
+					bankLink: d.last4 !== undefined,
+					agencyDay: d.agencyDay ?? null,
+					agencyPayoffDate: d.agencyPayoffDate ?? null,
 					requestId,
 					request: hash,
 					answer,
@@ -361,7 +371,8 @@ export async function addDebt(
 		// The columns are in the table's order.
 		db.insert(t.debts).select(
 			sql`SELECT ${id}, ${d.name}, ${d.kind}, ${d.balanceCents}, ${clock.today}, ${d.aprBp}, ${d.minimumCents}, ${d.endDate ?? null},
-				${d.promoDeadline ?? null}, ${d.deferredInterestCents}, 'active', NULL, ${recurringId}, ${d.tracksFamilyLoan === true ? 1 : 0}, ${planId}, ${d.tag ?? null}, ${viewer.id}, ${at}, ${at}
+				${d.promoDeadline ?? null}, ${d.deferredInterestCents}, 'active', NULL, ${recurringId}, ${d.tracksFamilyLoan === true ? 1 : 0}, ${planId}, ${d.tag ?? null},
+				${d.last4 ?? null}, '', 0, ${d.agencyDay ?? null}, ${d.agencyPayoffDate ?? null}, ${viewer.id}, ${at}, ${at}
 				WHERE ${lineWritten(id, requestId, at)}`,
 		),
 	]);
@@ -429,6 +440,13 @@ export async function editDebt(
 	const d = checked.debt;
 	const answer: DebtWriteResult = { result: "saved", debtId, message: SAVED };
 	const common: Common = { db, clock, viewer, requestId };
+	const last4 = d.last4 ?? null;
+	const typed = row.balanceCents !== d.balanceCents;
+	const relinked = row.last4 !== last4;
+	// The balance's day restarts when a new figure is typed. Without the bank, a new or changed tag restarts it too, so lines from before
+	// it was tagged are never pulled in (MR-485). A bank-filled balance keeps the bank's day, also when unlinked: tagged payments since
+	// that day are not in the bank's number (MR-551).
+	const restart = typed || (!row.balanceFromBank && row.tag !== (d.tag ?? null));
 	const stillSo = sql`EXISTS (SELECT 1 FROM debts WHERE id = ${debtId} AND updated_at = ${basis} AND status = 'active')`;
 	const done = await runBatch(common, hash, [
 		auditWhen(
@@ -453,6 +471,9 @@ export async function editDebt(
 					recurringId: link,
 					planId: plan,
 					tag: d.tag ?? null,
+					bankLink: last4 !== null,
+					agencyDay: d.agencyDay ?? null,
+					agencyPayoffDate: d.agencyPayoffDate ?? null,
 					requestId,
 					request: hash,
 					answer,
@@ -466,9 +487,11 @@ export async function editDebt(
 				name: d.name,
 				kind: d.kind,
 				balanceCents: d.balanceCents,
-				// The balance is "as of" the day it was last typed: an edit that leaves it alone keeps the day. A new or changed tag starts counting
-				// from today too (a tagged debt's balance is live, MR-485), so lines from before it was tagged are never pulled in.
-				balanceAsOf: sql`CASE WHEN ${t.debts.balanceCents} IS ${d.balanceCents} AND ${t.debts.tag} IS ${d.tag ?? null} THEN ${t.debts.balanceAsOf} ELSE ${clock.today} END`,
+				balanceAsOf: restart ? clock.today : sql`${t.debts.balanceAsOf}`,
+				// The bank account is left alone unless the last 4 changed: a pull may have just filled it in.
+				last4,
+				...(relinked ? { bankAccountId: "" } : {}),
+				...(typed || relinked ? { balanceFromBank: false } : {}),
 				aprBp: d.aprBp,
 				minimumCents: d.minimumCents,
 				endDate: d.endDate ?? null,
@@ -478,6 +501,8 @@ export async function editDebt(
 				recurringId: link,
 				planId: plan,
 				tag: d.tag ?? null,
+				agencyDay: d.agencyDay ?? null,
+				agencyPayoffDate: d.agencyPayoffDate ?? null,
 				updatedAt: at,
 			})
 			.where(
@@ -502,11 +527,15 @@ export async function editDebt(
  * payment that cleared the debt may fall today), or the item is removed (archived) when it has not started yet. An item that already
  * ends on or before today is left alone. Returns whether an item was changed, or `"changed"` when it was edited under us.
  */
-export async function endPayment(c: Common, item: RecurringRecord): Promise<"ended" | "already" | "changed"> {
+export async function endPayment(
+	c: Common,
+	item: RecurringRecord,
+	tag = "",
+): Promise<"ended" | "already" | "changed"> {
 	const { db, clock, viewer, requestId } = c;
 	const today: IsoDate = clock.today;
 	if (item.schedule.end !== undefined && item.schedule.end <= today) return "already";
-	const endRequest = endRequestIdFor(requestId);
+	const endRequest = endRequestIdFor(requestId, tag);
 	const answer = { kind: "ended" };
 	const snapshot = await loadRecurringSnapshot(db, clock);
 	const basis = recurringBasis(item);

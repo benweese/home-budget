@@ -8,6 +8,8 @@ import {
 	ledgerAddCheck,
 	ledgerAddForm,
 	NOTE_REQUIRED,
+	OWNER_TAG_MISMATCH,
+	OWNER_UNKNOWN,
 	type LedgerAddRequest,
 	type LedgerAddResult,
 } from "../src/index.ts";
@@ -486,5 +488,68 @@ describe("adding income to a fund (MR-135)", () => {
 	it("a fund that doesn't cover the day can't take money in on it", () => {
 		const r = failed(ledgerAddCheck(withFund, back({ envelopeId: "gift", date: "2026-10-31" }), now));
 		expect(r.problems.map((p) => p.field)).toContain("day");
+	});
+});
+
+describe("whose transaction it is (MR-114)", () => {
+	it("offers each person who signs in, then the household", () => {
+		expect(ledgerAddForm(snapshot, now).ownerOptions).toEqual([
+			{ value: "gomez", label: "Gomez" },
+			{ value: "morticia", label: "Morticia" },
+			{ value: "household", label: "Household" },
+		]);
+	});
+
+	it("gives it to the person picked, while the one adding it stays its maker", () => {
+		const plan = planned(ledgerAddCheck(snapshot, charge({ ownerId: "morticia" }), now));
+		expect(plan.entry.ownerId).toBe("morticia");
+		expect(plan.entry.createdBy).toBe("gomez");
+		expect(plan.confirmation).toBe(
+			"Added. Coffee, −$12.50, Thu Dec 3, for Morticia. It is Charged (it has happened; the bank doesn't show it yet).",
+		);
+	});
+
+	it("can give it to the household", () => {
+		const plan = planned(ledgerAddCheck(snapshot, charge({ ownerId: "household" }), now));
+		expect(plan.entry.ownerId).toBe("household");
+		expect(plan.confirmation).toContain("Thu Dec 3, for the household. It is Charged");
+	});
+
+	it("keeps it the adder's when nobody is picked, and says nothing extra", () => {
+		const plan = planned(ledgerAddCheck(snapshot, charge(), now));
+		expect(plan.entry.ownerId).toBe("gomez");
+		expect(plan.confirmation).toContain("Thu Dec 3. It is Charged");
+	});
+
+	it("takes the note's owner tag when nobody is picked, and a pick that agrees with it", () => {
+		const tagged = charge({ note: "Coffee #morticia" });
+		expect(planned(ledgerAddCheck(snapshot, tagged, now)).entry.ownerId).toBe("morticia");
+		const both = ledgerAddCheck(snapshot, { ...tagged, ownerId: "morticia" }, now);
+		expect(planned(both).entry.ownerId).toBe("morticia");
+	});
+
+	it("refuses a pick that disagrees with the note's owner tag, on the note", () => {
+		const r = failed(ledgerAddCheck(snapshot, charge({ note: "Coffee #morticia", ownerId: "gomez" }), now));
+		expect(r.problems).toEqual([{ field: "note", message: OWNER_TAG_MISMATCH }]);
+		expect(r.firstField).toBe("note");
+	});
+
+	it("refuses a person who isn't in the household", () => {
+		const r = failed(ledgerAddCheck(snapshot, charge({ ownerId: "lurch" }), now));
+		expect(r.problems).toEqual([{ field: "note", message: OWNER_UNKNOWN }]);
+		expect(r.summary).toBe("Nothing was added. Fix the 1 marked field and try again.");
+	});
+
+	it("says every problem at once, the fields' and the owner's", () => {
+		const r = failed(ledgerAddCheck(snapshot, charge({ amountText: "0", ownerId: "lurch" }), now));
+		expect(r.problems.map((p) => p.field)).toEqual(["amount", "note"]);
+		expect(r.firstField).toBe("amount");
+		expect(r.summary).toBe("Nothing was added. Fix the 2 marked fields and try again.");
+	});
+
+	it("keeps the form's order: the owner's problem sits at the note, above the day's", () => {
+		const r = failed(ledgerAddCheck(snapshot, charge({ date: "2020-01-01", ownerId: "lurch" }), now));
+		expect(r.problems.map((p) => p.field)).toEqual(["note", "day"]);
+		expect(r.firstField).toBe("note");
 	});
 });

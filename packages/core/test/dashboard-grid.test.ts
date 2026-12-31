@@ -754,7 +754,7 @@ describe("who may have a widget", () => {
 		},
 		{
 			id: "flags",
-			title: "Flags",
+			title: "To do",
 			audience: "admin",
 			cols: { min: 1, def: 1, max: 1 },
 			cols5: { min: 1, def: 1, max: 1 },

@@ -477,6 +477,7 @@ describe("PATCH /api/debts/plan/:id", () => {
 		expect(JSON.parse(String(lines[0]?.["before"]))).toEqual({
 			status: "active",
 			recurringId: null,
+			secondRecurringId: null,
 			rolloverOrder: "smallest_balance",
 		});
 		await planAnswer(await editPlan(planId, await planBasis(), { name: "Example Credit Counseling" }));
@@ -517,7 +518,7 @@ describe("PATCH /api/debts/plan/:id", () => {
 		expect(linked.planMeta?.recurringId).toBe(billId);
 		expect(linked.page.plan).toMatchObject({
 			billLinked: true,
-			billText: "One bill on the Recurring items list pays this plan.",
+			billText: "One bill on the Recurring items list takes this plan's money from checking.",
 		});
 		expect(linked.snapshot.plan?.billLinked).toBe(true);
 		await planAnswer(await editPlan(planId, await planBasis(), { name: "Example Credit Counseling" }));

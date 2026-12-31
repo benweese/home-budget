@@ -11,8 +11,8 @@ import { Icon } from "./Icon.tsx";
 export const TAB_BAR_HEIGHT_PROPERTY = "--hb-tabbar-h";
 
 /**
- * The phone's bottom tab bar (ADR 0033): one `<nav aria-label="Pages">` of five equal columns, icons only (`TAB_BAR_SHOWS_WORDS`
- * flips on the words). Four are real links, the fifth is a button named "Menu" that opens the panel (the full list, and the
+ * The phone's bottom tab bar (ADR 0033): one `<nav aria-label="Pages">` of four equal columns, icons only (`TAB_BAR_SHOWS_WORDS`
+ * flips on the words). Three are real links, the fourth is a button named "Menu" that opens the panel (the full list, and the
  * Account link). Every tab has its full name as hidden text, so the icons are never the only name; the current tab has a bar on
  * top, a heavier filled icon AND `aria-current` ("page" for the page itself, "true" for the section a page is in, such as the
  * Menu while you are on the Dashboard), so it is never colour alone.

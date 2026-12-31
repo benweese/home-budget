@@ -8,6 +8,7 @@ import {
 	debtsPage,
 	parseIsoDate,
 	type Debt,
+	type DebtBankWatches,
 	type DebtPlan,
 	type DebtsPage,
 	type IsoDate,
@@ -17,6 +18,7 @@ import type { DebtForm, PlanForm } from "./pages/debts/debts-controller.ts";
 import { blankDebtForm, debtFormOf, type DebtFormInput } from "./pages/debts/debts-form.ts";
 import { DebtsView, type DebtsUi } from "./pages/debts/DebtsPage.tsx";
 import { DEBTS_WORDS as W } from "./pages/debts/debts-words.ts";
+import { ADD_PULL } from "./pages/debts/plan-form.ts";
 
 const d = parseIsoDate;
 const demoToday: IsoDate = d("2026-12-03");
@@ -36,6 +38,7 @@ type DebtsScenario =
 	| "planNever"
 	| "planEmpty"
 	| "planPaid"
+	| "planBank"
 	| "tagged";
 
 const PLAN: DebtPlan = {
@@ -43,6 +46,10 @@ const PLAN: DebtPlan = {
 	name: "Example Credit Counseling",
 	status: "active",
 	billLinked: true,
+	pulls: [
+		{ cents: 20_000, when: "On the 5th of every month" },
+		{ cents: 16_500, when: "On the 20th of every month", from: d("2026-12-20") },
+	],
 };
 
 const enrolled = (
@@ -69,10 +76,44 @@ const enrolled = (
 });
 
 const planDebts = (): readonly Debt[] => [
-	enrolled("p1", "Sample Store Card", "revolving", 320_000, 899, 12_000, "storecard"),
+	{
+		...enrolled("p1", "Sample Store Card", "revolving", 320_000, 899, 12_000, "storecard"),
+		agencyDay: 12,
+		agencyPayoffDate: d("2029-03-12"),
+	},
 	enrolled("p2", "Sample Medical Card", "revolving", 150_000, 0, 6_500, "medicalcard"),
 	enrolled("p3", "Sample Personal Loan", "installment", 540_000, 799, 18_000, "personalloan"),
 ];
+
+/** The plan's debts with the pay day and estimate the agency gave, for the bank-line states (MR-620 to MR-623). */
+const bankDebts = (): readonly Debt[] =>
+	planDebts().map((x) => ({
+		...x,
+		agencyDay: x.id === "p2" ? 20 : 1,
+		agencyPayoffDate: d(x.id === "p2" ? "2027-01-01" : "2029-05-01"),
+	}));
+
+/** Made-up bank lines: one card paid with interest and a purchase it should not have, one whose payment is missing. */
+const planBank = (): DebtBankWatches => {
+	const watch = (...lines: [string, number, string][]) => ({
+		since: d("2026-11-01"),
+		through: demoToday,
+		lines: lines.map(([day, amountCents, description], i) => ({
+			id: `line-${String(i)}`,
+			day: d(day),
+			amountCents,
+			description,
+		})),
+	});
+	return {
+		p1: watch(
+			["2026-11-27", -2_397, "INTEREST CHARGE"],
+			["2026-11-30", -1_299, "DEMO STREAMING CLUB"],
+			["2026-12-01", 12_000, "PAYMENT RECEIVED"],
+		),
+		p2: watch(["2026-11-02", -3_500, "LATE FEE"]),
+	};
+};
 
 const base = (): readonly Debt[] => [
 	{
@@ -153,17 +194,25 @@ function debtsScenario(scenario: DebtsScenario): {
 	debts: readonly Debt[];
 	paychecksLeft: Record<string, number>;
 	plan?: DebtPlan;
+	bank?: DebtBankWatches;
 } {
 	const all = base();
 	const outside = all.filter((x) => x.id === "d1" || x.id === "d2" || x.id === "d5" || x.id === "d6");
 	switch (scenario) {
 		case "plan":
 			return { debts: [...outside, ...planDebts()], paychecksLeft: {}, plan: PLAN };
+		case "planBank":
+			return {
+				debts: [...outside, ...bankDebts()],
+				paychecksLeft: {},
+				plan: PLAN,
+				bank: planBank(),
+			};
 		case "planNoBill":
 			return {
 				debts: [...outside, ...planDebts()],
 				paychecksLeft: {},
-				plan: { ...PLAN, billLinked: false },
+				plan: { ...PLAN, billLinked: false, pulls: [] },
 			};
 		case "planNever":
 			return {
@@ -300,10 +349,17 @@ interface Read {
 }
 
 function read(scenario: DebtsScenario, role: "admin" | "member", extraCents = 0): Read {
-	const { debts, paychecksLeft, plan } = debtsScenario(scenario);
+	const { debts, paychecksLeft, plan, bank } = debtsScenario(scenario);
 	return {
 		view: debtsPage(
-			{ today: demoToday, debts, extraCents, paychecksLeft, ...(plan === undefined ? {} : { plan }) },
+			{
+				today: demoToday,
+				debts,
+				extraCents,
+				paychecksLeft,
+				...(plan === undefined ? {} : { plan }),
+				...(bank === undefined ? {} : { bank }),
+			},
 			role,
 		),
 		debts,
@@ -337,14 +393,27 @@ const newForm = (input: DebtFormInput, errors: DebtForm["errors"] = {}): DebtFor
 });
 
 const LINKS = [
-	{ id: "recurring-card", name: "Example Card payment" },
-	{ id: "recurring-loan", name: "Sample Auto Loan payment" },
+	{
+		id: "recurring-card",
+		name: "Example Card payment",
+		amountCents: -7_500,
+		when: "On the 5th of every month",
+	},
+	{
+		id: "recurring-loan",
+		name: "Sample Auto Loan payment",
+		amountCents: -41_500,
+		when: "On the 20th of every month",
+	},
 ] as const;
+
+const NO_PULL = { choice: "", amountText: "", dayText: "" } as const;
+const addPull = (amountText: string, dayText: string) => ({ choice: ADD_PULL, amountText, dayText });
 
 const planFormOf = (over: Partial<PlanForm> = {}): PlanForm => ({
 	mode: "new",
 	name: "",
-	recurringId: "",
+	pulls: [NO_PULL, NO_PULL],
 	rolloverOrder: "smallest_balance",
 	errors: {},
 	...over,
@@ -605,6 +674,7 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 			title: "Debt management plan: a Member reads the same, with no buttons",
 			node: page(read("plan", "member")),
 		},
+		{ title: "Debt management plan: what the bank shows", node: page(read("planBank", "member")) },
 		{ title: "Debt management plan: no bill linked yet", node: page(read("planNoBill", "admin")) },
 		{
 			title: "Debt management plan: one debt never pays off, so the plan never does",
@@ -660,7 +730,7 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 			node: page(read("list", "admin"), {
 				planForm: planFormOf({
 					name: "Example Credit Counseling",
-					recurringId: "recurring-card",
+					pulls: [{ ...NO_PULL, choice: "recurring-card" }, NO_PULL],
 					errors: { recurring: "A debt already uses that payment." },
 				}),
 				links: LINKS,
@@ -672,7 +742,76 @@ export function debtsStates(): readonly { readonly title: string; readonly node:
 				planForm: planFormOf({
 					mode: "edit",
 					name: "Example Credit Counseling",
-					recurringId: "recurring-card",
+					pulls: [
+						{ ...NO_PULL, choice: "recurring-card" },
+						{ ...NO_PULL, choice: "recurring-loan" },
+					],
+				}),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Debt management plan: two new pulls typed",
+			node: page(read("list", "admin"), {
+				planForm: planFormOf({
+					name: "Example Credit Counseling",
+					pulls: [addPull("200", "5"), addPull("165", "20")],
+				}),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Debt management plan: the new pulls are wrong",
+			node: page(read("list", "admin"), {
+				planForm: planFormOf({
+					name: "Example Credit Counseling",
+					pulls: [addPull("lots", "40"), addPull("", "")],
+					errors: {
+						pullAmount1: "Enter an amount in dollars and cents, like 12.50.",
+						pullDay1: "Enter a day from 1 to 31.",
+						pullAmount2: "Enter an amount in dollars and cents, like 12.50.",
+						pullDay2: "Enter a day from 1 to 31.",
+					},
+				}),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Debt management plan: a linked bill that was removed",
+			node: page(read("plan", "admin"), {
+				planForm: planFormOf({
+					mode: "edit",
+					name: "Example Credit Counseling",
+					pulls: [{ ...NO_PULL, choice: "recurring-old" }, NO_PULL],
+				}),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: the managed box ticked with no plan yet, so the plan is named here",
+			node: page(admin, {
+				form: {
+					...newForm(typed({ name: "Sample Store Card", inPlan: true }), {
+						planName: "Type a name for this plan.",
+					}),
+					namingPlan: true,
+				},
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: a card with its last 4 at the bank",
+			node: page(admin, {
+				form: newForm(typed({ name: "Example Card", balanceText: "2450", last4: "0000" })),
+				links: LINKS,
+			}),
+		},
+		{
+			title: "Form: the agency's day and date are wrong",
+			node: page(read("plan", "admin"), {
+				form: newForm(typed({ name: "Sample Store Card", inPlan: true, agencyDayText: "40" }), {
+					agencyDay: "Enter a day from 1 to 31, or leave this blank.",
+					agencyPayoffDate: "Pick a real day before 2101.",
 				}),
 				links: LINKS,
 			}),

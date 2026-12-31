@@ -12,6 +12,7 @@
 
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import type { NewPlanPull, PlanPullField } from "./debt-plans.ts";
 import type { DebtField } from "./debts.ts";
 import { DEBT_KINDS } from "./debts.ts";
 import type {
@@ -63,6 +64,16 @@ const row: z.ZodType<DebtRow> = z.object({
 	planText: z.string(),
 	tagText: z.string(),
 	tagHelp: z.string(),
+	agencyText: z.string(),
+	watch: z.object({
+		paymentState: opt(z.enum(["upcoming", "due", "paid", "missing", "unknown"])),
+		paymentText: z.string(),
+		missedText: z.string(),
+		chargesText: z.string(),
+		newCharges: z.array(z.string()),
+		progressState: opt(z.enum(["ahead", "on_track", "behind", "never", "paid"])),
+		progressText: z.string(),
+	}),
 });
 
 const planDebtRow: z.ZodType<PlanDebtRow> = z.object({
@@ -74,6 +85,8 @@ const planDebtRow: z.ZodType<PlanDebtRow> = z.object({
 	monthlyCents: z.number().int(),
 	monthlyText: z.string(),
 	payoffText: z.string(),
+	agencyDayText: z.string(),
+	agencyPayoffText: z.string(),
 });
 
 const planSection: z.ZodType<DebtPlanSection> = z.object({
@@ -82,6 +95,7 @@ const planSection: z.ZodType<DebtPlanSection> = z.object({
 	state: z.enum(["paid_off", "never", "none"]),
 	billLinked: z.boolean(),
 	billText: z.string(),
+	pulls: z.array(z.object({ cents: sum, text: z.string() })),
 	rolloverOrder: z.enum(PLAN_ROLLOVER_ORDERS),
 	rolloverText: z.string(),
 	paymentCents: sum,
@@ -142,26 +156,32 @@ export interface DebtMeta {
 	readonly basis: string;
 	/** The recurring item that pays this debt, or null. */
 	readonly recurringId: string | null;
+	/** The last 4 the bank pull looks for (MR-551). Only the admin is sent it. */
+	readonly last4?: string | undefined;
 }
 
 /** Checks what a later write of one debt sends back. */
 export const debtMetaSchema: z.ZodType<DebtMeta> = z.object({
 	basis: z.string().min(1).max(40),
 	recurringId: id.nullable(),
+	last4: opt(z.string().max(4)),
 });
 
 /** What the page needs to change or end the active plan. */
 export interface DebtPlanMeta {
 	/** Send it back as `basis` when changing or ending the plan: a change made since is refused as `stale`. */
 	readonly basis: string;
-	/** The recurring item that pays the plan, or null. */
+	/** The recurring item that takes the plan's money from checking, or null. */
 	readonly recurringId: string | null;
+	/** The second one, when the agency pulls twice a month (MR-508), or null. */
+	readonly secondRecurringId: string | null;
 }
 
 /** Checks what a later write of the plan sends back. */
 export const debtPlanMetaSchema: z.ZodType<DebtPlanMeta> = z.object({
 	basis: z.string().min(1).max(40),
 	recurringId: id.nullable(),
+	secondRecurringId: id.nullable(),
 });
 
 /** The answer to reading the Debts page. */
@@ -290,6 +310,9 @@ export const debtWriteResultSchema: z.ZodType<DebtWriteResult> = z.union([
 				"familyLoan",
 				"plan",
 				"tag",
+				"last4",
+				"agencyDay",
+				"agencyPayoffDate",
 				"recurring",
 			]),
 			z.string(),
@@ -307,6 +330,9 @@ export const debtWriteResultSchema: z.ZodType<DebtWriteResult> = z.union([
 				"familyLoan",
 				"plan",
 				"tag",
+				"last4",
+				"agencyDay",
+				"agencyPayoffDate",
 				"recurring",
 			])
 			.nullable(),
@@ -326,13 +352,22 @@ export const DEBT_PAID_OFF_WORDS = "This debt is already marked paid off, so it 
 // ---------------------------------------------------------------------------------------------------------------
 
 const planName = z.string().max(2_000);
+const newPull: z.ZodType<NewPlanPull> = z
+	.object({ amountCents: z.number().int(), day: z.number().int() })
+	.strict();
 
 /** A request to set up the debt management plan (MR-480). */
 export interface DebtPlanCreateBody {
 	readonly requestId: string;
 	readonly name: string;
-	/** The one existing bill that pays the plan (active, not a paycheck, not another debt's or plan's). Left out or null = none. */
+	/** An existing bill that takes the plan's money (active, not a paycheck, not another debt's or plan's). Left out or null = none. */
 	readonly recurringId?: string | null | undefined;
+	/** A second existing bill, when the agency pulls twice a month (MR-508). */
+	readonly secondRecurringId?: string | null | undefined;
+	/** A first pull to add as a new bill, in place of `recurringId`. */
+	readonly newPull1?: NewPlanPull | undefined;
+	/** A second pull to add as a new bill, in place of `secondRecurringId`. */
+	readonly newPull2?: NewPlanPull | undefined;
 	/** Who gets the money a debt in the plan frees (MR-488). Left out = smallest balance first. */
 	readonly rolloverOrder?: PlanRolloverOrder | undefined;
 }
@@ -343,6 +378,9 @@ export const debtPlanCreateBodySchema: z.ZodType<DebtPlanCreateBody> = z
 		requestId,
 		name: planName,
 		recurringId: opt(id.nullable()),
+		secondRecurringId: opt(id.nullable()),
+		newPull1: opt(newPull),
+		newPull2: opt(newPull),
 		rolloverOrder: opt(z.enum(PLAN_ROLLOVER_ORDERS)),
 	})
 	.strict();
@@ -355,6 +393,12 @@ export interface DebtPlanEditBody {
 	readonly name: string;
 	/** Left out = keep the bill; null = unlink; an id = link that bill. */
 	readonly recurringId?: string | null | undefined;
+	/** The same for the second bill (MR-508). */
+	readonly secondRecurringId?: string | null | undefined;
+	/** A first pull to add as a new bill, in place of `recurringId`. */
+	readonly newPull1?: NewPlanPull | undefined;
+	/** A second pull to add as a new bill, in place of `secondRecurringId`. */
+	readonly newPull2?: NewPlanPull | undefined;
 	/** Left out = keep the order. */
 	readonly rolloverOrder?: PlanRolloverOrder | undefined;
 }
@@ -366,6 +410,9 @@ export const debtPlanEditBodySchema: z.ZodType<DebtPlanEditBody> = z
 		basis: z.string().min(1).max(40),
 		name: planName,
 		recurringId: opt(id.nullable()),
+		secondRecurringId: opt(id.nullable()),
+		newPull1: opt(newPull),
+		newPull2: opt(newPull),
 		rolloverOrder: opt(z.enum(PLAN_ROLLOVER_ORDERS)),
 	})
 	.strict();
@@ -382,7 +429,17 @@ export const debtPlanEndBodySchema: z.ZodType<DebtPlanEndBody> = z
 	.strict();
 
 /** The fields a plan write's refusal can name. */
-export type DebtPlanWriteField = "name" | "recurring";
+export type DebtPlanWriteField = "name" | "recurring" | "recurring2" | PlanPullField;
+
+const PLAN_WRITE_FIELDS = [
+	"name",
+	"recurring",
+	"recurring2",
+	"pullAmount1",
+	"pullDay1",
+	"pullAmount2",
+	"pullDay2",
+] as const satisfies readonly DebtPlanWriteField[];
 
 /** What a plan write answers. */
 export type DebtPlanWriteResult =
@@ -407,8 +464,8 @@ export const debtPlanWriteResultSchema: z.ZodType<DebtPlanWriteResult> = z.union
 	z.object({
 		result: z.literal("refused"),
 		message: z.string(),
-		errors: z.partialRecord(z.enum(["name", "recurring"]), z.string()),
-		first: z.enum(["name", "recurring"]).nullable(),
+		errors: z.partialRecord(z.enum(PLAN_WRITE_FIELDS), z.string()),
+		first: z.enum(PLAN_WRITE_FIELDS).nullable(),
 	}),
 	z.object({ result: z.enum(["stale", "gone"]), message: z.string() }),
 ]);

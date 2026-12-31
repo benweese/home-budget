@@ -58,6 +58,9 @@ export const debtSchema: z.ZodType<Debt> = z.object({
 	tracksFamilyLoan: opt(z.boolean()),
 	planId: opt(id),
 	tag: opt(z.string().min(1).max(DEBT_TAG_MAX)),
+	balanceFromBank: opt(z.boolean()),
+	agencyDay: opt(z.number().int().min(1).max(31)),
+	agencyPayoffDate: opt(day),
 });
 
 /** A debt management plan as the snapshot carries it (MR-480). */
@@ -68,6 +71,20 @@ export const debtPlanSchema: z.ZodType<DebtPlan> = z.object({
 	endedAt: opt(day),
 	rolloverOrder: opt(z.enum(PLAN_ROLLOVER_ORDERS)),
 	billLinked: z.boolean(),
+	pulls: opt(
+		z
+			.array(
+				z.object({
+					cents: z.number().int(),
+					when: z.string(),
+					from: opt(day),
+					until: opt(day),
+					ended: opt(day),
+				}),
+			)
+			// Each of the two can also list the rows a rule change that has not started is about to replace.
+			.max(12),
+	),
 });
 
 /** What the form sends. The length of the name and the kind's own rules are `debtCheck`'s, so only the shape is checked here (and a key it does not know is refused, never dropped). */
@@ -84,6 +101,9 @@ export const debtInputSchema: z.ZodType<DebtInput> = z
 		tracksFamilyLoan: opt(z.boolean()),
 		inPlan: opt(z.boolean()),
 		tag: opt(z.string().max(2_000)),
+		last4: opt(z.string().max(32)),
+		agencyDay: opt(z.number()),
+		agencyPayoffDate: opt(z.string().max(32)),
 	})
 	.strict();
 
@@ -94,6 +114,24 @@ export const debtsSnapshotSchema: z.ZodType<DebtsSnapshot> = z.object({
 	extraCents: cents,
 	paychecksLeft: z.record(id, z.number().int().min(0)),
 	plan: opt(debtPlanSchema),
+	bank: opt(
+		z.record(
+			id,
+			z.object({
+				since: day,
+				paymentsSince: day.optional(),
+				through: day,
+				lines: z.array(
+					z.object({
+						id: z.string().max(200),
+						day,
+						amountCents: z.number().int(),
+						description: z.string().max(400),
+					}),
+				),
+			}),
+		),
+	),
 });
 
 /** A promo deadline reminder on the wire. */

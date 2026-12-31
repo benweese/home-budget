@@ -17,6 +17,7 @@ import {
 	type RetirementAccount,
 	type RetirementErrors,
 	type RetirementField,
+	type RetirementPay,
 	type RetirementSnapshot,
 } from "@home-budget/core";
 import type {
@@ -31,6 +32,7 @@ import type {
 	RetirementWriteResult,
 } from "@home-budget/core/wire";
 import { retirementScenario, shiftDay, type RetirementScenario } from "@home-budget/mocks";
+import { monthsBetween, shiftDeposits } from "./shift-deposits.ts";
 import { DataSourceError, type Role } from "./data-source.ts";
 
 /** The Retirement page calls of the mock data source. */
@@ -61,6 +63,10 @@ const refused = (errors: RetirementErrors, first: RetirementField): RetirementWr
 	first,
 });
 
+/** What an account keeps of the percents and salary: nothing when all are blank. */
+const payPart = (pay: RetirementPay | undefined): { readonly pay?: RetirementPay } =>
+	pay === undefined || Object.keys(pay).length === 0 ? {} : { pay };
+
 /** Builds the mock retirement household, seeded by the `?retirement=` switch. */
 export function createMockRetirement(options: {
 	readonly role: Role;
@@ -81,9 +87,13 @@ export function createMockRetirement(options: {
 	let state: RetirementSnapshot = {
 		...seed,
 		today,
-		accounts: seed.accounts.map((a) =>
-			a.balance === undefined ? a : { ...a, balance: { ...a.balance, asOf: shiftDay(a.balance.asOf, days) } },
-		),
+		accounts: seed.accounts
+			.map((a) =>
+				a.balance === undefined
+					? a
+					: { ...a, balance: { ...a.balance, asOf: shiftDay(a.balance.asOf, days) } },
+			)
+			.map((a) => shiftDeposits(a, monthsBetween(seed.today, shiftDay(seed.today, days)))),
 		estimates: seed.estimates.map((e) => ({ ...e, enteredYear: e.enteredYear - seedYear + year })),
 	};
 	let made = 0;
@@ -137,6 +147,8 @@ export function createMockRetirement(options: {
 						accounts: state.accounts.map((a) => {
 							const rest = { ...a };
 							delete rest.last4;
+							delete rest.pay;
+							delete rest.bankLines;
 							return rest;
 						}),
 					};
@@ -185,7 +197,7 @@ export function createMockRetirement(options: {
 					);
 				}
 				const id = `ret-${body.requestId}`;
-				const { last4, ...fields } = checked.value;
+				const { last4, pay, ...fields } = checked.value;
 				state = {
 					...state,
 					accounts: [
@@ -195,6 +207,7 @@ export function createMockRetirement(options: {
 							personId: body.personId,
 							...fields,
 							...(last4 === "" ? {} : { last4 }),
+							...payPart(pay),
 							linked: false,
 							...(balance === undefined ? {} : { balance: { ...balance.value, source: "manual" as const } }),
 						},
@@ -211,13 +224,18 @@ export function createMockRetirement(options: {
 				if (versions.get(id) !== body.basis) return stale;
 				const checked = retirementAccountCheck(body.account);
 				if (!checked.ok) return refused(checked.errors, checked.first);
-				const { last4, ...fields } = checked.value;
-				const { last4: before, ...rest } = row;
+				const { last4, pay, ...fields } = checked.value;
+				const { last4: before, pay: heldPay, deposits, bankLines, ...rest } = row;
+				const same = (before ?? "") === last4;
 				putAccount({
 					...rest,
 					...fields,
 					...(last4 === "" ? {} : { last4 }),
-					linked: (before ?? "") === last4 && row.linked,
+					...payPart(pay ?? heldPay),
+					// New last 4 digits name a different account: its lines and what they said go with the old one.
+					...(same && deposits !== undefined ? { deposits } : {}),
+					...(same && bankLines !== undefined ? { bankLines } : {}),
+					linked: same && row.linked,
 				});
 				versions.set(id, nextVersion());
 				return saved;

@@ -27,9 +27,39 @@ describe("the mock College page", () => {
 
 	it("moves each balance's day with the demo's today", async () => {
 		const real = new Date(demoNow.getTime() + 105 * 24 * 60 * 60 * 1000);
-		const moved = (await createMockDataSource({ followToday: real }).college()).snapshot;
+		const moved = (await createMockDataSource({ as: "admin", followToday: real }).college()).snapshot;
 		expect(moved.today).toBe("2027-03-18");
 		expect(moved.kids.map((k) => k.balanceAsOf)).toEqual(["2027-03-16", "2027-02-28", "2027-03-16"]);
+		// Deposit months move by whole months, so the running month never looks like a full one.
+		expect(moved.kids.at(0)?.deposits?.monthly).toMatchObject({ fromMonth: "2026-12", toMonth: "2027-02" });
+		expect(moved.kids.at(0)?.bankLines?.at(0)?.day).toBe("2027-02-28");
+	});
+
+	it("keeps a kid's bank deposits through a change of nothing, and drops them with another last 4", async () => {
+		const source = createMockDataSource({ as: "admin", now: demoNow });
+		const read = async () => {
+			const answer = await source.college();
+			const found = answer.snapshot.kids.find((k) => k.id === "college-001");
+			if (found === undefined) throw new Error("no kid");
+			return { found, basis: answer.meta[found.id]?.basis ?? "" };
+		};
+		const edit = async (request: string, last4?: string) => {
+			const { found, basis } = await read();
+			const { name, birthYear, birthMonth, goal, balanceCents, balanceAsOf, monthlyCents } = found;
+			const typed = { name, birthYear, birthMonth, goal, balanceCents, balanceAsOf, monthlyCents };
+			await source.editCollegeKid(found.id, {
+				requestId: request,
+				basis,
+				kid: { ...typed, ...(last4 === undefined ? {} : { last4 }) },
+			});
+			return (await read()).found;
+		};
+		const same = await edit("mock-college-lines-1", "0529");
+		expect(same.deposits?.monthly?.cents).toBe(50_000);
+		expect(same.bankLines).toHaveLength(6);
+		const moved = await edit("mock-college-lines-2", "4321");
+		expect(moved).not.toHaveProperty("deposits");
+		expect(moved).not.toHaveProperty("bankLines");
 	});
 
 	it("gives each row a new basis when it changes", async () => {
@@ -63,7 +93,8 @@ describe("the mock College page", () => {
 			await source.editCollegeKid(id, { requestId, basis, kid: { ...fields, ...over } });
 			return (await read()).kids.at(0)?.yearCostPriceYear;
 		};
-		expect(meta[id]).toEqual({ basis: "v1" });
+		// Kid A is the demo's linked 529, so it has its last 4.
+		expect(meta[id]).toEqual({ basis: "v1", last4: "0529" });
 		expect(await edit("mock-price-1", { yearCostCents: 900_000 })).toBe(2027);
 		expect(await edit("mock-price-2", { yearCostCents: 900_000, name: "Kid Z" })).toBe(2027);
 		const { growthBp, costIncreaseBp, fourYearCents } = snapshot.assumptions;

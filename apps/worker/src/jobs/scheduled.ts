@@ -18,7 +18,7 @@
  * The low-balance alert (`jobs/low-balance.ts`) rides the same tick and secret: when the forecast dips under the cushion
  * within five days, ONE message per dip. It never throws either. So does the monthly recap (`jobs/recap.ts`): ONE message on the
  * 1st of the month (last month against the six before it, and who spent it). So do the free-form reminders (`jobs/reminders.ts`): ONE message
- * when open reminders come due, each pinged once.
+ * when open reminders come due, each pinged once. A debt payment that has not shown up is posted once too (`jobs/debt-alerts.ts`).
  */
 
 import { createDb, type Db } from "../db/index.ts";
@@ -29,6 +29,7 @@ import { tickNotice } from "../notify/tick.ts";
 import { recordBalances } from "./balances.ts";
 import { liveBodies } from "./bodies.ts";
 import { postDailyBrief } from "./brief.ts";
+import { postDebtAlerts } from "./debt-alerts.ts";
 import { postLowBalanceAlert } from "./low-balance.ts";
 import { postMonthlyRecap } from "./recap.ts";
 import { postDueReminders } from "./reminders.ts";
@@ -98,6 +99,8 @@ export async function scheduled(controller: Tick, env: Bindings): Promise<void> 
 	await postMonthlyRecap(env, db, env.DISCORD_WEBHOOK_URL, now);
 	// Reminders that came due get ONE message, marked pinged only once Discord took it (never throws).
 	await postDueReminders(db, env.DISCORD_WEBHOOK_URL, now);
+	// A debt payment that hasn't shown up gets ONE message too (never throws).
+	await postDebtAlerts(db, env.DISCORD_WEBHOOK_URL, now);
 	if (failure !== undefined) throw failure;
 }
 

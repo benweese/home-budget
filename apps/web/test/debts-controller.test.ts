@@ -1,9 +1,11 @@
+import { parseIsoDate, recurringBasis } from "@home-budget/core";
 import { demoNow } from "@home-budget/mocks";
 import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createDebtsController } from "../src/pages/debts/debts-controller.ts";
 import { DEBTS_WORDS as W } from "../src/pages/debts/debts-words.ts";
+import { ADD_PULL } from "../src/pages/debts/plan-form.ts";
 
 const admin = () => createMockDataSource({ as: "admin", now: demoNow });
 let n = 0;
@@ -537,7 +539,11 @@ describe("the debt management plan in the controller (MR-480 to MR-483)", () => 
 		const source = emptyAdmin();
 		const ctrl = await started(source);
 		ctrl.openPlanSetUp();
-		expect(ctrl.planForm.value).toMatchObject({ mode: "new", name: "", recurringId: "" });
+		expect(ctrl.planForm.value).toMatchObject({
+			mode: "new",
+			name: "",
+			pulls: [{ choice: "" }, { choice: "" }],
+		});
 		expect(ctrl.focusTarget.value.id).toBe("plan-form-heading");
 		await ctrl.savePlan();
 		expect(ctrl.planForm.value?.errors.name).toBe("Type a name for this plan.");
@@ -566,7 +572,7 @@ describe("the debt management plan in the controller (MR-480 to MR-483)", () => 
 		const first = options.at(0);
 		expect(first).toBeDefined();
 		ctrl.setPlanField("name", "Example Credit Counseling");
-		ctrl.setPlanField("recurringId", first?.id ?? "");
+		ctrl.setPlanField("pull1", first?.id ?? "");
 		await ctrl.savePlan();
 		expect(ctrl.page()?.plan).toMatchObject({ billLinked: true });
 		expect(ctrl.load.value.kind === "ready" && ctrl.load.value.response.planMeta?.recurringId).toBe(
@@ -577,13 +583,82 @@ describe("the debt management plan in the controller (MR-480 to MR-483)", () => 
 		expect(ctrl.planForm.value).toMatchObject({
 			mode: "edit",
 			name: "Example Credit Counseling",
-			recurringId: first?.id,
+			pulls: [{ choice: first?.id }, { choice: "" }],
 		});
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(JSON.stringify(ctrl.linkOptions.value)).toContain(first?.id ?? "?");
-		ctrl.setPlanField("recurringId", "");
+		ctrl.setPlanField("pull1", "");
 		await ctrl.savePlan();
 		expect(ctrl.page()?.plan?.billLinked).toBe(false);
+	});
+
+	it("two pulls added by the form become two bills, shown on the plan with their amounts and days, and end with it", async () => {
+		const source = emptyAdmin();
+		const ctrl = await started(source);
+		ctrl.openPlanSetUp();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		ctrl.setPlanField("name", "Example Credit Counseling");
+		for (const [field, value] of [
+			["pull1", ADD_PULL],
+			["amount1", "200"],
+			["day1", "5"],
+			["pull2", ADD_PULL],
+			["amount2", "165.50"],
+			["day2", "20"],
+		] as const)
+			ctrl.setPlanField(field, value);
+		await ctrl.savePlan();
+		expect(ctrl.page()?.plan?.pulls.map((p) => p.cents)).toEqual([20_000, 16_550]);
+		expect(ctrl.page()?.plan?.pulls.at(0)?.text).toContain("on the 5th of every month");
+		const bills = (await source.recurringSnapshot()).items.filter(
+			(i) => i.name === "Example Credit Counseling",
+		);
+		expect(bills.map((b) => b.amountCents)).toEqual([-20_000, -16_550]);
+		// A rule change on the Recurring page moves the plan's link to the new row.
+		const [one] = bills;
+		if (one === undefined) throw new Error("no bill was added");
+		const changed = await source.saveRecurring({
+			requestId: "mock-pull-change-1",
+			id: one.id,
+			basis: recurringBasis(one),
+			name: one.name,
+			amountCents: -21_000,
+			kind: "fixed",
+			schedule: { unit: "month", every: 1, day: 5, start: parseIsoDate("2027-01-05"), shift: "after" },
+		});
+		expect(changed).toMatchObject({ kind: "saved", change: "changed" });
+		await ctrl.refresh();
+		expect(ctrl.page()?.plan?.pulls.map((p) => p.cents)).toEqual([21_000, 16_550]);
+		ctrl.openPlanEdit();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(ctrl.planForm.value?.pulls.map((p) => p.choice)).toEqual([
+			changed.kind === "saved" ? changed.id : "",
+			bills.at(1)?.id,
+		]);
+		ctrl.cancelPlanForm();
+		ctrl.askEndPlan();
+		await ctrl.endPlan();
+		expect(ctrl.notice.value?.title).toBe("The plan has ended. Its bills ended today.");
+	});
+
+	it("a new pull that isn't right is said on its own field and nothing is sent", async () => {
+		const source = emptyAdmin();
+		const ctrl = await started(source);
+		ctrl.openPlanSetUp();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		ctrl.setPlanField("name", "Example Credit Counseling");
+		ctrl.setPlanField("pull2", ADD_PULL);
+		ctrl.setPlanField("amount2", "0");
+		ctrl.setPlanField("day2", "32");
+		await ctrl.savePlan();
+		expect(ctrl.planForm.value?.errors).toEqual({
+			pullAmount2: "Enter an amount more than $0.00.",
+			pullDay2: "Enter a day from 1 to 31.",
+		});
+		expect(ctrl.focusTarget.value.id).toBe("field:plan-pullAmount2");
+		expect(source.debtAudit()).toEqual([]);
+		ctrl.setPlanField("day2", "3");
+		expect(ctrl.planForm.value?.errors).toEqual({ pullAmount2: "Enter an amount more than $0.00." });
 	});
 
 	it("the rollover order starts at smallest balance, is sent with the plan, is read back when changing it, and ignores a word it doesn't know", async () => {
@@ -941,5 +1016,29 @@ describe("a debt's tag in the controller (MR-484 to MR-487)", () => {
 		expect(saved.ok).toBe(false);
 		await ctrl.refresh();
 		expect(owedOf(ctrl, "Sample Store Card")).toBe("$3,200.00");
+	});
+});
+
+describe("the managed box with no plan yet (MR-508)", () => {
+	it("asks for the plan's name, and Save sets the plan up and puts the card in it", async () => {
+		const source = createMockDataSource({ as: "admin", now: demoNow, debts: "empty" });
+		const ctrl = await started(source);
+		ctrl.openAdd();
+		fillCard(ctrl);
+		ctrl.setField("inPlan", true);
+		expect(ctrl.form.value?.namingPlan).toBe(true);
+		await ctrl.save();
+		expect(ctrl.form.value?.errors.planName).toBe("Type a name for this plan.");
+		expect(ctrl.focusTarget.value.id).toBe("field:planName");
+		expect(source.debtAudit()).toEqual([]);
+		ctrl.setField("planName", "Example Credit Counseling");
+		ctrl.setField("agencyDayText", "12");
+		await ctrl.save();
+		expect(ctrl.form.value).toBeUndefined();
+		expect(ctrl.page()?.plan).toMatchObject({ name: "Example Credit Counseling" });
+		expect(ctrl.page()?.active.at(0)).toMatchObject({
+			planText: "In the Example Credit Counseling plan",
+			agencyText: "The agency pays this on the 12th of each month.",
+		});
 	});
 });

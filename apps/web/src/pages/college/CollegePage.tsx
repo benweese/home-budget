@@ -14,6 +14,7 @@ import {
 	type IsoDate,
 } from "@home-budget/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { BankLines } from "../../components/BankLines.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
@@ -129,6 +130,8 @@ function KidCard({ row, canEdit, ui }: { row: CollegeKidRow; canEdit: boolean; u
 			<p class="college-line">
 				<MoneyParts parts={row.savingParts} />
 			</p>
+			{row.depositsText !== "" && <p class="college-line college-muted">{row.depositsText}</p>}
+			<BankLines name={row.name} lines={row.bankLines} />
 			<p class="college-line college-muted">
 				<MoneyParts parts={row.costParts} />
 			</p>
@@ -390,8 +393,8 @@ function KidFormView({ form, today, ui }: { form: KidForm; today: IsoDate; ui: C
 	const items = Object.entries(errors).map(([key, message]) => ({ key, fieldId: idOf(key), message }));
 	const worked = workedStartYear(input);
 	const text = (
-		field: "name" | "birthYear" | "startYear" | "balance" | "monthly" | "yearCost",
-		key: "name" | "birthYear" | "startYear" | "balanceText" | "monthlyText" | "yearCostText",
+		field: "name" | "birthYear" | "startYear" | "balance" | "last4" | "monthly" | "yearCost",
+		key: "name" | "birthYear" | "startYear" | "balanceText" | "last4" | "monthlyText" | "yearCostText",
 		label: string,
 		hint: string,
 		inputMode: "text" | "numeric" | "decimal",
@@ -404,7 +407,7 @@ function KidFormView({ form, today, ui }: { form: KidForm; today: IsoDate; ui: C
 				value={input[key]}
 				inputMode={inputMode}
 				autoComplete="off"
-				{...(field === "name" ? { maxLength: 40 } : {})}
+				{...(field === "name" ? { maxLength: 40 } : field === "last4" ? { maxLength: 4 } : {})}
 				error={errors[field]}
 				onInput={(value) => {
 					ui.onKidField(key, value);
@@ -466,6 +469,7 @@ function KidFormView({ form, today, ui }: { form: KidForm; today: IsoDate; ui: C
 					"numeric",
 				)}
 				{text("balance", "balanceText", W.balance, W.balanceHint, "decimal")}
+				{text("last4", "last4", W.last4, W.last4Hint, "numeric")}
 				<div data-college-focus="field:balanceAsOf">
 					<DateField
 						id={idOf("balanceAsOf")}

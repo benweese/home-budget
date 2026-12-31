@@ -1,11 +1,11 @@
 /** The bank pull's retirement step (MR-549): after a live pull is saved, and never able to break or change it. */
 
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, test } from "vitest";
 import { createDb } from "../../src/db/index.ts";
 import * as t from "../../src/db/schema.ts";
-import { RETIREMENT_NOT_UPDATED, runPull } from "../../src/pull/run.ts";
+import { LINKED_NOT_UPDATED, runPull } from "../../src/pull/run.ts";
 import type { Fetch } from "../../src/simplefin/client.ts";
 import { loadSettingsKey, sealText } from "../../src/simplefin/sealed.ts";
 import { saveSealed, SIMPLEFIN_KEY } from "../../src/simplefin/store.ts";
@@ -124,7 +124,7 @@ describe("the retirement step of a pull", () => {
 		).run();
 		try {
 			const line = await pull(bank(plan("140000.00", "2026-12-04")), "2026-12-04T15:00:00Z");
-			expect(line.endsWith(RETIREMENT_NOT_UPDATED)).toBe(true);
+			expect(line.endsWith(LINKED_NOT_UPDATED)).toBe(true);
 			expect(line).toMatch(/Pulled the bank \(live\)/);
 			expect(line).not.toContain("99999");
 			expect(line).not.toContain("140000");
@@ -138,5 +138,98 @@ describe("the retirement step of a pull", () => {
 		} finally {
 			await env.DB.prepare("DROP TRIGGER test_retirement_fails").run();
 		}
+	});
+
+	test("leaves an account alone while its bank login has trouble", async () => {
+		const before = await balances("ret-001");
+		const send: Fetch = () =>
+			Promise.resolve(
+				new Response(
+					JSON.stringify({
+						errlist: [{ code: "con.auth", msg: "x", conn_id: "c-plan" }],
+						accounts: [
+							...household.map((a) => ({ ...a, conn_id: "c-home" })),
+							{ ...plan("999999.00", "2026-12-04"), conn_id: "c-plan" },
+						],
+					}),
+				),
+			);
+		await pull(send, "2026-12-04T13:00:00Z");
+		expect(await balances("ret-001")).toEqual(before);
+	});
+});
+
+describe("the deposits a pull reads (MR-590, MR-591)", () => {
+	const tx = (id: string, day: string, amount: string, description = "Contribution", extra: object = {}) => ({
+		id,
+		posted: epoch(`${day}T12:00:00Z`),
+		amount,
+		description,
+		...extra,
+	});
+	const withLines = (lines: object[]) => ({ ...plan("150000.00", "2027-01-10"), transactions: lines });
+	const stored = () =>
+		db()
+			.select()
+			.from(t.depositLines)
+			.where(eq(t.depositLines.holderId, "ret-001"))
+			.orderBy(t.depositLines.postedOn);
+	const feed = async () =>
+		(await db().select().from(t.depositFeeds).where(eq(t.depositFeeds.holderId, "ret-001"))).at(0);
+
+	test("keeps each posted line of a linked account once, and how long it has been watched", async () => {
+		const lines = [
+			tx("d1", "2027-01-04", "450.00", "Employee contribution"),
+			tx("d2", "2027-01-04", "150.00", "Employer match"),
+			tx("d3", "2027-01-08", "-12.00", "Plan fee"),
+			tx("d4", "2027-01-09", "99.00", "Contribution", { pending: true }),
+		];
+		await pull(bank(withLines(lines)), "2027-01-10T12:00:00Z");
+		const first = await feed();
+		expect(first?.bankAccountId).toBe("acct-plan");
+		expect(first?.throughDay).toBe("2027-01-10");
+		expect((await stored()).map((l) => [l.bankLineId, l.cents])).toEqual([
+			["d1", 45_000],
+			["d2", 15_000],
+			["d3", -1200],
+		]);
+		// The same lines again, one of them since reworded by the bank: nothing is added or changed.
+		await pull(
+			bank(withLines([tx("d1", "2027-01-04", "1.00", "Reworded"), ...lines.slice(1)])),
+			"2027-01-10T18:00:00Z",
+		);
+		expect((await stored()).map((l) => l.cents)).toEqual([45_000, 15_000, -1200]);
+		expect((await feed())?.sinceDay).toBe(first?.sinceDay);
+	});
+
+	test("an account whose lines can't be saved leaves the pull saved and says so", async () => {
+		await db().run(
+			sql`CREATE TRIGGER deposit_boom BEFORE INSERT ON deposit_lines WHEN NEW.bank_line_id = 'd-boom' BEGIN SELECT RAISE(ABORT, 'boom'); END`,
+		);
+		const run = await pull(bank(withLines([tx("d-boom", "2027-01-10", "450.00")])), "2027-01-10T19:00:00Z");
+		await db().run(sql`DROP TRIGGER deposit_boom`);
+		expect(run).toContain(LINKED_NOT_UPDATED);
+		expect((await stored()).map((l) => l.bankLineId)).not.toContain("d-boom");
+	});
+
+	test("a dry run reads none, and neither does an account the bank reported a problem with", async () => {
+		const before = await stored();
+		const held = await feed();
+		const more = withLines([tx("d5", "2027-01-11", "450.00")]);
+		await pull(bank(more), "2027-01-11T12:00:00Z", "dry-run");
+		await pull(
+			() =>
+				Promise.resolve(
+					new Response(
+						JSON.stringify({
+							errlist: [{ code: "act.failed", account_id: "acct-plan" }],
+							accounts: [...household, more],
+						}),
+					),
+				),
+			"2027-01-11T13:00:00Z",
+		);
+		expect(await stored()).toEqual(before);
+		expect(await feed()).toEqual(held);
 	});
 });

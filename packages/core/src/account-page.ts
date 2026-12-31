@@ -33,8 +33,8 @@ export interface AccountPageView {
 }
 
 const ROLE_WORDS: Readonly<Record<PageRole, { readonly label: string; readonly note: string }>> = {
-	admin: { label: "Admin", note: "You can open every page, including Reconcile, Aliases and Settings." },
-	member: { label: "Member", note: "You can't open the admin's pages: Reconcile, Aliases and Settings." },
+	admin: { label: "Admin", note: "You can open every page, including Bank, Aliases and Settings." },
+	member: { label: "Member", note: "You can't open the admin's pages: Bank, Aliases and Settings." },
 };
 
 const SWITCH_REAL =

@@ -19,6 +19,7 @@ import {
 	retirementProfileCheck,
 	type RetirementErrors,
 	type RetirementField,
+	type RetirementPay,
 } from "@home-budget/core";
 import {
 	retirementWriteResultSchema,
@@ -222,6 +223,39 @@ export async function saveProfile(
 	);
 }
 
+const payValues = (pay: RetirementPay) => ({
+	ownPercentBp: pay.ownPercentBp ?? null,
+	employerPercentBp: pay.employerPercentBp ?? null,
+	salaryCents: pay.salaryCents ?? null,
+});
+
+/**
+ * Saves an account's percents and salary (MR-593) as part of the account's press. Nothing sent leaves them; all blank clears a row that
+ * is there and makes none.
+ */
+function payStatements(
+	w: RetirementWriter,
+	id: string,
+	pay: RetirementPay | undefined,
+	written: SQL,
+	at: string,
+): BatchItem<"sqlite">[] {
+	if (pay === undefined) return [];
+	const { ownPercentBp, employerPercentBp, salaryCents } = payValues(pay);
+	const update = w.db
+		.update(t.retirementPay)
+		.set({ ownPercentBp, employerPercentBp, salaryCents, updatedAt: at })
+		.where(and(eq(t.retirementPay.accountId, id), written));
+	if (ownPercentBp === null && employerPercentBp === null && salaryCents === null) return [update];
+	return [
+		update,
+		w.db.insert(t.retirementPay).select(
+			sql`SELECT ${id}, ${ownPercentBp}, ${employerPercentBp}, ${salaryCents}, ${at}, ${at}
+				WHERE ${written} AND NOT EXISTS (SELECT 1 FROM retirement_pay WHERE account_id = ${id})`,
+		),
+	];
+}
+
 /** Adds a retirement account, with a first balance when one was typed (Admin only). */
 export async function addAccount(
 	w: RetirementWriter,
@@ -268,6 +302,7 @@ export async function addAccount(
 				sql`SELECT ${id}, ${personId}, ${account.name}, ${account.kind}, ${account.ownMonthlyCents}, ${account.employerMonthlyCents},
 					${account.last4 === "" ? null : account.last4}, '', ${w.viewer.id}, ${at}, ${at}, NULL WHERE ${written}`,
 			),
+			...payStatements(w, id, account.pay, written, at),
 			...(balance === undefined
 				? []
 				: [
@@ -319,6 +354,7 @@ export async function editAccount(
 					updatedAt: at,
 				})
 				.where(and(eq(t.retirementAccounts.id, id), written)),
+			...payStatements(w, id, account.pay, written, at),
 		],
 	);
 }

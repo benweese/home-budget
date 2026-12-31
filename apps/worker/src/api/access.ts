@@ -9,7 +9,7 @@
 /** What only an Admin may do, as it reads after "Only an Admin can …". */
 export const ADMIN_ACTIONS = {
 	settings: "see or change Settings",
-	reconcile: "open the Reconcile page",
+	reconcile: "open the Bank page",
 	recurring: "see or change the recurring items",
 	aliases: "see or change the aliases",
 	cards: "see or change the cards",

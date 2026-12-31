@@ -1123,3 +1123,132 @@ test("the tag line is plain text in the text colour, so forced colours changes n
 	expect(getComputedStyle(line).transitionDuration).toBe("0s");
 	expect(line.querySelector("img, svg")).toBeNull();
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// The two pulls, the agency's day and date, and the bank's last 4
+
+const select = (name: string) => page.getByRole("combobox", { name });
+const planText = (root: HTMLElement) => root.querySelector(".debts-plan")?.textContent ?? "";
+const savePlan = () => page.getByRole("button", { name: W.planSave, exact: true });
+
+test("setting up a plan with two pulls: each asks its amount and day, mistakes are named, and the plan reads them", async () => {
+	const { root } = await open({ debts: "list" }, "admin");
+	await page.getByRole("button", { name: W.planSetUp }).click();
+	await planName().fill(PLAN_NAME);
+	const [first, second] = W.pullLabel;
+	await select(first).selectOptions(W.pullAdd);
+	await select(second).selectOptions(W.pullAdd);
+	await savePlan().click();
+	const summary = root.querySelector(".hb-error-summary")?.textContent ?? "";
+	expect(summary).toContain("Enter an amount in dollars and cents");
+	expect(summary).toContain("Enter a day from 1 to 31.");
+	await page.getByRole("textbox", { name: W.pullAmountLabel[0] }).fill("200");
+	await page.getByRole("textbox", { name: W.pullDayLabel[0] }).fill("5");
+	await page.getByRole("textbox", { name: W.pullAmountLabel[1] }).fill("165");
+	await page.getByRole("textbox", { name: W.pullDayLabel[1] }).fill("20");
+	await savePlan().click();
+	await expect.element(planHeading()).toBeVisible();
+	await expect.poll(() => planText(root)).toContain("on the 20th of every month");
+	expect(planText(root)).toContain("on the 5th of every month");
+	expect(spokenText(root.querySelector(".debts-plan") ?? root)).toContain("minus $165.00");
+});
+
+test("a pull that is a bill shows its amount and day to read, and says where to change them", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	await page.getByRole("button", { name: W.planChange }).click();
+	await expect.element(select(W.pullLabel[0])).toBeVisible();
+	const form = root.querySelector(".debts-form");
+	expect(form?.textContent).not.toContain(W.pullAmountHint);
+	await select(W.pullLabel[0]).selectOptions(W.pullNone);
+	await select(W.pullLabel[0]).selectOptions(W.pullAdd);
+	await expect.element(page.getByRole("textbox", { name: W.pullAmountLabel[0] })).toBeVisible();
+});
+
+test("ticking managed with no plan yet asks the agency's name, and a blank one is named on its field", async () => {
+	const { source } = await open({ debts: "list" }, "admin");
+	await addButton().click();
+	await nameField().fill("Test Card");
+	await page.getByRole("checkbox", { name: W.managed }).click();
+	const agency = page.getByRole("textbox", { name: W.newPlanName });
+	await expect.element(agency).toBeVisible();
+	await balanceField().fill("900");
+	await page.getByRole("textbox", { name: W.aprInPlan }).fill("5");
+	await page.getByRole("textbox", { name: W.minimumInPlan }).fill("40");
+	await saveButton().click();
+	await expect.element(agency).toBeInvalid();
+	expect(source.debtAudit()).toEqual([]);
+	await agency.fill(PLAN_NAME);
+	await saveButton().click();
+	await expect.element(planHeading()).toBeVisible();
+	await expect.element(card("Test Card").first()).toBeVisible();
+});
+
+test("the agency's day and payoff date are asked only for a debt in the plan, and then shown", async () => {
+	const { root } = await open({ debts: "plan" }, "admin");
+	await addButton().click();
+	await expect.element(page.getByRole("textbox", { name: W.agencyDay })).not.toBeInTheDocument();
+	await nameField().fill("Test Plan Card");
+	await inPlanBox().click();
+	await balanceField().fill("900");
+	await page.getByRole("textbox", { name: W.aprInPlan }).fill("5");
+	await page.getByRole("textbox", { name: W.minimumInPlan }).fill("40");
+	await page.getByRole("textbox", { name: W.agencyDay }).fill("40");
+	await saveButton().click();
+	await expect.element(page.getByRole("textbox", { name: W.agencyDay })).toBeInvalid();
+	await page.getByRole("textbox", { name: W.agencyDay }).fill("12");
+	await page.getByLabelText(W.agencyPayoffDate).fill("2029-03-12");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved.")).toBeVisible();
+	const text = card("Test Plan Card").first().element().textContent;
+	expect(text).toContain("The agency pays this on the 12th of each month.");
+	expect(text).toContain("Its estimated payoff date is Mar 12, 2029.");
+	expect(planText(root)).toContain("The 12th of each month");
+});
+
+test("a card takes the last 4 at the bank, four digits or nothing, and money owed to a person has none", async () => {
+	const { source } = await open({ debts: "list" }, "admin");
+	await addButton().click();
+	await nameField().fill("Bank Card");
+	await balanceField().fill("10");
+	await rateField().fill("10");
+	await paymentField().fill("5");
+	const last4 = page.getByRole("textbox", { name: W.last4 });
+	await last4.fill("12");
+	await saveButton().click();
+	await expect.element(last4).toBeInvalid();
+	await select(W.kind).selectOptions("informal");
+	await expect.element(last4).not.toBeInTheDocument();
+	await select(W.kind).selectOptions("revolving");
+	await rateField().fill("10");
+	await last4.fill("0000");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved.")).toBeVisible();
+	expect(source.debtAudit()).toHaveLength(1);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// What the bank account says (MR-620 to MR-623)
+
+test("the plan's cards say what the bank shows: paid, missing, charges and the estimate", async () => {
+	await open({ debts: "plan" });
+	const text = (name: string) => card(name).last().element().textContent;
+	await expect.element(card("Sample Store Card").last()).toBeVisible();
+	const store = text("Sample Store Card");
+	expect(store).toContain("Paid: $120.00 landed Tue, Dec 1.");
+	expect(store).toContain(W.newCharges);
+	expect(store).toContain("DEMO STREAMING CLUB");
+	expect(store).toContain("$23.97 this year");
+	expect(store).toContain("On track for the estimate of May 2029.");
+	expect(store).not.toContain(W.paymentMissing);
+	const medical = text("Sample Medical Card");
+	expect(medical).toContain("$35.00 this year");
+	expect(medical).not.toContain(W.paymentMissing);
+	expect(text("Sample Personal Loan")).toContain(W.paymentMissing);
+});
+
+test("a debt with nothing from the bank says nothing about it", async () => {
+	const { root } = await open();
+	expect(root.textContent).not.toContain(W.paymentMissing);
+	expect(root.textContent).not.toContain(W.newCharges);
+	expect(root.textContent).not.toMatch(/Interest: |the estimate of/i);
+});

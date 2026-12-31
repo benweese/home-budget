@@ -6,6 +6,7 @@
 
 import {
 	parseIsoDate,
+	type BankAccountFacts,
 	type DidntPostItem,
 	type DropAskItem,
 	type NotAtBankItem,
@@ -52,6 +53,47 @@ const pullsOf = (runRecord: RunFacts, over: Partial<PullFacts> = {}): PullFacts[
 		bankUpdatedOn: d(runRecord.startedAt.slice(0, 10)),
 		...over,
 	}));
+
+const bankAccount = (
+	id: string,
+	institution: string,
+	name: string,
+	last4: string,
+	balanceCents: number,
+	over: Partial<BankAccountFacts> = {},
+): BankAccountFacts => ({
+	id,
+	name,
+	institution,
+	last4,
+	balanceCents,
+	balanceAt: "2026-12-03T07:00:00Z",
+	state: "ok",
+	stuckSince: null,
+	...over,
+});
+
+/** The household's own three accounts, all updating. */
+const homeAccounts = (): BankAccountFacts[] => [
+	bankAccount("ba-checking", "Cemetery Lane Bank", "Everyday Checking", "4401", 123_456),
+	bankAccount("ba-savings", "Cemetery Lane Bank", "Vault Savings", "7702", 500_000),
+	bankAccount("ba-trust", "Cemetery Lane Bank", "Vault Trust", "9903", 90_000),
+];
+
+/** The same, plus a card that wants a new login and a retirement account that stopped updating. */
+const troubledAccounts = (): BankAccountFacts[] => [
+	bankAccount("ba-card", "Crypt Card", "Rewards Card", "3141", -42_050, {
+		balanceAt: "2026-12-01T07:00:00Z",
+		state: "needs-login",
+		stuckSince: "2026-12-01T15:00:00Z",
+	}),
+	bankAccount("ba-retirement", "Nevermore Investments", "Retirement Plan", "0042", 13_000_000, {
+		balanceAt: "2026-11-26T07:00:00Z",
+		state: "stuck",
+		stuckSince: "2026-11-26T07:00:00Z",
+	}),
+	...homeAccounts(),
+];
 
 /** Newest first. */
 const liveToday = run("run-005", "2026-12-03T08:00:00Z", {
@@ -187,6 +229,7 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 				...base,
 				mode: "live",
 				runs: [],
+				bankAccounts: [],
 				pulls: [],
 				undo: { kind: "none", reason: "never" },
 				needsAdmin: none,
@@ -201,6 +244,7 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 				...base,
 				mode: "live",
 				runs,
+				bankAccounts: homeAccounts(),
 				pulls: runs.flatMap((r) => pullsOf(r)),
 				undo:
 					newest === undefined
@@ -229,6 +273,7 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 				...base,
 				mode: "live",
 				runs: [failed, earlier],
+				bankAccounts: homeAccounts(),
 				pulls: [
 					...pullsOf(failed, { ok: false, itemCount: 0, pendingCount: 0, bankUpdatedOn: null }),
 					...pullsOf(earlier),
@@ -244,6 +289,7 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 				...base,
 				mode: "live",
 				runs,
+				bankAccounts: troubledAccounts(),
 				pulls: [
 					...pullsOf(liveToday),
 					...pullsOf(dryYesterday),
@@ -270,6 +316,7 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 				...base,
 				mode: "live",
 				runs,
+				bankAccounts: troubledAccounts(),
 				pulls: runs.flatMap((r) => pullsOf(r)),
 				undo: { kind: "undone", run: undoRun(liveToday), at: undoneAt, reverted: 1, leftAlone: 1 },
 				needsAdmin: none,

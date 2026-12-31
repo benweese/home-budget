@@ -81,7 +81,7 @@ describe("the widget table", () => {
 		).toEqual([
 			["verdict", "Verdict", "both", [1, 3, 3], [1, 5, 5], [3, 5, 12], false, null, null],
 			["job-health", "Bank status", "both", [1, 3, 3], [1, 5, 5], [2, 4, 12], false, null, null],
-			["flags", "Flags", "both", [1, 3, 3], [1, 5, 5], [4, 9, 40], false, null, null],
+			["flags", "To do", "both", [1, 3, 3], [1, 5, 5], [4, 9, 40], false, null, null],
 			["tiles", "At a glance", "both", [1, 3, 3], [1, 5, 5], [4, 6, 20], false, "tiles", null],
 			["savings", "Savings", "both", [1, 1, 3], [1, 2, 5], [3, 5, 12], false, null, null],
 			["owed-to-family", "Owed to family", "both", [1, 1, 3], [1, 1, 5], [3, 5, 12], true, null, null],

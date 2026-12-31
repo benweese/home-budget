@@ -727,3 +727,58 @@ describe("a 409 on a lock change or a Save reads the page again (stale line)", (
 		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: "Server said no." });
 	});
 });
+
+describe("changing whose it is", () => {
+	const ownerOfEntry = async (mock: MockDataSource, id: string) =>
+		(await mock.ledgerSnapshot()).entryFacts.find((f) => f.entryId === id)?.ownerId;
+
+	it("saves the person picked, and Undo puts the old one back", async () => {
+		const { ctrl, mock } = await ready();
+		const entry = entryOf(ctrl, "Lurch Hardware");
+		const before = await ownerOfEntry(mock, entry.id);
+		ctrl.openEntry(entry);
+		expect(ctrl.eOwner.value).toBe("");
+		ctrl.setEditOwner("morticia");
+		await ctrl.saveEdit();
+		expect(await ownerOfEntry(mock, entry.id)).toBe("morticia");
+		const said = ctrl.eNotice.value;
+		if (said?.kind !== "saved") throw new Error("not saved");
+		await ctrl.undoEdit(said.undoId);
+		expect(await ownerOfEntry(mock, entry.id)).toBe(before);
+	});
+
+	it("drops the pick when the line has closed since (a pull made it Pending), so Save isn't stuck", async () => {
+		let pending = false;
+		const sent: (string | undefined)[] = [];
+		const { ctrl } = await ready((m) => ({
+			...m,
+			ledgerSnapshot: async () => {
+				const s = await m.ledgerSnapshot();
+				if (!pending) return s;
+				const entries = s.ledger.entries.map((e) =>
+					e.note === "Lurch Hardware" ? { ...e, status: "pending" as const } : e,
+				);
+				return { ...s, ledger: { ...s.ledger, entries } };
+			},
+			editTransaction: (request) => {
+				sent.push(request.ownerId);
+				pending = true;
+				return Promise.reject(new DataSourceError("Changed.", { status: 409 }));
+			},
+		}));
+		ctrl.openEntry(entryOf(ctrl, "Lurch Hardware"));
+		ctrl.setEditOwner("morticia");
+		await ctrl.saveEdit();
+		await ctrl.saveEdit();
+		expect(sent).toEqual(["morticia", undefined]);
+	});
+
+	it("starts each transaction with nobody picked", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEntry(entryOf(ctrl, "Lurch Hardware"));
+		ctrl.setEditOwner("morticia");
+		ctrl.closeEdit();
+		ctrl.openEntry(entryOf(ctrl, "Lurch Hardware"));
+		expect(ctrl.eOwner.value).toBe("");
+	});
+});

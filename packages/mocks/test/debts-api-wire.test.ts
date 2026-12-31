@@ -56,12 +56,17 @@ describe("the Debts API on the wire (MR-420 to MR-425)", () => {
 			snapshot,
 			page: debtsPage(snapshot, "admin"),
 			meta,
-			planMeta: { basis: "2026-12-03T15:00:00.000Z", recurringId: "recurring-004" },
+			planMeta: {
+				basis: "2026-12-03T15:00:00.000Z",
+				recurringId: "recurring-004",
+				secondRecurringId: null,
+			},
 		};
 		expect(debtsResponseSchema.parse(overTheWire(response))).toEqual(response);
 		expect(
-			debtsResponseSchema.safeParse(overTheWire({ ...response, planMeta: { basis: "", recurringId: null } }))
-				.success,
+			debtsResponseSchema.safeParse(
+				overTheWire({ ...response, planMeta: { basis: "", recurringId: null, secondRecurringId: null } }),
+			).success,
 		).toBe(false);
 	});
 

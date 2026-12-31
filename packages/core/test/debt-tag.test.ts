@@ -107,6 +107,12 @@ const move = (date: string, cents: number, debtId = "debt-a") => ({ debtId, date
 describe("debtLiveCents (MR-485)", () => {
 	const today = d("2026-12-10");
 
+	it("leaves a balance from the bank alone: it already holds every payment (MR-551)", () => {
+		expect(
+			debtLiveCents({ ...card, balanceFromBank: true }, [move("2026-12-05", -25_000)], today),
+		).toBeUndefined();
+	});
+
 	it("is the typed balance plus the moves after its day, up to today", () => {
 		expect(debtLiveCents(card, [move("2026-12-05", -25_000), move("2026-12-08", 1_000)], today)).toBe(76_000);
 	});

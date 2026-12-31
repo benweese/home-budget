@@ -438,6 +438,16 @@ describe("DELETE /api/simplefin: disconnecting", () => {
 		expect(await status()).toMatchObject({ connected: false, unreadable: false });
 	});
 
+	test("forgets what SimpleFIN last said about each account", async () => {
+		await env.DB.prepare(
+			`INSERT INTO bank_accounts (id, bank_account_id, connection_id, name, checked_at)
+			 VALUES ('ba-1', 'acct-1', 'conn-1', 'Vault', '2026-12-03T12:00:00.000Z')`,
+		).run();
+		await call("/api/simplefin", { as: "gomez", method: "DELETE", ...withKey });
+		const rows = await env.DB.prepare("SELECT count(*) AS n FROM bank_accounts").first<{ n: number }>();
+		expect(rows?.n).toBe(0);
+	});
+
 	test("needs no key: a lost key must not trap an old value", async () => {
 		bridge();
 		await connect();

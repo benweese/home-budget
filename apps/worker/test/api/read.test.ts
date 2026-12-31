@@ -298,7 +298,7 @@ describe("GET /api/job-health", () => {
 		expect(body).toEqual({
 			status: "ok",
 			lastGoodLiveRunAt: "2026-12-03T14:00:08.000Z",
-			reconcileLink: { enabled: false, reason: "Only an Admin can open the Reconcile page." },
+			reconcileLink: { enabled: false, reason: "Only an Admin can open the Bank page." },
 		});
 	});
 });

@@ -1,6 +1,7 @@
 /** What the app holds about retirement (MR-546): never a full birth date and never a bank's account number. */
 
 import type { IsoDate } from "../dates.ts";
+import { DEPOSIT_LINES_SHOWN, type AccountDeposits, type ListedDepositLine } from "../deposits.ts";
 import type { SocialSecurityFigures } from "./math.ts";
 
 /** Account kinds; contribution limits are counted per kind (MR-547). */
@@ -31,6 +32,12 @@ export const RETIREMENT_ACCOUNTS_MAX = 20;
 export const RETIREMENT_MAX_BALANCE_CENTS = 1_000_000_000;
 /** $10,000.00 a month. */
 export const RETIREMENT_MAX_MONTHLY_CENTS = 1_000_000;
+/** $10,000,000.00 a year. */
+export const RETIREMENT_MAX_SALARY_CENTS = 1_000_000_000;
+/** 100%, in basis points. */
+export const RETIREMENT_MAX_PAY_PERCENT_BP = 10_000;
+/** How many of an account's newest bank lines the Admin is shown. */
+export const RETIREMENT_BANK_LINES_SHOWN = DEPOSIT_LINES_SHOWN;
 /** $20,000.00 a month. */
 export const RETIREMENT_MAX_BENEFIT_CENTS = 2_000_000;
 /** The most yearly growth the assumptions take, in basis points. */
@@ -82,6 +89,17 @@ export interface RetirementBalance {
 	readonly source: RetirementBalanceSource;
 }
 
+/** A workplace plan's percents and salary: for reading only, nothing is worked out from them (MR-593). */
+export interface RetirementPay {
+	readonly ownPercentBp?: number | undefined;
+	readonly employerPercentBp?: number | undefined;
+	/** Yearly pay before tax. */
+	readonly salaryCents?: number | undefined;
+}
+
+/** One of an account's newest bank lines, and whether it counts as a deposit (MR-590). */
+export type RetirementBankLine = ListedDepositLine;
+
 /** One retirement account with its monthly contributions. */
 export interface RetirementAccount {
 	readonly id: string;
@@ -96,6 +114,12 @@ export interface RetirementAccount {
 	readonly linked: boolean;
 	/** The newest balance; none until one is entered or pulled. */
 	readonly balance?: RetirementBalance | undefined;
+	/** What the account's own bank lines say has gone in; none until a pull has read them. */
+	readonly deposits?: AccountDeposits | undefined;
+	/** The Admin's only, a member is never sent them. */
+	readonly pay?: RetirementPay | undefined;
+	/** The newest bank lines, newest first: the Admin's only. */
+	readonly bankLines?: readonly RetirementBankLine[] | undefined;
 }
 
 /** A person's Social Security estimate and the year it was typed. */

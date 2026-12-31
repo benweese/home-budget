@@ -398,3 +398,110 @@ describe("what counts as nothing entered, and a household with no savings", () =
 		expect(household.savings).toBeUndefined();
 	});
 });
+
+describe("deposits read from the bank (MR-592)", () => {
+	const monthly = (cents: number, ownCents?: number) => ({
+		since: parseIsoDate("2026-09-01"),
+		soFarCents: cents * 3,
+		monthly: {
+			cents,
+			...(ownCents === undefined ? {} : { ownCents }),
+			fromMonth: "2026-09",
+			toMonth: "2026-11",
+		},
+	});
+
+	it("stands in for both typed figures in the projection, and says where it came from", () => {
+		const gomez = personOf(
+			snapshot({ accounts: [workplace({ employerMonthlyCents: 10_000, deposits: monthly(90_000) })] }),
+			"gomez",
+		);
+		expect(gomez.savings?.middleCents).toBe(projectBalanceCents(10_000_000, 90_000, 500, GOMEZ_MONTHS));
+		expect(gomez.accounts[0]?.bankMonthlyCents).toBe(90_000);
+		expect(gomez.accounts[0]?.depositsText).toBe(
+			"Worked out from the bank's deposits, September 2026 to November 2026. The typed figures are kept in case the bank stops showing deposits.",
+		);
+	});
+
+	it("names one month once", () => {
+		const one = monthly(1);
+		const gomez = personOf(
+			snapshot({
+				accounts: [workplace({ deposits: { ...one, monthly: { ...one.monthly, fromMonth: "2026-11" } } })],
+			}),
+			"gomez",
+		);
+		expect(gomez.accounts[0]?.depositsText).toContain("deposits, November 2026. ");
+	});
+
+	it("keeps the typed figures until there is a usual month, and says what has been seen", () => {
+		const waiting = (soFarCents: number) =>
+			personOf(
+				snapshot({
+					accounts: [workplace({ deposits: { since: parseIsoDate("2026-12-01"), soFarCents } })],
+				}),
+				"gomez",
+			);
+		expect(waiting(90_000).savings?.middleCents).toBe(
+			projectBalanceCents(10_000_000, 50_000, 500, GOMEZ_MONTHS),
+		);
+		expect(waiting(90_000).accounts[0]).not.toHaveProperty("bankMonthlyCents");
+		expect(waiting(90_000).accounts[0]?.depositsText).toBe(
+			"The bank has shown $900.00 in deposits since Tue, Dec 1, 2026. Until a full month has two deposit days, the typed figures are used.",
+		);
+		expect(waiting(0).accounts[0]?.depositsText).toBe(
+			"No deposits seen in the bank's lines since Tue, Dec 1, 2026, so the typed figures are used.",
+		);
+		expect(personOf(snapshot(), "gomez").accounts[0]?.depositsText).toBe("");
+	});
+
+	it("checks the limits against the own share when the lines say whose it is, else the typed one", () => {
+		const warnings = (accounts: RetirementSnapshot["accounts"]) =>
+			personOf(snapshot({ accounts }), "gomez").warnings;
+		// $2,500 a month of the person's own is $30,000 a year, over any 401(k) limit; the typed $500 isn't.
+		expect(warnings([workplace({ deposits: monthly(400_000, 250_000) })])).toHaveLength(1);
+		expect(warnings([workplace({ ownMonthlyCents: 250_000, deposits: monthly(400_000, 50_000) })])).toEqual(
+			[],
+		);
+		// Unlabelled lines could be the company's money: the typed figure decides.
+		expect(warnings([workplace({ deposits: monthly(400_000) })])).toEqual([]);
+		expect(warnings([workplace({ ownMonthlyCents: 250_000, deposits: monthly(1) })])).toHaveLength(1);
+		// An IRA holds only the person's own money.
+		expect(warnings([workplace({ kind: "ira", deposits: monthly(100_000) })])).toHaveLength(1);
+	});
+
+	it("passes the pay figures and the bank lines through for showing only (MR-593)", () => {
+		const pay = { ownPercentBp: 600, employerPercentBp: 300, salaryCents: 6_000_000 };
+		const line = { day: parseIsoDate("2026-12-01"), cents: 100, text: "Contribution", counted: true };
+		const with_ = personOf(snapshot({ accounts: [workplace({ pay, bankLines: [line] })] }), "gomez");
+		const without = personOf(snapshot(), "gomez");
+		expect(with_.accounts[0]?.pay).toEqual(pay);
+		expect(with_.accounts[0]?.bankLines).toEqual([
+			{ dayText: "Tue, Dec 1, 2026", cents: 100, text: "Contribution", counted: true },
+		]);
+		expect(with_.savings).toEqual(without.savings);
+		expect(with_.warnings).toEqual(without.warnings);
+		expect(without.accounts[0]?.bankLines).toEqual([]);
+		expect(without.accounts[0]).not.toHaveProperty("pay");
+	});
+});
+
+describe("the bank's latest lines (MR-590)", () => {
+	it("say whether each one was counted", () => {
+		const fixture = snapshot();
+		const lines = [
+			{ day: parseIsoDate("2026-11-30"), cents: 500, text: "Dividend", counted: false },
+			{ day: parseIsoDate("2026-11-13"), cents: 700, text: "Contribution", counted: true },
+		];
+		const page = retirementPage(
+			{ ...fixture, accounts: fixture.accounts.map((a) => ({ ...a, bankLines: lines })) },
+			"admin",
+		);
+		expect(
+			page.people
+				.at(0)
+				?.accounts.at(0)
+				?.bankLines.map((l) => l.counted),
+		).toEqual([false, true]);
+	});
+});

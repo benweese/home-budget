@@ -271,7 +271,9 @@ export function createRetirementController(source: DataSource, makeRequestId: ()
 		if (current?.kind !== "account") return;
 		formRequest = undefined;
 		const errors = Object.fromEntries(
-			Object.entries(current.errors).filter(([other]) => other !== "kind" && other !== "employer"),
+			Object.entries(current.errors).filter(
+				([other]) => !["kind", "employer", "ownPercent", "employerPercent", "salary"].includes(other),
+			),
 		);
 		form.value = { ...current, errors, input: { ...current.input, kind } };
 	};

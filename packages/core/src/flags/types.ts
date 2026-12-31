@@ -12,7 +12,7 @@ import type { IsoDate } from "../dates.ts";
 import type { Envelope, EnvelopeMove } from "../envelopes.ts";
 import type { ForecastEntry, ForecastRecurring } from "../forecast.ts";
 
-/** The ten rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
+/** The rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
 export const FLAG_RULES = [
 	"big-charge",
 	"double-charge",
@@ -25,6 +25,9 @@ export const FLAG_RULES = [
 	"large-deposit",
 	"big-bill",
 	"probably-ended",
+	"bank-account",
+	"debt-payment",
+	"closed-card-charge",
 ] as const;
 /** Which rule raised a flag. */
 export type FlagRule = (typeof FLAG_RULES)[number];
@@ -153,6 +156,29 @@ export type FlagFacts =
 			readonly firstScheduledDate: IsoDate;
 			readonly lastDueDate: IsoDate;
 			readonly daysSinceLast: number;
+	  }
+	| {
+			readonly rule: "bank-account";
+			/** `error`: the bank reports a problem with it, though new balances still come. */
+			readonly state: "needs-login" | "stuck" | "error";
+			/** The household's day it first asked for a login, stopped updating, or had the error. */
+			readonly since: IsoDate;
+			/** How many accounts the flag is about. */
+			readonly accounts: number;
+	  }
+	| {
+			readonly rule: "debt-payment";
+			readonly debtId: string;
+			/** The pay day that has nothing to show for it. */
+			readonly dueDate: IsoDate;
+			readonly monthlyCents: number;
+			readonly daysLate: number;
+	  }
+	| {
+			readonly rule: "closed-card-charge";
+			readonly debtId: string;
+			/** What was charged (positive cents). */
+			readonly chargeCents: number;
 	  };
 
 /** What a flag is about, so a page can find it: the entries on the Ledger, the recurring item, the envelope. */
@@ -256,6 +282,37 @@ export interface FlagMark {
 	readonly markedOn: IsoDate;
 }
 
+/** A connected account that needs a new login or has stopped updating (MR-601), from how the accounts stand now. */
+export interface FlagBankTrouble {
+	/** The app's own id for the account. */
+	readonly accountId: string;
+	/** Absent when the bank sent no accounts, only that it needs a login. */
+	readonly name?: string | undefined;
+	readonly institution: string | null;
+	readonly state: "needs-login" | "stuck" | "error";
+	/** The household's day it started. */
+	readonly since: IsoDate;
+}
+
+/** A debt payment that has not shown up on the debt's account (MR-620), already decided by `paymentCheck`. */
+export interface FlagMissedPayment {
+	readonly debtId: string;
+	readonly debtName: string;
+	readonly dueDate: IsoDate;
+	readonly monthlyCents: number;
+}
+
+/** A purchase on a card that should be closed (MR-622), already picked by `closedCardCharges`. */
+export interface FlagClosedCardCharge {
+	readonly debtId: string;
+	readonly debtName: string;
+	readonly lineId: string;
+	readonly day: IsoDate;
+	/** Negative, as the account reports it. */
+	readonly amountCents: number;
+	readonly description: string;
+}
+
 /** What the rules read. `entries` need only reach back 120 days (and any planned ahead); older ones change nothing. */
 export interface FlagsInput {
 	/** The household's day. */
@@ -278,6 +335,12 @@ export interface FlagsInput {
 	 * reads these: no other rule sees an entry outside its window.
 	 */
 	readonly markedEntries?: readonly FlagEntry[];
+	/** Connected accounts in trouble (MR-601). Left out = none. */
+	readonly bankTroubles?: readonly FlagBankTrouble[];
+	/** Debt payments that have not shown up (MR-624). Left out = none. */
+	readonly missedPayments?: readonly FlagMissedPayment[];
+	/** New purchases on cards that should be closed (MR-624). Left out = none. */
+	readonly closedCardCharges?: readonly FlagClosedCardCharge[];
 }
 
 /** Every number a rule judges by, in one place. Tests and the docs read this table. */

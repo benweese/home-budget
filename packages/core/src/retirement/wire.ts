@@ -13,11 +13,14 @@
 
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "../dates.ts";
+import type { AccountDeposits } from "../deposits.ts";
 import type { RetirementAccountInput, RetirementField } from "./checks.ts";
 import type { SocialSecurityFigures } from "./math.ts";
 import {
 	RETIREMENT_ACCOUNT_KINDS,
 	RETIREMENT_BALANCE_SOURCES,
+	type RetirementBankLine,
+	type RetirementPay,
 	type RetirementAccount,
 	type RetirementAssumptions,
 	type RetirementBalance,
@@ -56,6 +59,30 @@ const balance: z.ZodType<RetirementBalance> = z.object({
 	source: z.enum(RETIREMENT_BALANCE_SOURCES),
 });
 
+const month = z.string().regex(/^\d{4}-\d{2}$/);
+
+/** Checks what an account's lines say has gone in (also the College page's). */
+export const accountDepositsSchema: z.ZodType<AccountDeposits> = z.object({
+	since: day,
+	soFarCents: cents,
+	monthly: opt(z.object({ cents, ownCents: opt(cents), fromMonth: month, toMonth: month })),
+	readThrough: opt(day),
+});
+
+const pay: z.ZodType<RetirementPay> = z.object({
+	ownPercentBp: opt(z.number().int()),
+	employerPercentBp: opt(z.number().int()),
+	salaryCents: opt(cents),
+});
+
+/** Checks one listed bank line. */
+export const listedDepositLineSchema: z.ZodType<RetirementBankLine> = z.object({
+	day,
+	cents,
+	text: z.string(),
+	counted: z.boolean(),
+});
+
 const account: z.ZodType<RetirementAccount> = z.object({
 	id,
 	personId: id,
@@ -66,6 +93,9 @@ const account: z.ZodType<RetirementAccount> = z.object({
 	last4: opt(z.string()),
 	linked: z.boolean(),
 	balance: opt(balance),
+	deposits: opt(accountDepositsSchema),
+	pay: opt(pay),
+	bankLines: opt(z.array(listedDepositLineSchema)),
 });
 
 const estimate: z.ZodType<RetirementEstimate> = z.object({
@@ -142,6 +172,7 @@ const accountDraft: z.ZodType<RetirementAccountInput> = z.object({
 	ownMonthlyCents: cents,
 	employerMonthlyCents: cents,
 	last4: z.string().max(4),
+	pay: opt(pay),
 });
 
 const balanceDraft = z.object({ cents, asOf: day });
@@ -256,6 +287,9 @@ const field: z.ZodType<RetirementField> = z.enum([
 	"own",
 	"employer",
 	"last4",
+	"ownPercent",
+	"employerPercent",
+	"salary",
 	"balance",
 	"asOf",
 	"at62",

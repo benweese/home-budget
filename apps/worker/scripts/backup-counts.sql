@@ -13,6 +13,7 @@ SELECT 'entries' AS table_name, count(*) AS row_count FROM entries;
 SELECT 'entry_parts' AS table_name, count(*) AS row_count FROM entry_parts;
 SELECT 'roll_state' AS table_name, count(*) AS row_count FROM roll_state;
 SELECT 'bank_links' AS table_name, count(*) AS row_count FROM bank_links;
+SELECT 'bank_accounts' AS table_name, count(*) AS row_count FROM bank_accounts;
 SELECT 'ledger_work' AS table_name, count(*) AS row_count FROM ledger_work;
 SELECT 'aliases' AS table_name, count(*) AS row_count FROM aliases;
 SELECT 'money_movements' AS table_name, count(*) AS row_count FROM money_movements;
@@ -43,6 +44,8 @@ SELECT 'entry_flag_marks' AS table_name, count(*) AS row_count FROM entry_flag_m
 SELECT 'occurrence_changes' AS table_name, count(*) AS row_count FROM occurrence_changes;
 SELECT 'debt_plans' AS table_name, count(*) AS row_count FROM debt_plans;
 SELECT 'debts' AS table_name, count(*) AS row_count FROM debts;
+SELECT 'debt_bank_watch' AS table_name, count(*) AS row_count FROM debt_bank_watch;
+SELECT 'debt_bank_lines' AS table_name, count(*) AS row_count FROM debt_bank_lines;
 SELECT 'tax_years' AS table_name, count(*) AS row_count FROM tax_years;
 SELECT 'tax_items' AS table_name, count(*) AS row_count FROM tax_items;
 SELECT 'receipts' AS table_name, count(*) AS row_count FROM receipts;
@@ -53,4 +56,7 @@ SELECT 'retirement_estimates' AS table_name, count(*) AS row_count FROM retireme
 SELECT 'retirement_assumptions' AS table_name, count(*) AS row_count FROM retirement_assumptions;
 SELECT 'college_kids' AS table_name, count(*) AS row_count FROM college_kids;
 SELECT 'college_assumptions' AS table_name, count(*) AS row_count FROM college_assumptions;
+SELECT 'retirement_pay' AS table_name, count(*) AS row_count FROM retirement_pay;
+SELECT 'deposit_feeds' AS table_name, count(*) AS row_count FROM deposit_feeds;
+SELECT 'deposit_lines' AS table_name, count(*) AS row_count FROM deposit_lines;
 SELECT 'balance_history' AS table_name, count(*) AS row_count FROM balance_history;

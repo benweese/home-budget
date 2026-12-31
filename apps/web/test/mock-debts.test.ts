@@ -218,11 +218,16 @@ describe("the mock's Debts (the Worker's own core checks, in memory)", () => {
 			clock: demoNow,
 			timeZone: "America/Chicago",
 			days: 0,
-			recurringItems: () => [
-				{ ...base, id: "r-income", kind: "income" },
-				{ ...base, id: "r-paycheck", ...(pay.paycheck === undefined ? {} : { paycheck: pay.paycheck }) },
-				{ ...base, id: "r-bill" },
-			],
+			bills: {
+				items: () => [
+					{ ...base, id: "r-income", kind: "income" },
+					{ ...base, id: "r-paycheck", ...(pay.paycheck === undefined ? {} : { paycheck: pay.paycheck }) },
+					{ ...base, id: "r-bill" },
+				],
+				add: () => undefined,
+				end: () => undefined,
+				onRuleChange: () => undefined,
+			},
 			fail: () => undefined,
 		});
 		const add = (recurringId: string) => mock.addDebt({ requestId: rid(), debt: card, recurringId });
@@ -246,7 +251,7 @@ describe("the mock's debt management plan (MR-480 to MR-483)", () => {
 		const { page, planMeta, snapshot } = await member({ debts: "plan" }).debts(0);
 		expect(page.plan?.name).toBe("Example Credit Counseling");
 		expect(page.plan?.debts).toHaveLength(3);
-		expect(planMeta).toEqual({ basis: "p1", recurringId: null });
+		expect(planMeta).toEqual({ basis: "p1", recurringId: null, secondRecurringId: null });
 		expect(snapshot.debts.some((d) => d.planId === undefined && d.status === "active")).toBe(true);
 		for (const debts of ["list", "empty", "promo", "never", "kinds"] as const) {
 			const response = await member({ debts }).debts(0);
@@ -534,5 +539,22 @@ describe("the mock's debt tags (MR-484 to MR-487)", () => {
 		expect(await words("groceries")).toContain("an envelope's tag");
 		expect(await words("TaggedCard")).toBe("Another debt already uses #taggedcard. Pick another word.");
 		expect(await words("card2")).toContain("lowercase letters and hyphens");
+	});
+});
+
+describe("the mock's debt flags (MR-624)", () => {
+	const rules = async (source: ReturnType<typeof admin>) =>
+		(await source.flagsSnapshot()).flags
+			.map((flag) => flag.rule)
+			.filter((rule) => rule === "debt-payment" || rule === "closed-card-charge");
+
+	it("raises the plan's missed payment and the charge on a closed card", async () => {
+		const raised = await rules(admin({ debts: "plan" }));
+		expect(raised).toContain("debt-payment");
+		expect(raised).toContain("closed-card-charge");
+	});
+
+	it("raises neither for the default debts, which have no bank lines", async () => {
+		expect(await rules(admin())).toEqual([]);
 	});
 });

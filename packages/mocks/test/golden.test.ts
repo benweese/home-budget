@@ -8,9 +8,17 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	type PullInput,
+	cardTotals,
+	closedCardCharges,
+	paymentCheck,
+	payoffProgress,
+	type DebtBankLine,
 	netWorthView,
 	type NetWorthItem,
 	backupFundView,
+	bankAccountFacts,
+	bankTroublesOf,
+	nextBankAccounts,
 	breakdownAmountText,
 	breakdownPage,
 	fundsHeldCents,
@@ -34,7 +42,11 @@ import {
 	remindersPage,
 	remindersToPing,
 	dueRemindersForFlags,
-	FLAGS_EMPTY_WITH_REMINDERS_TEXT,
+	reminderUnsnoozeRequest,
+	reminderSnoozeRequest,
+	TODO_EMPTY_TEXT,
+	todoRows,
+	bankTodo,
 	buildChecklist,
 	einCheck,
 	isNewThisYear,
@@ -74,10 +86,11 @@ import {
 	contributionLimitCents,
 	contributionLimitsFor,
 	growthCents,
+	accountDeposits,
+	depositBy,
 	monthsUntilRetirement,
 	projectBalanceCents,
 	retirementBalanceCheck,
-	retirementBankBalances,
 	retirementMonth,
 	retirementPage,
 	retirementReminder,
@@ -96,6 +109,10 @@ import {
 	parseBillEmail,
 	type BillItem,
 	addDays,
+	bankBalanceWins,
+	bankLinkBalances,
+	newPlanPullsCheck,
+	planPulls,
 	auditHistoryView,
 	classifyAuditLine,
 	withoutSkippedAdds,
@@ -482,6 +499,8 @@ import {
 	taxPeople,
 	taxesSnapshot,
 	retirementFixture,
+	retirementBankLines,
+	RETIREMENT_FEED,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -681,7 +700,7 @@ describe("Owners", () => {
 describe("Who a bank line's entry belongs to (MR-186)", () => {
 	rule(
 		"MR-186",
-		"a Planned bill nobody owned takes Morticia's card as it posts; a typed charge and an alias's household keep theirs",
+		"a Planned bill nobody owned takes Morticia's card as it posts, and so does a charge typed for someone else; with no registered card it stays",
 		() => {
 			const planned = (id: string, note: string, more: Partial<ReconcileEntry> = {}): ReconcileEntry => ({
 				id,
@@ -720,7 +739,9 @@ describe("Who a bank line's entry belongs to (MR-186)", () => {
 					rollCapDays: 3,
 				}).updates.at(0)?.owner;
 			expect(ownerOf(planned("e1", "Cobweb Cafe"), "Cobweb Cafe Card 1031")).toBe("morticia");
-			expect(ownerOf(planned("e2", "Cobweb Cafe"), "Cobweb Cafe Card 1031", true)).toBeUndefined();
+			// Typed for the household, paid on Morticia's card: hers.
+			expect(ownerOf(planned("e2", "Cobweb Cafe"), "Cobweb Cafe Card 1031", true)).toBe("morticia");
+			expect(ownerOf(planned("e4", "Cobweb Cafe"), "Cobweb Cafe", true)).toBeUndefined();
 			expect(ownerOf(planned("e3", "Cobweb Cafe"), "Cobweb Cafe Card 4444")).toBeUndefined();
 			// A card beats "a recurring item is the household's" (MR-040 order).
 			expect(
@@ -2798,6 +2819,26 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 				demoNow,
 			);
 			expect(back.ok && back.plan.write).toMatchObject({ amountCents: -100, status: "charged" });
+			// Whose it is can be changed while Charged; the bank's pending charge is the card's to say.
+			const whose = ledgerEditCheck(gomez, { ...request, status: "charged", ownerId: "morticia" }, demoNow);
+			expect(whose.ok && whose.plan.write.ownerId).toBe("morticia");
+			const closed = ledgerEditCheck(
+				gomez,
+				{
+					...request,
+					entryId: roost,
+					amountText: "26.50",
+					note: "The Raven's Roost",
+					date: "2026-12-02",
+					envelopeId: "eatingout",
+					status: "pending",
+					ownerId: "morticia",
+				},
+				demoNow,
+			);
+			expect(!closed.ok && closed.kind === "refused" && closed.message).toBe(
+				"Pending, posted and bank charges follow the card used, so this can't be changed here.",
+			);
 			// Moving onto Tue Dec 1 (posted and locked) is refused in words.
 			const moved = ledgerEditCheck(gomez, { ...request, date: "2026-12-01" }, demoNow);
 			expect(!moved.ok && moved.kind === "fields" && moved.problems).toEqual([
@@ -4124,6 +4165,75 @@ describe("warning flags (MR-240 to MR-250)", () => {
 		},
 	);
 
+	rule("MR-600", "an account needs a login at once, and is stuck after a day or a 5-day-old balance", () => {
+		const now = "2026-12-10T15:00:00.000Z";
+		const seen = (bankAccountId: string, connectionId: string, balanceAt: string) => ({
+			bankAccountId,
+			connectionId,
+			name: bankAccountId,
+			last4: null,
+			balanceCents: 1_000,
+			balanceAt,
+		});
+		const { add } = nextBankAccounts(
+			[],
+			{
+				accounts: [
+					seen("Card", "c1", "2026-12-10T14:00:00.000Z"),
+					seen("Old savings", "c2", "2026-12-02T14:00:00.000Z"),
+					seen("Weekend savings", "c2", "2026-12-06T14:00:00.000Z"),
+				],
+				connections: undefined,
+				logins: [],
+				troubleFor: (a) => (a.connectionId === "c1" ? "login" : undefined),
+			},
+			now,
+			() => crypto.randomUUID(),
+		);
+		expect(bankAccountFacts(add).map((a) => [a.name, a.state, a.stuckSince])).toEqual([
+			["Card", "needs-login", now],
+			["Old savings", "stuck", "2026-12-02T14:00:00.000Z"],
+			["Weekend savings", "ok", null],
+		]);
+	});
+
+	rule("MR-601", "one login flag per bank and one per stuck account, with no amount", () => {
+		const account = {
+			last4: null,
+			balanceCents: 0,
+			balanceAt: null,
+		};
+		const flags = computeFlags({
+			...flagsInput(),
+			bankTroubles: bankTroublesOf(
+				[
+					{
+						...account,
+						id: "1",
+						name: "Rewards Card",
+						institution: "Crypt Card",
+						state: "needs-login",
+						stuckSince: "2026-12-03T09:00:00.000Z",
+					},
+					{
+						...account,
+						id: "2",
+						name: "Retirement Plan",
+						institution: "Nevermore Investments",
+						state: "stuck",
+						stuckSince: "2026-12-02T09:00:00.000Z",
+					},
+				],
+				(moment) => parseIsoDate(moment.slice(0, 10)),
+			),
+		}).filter((f) => f.rule === "bank-account");
+		expect(flags.map((f) => [f.severity, f.amountCents, f.reason])).toEqual([
+			["high", 0, "Crypt Card needs a new login in SimpleFIN Bridge (Rewards Card)."],
+			["medium", 0, "Retirement Plan at Nevermore Investments hasn't updated since Wed, Dec 2."],
+		]);
+		expect(raised.some((f) => f.rule === "bank-account")).toBe(false);
+	});
+
 	rule(
 		"MR-247",
 		"Remind me in a week hides a flag through the 6 days after today and raises it again on the 7th; the newest row decides",
@@ -5153,7 +5263,7 @@ describe("Debts (MR-420 to MR-425)", () => {
 	);
 });
 
-describe("Debt management plan (MR-480 to MR-483)", () => {
+describe("Debt management plan (MR-480 to MR-483, MR-508, MR-509)", () => {
 	const enrolled = (id: string, name: string, balance: number, apr: number, minimum: number): Debt => ({
 		id,
 		name,
@@ -5367,6 +5477,101 @@ describe("Debt management plan (MR-480 to MR-483)", () => {
 			).toBe(false);
 		},
 	);
+
+	rule(
+		"MR-508",
+		"two pulls are two fixed bills named after the plan; the plan reads their amounts and days, never their names",
+		() => {
+			const made = newPlanPullsCheck({ today: demoToday, items: [] }, "Example Credit Counseling", [
+				{ amountCents: 20_000, day: 5 },
+				{ amountCents: 16_500, day: 20 },
+			]);
+			if (!made.ok) throw new Error(made.first);
+			const bills = made.fields.flatMap((fields, slot) =>
+				fields === undefined ? [] : [{ ...fields, id: `pull-${String(slot)}` }],
+			);
+			expect(bills).toMatchObject([
+				{ name: "Example Credit Counseling", amountCents: -20_000, kind: "fixed" },
+				{ name: "Example Credit Counseling", amountCents: -16_500, kind: "fixed" },
+			]);
+			expect(bills.at(0)?.schedule).toEqual({
+				unit: "month",
+				every: 1,
+				day: 5,
+				start: demoToday,
+				shift: "after",
+			});
+			const pulls = planPulls(["pull-0", "pull-1"], bills, demoToday);
+			const page = debtsPage(
+				{
+					today: demoToday,
+					debts: [planA],
+					extraCents: 0,
+					paychecksLeft: {},
+					plan: { ...plan, pulls },
+				},
+				"member",
+			);
+			expect(page.plan?.pulls).toEqual([
+				{ cents: 20_000, text: "on the 5th of every month" },
+				{ cents: 16_500, text: "on the 20th of every month" },
+			]);
+			expect(
+				newPlanPullsCheck({ today: demoToday, items: [] }, "Plan", [{ amountCents: 0, day: 5 }]),
+			).toMatchObject({ ok: false, first: "pullAmount1" });
+		},
+	);
+
+	rule("MR-509", "the agency's day and payoff date are only shown, and only for a debt in the plan", () => {
+		const listed = { ...planA, agencyDay: 12, agencyPayoffDate: d("2029-03-12") };
+		const read = (debt: Debt) =>
+			debtsPage({ today: demoToday, debts: [debt], extraCents: 0, paychecksLeft: {}, plan }, "member");
+		expect(read(listed).active.at(0)?.agencyText).toBe(
+			"The agency pays this on the 12th of each month. Its estimated payoff date is Mar 12, 2029.",
+		);
+		expect(read(listed).plan?.debtFreeDate).toBe(read(planA).plan?.debtFreeDate);
+		expect(
+			debtCheck({
+				name: "Outside Card",
+				kind: "revolving",
+				balanceCents: 50_000,
+				aprBp: 2400,
+				minimumCents: 5_000,
+				agencyDay: 12,
+			}),
+		).toMatchObject({ ok: false, first: "agencyDay" });
+	});
+
+	rule(
+		"MR-551",
+		"a debt takes the bank's balance as money owed, a typed figure holds for its day, and tags don't move it",
+		() => {
+			const found = bankLinkBalances({
+				rows: [
+					{
+						id: "card",
+						last4: "0042",
+						bankAccountId: "",
+						blockedLast4: new Set<string>(),
+						owed: true,
+						maxCents: 1_000_000,
+					},
+				],
+				accounts: [{ id: "b1", name: "Example Card (0042)", balanceCents: -123_456 }],
+				claimed: new Set<string>(),
+				errored: new Set<string>(),
+				today: demoToday,
+			});
+			expect(found).toMatchObject([{ cents: 123_456, asOf: demoToday, rebind: true }]);
+			const typedToday = { asOf: demoToday, fromBank: false };
+			expect(bankBalanceWins(typedToday, { asOf: demoToday, rebind: false })).toBe(false);
+			expect(bankBalanceWins(typedToday, { asOf: addDays(demoToday, 1), rebind: false })).toBe(true);
+			const filled: Debt = { ...planA, tag: "examplecard", balanceFromBank: true };
+			expect(
+				debtLiveCents(filled, [{ debtId: "a", date: demoToday, cents: -5_000 }], demoToday),
+			).toBeUndefined();
+		},
+	);
 });
 
 describe("Debt tags (MR-484 to MR-487)", () => {
@@ -5492,6 +5697,73 @@ describe("Debt tags (MR-484 to MR-487)", () => {
 			).payoff?.plan.months;
 		expect(months(30_000)).toBe(2);
 		expect(months(18_000)).toBe(1);
+	});
+});
+
+describe("Debt accounts (MR-620 to MR-624)", () => {
+	const line = (day: string, amountCents: number, description = "PAYMENT"): DebtBankLine => ({
+		id: `${day}-${String(amountCents)}-${description}`,
+		day: d(day),
+		amountCents,
+		description,
+	});
+
+	rule(
+		"MR-620",
+		"a payment is paid when it lands, and missing only more than 5 days past its pay day",
+		() => {
+			const at = (today: string, lines: readonly DebtBankLine[] = []) =>
+				paymentCheck({
+					payDay: 15,
+					monthlyCents: 8_000,
+					lines,
+					watchedSince: d("2027-02-01"),
+					through: d(today),
+					today: d(today),
+				}).state;
+			expect(at("2027-02-21", [line("2027-02-16", 8_000)])).toBe("paid");
+			expect(at("2027-02-20")).toBe("due");
+			expect(at("2027-02-21")).toBe("missing");
+		},
+	);
+
+	const lines = [
+		line("2027-01-31", -2_000, "INTEREST CHARGE"),
+		line("2027-02-01", -1_500, "INTEREST CHARGE"),
+		line("2027-02-01", -1_200, "STREAMING CLUB"),
+		line("2027-02-03", -3_500, "LATE FEE"),
+		line("2027-02-05", 3_500, "LATE FEE REVERSAL"),
+		line("2027-02-08", -700, "ANNUAL FEE"),
+	];
+
+	rule("MR-621", "interest and fees are totalled, a reversal taken back off", () => {
+		expect(cardTotals(lines, d("2027-02-10")).year).toEqual({ interestCents: 3_500, feeCents: 700 });
+	});
+
+	rule("MR-622", "a purchase on a closed card is listed, interest and fees are not", () => {
+		const charges = closedCardCharges(lines, { since: d("2027-02-01"), today: d("2027-02-10") });
+		expect(charges.map((c) => c.amountCents)).toEqual([-1_200]);
+	});
+
+	rule("MR-623", "the plan's date within a month of the estimate is on track, else ahead or behind", () => {
+		const progress = payoffProgress({
+			balanceCents: 100_000,
+			projected: d("2029-04-03"),
+			estimated: d("2029-06-10"),
+		});
+		expect(progress).toMatchObject({ state: "ahead", months: 2 });
+	});
+
+	rule("MR-624", "a missing payment and a closed-card charge are each a flag", () => {
+		const flags = computeFlags({
+			today: d("2026-12-03"),
+			entries: [],
+			recurring: [],
+			envelopes: [],
+			moves: [],
+			missedPayments: [{ debtId: "a", debtName: "Card A", dueDate: d("2026-11-24"), monthlyCents: 8_000 }],
+		});
+		expect(flags.map((f) => [f.title, f.severity])).toEqual([["A debt payment hasn't shown up", "high"]]);
 	});
 });
 
@@ -6610,19 +6882,19 @@ describe("Retirement (MR-540 to MR-550)", () => {
 	});
 
 	rule("MR-549", "the bank fills the account whose last 4 one unclaimed bank account holds", () => {
+		const row = { id: "ret-001", last4: "0042", bankAccountId: "", maxCents: 1_000 };
 		const input = {
-			rows: [{ id: "ret-001", last4: "0042", bankAccountId: "" }],
+			rows: [{ ...row, blockedLast4: new Set<string>() }],
 			accounts: [{ id: "b1", name: "Brokerage (0042)", balanceCents: 100 }],
 			claimed: new Set<string>(),
-			householdLast4: new Set<string>(),
 			errored: new Set<string>(),
 			today: day,
 		};
-		expect(retirementBankBalances(input)).toEqual([
-			{ id: "ret-001", bankAccountId: "b1", cents: 100, asOf: day, rebind: true },
+		expect(bankLinkBalances(input)).toMatchObject([
+			{ bankAccountId: "b1", cents: 100, asOf: day, rebind: true },
 		]);
-		expect(retirementBankBalances({ ...input, claimed: new Set(["b1"]) })).toEqual([]);
-		expect(retirementBankBalances({ ...input, householdLast4: new Set(["0042"]) })).toEqual([]);
+		expect(bankLinkBalances({ ...input, claimed: new Set(["b1"]) })).toEqual([]);
+		expect(bankLinkBalances({ ...input, rows: [{ ...row, blockedLast4: new Set(["0042"]) }] })).toEqual([]);
 	});
 
 	rule("MR-550", "the admin changes it, and a day after today is refused", () => {
@@ -6632,9 +6904,69 @@ describe("Retirement (MR-540 to MR-550)", () => {
 	});
 });
 
-describe("college (MR-560 to MR-566)", () => {
+describe("deposits read from the bank (MR-590 to MR-593)", () => {
+	const lines = retirementBankLines();
+
+	rule("MR-590", "money in that says it was put in is a deposit, told apart by whose it is", () => {
+		expect(depositBy({ cents: 1, text: "Employee deferral" })).toBe("own");
+		expect(depositBy({ cents: 1, text: "Employer match" })).toBe("employer");
+		expect(depositBy({ cents: 1, text: "Dividend reinvestment deposit" })).toBeUndefined();
+	});
+
+	rule("MR-591", "the usual month is three full months' average, a lump held to twice the usual", () => {
+		expect(accountDeposits(lines, RETIREMENT_FEED, RETIREMENT_FEED.through).monthly).toEqual({
+			cents: 120_000,
+			ownCents: 90_000,
+			fromMonth: "2026-09",
+			toMonth: "2026-11",
+		});
+		const lumpy = [
+			{ day: d("2026-09-15"), cents: 50_000, text: "Contribution" },
+			{ day: d("2026-10-15"), cents: 50_000, text: "Contribution" },
+			{ day: d("2026-11-15"), cents: 550_000, text: "Contribution" },
+		];
+		expect(accountDeposits(lumpy, RETIREMENT_FEED, RETIREMENT_FEED.through).monthly?.cents).toBe(66_667);
+	});
+
+	rule("MR-592", "the bank's usual month stands in for the typed figures", () => {
+		const fixture = retirementFixture();
+		const typedOver = {
+			...fixture,
+			accounts: fixture.accounts.map((a) => (a.id === "ret-001" ? { ...a, ownMonthlyCents: 0 } : a)),
+		};
+		expect(retirementPage(typedOver, "admin").household).toEqual(retirementPage(fixture, "admin").household);
+	});
+
+	rule("MR-593", "percents and salary change no figure", () => {
+		const fixture = retirementFixture();
+		const without = {
+			...fixture,
+			accounts: fixture.accounts.map((account) => {
+				const rest = { ...account };
+				delete rest.pay;
+				return rest;
+			}),
+		};
+		expect(retirementPage(without, "admin").household).toEqual(retirementPage(fixture, "admin").household);
+	});
+});
+
+describe("a 529's deposits read from the bank (MR-594)", () => {
+	rule("MR-594", "the bank's usual month stands in for the typed monthly saving", () => {
+		const list = collegeScenario("list");
+		const typedOver = { ...list, kids: list.kids.map((k) => ({ ...k, monthlyCents: 0 })) };
+		const [first] = collegePage(typedOver, "admin").kids;
+		expect(first).toEqual(collegePage(list, "admin").kids.at(0));
+		expect(first?.savingParts).toContainEqual({ cents: 50_000, plain: true });
+	});
+});
+
+describe("college (MR-560 to MR-567)", () => {
 	const list = collegeScenario("list");
-	const [kidA, kidB] = list.kids;
+	const [linked, kidB] = list.kids;
+	// These rules are about typed figures, so Kid A goes without the demo's bank deposits (MR-594 covers those).
+	const kidA = linked === undefined ? undefined : { ...linked };
+	delete kidA?.deposits;
 	if (kidA === undefined || kidB === undefined) throw new Error("no kids");
 	const view = collegePage(list, "admin");
 
@@ -6728,6 +7060,22 @@ describe("college (MR-560 to MR-566)", () => {
 		});
 		expect(Object.keys(kidA)).not.toContain("birthDay");
 		expect(collegePage(list, "member").canEdit).toBe(false);
+	});
+
+	rule("MR-567", "the bank fills a kid's 529 from the account with its last 4, never a household one", () => {
+		const row = { id: "kid-001", last4: "0042", bankAccountId: "", maxCents: 1_000_000 };
+		const input = {
+			rows: [{ ...row, blockedLast4: new Set<string>() }],
+			accounts: [{ id: "b1", name: "Example Savings (0042)", balanceCents: 825_000 }],
+			claimed: new Set<string>(),
+			errored: new Set<string>(),
+			today: demoToday,
+		};
+		expect(bankLinkBalances(input)).toMatchObject([{ bankAccountId: "b1", cents: 825_000 }]);
+		expect(bankLinkBalances({ ...input, rows: [{ ...row, blockedLast4: new Set(["0042"]) }] })).toEqual([]);
+		expect(bankBalanceWins({ asOf: demoToday, fromBank: false }, { asOf: demoToday, rebind: false })).toBe(
+			false,
+		);
 	});
 });
 
@@ -9025,18 +9373,14 @@ describe("free-form reminders (MR-471 to MR-475)", () => {
 
 	rule(
 		"MR-475",
-		"the Flags card lists the due reminders oldest first, five at most, and counts the rest",
+		"the To do list holds the bank, Check soon flags, due reminders oldest first (five at most), other flags and notes",
 		() => {
-			expect(dueRemindersForFlags(list, today)).toEqual({
-				heading: "Reminders due",
-				rows: [
-					{ id: "reminder-trial", text: "Cancel the cauldron-polish trial", statusText: "Overdue by 5 days" },
-					{ id: "reminder-insurance", text: "Call the crypt insurance guy", statusText: "Due today" },
-				],
-				moreCount: 0,
-				moreText: "",
-			});
-			expect(dueRemindersForFlags([], today).rows).toEqual([]);
+			const due = dueRemindersForFlags(list, today);
+			expect(due.rows.map((r) => [r.id, r.statusText])).toEqual([
+				["reminder-trial", "Overdue by 5 days"],
+				["reminder-insurance", "Due today"],
+			]);
+			expect(due).toMatchObject({ moreCount: 0, moreText: "" });
 			const many = Array.from({ length: 7 }, (_, i) => ({
 				...(list.at(1) ?? fail()),
 				id: `r${String(i)}`,
@@ -9044,7 +9388,25 @@ describe("free-form reminders (MR-471 to MR-475)", () => {
 			const crowded = dueRemindersForFlags(many, today);
 			expect(crowded.rows).toHaveLength(5);
 			expect(crowded.moreText).toBe("And 2 more in Reminders.");
-			expect(FLAGS_EMPTY_WITH_REMINDERS_TEXT).toBe("No flags to answer.");
+			const health = {
+				ok: false,
+				icon: "alert",
+				text: "The latest bank pull failed.",
+				warnings: ["The latest bank pull failed."],
+				reconcile: { label: "Reconcile", enabled: true },
+			} as const;
+			expect(bankTodo(health, 2, false)).toBeUndefined();
+			const rows = todoRows({
+				bank: bankTodo(health, 2, true),
+				reminders: due.rows,
+				needsNote: "1 Venmo payment needs a note.",
+			});
+			expect(rows.map((r) => r.key)).toEqual(["bank", "reminder-trial", "reminder-insurance", "needs-note"]);
+			const trial = due.rows.at(0) ?? fail();
+			expect(reminderSnoozeRequest(trial, today).date).toBe(addDays(today, 7));
+			expect(reminderUnsnoozeRequest(trial, addDays(today, 7), today).date).toBe(today);
+			expect(todoRows({})).toEqual([]);
+			expect(TODO_EMPTY_TEXT).toBe("Nothing to do.");
 		},
 	);
 });

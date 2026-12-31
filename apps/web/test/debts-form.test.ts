@@ -29,6 +29,10 @@ const filled = (kind: DebtKind): DebtFormInput => ({
 	tracksFamilyLoan: false,
 	inPlan: false,
 	tag: "",
+	last4: "",
+	planName: "",
+	agencyDayText: "",
+	agencyPayoffDate: "",
 });
 
 describe("the form shows exactly the fields core's check accepts for each kind", () => {
@@ -122,20 +126,20 @@ describe("debtFormRead", () => {
 	});
 });
 
-describe("debtFormOf", () => {
-	const saved: Debt = {
-		id: "debt-x",
-		name: "Sample Furniture Deal",
-		kind: "promo_purchase",
-		balanceCents: 96_000,
-		balanceAsOf: parseIsoDate("2026-12-01"),
-		aprBp: 2999,
-		minimumCents: 8_000,
-		promoDeadline: parseIsoDate("2027-01-31"),
-		deferredInterestCents: 12_400,
-		status: "active",
-	};
+const saved: Debt = {
+	id: "debt-x",
+	name: "Sample Furniture Deal",
+	kind: "promo_purchase",
+	balanceCents: 96_000,
+	balanceAsOf: parseIsoDate("2026-12-01"),
+	aprBp: 2999,
+	minimumCents: 8_000,
+	promoDeadline: parseIsoDate("2027-01-31"),
+	deferredInterestCents: 12_400,
+	status: "active",
+};
 
+describe("debtFormOf", () => {
 	it("starts the form from what is saved, and reads back to the same debt", () => {
 		const form = debtFormOf(saved, "recurring-1");
 		expect(form).toEqual({
@@ -151,6 +155,10 @@ describe("debtFormOf", () => {
 			tracksFamilyLoan: false,
 			inPlan: false,
 			tag: "",
+			last4: "",
+			planName: "",
+			agencyDayText: "",
+			agencyPayoffDate: "",
 		});
 		expect(debtFormRead(form)).toEqual({
 			ok: true,
@@ -326,5 +334,77 @@ describe("the tag field (MR-484)", () => {
 			});
 			expect(read.ok, kind).toBe(true);
 		}
+	});
+});
+
+describe("the last 4 at the bank (MR-551)", () => {
+	it("is read and sent for a card, starts from what the admin was sent, and is never sent for money owed to a person", () => {
+		expect(debtFormRead({ ...filled("revolving"), last4: "0042" })).toMatchObject({
+			ok: true,
+			input: { last4: "0042" },
+		});
+		expect(debtFormOf(saved, null, "0042").last4).toBe("0042");
+		const person = debtFormRead({
+			...filled("informal"),
+			aprText: "",
+			endDate: "",
+			deferredText: "",
+			last4: "0042",
+		});
+		expect(person.ok && "last4" in person.input).toBe(false);
+	});
+
+	it("says it under its own box when it isn't four digits", () => {
+		const read = debtFormRead({
+			...filled("revolving"),
+			endDate: "",
+			promoDeadline: "",
+			deferredText: "",
+			last4: "42",
+		});
+		expect(read).toMatchObject({ ok: false, first: "last4" });
+	});
+});
+
+describe("a plan named with the debt, and what the agency lists (MR-508, MR-509)", () => {
+	const card = { ...filled("revolving"), endDate: "", promoDeadline: "", deferredText: "", inPlan: true };
+
+	it("asks for the plan's name only while there is no plan", () => {
+		expect(debtFormRead(card)).toMatchObject({ ok: true, inPlan: true });
+		expect(debtFormRead(card, true)).toMatchObject({
+			ok: false,
+			first: "planName",
+			errors: { planName: "Type a name for this plan." },
+		});
+		expect(debtFormRead({ ...card, planName: "Example Credit Counseling" }, true)).toMatchObject({
+			ok: true,
+		});
+	});
+
+	it("sends the agency's day and date only for a debt in the plan", () => {
+		const typed = { ...card, agencyDayText: " 12 ", agencyPayoffDate: "2029-03-12" };
+		expect(debtFormRead(typed)).toMatchObject({
+			ok: true,
+			input: { agencyDay: 12, agencyPayoffDate: "2029-03-12" },
+		});
+		const out = debtFormRead({ ...typed, inPlan: false });
+		expect(out.ok && ["agencyDay", "agencyPayoffDate"].filter((key) => key in out.input)).toEqual([]);
+		const blank = debtFormRead({ ...card, agencyDayText: "", agencyPayoffDate: "" });
+		expect(blank.ok && ["agencyDay", "agencyPayoffDate"].filter((key) => key in blank.input)).toEqual([]);
+	});
+
+	it("refuses a day that isn't a day of a month", () => {
+		for (const agencyDayText of ["0", "32", "1.5", "soon", "100"]) {
+			expect(debtFormRead({ ...card, agencyDayText }), agencyDayText).toMatchObject({
+				ok: false,
+				first: "agencyDay",
+			});
+		}
+	});
+
+	it("starts the fields from the saved debt", () => {
+		expect(
+			debtFormOf({ ...saved, planId: "plan1", agencyDay: 3, agencyPayoffDate: saved.balanceAsOf }, null),
+		).toMatchObject({ agencyDayText: "3", agencyPayoffDate: saved.balanceAsOf });
 	});
 });

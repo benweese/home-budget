@@ -14,6 +14,8 @@ import {
 	RETIREMENT_MAX_BENEFIT_CENTS,
 	RETIREMENT_MAX_GROWTH_BP,
 	RETIREMENT_MAX_MONTHLY_CENTS,
+	RETIREMENT_MAX_PAY_PERCENT_BP,
+	RETIREMENT_MAX_SALARY_CENTS,
 	RETIREMENT_MAX_SPREAD_BP,
 	RETIREMENT_MAX_WITHDRAWAL_BP,
 	RETIREMENT_MIN_WITHDRAWAL_BP,
@@ -22,6 +24,7 @@ import {
 	RETIREMENT_PERSON_MIN_AGE,
 	type RetirementAccountKind,
 	type RetirementAssumptions,
+	type RetirementPay,
 } from "./types.ts";
 
 /** A field of any form on the Retirement page. */
@@ -33,6 +36,9 @@ export type RetirementField =
 	| "own"
 	| "employer"
 	| "last4"
+	| "ownPercent"
+	| "employerPercent"
+	| "salary"
 	| "balance"
 	| "asOf"
 	| "at62"
@@ -60,6 +66,9 @@ const ORDER: readonly RetirementField[] = [
 	"own",
 	"employer",
 	"last4",
+	"ownPercent",
+	"employerPercent",
+	"salary",
 	"balance",
 	"asOf",
 	"at62",
@@ -119,6 +128,8 @@ export interface RetirementAccountInput {
 	readonly employerMonthlyCents: number;
 	/** Four digits, or "" for none. */
 	readonly last4: string;
+	/** Percents and salary (MR-593). Not there leaves what is saved; `{}` clears it. */
+	readonly pay?: RetirementPay | undefined;
 }
 
 /** Spaces trimmed and runs made one. */
@@ -126,7 +137,9 @@ const tidy = (text: string): string => text.trim().replace(/\s+/g, " ");
 
 const monthlyWords = `Enter an amount from $0.00 to ${formatMoney(RETIREMENT_MAX_MONTHLY_CENTS)} a month.`;
 
-/** Checks an account's form; an IRA takes no employer money. */
+const percentWords = "Enter a percent from 0 to 100, or leave this blank.";
+
+/** Checks an account's form; an IRA takes no employer money and keeps no percents or salary. */
 export function retirementAccountCheck(
 	input: RetirementAccountInput,
 ): RetirementCheck<RetirementAccountInput> {
@@ -142,7 +155,18 @@ export function retirementAccountCheck(
 		errors.employer = "An IRA has no employer money. Leave this blank.";
 	if (input.last4 !== "" && !/^[0-9]{4}$/.test(input.last4))
 		errors.last4 = "Enter the last 4 digits, or leave this blank.";
-	return answer(errors, () => ({ ...input, name }));
+	// An IRA is always cleared, so a plan switched to one doesn't keep its old percents and salary.
+	const pay = input.kind === "ira" ? {} : input.pay;
+	if (pay?.ownPercentBp !== undefined && !isWholeIn(pay.ownPercentBp, 0, RETIREMENT_MAX_PAY_PERCENT_BP))
+		errors.ownPercent = percentWords;
+	if (
+		pay?.employerPercentBp !== undefined &&
+		!isWholeIn(pay.employerPercentBp, 0, RETIREMENT_MAX_PAY_PERCENT_BP)
+	)
+		errors.employerPercent = percentWords;
+	if (pay?.salaryCents !== undefined && !isWholeIn(pay.salaryCents, 0, RETIREMENT_MAX_SALARY_CENTS))
+		errors.salary = `Enter an amount from $0.00 to ${formatMoney(RETIREMENT_MAX_SALARY_CENTS)} a year, or leave this blank.`;
+	return answer(errors, () => ({ ...input, name, ...(pay === undefined ? {} : { pay }) }));
 }
 
 /** Checks a typed balance and its day, which can't be in the future. */

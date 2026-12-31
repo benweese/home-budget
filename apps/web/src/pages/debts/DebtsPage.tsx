@@ -2,6 +2,8 @@ import {
 	DEBT_KIND_WORDS,
 	DEBT_KINDS,
 	formatDay,
+	isPlanKind,
+	midSentence,
 	monthsText,
 	PLAN_ROLLOVER_ORDERS,
 	PLAN_ROLLOVER_WORDS,
@@ -40,6 +42,7 @@ import {
 } from "./debts-controller.ts";
 import { DEBT_FORM_FIELDS, kindsFor } from "./debts-form.ts";
 import { DEBTS_WORDS as W, REMINDER_STAGE_WORDS } from "./debts-words.ts";
+import { ADD_PULL } from "./plan-form.ts";
 
 /** What the view shows besides the list, and what a press does. */
 export interface DebtsUi {
@@ -193,6 +196,22 @@ function PlanSectionView({ view, ui }: { view: DebtsPageView; ui: DebtsUi }) {
 						),
 					},
 					{ term: W.planTermBill, value: plan.billText },
+					...(plan.pulls.length === 0
+						? []
+						: [
+								{
+									term: W.planTermPulls,
+									value: (
+										<>
+											{plan.pulls.map((pull, i) => (
+												<span key={i} class="debts-pull">
+													<Money cents={-pull.cents} />, {pull.text}
+												</span>
+											))}
+										</>
+									),
+								},
+							]),
 					{ term: W.planTermRollover, value: PLAN_ROLLOVER_WORDS[plan.rolloverOrder].label },
 					...(plan.state === "none"
 						? []
@@ -237,6 +256,12 @@ function PlanSectionView({ view, ui }: { view: DebtsPageView; ui: DebtsUi }) {
 											),
 										},
 										{ term: W.planPayoffTerm, value: line.payoffText },
+										...(line.agencyDayText === ""
+											? []
+											: [{ term: W.planAgencyDayTerm, value: line.agencyDayText }]),
+										...(line.agencyPayoffText === ""
+											? []
+											: [{ term: W.planAgencyPayoffTerm, value: line.agencyPayoffText }]),
 									]}
 								/>
 							</li>
@@ -284,7 +309,105 @@ function PlanSectionView({ view, ui }: { view: DebtsPageView; ui: DebtsUi }) {
 	);
 }
 
-/** The form that sets up or changes the plan: its name and, optionally, the one bill that pays it. */
+const PULL_SLOTS = [
+	{
+		select: "recurring",
+		amount: "pullAmount1",
+		day: "pullDay1",
+		pull: "pull1",
+		amountKey: "amount1",
+		dayKey: "day1",
+	},
+	{
+		select: "recurring2",
+		amount: "pullAmount2",
+		day: "pullDay2",
+		pull: "pull2",
+		amountKey: "amount2",
+		dayKey: "day2",
+	},
+] as const;
+
+/** One pull from checking (MR-508): which bill, or the amount and day of one to add. */
+function PullFields({
+	ui,
+	form,
+	slot,
+	links,
+	idOf,
+}: {
+	ui: DebtsUi;
+	form: PlanForm;
+	slot: 0 | 1;
+	links: readonly LinkOption[];
+	idOf: (field: string) => string;
+}) {
+	const names = PULL_SLOTS[slot];
+	const pull = form.pulls[slot];
+	const linked = links.find((l) => l.id === pull.choice);
+	// A bill removed on the Recurring page is still the plan's link until it is picked away.
+	const gone = pull.choice !== "" && pull.choice !== ADD_PULL && linked === undefined;
+	return (
+		<>
+			<div data-debts-focus={`field:plan-${names.select}`}>
+				<SelectField
+					id={idOf(names.select)}
+					label={W.pullLabel[slot]}
+					hint={slot === 0 ? W.pullHint : W.pullHintSecond}
+					value={pull.choice}
+					error={form.errors[names.select]}
+					options={[
+						{ value: "", label: W.pullNone },
+						{ value: ADD_PULL, label: W.pullAdd },
+						...links.map((l) => ({ value: l.id, label: l.name })),
+						...(gone ? [{ value: pull.choice, label: W.pullGone }] : []),
+					]}
+					onChange={(value) => {
+						ui.onPlanField(names.pull, value);
+					}}
+				/>
+			</div>
+			{linked !== undefined && (
+				<p class="debts-muted">
+					<Money cents={linked.amountCents} />, {midSentence(linked.when)}. {W.pullChange}
+				</p>
+			)}
+			{pull.choice === ADD_PULL && (
+				<>
+					<div data-debts-focus={`field:plan-${names.amount}`}>
+						<TextField
+							id={idOf(names.amount)}
+							label={W.pullAmountLabel[slot]}
+							hint={W.pullAmountHint}
+							value={pull.amountText}
+							inputMode="decimal"
+							error={form.errors[names.amount]}
+							onInput={(value) => {
+								ui.onPlanField(names.amountKey, value);
+							}}
+						/>
+					</div>
+					<div data-debts-focus={`field:plan-${names.day}`}>
+						<TextField
+							id={idOf(names.day)}
+							label={W.pullDayLabel[slot]}
+							hint={W.pullDayHint}
+							value={pull.dayText}
+							maxLength={2}
+							inputMode="numeric"
+							error={form.errors[names.day]}
+							onInput={(value) => {
+								ui.onPlanField(names.dayKey, value);
+							}}
+						/>
+					</div>
+				</>
+			)}
+		</>
+	);
+}
+
+/** The form that sets up or changes the plan: its name and what the agency takes from checking. */
 function PlanFormView({ ui }: { ui: DebtsUi }) {
 	const form = ui.planForm;
 	const titleId = useId();
@@ -293,13 +416,10 @@ function PlanFormView({ ui }: { ui: DebtsUi }) {
 	const editing = form.mode === "edit";
 	const idOf = (field: string): string => `${titleId}-${field}`;
 	const items = (
-		[
-			["name", "plan-name"],
-			["recurring", "plan-recurring"],
-		] as const
-	).flatMap(([field, key]) => {
+		["name", "recurring", "pullAmount1", "pullDay1", "recurring2", "pullAmount2", "pullDay2"] as const
+	).flatMap((field) => {
 		const message = form.errors[field];
-		return message === undefined ? [] : [{ key, fieldId: idOf(field), message }];
+		return message === undefined ? [] : [{ key: `plan-${field}`, fieldId: idOf(field), message }];
 	});
 	const links = ui.links;
 	return (
@@ -351,22 +471,11 @@ function PlanFormView({ ui }: { ui: DebtsUi }) {
 					<p class="debts-muted">{W.planBillUnread}</p>
 				) : (
 					links !== undefined && (
-						<div data-debts-focus="field:plan-recurring">
-							<SelectField
-								id={idOf("recurring")}
-								label={W.planBill}
-								hint={W.planBillHint}
-								value={form.recurringId}
-								error={form.errors.recurring}
-								options={[
-									{ value: "", label: W.planBillNone },
-									...links.map((l) => ({ value: l.id, label: l.name })),
-								]}
-								onChange={(value) => {
-									ui.onPlanField("recurringId", value);
-								}}
-							/>
-						</div>
+						<>
+							<PullFields ui={ui} form={form} slot={0} links={links} idOf={idOf} />
+							<PullFields ui={ui} form={form} slot={1} links={links} idOf={idOf} />
+							{editing && <p class="debts-muted">{W.pullUnlink}</p>}
+						</>
 					)
 				)}
 				<div class="debts-actions">
@@ -468,6 +577,40 @@ function PayoffSection({ view, ui }: { view: DebtsPageView; ui: DebtsUi }) {
 	);
 }
 
+/** What the bank account and the agency's estimate say about one debt (MR-620 to MR-623). Words and an icon, never colour alone. */
+function DebtWatch({ watch }: { watch: DebtRow["watch"] }) {
+	const chargesId = useId();
+	return (
+		<>
+			{(watch.paymentState === "missing" || watch.missedText !== "") && (
+				<div class="debts-chips">
+					<Chip tone="caution" icon="alert">
+						{W.paymentMissing}
+					</Chip>
+				</div>
+			)}
+			{watch.paymentText !== "" && <p class="debts-line">{watch.paymentText}</p>}
+			{watch.missedText !== "" && <p class="debts-line">{watch.missedText}</p>}
+			{watch.newCharges.length > 0 && (
+				<div class="debts-warnings">
+					<p id={chargesId} class="debts-line">
+						<strong>{W.newCharges}</strong>
+					</p>
+					<ul aria-labelledby={chargesId}>
+						{watch.newCharges.map((charge, i) => (
+							<li key={i} class="debts-line">
+								{charge}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
+			{watch.progressText !== "" && <p class="debts-line">{watch.progressText}</p>}
+			{watch.chargesText !== "" && <p class="debts-line debts-muted">{watch.chargesText}</p>}
+		</>
+	);
+}
+
 /** One debt: what it is, what is owed and paid, its dates and its buttons (the admin's only). */
 function DebtCard({
 	row,
@@ -502,6 +645,8 @@ function DebtCard({
 			{row.summary !== row.kindLabel && <p class="debts-line debts-muted">{row.summary}</p>}
 			{row.asOfText !== "" && <p class="debts-line debts-muted">{row.asOfText}</p>}
 			{row.planText !== "" && <p class="debts-line debts-in-plan">{row.planText}</p>}
+			{row.agencyText !== "" && <p class="debts-line">{row.agencyText}</p>}
+			<DebtWatch watch={row.watch} />
 			{row.tagText !== "" && (
 				<>
 					<p class="debts-line debts-tag">
@@ -593,9 +738,13 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 			"name",
 			"kind",
 			"plan",
+			"planName",
 			"balance",
+			"last4",
 			"apr",
 			"minimum",
+			"agencyDay",
+			"agencyPayoffDate",
 			"endDate",
 			"promoDeadline",
 			"deferredInterest",
@@ -657,16 +806,31 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 						}}
 					/>
 				</div>
-				{plan !== null && (
+				{(plan !== null || input.inPlan || isPlanKind(input.kind)) && (
 					<div data-debts-focus="field:plan">
 						<CheckboxField
 							id={idOf("plan")}
-							label={W.inPlan(plan.name)}
-							hint={W.inPlanHint}
+							label={plan === null ? W.managed : W.inPlan(plan.name)}
+							hint={plan === null ? W.managedHint : W.inPlanHint}
 							error={errors.plan}
 							checked={input.inPlan}
 							onChange={(checked) => {
 								ui.onField("inPlan", checked);
+							}}
+						/>
+					</div>
+				)}
+				{plan === null && input.inPlan && form.namingPlan === true && (
+					<div data-debts-focus="field:planName">
+						<TextField
+							id={idOf("planName")}
+							label={W.newPlanName}
+							hint={W.newPlanNameHint}
+							value={input.planName}
+							maxLength={60}
+							error={errors.planName}
+							onInput={(value) => {
+								ui.onField("planName", value);
 							}}
 						/>
 					</div>
@@ -676,11 +840,13 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 						id={idOf("balance")}
 						label={W.balance}
 						hint={
-							!editing || input.tag.trim() === ""
-								? W.balanceHint
-								: input.tracksFamilyLoan
-									? W.balanceHintFamilyTagged
-									: W.balanceHintTagged
+							input.last4.trim() !== ""
+								? W.balanceHintBank
+								: !editing || input.tag.trim() === ""
+									? W.balanceHint
+									: input.tracksFamilyLoan
+										? W.balanceHintFamilyTagged
+										: W.balanceHintTagged
 						}
 						value={input.balanceText}
 						inputMode="decimal"
@@ -690,6 +856,22 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 						}}
 					/>
 				</div>
+				{shows.bank && (
+					<div data-debts-focus="field:last4">
+						<TextField
+							id={idOf("last4")}
+							label={W.last4}
+							hint={W.last4Hint}
+							value={input.last4}
+							maxLength={4}
+							inputMode="numeric"
+							error={errors.last4}
+							onInput={(value) => {
+								ui.onField("last4", value);
+							}}
+						/>
+					</div>
+				)}
 				{shows.apr !== "none" && (
 					<div data-debts-focus="field:apr">
 						<TextField
@@ -732,6 +914,36 @@ function DebtFormView({ ui, plan }: { ui: DebtsUi; plan: DebtPlanSection | null 
 						}}
 					/>
 				</div>
+				{input.inPlan && (
+					<>
+						<div data-debts-focus="field:agencyDay">
+							<TextField
+								id={idOf("agencyDay")}
+								label={W.agencyDay}
+								hint={W.agencyDayHint}
+								value={input.agencyDayText}
+								maxLength={2}
+								inputMode="numeric"
+								error={errors.agencyDay}
+								onInput={(value) => {
+									ui.onField("agencyDayText", value);
+								}}
+							/>
+						</div>
+						<div data-debts-focus="field:agencyPayoffDate">
+							<DateField
+								id={idOf("agencyPayoffDate")}
+								label={W.agencyPayoffDate}
+								hint={W.agencyPayoffDateHint}
+								value={input.agencyPayoffDate}
+								error={errors.agencyPayoffDate}
+								onInput={(value) => {
+									ui.onField("agencyPayoffDate", value);
+								}}
+							/>
+						</div>
+					</>
+				)}
 				{shows.endDate !== "none" && (
 					<div data-debts-focus="field:endDate">
 						<DateField

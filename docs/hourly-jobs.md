@@ -24,9 +24,11 @@ The defaults put the backup after the first pull (so it holds the newest data) a
 `pullReconcile` (`packages/core/src/pull.ts`), which only composes the matcher, the write plan and the roll forward.
 
 1. Open the saved connection (`SETTINGS_KEY`) and ask SimpleFIN for every account from the window's first day through today,
-   pending lines included (`GET <access url>/accounts`, protocol v2, 60-day windows). The window starts at the last good
+   pending lines included (`GET <access url>/accounts`, protocol v2, 44-day windows). The window starts at the last good
    live run's day, or 14 days back, whichever is earlier, so a missed day or an outage is backfilled.
-2. Find each Accounts row's bank account (by its bank id, else the name "Checking" or the last 4 in the name).
+2. Find each Accounts row's bank account (by its bank id, else the name "Checking" or the last 4 in the name). While the bank is
+   reporting any problem, only checking is found by name again, and only by a name that also holds its last 4. Only trouble with checking or its login stops
+   the pull: see [when another bank login has trouble](#when-another-bank-login-has-trouble).
 3. Leave out the bank lines an undo took back (the admin pressed "Undo the last reconcile" on the run that added them), so they are not
    added again. Then run the household's reconcile on the checking lines: names through the aliases, four matching passes, placement on the
    bank's **posted** day (the bank's "transacted" date is ignored), then the roll forward (an unposted entry moves on behind the
@@ -38,14 +40,32 @@ The defaults put the backup after the first pull (so it holds the newest data) a
    account and the job-health row (last good pull) only.
 5. Any failure is saved as a run (OK / Error / Needs login) and thrown, so the job is recorded as failed and Cloudflare's
    error list shows it. Not being connected yet is not a failure: the pull says so and does nothing.
-6. After a live pull is saved, the bank's balance is written to each [retirement account](./retirement) it matches
-   (`pull/retirement.ts`). If that step fails, the pull still counts and its line says the balances weren't updated.
+6. After a live pull is saved, the bank's balance is written to each [retirement account](./retirement), [debt](./debts) and
+   [529](./college) it matches (`pull/linked.ts`). If that step fails, the pull still counts and its line says the balances weren't updated.
+
+### When another bank login has trouble
+
+One SimpleFIN connection can hold several banks (checking, credit cards, retirement, college savings). A problem the bank
+reports on one that isn't checking's doesn't stop the pull: checking is reconciled as usual, that login's checking, savings and trust accounts are marked
+failed in the pull log, and no balance is saved from a login that needs signing in to. When it needs a login, the Bank page
+says which one under the last run ("Note: Example Card needs a new login in SimpleFIN Bridge. Checking was pulled as usual.")
+and the pull's Discord line is a warning. The name is the connection's name from SimpleFIN. A problem that names neither an account
+nor a login still stops the pull, because it can't be ruled out as checking's.
+
+### What a pull keeps about every account
+
+Every pull SimpleFIN answers, live or dry run, saves how each account is doing (`bank_accounts`, MR-600): the account's and the
+bank's name, the last 4 digits, the last balance and its date, and whether it needs a new login or has stopped updating. It is
+saved before checking is judged, so it is there when checking's own trouble stops the pull. It is status only: nothing is added up
+from it. If it can't be saved, the pull goes on and its line says "Account status wasn't updated." While an account needs a login
+or is stuck, the admin has a "Fix this account" [flag](./flags) (MR-601), which goes by itself once the account updates.
+Disconnecting SimpleFIN forgets every account.
 
 ### Pull now
 
-The Reconcile page has a **Pull now** button (admin only; `POST /api/reconcile/pull`, `apps/worker/src/pull/now.ts`). It runs
-the same pull as the schedule at the moment of the press, in the mode Settings say: a dry-run pull records the run and writes
-nothing else (the button and the answer both say "dry run"), a live one writes. With the mode off, the button says why it can't
+The Bank page has a **Pull now** button (admin only; `POST /api/reconcile/pull`, `apps/worker/src/pull/now.ts`). It runs
+the same pull as the schedule at the moment of the press, in the mode Settings say: a dry-run pull records the run and each account's
+status, and writes no money (the button and the answer both say "dry run"), a live one writes. With the mode off, the button says why it can't
 work and the route refuses. The page is read again afterwards, so the new run shows.
 
 - **One at a time.** A press first claims a line in the audit log (`manual_pull`) with a conditional insert, only when no manual
@@ -211,6 +231,18 @@ The same tick, after the monthly recap, posts the free-form reminders that came 
   and that have not been pinged, and posts **one message** listing them (five at most, the rest counted).
 - **Once each:** the reminder's own `notified_at` is the memory. It is written only after Discord took the post (tried twice), so a failed
   post is tried again at the next tick and a reminder never pings twice. Changing a reminder's day clears it.
+- **Never throws, never logs, never changes what the tick did.**
+
+## The missed debt payment ping
+
+The same tick, after the reminders, posts a debt's payment that has not shown up (`apps/worker/src/jobs/debt-alerts.ts`, the rules are
+[MR-620 and MR-624](./money-rules#debt-accounts)). It has **no cron of its own**.
+
+- **On only when** the `DISCORD_WEBHOOK_URL` secret is set.
+- **When:** at each tick from 07:00 up to, not including, 21:00 household time, as **one message** for every missed payment nobody has been
+  told about.
+- **Once each:** the debt remembers the pay day posted (`debt_bank_watch.alerted_due`), written only after Discord took the post, so a
+  failed post is tried again at the next tick.
 - **Never throws, never logs, never changes what the tick did.**
 
 ## The low-balance alert

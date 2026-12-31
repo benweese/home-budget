@@ -362,8 +362,36 @@
     {
       "idx": 64,
       "version": "6",
-      "when": 1798555200000,
-      "tag": "0071_balance_history",
+      "when": 1798562801211,
+      "tag": "0068_bank_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "6",
+      "when": 1798665587569,
+      "tag": "0069_deposits",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "6",
+      "when": 1798677190553,
+      "tag": "0070_bank_links_and_agency_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1798735644802,
+      "tag": "0071_debt_bank_lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1798735645802,
+      "tag": "0072_balance_history",
       "breakpoints": true
     }
   ]

@@ -68,7 +68,20 @@ const kid = (id: string, over: Partial<CollegeKid>): CollegeKid => ({
 /** Made-up kids, kept here: the app's production build holds no mock data (`test/bundle.test.ts`). */
 const KIDS: Readonly<Record<Household, readonly CollegeKid[]>> = {
 	list: [
-		kid("g1", { balanceCents: 4_200_000, monthlyCents: 50_000 }),
+		kid("g1", {
+			balanceCents: 4_200_000,
+			monthlyCents: 50_000,
+			balanceFromBank: true,
+			deposits: {
+				since: parseIsoDate("2026-09-01"),
+				soFarCents: 150_000,
+				monthly: { cents: 50_000, fromMonth: "2026-09", toMonth: "2026-11" },
+			},
+			bankLines: [
+				{ day: parseIsoDate("2026-11-30"), cents: 50_000, text: "Contribution", counted: true },
+				{ day: parseIsoDate("2026-11-30"), cents: 1_200, text: "Dividend", counted: false },
+			],
+		}),
 		kid("g2", {
 			name: "Kid B",
 			birthYear: 2013,
