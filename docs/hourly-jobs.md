@@ -219,7 +219,8 @@ So the Net worth card has a past, the tick writes down what checking, savings, e
 - It records from 22:00 household time, after the day's last bank pull. A later tick the same day rewrites that day's figure.
 - The very first time, it records at once, whatever the hour.
 - Something with no balance, a debt paid off and anything removed are not written. Retirement keeps its own history.
-- A failure here never stops the other jobs or their message; the next tick tries again. A missed day is just a gap.
+- A failure here never stops the other jobs or their message. It logs one line with the kind of error, and the next tick tries
+  again. A missed day is just a gap.
 
 ## The reminders ping
 

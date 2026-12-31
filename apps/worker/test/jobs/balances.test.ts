@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import { createDb } from "../../src/db/index.ts";
 import app from "../../src/index.ts";
 import { recordBalances } from "../../src/jobs/balances.ts";
@@ -87,5 +87,22 @@ describe("recording the day's balances (MR-642)", () => {
 		});
 		expect(day.filter((r) => r.kind === "debt").map((r) => r.item_id)).not.toContain(debt?.id);
 		expect((await rows()).filter((r) => r.day === "2026-12-03" && r.cents === 4_321)).toHaveLength(1);
+	});
+
+	test("a record that fails logs the kind of error alone, and the tick still finishes", async () => {
+		await run(
+			"CREATE TRIGGER balance_history_broken BEFORE INSERT ON balance_history BEGIN SELECT RAISE(ABORT, 'broken'); END",
+		);
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			// A night with nothing written yet, so the job has rows to insert.
+			const night = new Date("2026-12-20T03:00:00Z").getTime();
+			await expect(app.scheduled({ scheduledTime: night }, localBindings())).resolves.toBeUndefined();
+			const lines = logged.mock.calls.filter(([line]) => String(line).startsWith("Balances"));
+			expect(lines).toEqual([[expect.stringMatching(/^Balances not recorded: [A-Za-z0-9_]+$/)]]);
+		} finally {
+			logged.mockRestore();
+			await run("DROP TRIGGER balance_history_broken");
+		}
 	});
 });

@@ -191,7 +191,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 
 ## Net worth (`api/net-worth-data.ts`, `api/routes/net-worth.ts`, `jobs/balances.ts`; `docs/dashboard.md`, MR-640 to MR-643)
 
-- Migration 0071, table `balance_history` (`kind` account, debt or college; `item_id`; `day`; `cents`; `as_of`). Triggers refuse delete, replace and a change of what a row is for; the figure of a row may be rewritten.
+- Migration 0072, table `balance_history` (`kind` account, debt or college; `item_id`; `day`; `cents`; `as_of`). Triggers refuse delete, replace and a change of what a row is for; the figure of a row may be rewritten.
 - **`GET /api/net-worth`** (both roles, read-only) -> core's `NetWorthView` through `netWorthViewSchema`. `loadNetWorthItems` reads today's balances from where each page keeps them (debts through `debtsSnapshotFrom`, so tagged lines count) and the last 400 days of records; retirement's records are `retirement_balances`. The trust account is never read.
 - `recordBalances` runs at the end of `scheduled`, from 22:00 household time, or at once while the table is empty.
 - Tests: `test/api/net-worth.test.ts`, `test/jobs/balances.test.ts`, `test/db/balance-history-constraints.test.ts`.
