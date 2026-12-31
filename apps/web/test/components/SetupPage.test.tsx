@@ -1,3 +1,4 @@
+import { ENVELOPE_SKIP_BLOCKED_WORDS, envelopeSkip } from "@home-budget/core";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
@@ -211,7 +212,7 @@ test("the banner shows to the admin of a new household and not to a member or a 
 	expect(member.textContent).toBe("");
 });
 
-test("the banner never reads the bank or the settings, and one failed read does not hide it", async () => {
+test("the banner never reads the bank, and one failed read does not hide it", async () => {
 	await page.viewport(402, 844);
 	const mock = createMockDataSource({ as: "admin", ...EMPTY });
 	const asked: string[] = [];
@@ -231,7 +232,110 @@ test("the banner never reads the bank or the settings, and one failed read does 
 	await expect.element(page.getByText("Finish setting up")).toBeVisible();
 	// The paychecks could not be read, so only the envelopes are called missing.
 	expect(root.textContent).toContain("Still to do: envelopes.");
-	expect(asked).toEqual([]);
+	expect(asked).toEqual(["settings"]);
+});
+
+/** A new household that has already said not to ask about envelopes: only paydays are left. */
+async function declinedSource() {
+	const source = createMockDataSource({ as: "admin", ...EMPTY });
+	const skip = envelopeSkip(await source.settingsSnapshot());
+	if (skip.kind !== "save") throw new Error("nothing to skip");
+	const { key, ...body } = skip.request;
+	await source.saveSetting(key, { ...body, requestId: "banner-declined-0001" });
+	return source;
+}
+
+test("Don't ask about envelopes is saved in Settings, so a new visit on another device does not ask", async () => {
+	await page.viewport(402, 844);
+	const source = createMockDataSource({ as: "admin", ...EMPTY });
+	const store = fakeStore();
+	const root = mount(<SetupBanner source={source} store={store} />);
+	await button(W.skipEnvelopes).click();
+	await expect.element(page.getByText("Still to do: paydays.", { exact: false })).toBeVisible();
+	expect(root.textContent).not.toContain("Still to do: paydays and envelopes");
+	await expect.element(button(W.bannerDismiss)).toBeVisible();
+	// It is said, and focus goes to what was said.
+	await expect.element(page.getByRole("status")).toHaveTextContent(W.envelopesSkipped);
+	expect(document.activeElement?.textContent).toBe(W.envelopesSkipped);
+	const saved = (await source.settingsSnapshot()).settings.find((r) => r.key === "setup_envelopes");
+	expect(saved?.rows.map((r) => r.value)).toEqual(["skip"]);
+	// Nothing about it is kept on the device: a clean store says the same.
+	expect(store.read()).toBeNull();
+	const elsewhere = mount(<SetupBanner source={source} store={fakeStore()} />);
+	await new Promise((r) => setTimeout(r, 200));
+	expect(elsewhere.textContent).toContain("Still to do: paydays.");
+	expect(elsewhere.textContent).not.toContain("envelopes");
+});
+
+test("a Don't ask that can't be saved says so and keeps the notice", async () => {
+	await page.viewport(402, 844);
+	const source = {
+		...createMockDataSource({ as: "admin", ...EMPTY }),
+		saveSetting: () => Promise.reject(new Error("down")),
+	};
+	const root = mount(<SetupBanner source={source} store={fakeStore()} />);
+	await button(W.skipEnvelopes).click();
+	await expect.element(page.getByRole("alert")).toHaveTextContent(W.bannerSkipFailed);
+	expect(root.textContent).toContain("paydays and envelopes");
+});
+
+test("a Don't ask on a day the reminder was already changed says to try tomorrow, and saves nothing", async () => {
+	await page.viewport(402, 844);
+	const source = createMockDataSource({ as: "admin", ...EMPTY });
+	const { today } = await source.settingsSnapshot();
+	await source.saveSetting("setup_envelopes", {
+		requestId: "banner-ask-0001",
+		value: "ask",
+		effectiveFrom: today,
+		expected: "0@none",
+	});
+	const root = mount(<SetupBanner source={source} store={fakeStore()} />);
+	await button(W.skipEnvelopes).click();
+	await expect.element(page.getByRole("alert")).toHaveTextContent(ENVELOPE_SKIP_BLOCKED_WORDS);
+	expect(root.textContent).toContain("paydays and envelopes");
+});
+
+test("a Don't ask that was lost on the way is saved by pressing again", async () => {
+	await page.viewport(402, 844);
+	const mock = createMockDataSource({ as: "admin", ...EMPTY });
+	let down = true;
+	const source = {
+		...mock,
+		saveSetting: (...args: Parameters<typeof mock.saveSetting>) =>
+			down ? Promise.reject(new Error("down")) : mock.saveSetting(...args),
+	};
+	mount(<SetupBanner source={source} store={fakeStore()} />);
+	await button(W.skipEnvelopes).click();
+	await expect.element(page.getByRole("alert")).toBeVisible();
+	down = false;
+	await button(W.skipEnvelopes).click();
+	await expect.element(page.getByRole("status")).toHaveTextContent(W.envelopesSkipped);
+});
+
+test("a step's Don't ask that can't be saved says so and stays on the step", async () => {
+	const mock = createMockDataSource({ as: "admin", ...EMPTY });
+	const source = { ...mock, saveSetting: () => Promise.reject(new Error("down")) };
+	await page.viewport(402, 844);
+	const root = mount(<SetupPage role="admin" source={source} />);
+	await expect
+		.element(page.getByRole("heading", { level: 2, name: "Who is in the household" }))
+		.toBeVisible();
+	for (let i = 0; i < 3; i += 1) await button(W.skip).click();
+	await button(W.skipEnvelopes).click();
+	await expect.poll(() => status(root).textContent).toContain(W.problemTitle);
+	await expect.element(button(W.skipEnvelopes)).toBeVisible();
+});
+
+test("the envelopes step's Don't ask is saved and moves on, and the step then reads as done", async () => {
+	const { source } = await open();
+	for (let i = 0; i < 3; i += 1) await button(W.skip).click();
+	await button(W.skipEnvelopes).click();
+	await expect.element(page.getByText(W.envelopesSkipped)).toBeVisible();
+	const saved = (await source.settingsSnapshot()).settings.find((r) => r.key === "setup_envelopes");
+	expect(saved?.rows.map((r) => r.value)).toEqual(["skip"]);
+	await button(W.back).click();
+	await expect.element(button(W.next)).toBeVisible();
+	await expect.element(button(W.skipEnvelopes)).not.toBeInTheDocument();
 });
 
 test("Not now puts the notice away on this device, hands focus to the page, and it is back only when something else is missing", async () => {
@@ -241,19 +345,19 @@ test("Not now puts the notice away on this device, hands focus to the page, and 
 	main.id = "main";
 	main.tabIndex = -1;
 	document.body.append(main);
-	const root = mount(<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} store={store} />);
+	const root = mount(<SetupBanner source={await declinedSource()} store={store} />);
 	await expect.element(page.getByText("Finish setting up")).toBeVisible();
 	await page.getByRole("button", { name: W.bannerDismiss }).click();
 	expect(root.textContent).toBe("");
 	expect(document.activeElement).toBe(main);
-	expect(store.read()).toContain("paydays and envelopes");
+	expect(store.read()).toContain("Still to do: paydays.");
 	// Another page, the same device: still away. Another thing missing (a different store value): back.
-	const again = mount(<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} store={store} />);
+	const again = mount(<SetupBanner source={await declinedSource()} store={store} />);
 	await new Promise((r) => setTimeout(r, 200));
 	expect(again.textContent).toBe("");
 	const other = fakeStore();
-	other.write("Still to do: paydays. The spend check is only as good as these.");
-	mount(<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} store={other} />);
+	other.write("Still to do: paydays and envelopes. The spend check is only as good as these.");
+	mount(<SetupBanner source={await declinedSource()} store={other} />);
 	await expect.element(page.getByText("Finish setting up")).toBeVisible();
 	main.remove();
 });

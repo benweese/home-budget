@@ -31,7 +31,7 @@ const LINKS: readonly NavLink[] = [
 	link("/planned-costs", "Planned costs"),
 	link("/reminders", "Reminders"),
 	link("/receipts", "Receipts"),
-	link("/bob", "Ask Bob"),
+	link("/goals", "Goals"),
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -54,7 +54,7 @@ test("the page list is ONE nav holding ONE flat list of links, in the order give
 		"Planned costs",
 		"Reminders",
 		"Receipts",
-		"Ask Bob",
+		"Goals",
 	]);
 });
 
@@ -96,7 +96,7 @@ test("the current page has aria-current, a bar and bold words; every other row h
 });
 
 const WITH_BADGE: readonly NavLink[] = [
-	link("/bob", "Ask Bob"),
+	link("/goals", "Goals"),
 	// Made up: no page has a count yet. This is the slot the Inbox will use.
 	link("/inbox", "Inbox", { badge: { count: 3, words: "3 unread" } }),
 	link("/inbox-big", "Big inbox", { badge: { count: 120, words: "120 unread" } }),
@@ -107,7 +107,7 @@ test("a page with a count draws a badge after its name, and a screen reader hear
 	const root = mount(<SidebarNav links={WITH_BADGE} />);
 	await expect.element(page.getByRole("link", { name: /^Inbox\s?, 3 unread$/ })).toBeVisible();
 	await expect.element(page.getByRole("link", { name: /^Big inbox\s?, 120 unread$/ })).toBeVisible();
-	await expect.element(page.getByRole("link", { name: "Ask Bob", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("link", { name: "Goals", exact: true })).toBeVisible();
 	const badges = [...root.querySelectorAll(".sidebar-badge")];
 	// The page with no count has no badge at all; the drawn number is hidden from a screen reader, its words are not.
 	expect(badges).toHaveLength(2);
@@ -149,8 +149,8 @@ async function shell(who: "admin" | "member", width = 1280, path = "/spend"): Pr
 	return root;
 }
 
-/** A page's name without the count of open flags the Dashboard link may carry (", 7 flags" for a screen reader, then the digits). */
-const pageName = (text: string | null | undefined) => text?.replace(/, \d+ flags?\d+$/, "");
+/** A page's name without the to-do count the Dashboard link may carry (", 7 to do" for a screen reader, then the digits). */
+const pageName = (text: string | null | undefined) => text?.replace(/, \d+ to do\d+$/, "");
 const everydayLinks = (root: HTMLElement) => linkTexts(root, "Switch page").map(pageName);
 
 const EVERYDAY = [
@@ -161,7 +161,6 @@ const EVERYDAY = [
 	"Bills and dates",
 	"Goals",
 	"Reports",
-	"Ask Bob",
 ];
 
 test("the demo's admin and Member each see the same pages in the same order, with no Manage link and no groups", async () => {

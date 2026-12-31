@@ -132,7 +132,7 @@ describe("the migrations", () => {
 		const all = TABLES.map((t) => getTableName(t));
 		// Working data (replaced when an entry's split is edited; run state; the ledger's short-lived rows) is unguarded on purpose.
 		const history = all.filter(
-			(n) => !["entry_parts", "roll_state", "ledger_work", "bank_links"].includes(n),
+			(n) => !["entry_parts", "roll_state", "ledger_work", "bank_links", "bank_accounts"].includes(n),
 		);
 		// Settings and the one job-health row may be replaced; every other history table may not.
 		const replaceable = ["settings", "job_health"];
@@ -171,6 +171,8 @@ describe("the migrations", () => {
 			"retirement_assumptions",
 			"college_kids",
 			"college_assumptions",
+			"retirement_pay",
+			"deposit_feeds",
 		];
 		const expected = [
 			...history.map((n) => `${n}_no_delete`),
@@ -233,8 +235,9 @@ describe("the migrations", () => {
 			"retirement_estimates_archived_once",
 			"college_kids_created_fixed",
 			"college_kids_archived_once",
+			"deposit_lines_no_update",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(49);
+		expect(history).toHaveLength(52);
 	});
 });

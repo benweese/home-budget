@@ -12,6 +12,7 @@ import {
 	RETIREMENT_PERSON_MAX_AGE,
 	RETIREMENT_PERSON_MIN_AGE,
 	RETIREMENT_ACCOUNT_KINDS,
+	aprText,
 	monthYearText,
 	type CentsRange,
 	type RetirementAccountKind,
@@ -129,6 +130,69 @@ function Household({ view }: { view: RetirementPageView }) {
 	);
 }
 
+/** The two typed monthly figures (an IRA has no employer one). */
+function typedContributions(account: RetirementAccountView): SummaryItem[] {
+	const monthly = (term: string, cents: number): SummaryItem => ({
+		term,
+		value: (
+			<>
+				<Money cents={cents} plain /> {W.aMonth}
+			</>
+		),
+	});
+	return [
+		monthly(W.ownTerm, account.ownMonthlyCents),
+		...(account.kind === "ira" ? [] : [monthly(W.employerTerm, account.employerMonthlyCents)]),
+	];
+}
+
+/** The percents and salary, the admin's only, for reading (MR-593). */
+function payItems({ pay }: RetirementAccountView): SummaryItem[] {
+	if (pay === undefined) return [];
+	const { ownPercentBp, employerPercentBp, salaryCents } = pay;
+	return [
+		...(ownPercentBp === undefined ? [] : [{ term: W.ownPercentTerm, value: aprText(ownPercentBp) }]),
+		...(employerPercentBp === undefined
+			? []
+			: [{ term: W.employerPercentTerm, value: aprText(employerPercentBp) }]),
+		...(salaryCents === undefined
+			? []
+			: [
+					{
+						term: W.salaryTerm,
+						value: (
+							<>
+								<Money cents={salaryCents} plain /> {W.aYear}
+							</>
+						),
+					},
+				]),
+	];
+}
+
+/** The newest lines the bank listed, so it can be seen what counts and what doesn't (MR-590). */
+function BankLines({ name, lines }: { name: string; lines: RetirementAccountView["bankLines"] }) {
+	return (
+		<details class="retirement-lines">
+			<summary>
+				{W.bankLines(lines.length)}
+				<span class="visually-hidden">{`, ${name}`}</span>
+			</summary>
+			<ul>
+				{lines.map((line, i) => (
+					<li key={`${String(i)}:${line.dayText}`}>
+						<span>
+							{line.dayText}: <Money cents={line.cents} flow />
+						</span>
+						<span>{line.text === "" ? W.noBankText : line.text}</span>
+						<span class="retirement-muted">{line.counted ? W.counted : W.notCounted}</span>
+					</li>
+				))}
+			</ul>
+		</details>
+	);
+}
+
 function AccountCard({
 	account,
 	canEdit,
@@ -159,31 +223,26 @@ function AccountCard({
 					...(account.balanceCents === undefined
 						? []
 						: [{ term: W.balanceTerm, value: <Money cents={account.balanceCents} plain /> }]),
-					{
-						term: W.ownTerm,
-						value: (
-							<>
-								<Money cents={account.ownMonthlyCents} plain /> {W.aMonth}
-							</>
-						),
-					},
-					...(account.kind === "ira"
-						? []
+					...(account.bankMonthlyCents === undefined
+						? typedContributions(account)
 						: [
 								{
-									term: W.employerTerm,
+									term: W.goesInTerm,
 									value: (
 										<>
-											<Money cents={account.employerMonthlyCents} plain /> {W.aMonth}
+											<Money cents={account.bankMonthlyCents} plain /> {W.aMonth}, {W.fromBank}
 										</>
 									),
 								},
 							]),
 					...(account.last4 === undefined ? [] : [{ term: W.lastFourTerm, value: account.last4 }]),
+					...payItems(account),
 				]}
 			/>
 			<p class="retirement-muted">{account.asOfText}</p>
 			{account.linkText !== "" && <p class="retirement-muted">{account.linkText}</p>}
+			{account.depositsText !== "" && <p class="retirement-muted">{account.depositsText}</p>}
+			{account.bankLines.length > 0 && <BankLines name={account.name} lines={account.bankLines} />}
 			{canEdit &&
 				(confirming ? (
 					<div class="retirement-confirm" role="group" aria-labelledby={askId}>
@@ -637,6 +696,23 @@ function FormView({
 							inputMode: "numeric",
 							maxLength: 4,
 						})}
+						{form.input.kind === "workplace" && (
+							<>
+								{text("ownPercent", W.ownPercent, form.input.ownPercent, {
+									hint: W.payHint,
+									error: errors.ownPercent,
+									inputMode: "decimal",
+								})}
+								{text("employerPercent", W.employerPercent, form.input.employerPercent, {
+									error: errors.employerPercent,
+									inputMode: "decimal",
+								})}
+								{text("salary", W.salary, form.input.salary, {
+									error: errors.salary,
+									inputMode: "decimal",
+								})}
+							</>
+						)}
 						{form.accountId === undefined && (
 							<>
 								{text("balance", W.balanceOptional, form.input.balance, {

@@ -1,7 +1,7 @@
 /**
  * The canary guard: a Worker secret `CANARY_TOKENS` (comma-separated made-up strings, 8 characters or more each) is a tripwire.
  * If one is in the messages Bob is about to send to the model, the model is NOT called: the caller is stopped, one audit line
- * records it (when, the channel and the token's first 3 characters, never the token), and the Flags card shows a high flag
+ * records it (when, the channel and the token's first 3 characters, never the token), and the To do card shows a high flag
  * (`flags-data.ts`, MR-246). Every use of the model is wrapped (a typed question, a request picked by the model, the alias tidy-up),
  * because the wrap is where the messages are all in one place.
  *
@@ -16,7 +16,7 @@ import { auditLog } from "../db/schema.ts";
 
 /** The audit line's action and table name for a catch; the flags read them back by these. */
 export const CANARY_ACTION = "canary_block";
-/** The audit table name a canary catch is filed under; the Flags card reads it back. */
+/** The audit table name a canary catch is filed under; the To do card reads it back. */
 export const CANARY_TABLE = "bob";
 /** The audit record id of a canary catch. */
 export const CANARY_RECORD = "canary";

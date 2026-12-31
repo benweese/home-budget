@@ -13,6 +13,7 @@ import { batch, signal } from "@preact/signals";
 import {
 	blankEnvelopeStepInput,
 	blankPaydayInput,
+	envelopeSkip,
 	envelopeStepCheck,
 	envelopeStepErrorsOf,
 	neighbourStep,
@@ -507,6 +508,38 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 		return ok;
 	};
 
+	/** Saves "Don't ask about envelopes" for the household. Resolves true when it is saved (or already was). */
+	const skipEnvelopes = async (): Promise<boolean> => {
+		const current = data();
+		if (current === undefined) return false;
+		const skip = envelopeSkip(current.settings);
+		if (skip.kind === "already") return true;
+		if (skip.kind === "blocked") {
+			problem(W.problemTitle, [skip.message]);
+			moveFocus("status");
+			return false;
+		}
+		const { request } = skip;
+		let ok = false;
+		await guarded(async () => {
+			const { key, value, effectiveFrom, expected } = request;
+			const id = `set|${key}|${value}|${expected}`;
+			const result = await source.saveSetting(key, { requestId: idFor(id), value, effectiveFrom, expected });
+			requestIds.delete(id);
+			await refresh();
+			if (result.kind === "saved") {
+				ok = true;
+				notice.value = { kind: "saved", title: W.envelopesSkippedTitle, lines: [W.envelopesSkipped] };
+			} else {
+				problem(result.kind === "stale" ? W.staleTitle : W.problemTitle, [
+					result.kind === "stale" || result.kind === "unknown" ? result.message : W.bannerSkipFailed,
+				]);
+				moveFocus("status");
+			}
+		});
+		return ok;
+	};
+
 	const addEnvelope = async (): Promise<boolean> => {
 		const current = data();
 		const form = envelope.value;
@@ -641,6 +674,7 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 		saveSettings,
 		addPayday,
 		saveWeekly,
+		skipEnvelopes,
 		addEnvelope,
 		useStarter,
 		setPhone,

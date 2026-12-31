@@ -4,11 +4,11 @@ import {
 	DROP_CONFIRM,
 	HISTORY_PAGE,
 	type AuditHistoryView,
+	type BankAccountsView,
 	type ReconcilePerson,
 	type UndoView,
 	type ItemGroup,
 	type ItemView,
-	type LastRunView,
 	type PullRow,
 	type ReconcileAction,
 	type ReconcilePageView,
@@ -25,7 +25,7 @@ import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { Money } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
-import { HEADER_ONE_ROW, useMatchMedia } from "../../use-match-media.ts";
+import { AccountTiles, AccountTrouble } from "./BankAccounts.tsx";
 import {
 	createReconcileController,
 	type ActivityState,
@@ -92,28 +92,59 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 	}
 }
 
-function LastRun({ last }: { last: LastRunView }) {
+/** The top card: Pull now and its answer first, then the last run (every count one press away) and the mode. */
+function Top({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
+	const pull = pullNowButton(view.mode);
+	const last = view.lastRun;
 	return (
-		<section class="card rec-last" aria-labelledby={labelledBy}>
+		<section class={`card ${last === undefined ? "rec-none" : "rec-last"}`} aria-labelledby={labelledBy}>
+			<div class="rec-top">
+				<div class="rec-pull">
+					<Button
+						busy={ui.pulling || ui.pressed !== undefined}
+						{...(pull.unavailableReason === undefined ? {} : { unavailableReason: pull.unavailableReason })}
+						onPress={ui.onPullNow}
+					>
+						{pull.label}
+					</Button>
+				</div>
+				{/* Right under the button, so a phone sees the answer where it pressed. It exists before its words, so they are announced. */}
+				<div tabIndex={-1} role="status" class="rec-pull-status" data-rec-focus="pull-status">
+					{ui.pullNotice !== undefined && <NoticeBanner notice={ui.pullNotice} />}
+				</div>
+			</div>
 			<h2 id={titleId}>Last run</h2>
-			<p class={`rec-outcome rec-outcome--${last.tone}`}>
-				<Icon name={last.icon} />
-				<span>
-					<strong>{last.modeLabel}</strong>, {last.whenText}. {last.outcomeText}
-				</span>
+			{last === undefined ? (
+				<p>{view.noRunsText}</p>
+			) : (
+				<>
+					<p class={`rec-outcome rec-outcome--${last.tone}`}>
+						<Icon name={last.icon} />
+						<span>
+							<strong>{last.modeLabel}</strong>, {last.whenText}. {last.outcomeText}
+						</span>
+					</p>
+					{last.reasonText !== null && <p class="rec-reason">{last.reasonText}</p>}
+					<p class="rec-balance">{last.balanceText}</p>
+					<details class="rec-fold rec-counts-fold">
+						<summary>All the counts</summary>
+						<dl class="rec-counts">
+							{last.counts.map((count) => (
+								<div key={count.label} class="rec-count">
+									<dt>{count.label}</dt>
+									<dd class="hb-amount">{count.value}</dd>
+								</div>
+							))}
+						</dl>
+					</details>
+				</>
+			)}
+			<p class="rec-mode">
+				<Icon name={view.modeWarning ? "alert" : "check"} />
+				<span>{view.modeText}</span>
 			</p>
-			{last.reasonText !== null && <p class="rec-reason">{last.reasonText}</p>}
-			<p class="rec-balance">{last.balanceText}</p>
-			<dl class="rec-counts">
-				{last.counts.map((count) => (
-					<div key={count.label} class="rec-count">
-						<dt>{count.label}</dt>
-						<dd class="hb-amount">{count.value}</dd>
-					</div>
-				))}
-			</dl>
 		</section>
 	);
 }
@@ -335,14 +366,8 @@ function Pulls({ pulls, emptyText }: { pulls: readonly PullRow[]; emptyText: str
 	);
 }
 
-/**
- * The run history and the bank pulls. From 40rem it is a card with a heading. On a phone it is folded behind one native
- * disclosure (closed): the last run and Pull now lead the page, and everything older is one press away.
- */
+/** The run history and the bank pulls, folded behind one native disclosure (closed): everything older is one press away. */
 function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
-	const titleId = useId();
-	const labelledBy = useLabelledBy(titleId);
-	const phone = !useMatchMedia(HEADER_ONE_ROW);
 	const { history } = view;
 	const body = (
 		<>
@@ -380,22 +405,14 @@ function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 			<Pulls pulls={history.pulls} emptyText={history.pullsEmptyText} />
 		</>
 	);
-	if (phone) {
-		const runs = history.filters.find((f) => f.value === "all")?.count ?? 0;
-		return (
-			<details class="card rec-history rec-history--fold">
-				<summary>{`History: every run and bank pull (${String(runs)} ${runs === 1 ? "run" : "runs"})`}</summary>
-				<div role="group" aria-label="History">
-					{body}
-				</div>
-			</details>
-		);
-	}
+	const runs = history.filters.find((f) => f.value === "all")?.count ?? 0;
 	return (
-		<section class="card rec-history" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>History</h2>
-			{body}
-		</section>
+		<details class="card rec-fold rec-history">
+			<summary>{`History: every run and bank pull (${String(runs)} ${runs === 1 ? "run" : "runs"})`}</summary>
+			<div role="group" aria-label="History">
+				{body}
+			</div>
+		</details>
 	);
 }
 
@@ -405,14 +422,12 @@ function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
  * The status box exists before its words, so the answer is announced.
  */
 function UndoCard({ undo, ui }: { undo: UndoView; ui: ReconcileUi }) {
-	const titleId = useId();
-	const labelledBy = useLabelledBy(titleId);
 	const questionId = useId();
 	const { step } = ui.undo;
 	const busy = step === "working" || ui.pulling || ui.pressed !== undefined;
 	return (
-		<section class="card rec-undo" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>{undo.heading}</h2>
+		<details class="card rec-fold rec-undo">
+			<summary>{undo.heading}</summary>
 			<p class="rec-undo-summary">{undo.summary}</p>
 			{undo.confirm !== undefined && step === "idle" && (
 				<span data-rec-focus="undo-ask" class="rec-undo-ask">
@@ -450,7 +465,7 @@ function UndoCard({ undo, ui }: { undo: UndoView; ui: ReconcileUi }) {
 			<div tabIndex={-1} role="status" class="rec-undo-status" data-rec-focus="undo-status">
 				{ui.undo.notice !== undefined && <NoticeBanner notice={ui.undo.notice} />}
 			</div>
-		</section>
+		</details>
 	);
 }
 
@@ -485,18 +500,11 @@ function ActivityRow({
 
 /**
  * The change history (MR-371): who did what and when, by area, a page at a time. Read only, and it holds no amounts, notes or
- * names of anything: each line says that something of a kind changed. It is read the first time it is opened. From 40rem it is a
- * card with a heading; on a phone it is folded behind a native disclosure, like the run history.
+ * names of anything: each line says that something of a kind changed. It is folded behind a native disclosure, like the run
+ * history, and read the first time it is opened.
  */
 function Activity({ ui }: { ui: ReconcileUi }) {
-	const titleId = useId();
-	const labelledBy = useLabelledBy(titleId);
-	const phone = !useMatchMedia(HEADER_ONE_ROW);
 	const { state, view, people } = ui.activity;
-	// On a wide screen the section is always open, so it reads at once; on a phone it reads when the fold is opened.
-	useEffect(() => {
-		if (!phone) ui.activity.onOpen();
-	}, [phone]);
 	const body = (
 		<>
 			<p class="rec-intro">
@@ -551,63 +559,46 @@ function Activity({ ui }: { ui: ReconcileUi }) {
 			)}
 		</>
 	);
-	if (phone) {
-		return (
-			<details
-				class="card rec-history--fold rec-activity-fold"
-				onToggle={(event) => {
-					if (event.currentTarget.open) ui.activity.onOpen();
-				}}
-			>
-				<summary>Activity: who changed what</summary>
-				<div class="rec-activity-body">{body}</div>
-			</details>
-		);
-	}
 	return (
-		<section class="card rec-activity-card" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>Activity</h2>
-			{body}
-		</section>
+		<details
+			class="card rec-fold rec-activity-fold"
+			onToggle={(event) => {
+				if (event.currentTarget.open) ui.activity.onOpen();
+			}}
+		>
+			<summary>Activity: who changed what</summary>
+			<div class="rec-activity-body">{body}</div>
+		</details>
 	);
 }
 
-function Ready({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
-	const noneId = useId();
-	const noneLabelledBy = useLabelledBy(noneId);
-	const pull = pullNowButton(view.mode);
+/** In reading order: Pull now and the last run, what needs the admin, the balances, the accounts in trouble, then the past. */
+function Ready({
+	view,
+	bank,
+	ui,
+}: {
+	view: ReconcilePageView;
+	bank: BankAccountsView | undefined;
+	ui: ReconcileUi;
+}) {
+	const pastId = useId();
+	const pastLabelledBy = useLabelledBy(pastId);
 	return (
 		<>
-			<div class="rec-top">
-				<p class="rec-mode">
-					<Icon name={view.modeWarning ? "alert" : "check"} />
-					<span>{view.modeText}</span>
-					<Button
-						busy={ui.pulling || ui.pressed !== undefined}
-						{...(pull.unavailableReason === undefined ? {} : { unavailableReason: pull.unavailableReason })}
-						onPress={ui.onPullNow}
-					>
-						{pull.label}
-					</Button>
-				</p>
-				{/* Right under the button, so a phone sees the answer where it pressed. It exists before its words, so they are announced. */}
-				<div tabIndex={-1} role="status" class="rec-pull-status" data-rec-focus="pull-status">
-					{ui.pullNotice !== undefined && <NoticeBanner notice={ui.pullNotice} />}
-				</div>
-			</div>
-			{view.lastRun === undefined ? (
-				<section class="card rec-none" aria-labelledby={noneLabelledBy}>
-					<h2 id={noneId}>Last run</h2>
-					<p>{view.noRunsText}</p>
-				</section>
-			) : (
-				<LastRun last={view.lastRun} />
-			)}
-			<UndoCard undo={view.undo} ui={ui} />
+			<Top view={view} ui={ui} />
 			<Needs view={view} ui={ui} />
+			{bank !== undefined && <AccountTiles bank={bank} />}
+			{bank !== undefined && <AccountTrouble bank={bank} />}
 			{view.info.count > 0 && <Info view={view} ui={ui} />}
-			<History view={view} ui={ui} />
-			<Activity ui={ui} />
+			<section class="rec-past" aria-labelledby={pastLabelledBy}>
+				<h2 id={pastId} class="visually-hidden">
+					Past runs and changes
+				</h2>
+				<History view={view} ui={ui} />
+				<UndoCard undo={view.undo} ui={ui} />
+				<Activity ui={ui} />
+			</section>
 		</>
 	);
 }
@@ -619,6 +610,8 @@ export interface ReconcileViewProps {
 	readonly message: string;
 	/** The page's words and rows; none until it has loaded. */
 	readonly view: ReconcilePageView | undefined;
+	/** The connected accounts; none until the snapshot carries them. */
+	readonly bank?: BankAccountsView | undefined;
 	readonly ui: ReconcileUi;
 	readonly focus: FocusTarget;
 	readonly onRetry: () => void;
@@ -626,10 +619,10 @@ export interface ReconcileViewProps {
 
 /**
  * The page below its heading, from plain props (so `/gallery` and the tests can show every state): the loading or error
- * box, then the last run, what needs the admin, and the history. Focus follows `focus`: to the status box after a press (it holds
+ * box, then the last run, what needs the admin, the accounts and the history. Focus follows `focus`: to the status box after a press (it holds
  * the words), back to "Drop this?" when a drop didn't go through, and to "No, keep it" when Drop this? asks.
  */
-export function ReconcileView({ state, message, view, ui, focus, onRetry }: ReconcileViewProps) {
+export function ReconcileView({ state, message, view, bank, ui, focus, onRetry }: ReconcileViewProps) {
 	const root = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		if (focus.seq === 0 || root.current === null) return;
@@ -646,7 +639,7 @@ export function ReconcileView({ state, message, view, ui, focus, onRetry }: Reco
 	return (
 		<div ref={root} class="rec-body">
 			<LoadStatus state={state} title="Couldn't load the page" message={message} onRetry={onRetry} />
-			{state === "ready" && view !== undefined && <Ready view={view} ui={ui} />}
+			{state === "ready" && view !== undefined && <Ready view={view} bank={bank} ui={ui} />}
 		</div>
 	);
 }
@@ -660,6 +653,7 @@ export function ReconcileBody({ ctrl }: { ctrl: ReconcileController }) {
 			state={state.kind}
 			message={state.kind === "error" ? state.message : ""}
 			view={state.kind === "ready" ? ctrl.view(state.snapshot) : undefined}
+			bank={state.kind === "ready" ? ctrl.bankView(state.snapshot) : undefined}
 			focus={ctrl.focusTarget.value}
 			ui={{
 				pressed: ctrl.pressed.value,
@@ -707,8 +701,8 @@ export function ReconcileBody({ ctrl }: { ctrl: ReconcileController }) {
 }
 
 /**
- * The Reconcile page: the last run, what needs the admin (with the buttons), the run history with its filter, and the
- * bank pulls. Admin only: anyone else gets a plain "not for you" note and nothing of the page. It reads and writes only
+ * The Bank page (at /reconcile): the last run, what needs the admin (with the buttons), the connected accounts, and the
+ * run history with its filter and bank pulls. Admin only: anyone else gets a plain "not for you" note and nothing of the page. It reads and writes only
  * through the `source` it is given.
  */
 export function ReconcilePage({ role, source }: { role: Role; source: DataSource }) {
@@ -730,7 +724,7 @@ function AdminReconcile({ source }: { source: DataSource }) {
 	}, [ctrl]);
 	return (
 		<div class="rec">
-			<h1 class="page-title">Reconcile</h1>
+			<h1 class="page-title">Bank</h1>
 			<ReconcileBody ctrl={ctrl} />
 		</div>
 	);

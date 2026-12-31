@@ -129,12 +129,10 @@ export function resolveOwner(
 	if (inputs.manual) {
 		return { owner: inputs.manual.owner, reason: { rule: "manual", imported: inputs.manual.imported } };
 	}
-	if (inputs.alias) return { owner: inputs.alias.owner, reason: { rule: "alias", alias: inputs.alias.name } };
 	const line = inputs.bankLine;
+	// The card used decides, ahead of the alias's usual owner (MR-040). A card payment's digits are nobody's card used.
 	if (line?.virtualCard) return { owner: settings.virtualCardOwner, reason: { rule: "virtual-card" } };
-	if (line?.cardPayment) return { owner: HOUSEHOLD, reason: { rule: "card-payment" } };
-	// A registered card decides the owner; a recurring item's line paid on a person's card is that person's (MR-040).
-	const row = line?.last4 === undefined ? undefined : cardRowOn(cards, line.last4, date);
+	const row = line?.last4 === undefined || line.cardPayment ? undefined : cardRowOn(cards, line.last4, date);
 	if (row) {
 		const reason: OwnerReason =
 			row.from === undefined
@@ -142,6 +140,8 @@ export function resolveOwner(
 				: { rule: "card", last4: row.last4, from: row.from };
 		return { owner: row.owner, reason };
 	}
+	if (inputs.alias) return { owner: inputs.alias.owner, reason: { rule: "alias", alias: inputs.alias.name } };
+	if (line?.cardPayment) return { owner: HOUSEHOLD, reason: { rule: "card-payment" } };
 	if (inputs.recurringItem !== undefined) {
 		return { owner: HOUSEHOLD, reason: { rule: "recurring", item: inputs.recurringItem } };
 	}

@@ -102,6 +102,11 @@ function StepNav({ model, ui, step }: { model: SetupModel; ui: SetupUi; step: Se
 			<Button variant="secondary" onPress={ui.onNext}>
 				{done ? W.next : W.skip}
 			</Button>
+			{step === "envelopes" && !done && (
+				<Button variant="secondary" busy={model.saving} onPress={ui.onSkipEnvelopes}>
+					{W.skipEnvelopes}
+				</Button>
+			)}
 		</div>
 	);
 }

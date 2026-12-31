@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOB_QUESTION_MAX, type BobAnswer } from "@home-budget/core";
+import type { BobAnswer } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createBobController } from "../src/pages/bob/bob-controller.ts";
@@ -60,7 +60,7 @@ describe("the suggested questions", () => {
 		]);
 	});
 
-	it("can fail and be tried again, and the field still works meanwhile", async () => {
+	it("can fail and be tried again, and a question can still be asked meanwhile", async () => {
 		let fail = true;
 		const base = createMockDataSource({ as: "admin" });
 		const ctrl = createBobController({
@@ -69,8 +69,7 @@ describe("the suggested questions", () => {
 		});
 		await ctrl.start();
 		expect(ctrl.chips.value).toEqual({ kind: "error" });
-		ctrl.setDraft("When is the next payday?");
-		await ctrl.submit();
+		await ctrl.ask("When is the next payday?");
 		expect(ctrl.turns.value).toHaveLength(1);
 		fail = false;
 		await ctrl.start();
@@ -78,55 +77,45 @@ describe("the suggested questions", () => {
 	});
 });
 
-describe("asking from the field", () => {
-	it("sends the trimmed words, clears the field, moves focus to it and keeps the answer as a turn", async () => {
+describe("asking", () => {
+	it("sends the trimmed words and keeps the answer as a turn, moving focus nowhere", async () => {
 		const { source, asked, waiting } = held();
 		const ctrl = createBobController(source);
-		ctrl.setDraft("  When is the next payday?  ");
-		expect(ctrl.focusTarget.value).toEqual({ id: "none", seq: 0 });
-		const done = ctrl.submit();
+		const done = ctrl.ask("  When is the next payday?  ");
 		expect(asked).toEqual(["When is the next payday?"]);
 		expect(ctrl.pending.value).toBe("When is the next payday?");
-		expect(ctrl.draft.value).toBe("");
-		expect(ctrl.focusTarget.value).toEqual({ id: "field", seq: 1 });
 		waiting[0]?.resolve(ANSWER);
-		await done;
+		const turn = await done;
 		expect(ctrl.pending.value).toBeUndefined();
-		expect(ctrl.turns.value).toEqual([{ id: 1, question: "When is the next payday?", answer: ANSWER }]);
+		expect(turn).toEqual({ id: 1, question: "When is the next payday?", answer: ANSWER });
+		expect(ctrl.turns.value).toEqual([turn]);
+		expect(ctrl.focusTarget.value).toEqual({ id: "none", seq: 0 });
 	});
 
-	it("does nothing for an empty or blank field", async () => {
+	it("does nothing for an empty or blank question", async () => {
 		const { source, asked } = held();
 		const ctrl = createBobController(source);
-		await ctrl.submit();
-		ctrl.setDraft("   ");
-		await ctrl.submit();
+		expect(await ctrl.ask("")).toBeUndefined();
+		expect(await ctrl.ask("   ")).toBeUndefined();
 		expect(asked).toEqual([]);
 		expect(ctrl.pending.value).toBeUndefined();
-		expect(ctrl.focusTarget.value.seq).toBe(0);
-		expect(ctrl.draft.value).toBe("   ");
 	});
 
-	it("takes no second question while Bob is answering, and keeps what was typed", async () => {
+	it("takes no second question while Bob is answering", async () => {
 		const { source, asked, waiting } = held();
 		const ctrl = createBobController(source);
-		ctrl.setDraft("First?");
-		const first = ctrl.submit();
-		ctrl.setDraft("Second?");
-		await ctrl.submit();
-		await ctrl.askChip({ id: "funds", text: "How are the funds doing?" });
+		const first = ctrl.ask("First?");
+		expect(await ctrl.ask("Second?")).toBeUndefined();
 		expect(asked).toEqual(["First?"]);
-		expect(ctrl.draft.value).toBe("Second?");
 		waiting[0]?.resolve(ANSWER);
 		await first;
 		expect(ctrl.turns.value).toHaveLength(1);
 	});
 
-	it("keeps the conversation oldest first, one turn per question, each with its own id", async () => {
+	it("keeps the questions oldest first, one turn each, each with its own id", async () => {
 		const ctrl = createBobController(createMockDataSource({ as: "admin" }));
 		for (const text of ["When is the next payday?", "How are the funds doing?", "Something else?"]) {
-			ctrl.setDraft(text);
-			await ctrl.submit();
+			await ctrl.ask(text);
 		}
 		expect(ctrl.turns.value.map((t) => [t.id, t.question, t.answer.kind])).toEqual([
 			[1, "When is the next payday?", "answer"],
@@ -136,61 +125,16 @@ describe("asking from the field", () => {
 	});
 });
 
-describe("asking a suggested question", () => {
-	it("sends the chip's own words, leaves the typed words alone and doesn't move focus", async () => {
-		const { source, asked, waiting } = held();
-		const ctrl = createBobController(source);
-		ctrl.setDraft("half a thought");
-		const done = ctrl.askChip({ id: "next-payday", text: "When is the next payday?" });
-		expect(asked).toEqual(["When is the next payday?"]);
-		expect(ctrl.pending.value).toBe("When is the next payday?");
-		expect(ctrl.draft.value).toBe("half a thought");
-		expect(ctrl.focusTarget.value.seq).toBe(0);
-		waiting[0]?.resolve(ANSWER);
-		await done;
-		expect(lastOf(ctrl.turns.value).question).toBe("When is the next payday?");
-	});
-});
-
-describe("what Submit says", () => {
-	it("says to type first when the field is empty or blank, why it waits while Bob answers, and nothing when it can be pressed", async () => {
-		const { source, waiting } = held();
-		const ctrl = createBobController(source);
-		expect(ctrl.submitReason.value).toBe(W.submitEmpty);
-		ctrl.setDraft("   ");
-		expect(ctrl.submitReason.value).toBe(W.submitEmpty);
-		ctrl.setDraft("Hi?");
-		expect(ctrl.submitReason.value).toBeUndefined();
-		const done = ctrl.submit();
-		ctrl.setDraft("More?");
-		expect(ctrl.submitReason.value).toBe(W.submitBusy);
-		waiting[0]?.resolve(ANSWER);
-		await done;
-		expect(ctrl.submitReason.value).toBeUndefined();
-	});
-
-	it("counts the characters left only near the limit", () => {
-		const ctrl = createBobController(createMockDataSource({ as: "admin" }));
-		expect(ctrl.left.value).toBeUndefined();
-		ctrl.setDraft("x".repeat(BOB_QUESTION_MAX - 51));
-		expect(ctrl.left.value).toBeUndefined();
-		ctrl.setDraft("x".repeat(BOB_QUESTION_MAX - 3));
-		expect(ctrl.left.value).toBe(3);
-	});
-});
-
 describe("when Bob can't be reached", () => {
-	it("keeps the question, says why in words, and Try again sends the same question once", async () => {
+	it("keeps the question, says why in words, and Ask again sends the same question once", async () => {
 		const { source, asked, waiting } = held();
 		const ctrl = createBobController(source);
-		ctrl.setDraft("How are the funds doing?");
-		const first = ctrl.submit();
+		const first = ctrl.ask("How are the funds doing?");
 		waiting[0]?.reject(new DataSourceError("Can't reach the server right now."));
-		await first;
+		expect(await first).toBeUndefined();
 		expect(ctrl.failed.value).toEqual({
 			question: "How are the funds doing?",
 			lines: ["Can't reach the server right now.", W.errorBody],
-			from: { kind: "field" },
 		});
 		expect(ctrl.pending.value).toBeUndefined();
 		expect(ctrl.turns.value).toEqual([]);
@@ -198,7 +142,6 @@ describe("when Bob can't be reached", () => {
 		expect(asked).toEqual(["How are the funds doing?", "How are the funds doing?"]);
 		expect(ctrl.failed.value).toBeUndefined();
 		expect(ctrl.pending.value).toBe("How are the funds doing?");
-		expect(ctrl.focusTarget.value.seq).toBe(2);
 		waiting[1]?.resolve(ANSWER);
 		await again;
 		expect(ctrl.turns.value).toHaveLength(1);
@@ -207,98 +150,33 @@ describe("when Bob can't be reached", () => {
 	it("falls back to the fixed words for an error that has none of its own", async () => {
 		const { source, waiting } = held();
 		const ctrl = createBobController(source);
-		ctrl.setDraft("Hi?");
-		const first = ctrl.submit();
+		const first = ctrl.ask("Hi?");
 		waiting[0]?.reject(new Error("boom"));
 		await first;
 		expect(ctrl.failed.value?.lines).toEqual([W.errorBody]);
 		const second = createBobController(source);
-		second.setDraft("Hi?");
-		const other = second.submit();
+		const other = second.ask("Hi?");
 		waiting[1]?.reject(new DataSourceError(""));
 		await other;
 		expect(second.failed.value?.lines).toEqual([W.errorBody]);
 	});
 
-	it("remembers where a failed question came from: Try again after a chip puts focus back on that chip, never in the field", async () => {
+	it("can fail again", async () => {
 		const { source, waiting } = held();
 		const ctrl = createBobController(source);
-		const chip = ctrl.askChip({ id: "funds", text: "How are the funds doing?" });
-		// Asking a chip moves nothing.
-		expect(ctrl.focusTarget.value).toEqual({ id: "none", seq: 0 });
-		waiting[0]?.reject(new DataSourceError("Down."));
-		await chip;
-		expect(ctrl.failed.value?.from).toEqual({ kind: "chip", id: "funds" });
-		const retried = ctrl.retry();
-		expect(ctrl.focusTarget.value).toEqual({ id: "chip:funds", seq: 1 });
-		// It still knows the chip when the retry fails again, and when a different chip is asked next.
-		waiting[1]?.reject(new DataSourceError("Still down."));
-		await retried;
-		expect(ctrl.failed.value?.from).toEqual({ kind: "chip", id: "funds" });
-		const other = ctrl.askChip({ id: "bills", text: "What bills are coming up?" });
-		waiting[2]?.reject(new DataSourceError("Down."));
-		await other;
-		expect(ctrl.failed.value?.from).toEqual({ kind: "chip", id: "bills" });
-	});
-
-	it("Try again after a typed question puts focus back in the field", async () => {
-		const { source, waiting } = held();
-		const ctrl = createBobController(source);
-		ctrl.setDraft("Hi?");
-		const first = ctrl.submit();
+		const first = ctrl.ask("How are the funds doing?");
 		waiting[0]?.reject(new DataSourceError("Down."));
 		await first;
-		const seq = ctrl.focusTarget.value.seq;
-		void ctrl.retry();
-		expect(ctrl.focusTarget.value).toEqual({ id: "field", seq: seq + 1 });
-	});
-
-	it("Try again for a typed question keeps whatever has been typed since", async () => {
-		const { source, waiting } = held();
-		const ctrl = createBobController(source);
-		ctrl.setDraft("First try");
-		const first = ctrl.submit();
-		waiting[0]?.reject(new DataSourceError("Down."));
-		await first;
-		ctrl.setDraft("Something new I started typing");
-		void ctrl.retry();
-		expect(ctrl.draft.value).toBe("Something new I started typing");
-	});
-
-	it("can fail again, and a failed chip is retried as the same chip's words", async () => {
-		const { source, asked, waiting } = held();
-		const ctrl = createBobController(source);
-		const chip = ctrl.askChip({ id: "funds", text: "How are the funds doing?" });
-		waiting[0]?.reject(new DataSourceError("Down."));
-		await chip;
 		const retried = ctrl.retry();
 		waiting[1]?.reject(new DataSourceError("Still down."));
 		await retried;
-		expect(asked).toEqual(["How are the funds doing?", "How are the funds doing?"]);
 		expect(ctrl.failed.value?.lines).toEqual(["Still down.", W.errorBody]);
-	});
-
-	it("a question that failed in the docked box on another page is retried from this page's field", async () => {
-		const { source, waiting } = held();
-		const ctrl = createBobController(source);
-		const asked = ctrl.askFromDock("When is the next payday?");
-		// The box moves nothing and never touches this page's field.
-		expect(ctrl.focusTarget.value).toEqual({ id: "none", seq: 0 });
-		waiting[0]?.reject(new DataSourceError("Down."));
-		expect(await asked).toBeUndefined();
-		expect(ctrl.failed.value?.from).toEqual({ kind: "dock" });
-		const retried = ctrl.retry();
-		expect(ctrl.focusTarget.value).toEqual({ id: "field", seq: 1 });
-		waiting[1]?.resolve(ANSWER);
-		await retried;
-		expect(ctrl.turns.value.map((turn) => turn.question)).toEqual(["When is the next payday?"]);
-		expect(ctrl.failed.value).toBeUndefined();
 	});
 
 	it("has nothing to retry when nothing failed", async () => {
 		const { source, asked } = held();
 		const ctrl = createBobController(source);
-		await ctrl.retry();
+		expect(await ctrl.retry()).toBeUndefined();
 		expect(asked).toEqual([]);
 	});
 });
@@ -315,8 +193,7 @@ describe("a resting Bob", () => {
 		const now = base.now();
 		const at = new Date(now.getTime() + 24 * 3_600_000).toISOString();
 		const ctrl = createBobController(withAnswer(resting(at), base));
-		ctrl.setDraft("Hi?");
-		await ctrl.submit();
+		await ctrl.ask("Hi?");
 		// Tomorrow is already in Bob's own words, so only the time is added.
 		expect(lastOf(ctrl.turns.value).back).toMatch(/^Back at \d{1,2}:\d{2} (AM|PM)\.$/);
 	});
@@ -325,8 +202,7 @@ describe("a resting Bob", () => {
 		const base = createMockDataSource({ as: "admin" });
 		const at = new Date(base.now().getTime() + 72 * 3_600_000).toISOString();
 		const ctrl = createBobController(withAnswer(resting(at), base));
-		ctrl.setDraft("Hi?");
-		await ctrl.submit();
+		await ctrl.ask("Hi?");
 		expect(lastOf(ctrl.turns.value).back).toMatch(
 			/^Bob is back \w{3}, \w{3} \d{1,2} at \d{1,2}:\d{2} (AM|PM)\.$/,
 		);
@@ -335,8 +211,7 @@ describe("a resting Bob", () => {
 	it("says Bob should be back now when the time has passed", async () => {
 		const base = createMockDataSource({ as: "admin" });
 		const ctrl = createBobController(withAnswer(resting("2020-01-01T00:00:00Z"), base));
-		ctrl.setDraft("Hi?");
-		await ctrl.submit();
+		await ctrl.ask("Hi?");
 		expect(lastOf(ctrl.turns.value).back).toBe(W.backNow);
 	});
 
@@ -347,19 +222,16 @@ describe("a resting Bob", () => {
 			partnerSnapshot: () => Promise.reject(new DataSourceError("down")),
 		};
 		const a = createBobController(broken);
-		a.setDraft("Hi?");
-		await a.submit();
+		await a.ask("Hi?");
 		expect(lastOf(a.turns.value)).toEqual({
 			id: 1,
 			question: "Hi?",
 			answer: resting("2030-01-01T00:00:00Z"),
 		});
 		const b = createBobController(withAnswer(resting("2030-01-01T00:00:00Z"), base));
-		b.setDraft("Hi?");
-		await b.submit();
+		await b.ask("Hi?");
 		const c = createBobController(withAnswer({ kind: "resting", text: "Resting.", resetsAt: "later" }, base));
-		c.setDraft("Hi?");
-		await c.submit();
+		await c.ask("Hi?");
 		expect(lastOf(c.turns.value).back).toBeUndefined();
 	});
 
@@ -373,8 +245,7 @@ describe("a resting Bob", () => {
 				return base.partnerSnapshot();
 			},
 		});
-		ctrl.setDraft("When is the next payday?");
-		await ctrl.submit();
+		await ctrl.ask("When is the next payday?");
 		await tick();
 		expect(reads).toBe(0);
 	});

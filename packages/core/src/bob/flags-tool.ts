@@ -1,10 +1,10 @@
 /**
  * Bob's `flags` and `explain_flag` tools (MR-260, MR-261). Both read the `FlagsView` the Worker built for the asker
- * (`flagsFor`, the view the Flags card reads), so a flag that is private to someone else already has no name in it: its amount
+ * (`flagsFor`, the view the To do card reads), so a flag that is private to someone else already has no name in it: its amount
  * and its words stay, the store and the envelope never do. Neither tool adds a figure: the list words each flag from the flag
  * itself, and the explanation is core's `explainFlag`, built from the rule's own facts and `FLAG_LIMITS`.
  *
- * A canary flag is worded without the token's first characters: they are on the Flags card, and Bob (who also speaks in a shared
+ * A canary flag is worded without the token's first characters: they are on the To do card, and Bob (who also speaks in a shared
  * Discord channel) does not repeat them.
  */
 
@@ -72,7 +72,7 @@ const dismissedFact = (view: FlagsView): readonly BobFact[] =>
 				),
 			];
 
-/** The open flags, highest first, as the Flags card lists them. */
+/** The open flags, highest first, as the To do card lists them. */
 export function flagsFacts(view: FlagsView): readonly BobFact[] {
 	if (view.flags.length === 0) {
 		return [fact("Flags", view.emptyText), fact("Checked", view.checkedText), ...dismissedFact(view)];
@@ -120,7 +120,7 @@ const explanationFacts = (flag: Flag, explanation: FlagExplanation): readonly Bo
 	...explanation.compared.map((text) => fact("What it compared", text)),
 	fact("Rating", explanation.rated),
 	...explanation.clears.map((text) => fact("What would clear it", text)),
-	fact("Answering", "Someone can also answer it on the Flags card, which hides it for both people"),
+	fact("Answering", "Someone can also answer it on the To do card, which hides it for both people"),
 ];
 
 const lengthOf = (facts: readonly BobFact[]): number => facts.reduce((sum, f) => sum + f.text.length + 1, 0);

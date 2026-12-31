@@ -131,7 +131,7 @@ feature that adds a secret adds it to `Bindings` with the same comment and to th
 ### Input
 
 - Routes validate their query, params and body with Zod schemas (`validate` in `src/api/schemas.ts`), and the body schemas are
-  strict; owner and `created_by` come from the session, never the body. A body over 16 KB is a 413 before it is read (64 KB for the bulk
+  strict; `created_by` comes from the session, never the body, and an owner a Ledger write names is checked against the household. A body over 16 KB is a 413 before it is read (64 KB for the bulk
   fix, a Christmas gift and a receipt's fields; more for the two receipt routes that carry a file or its lines), a Bob question is at most 500 characters, and days are limited to 2000-01-01 through 2100-12-31.
 - Money is integer cents everywhere; SQL goes through Drizzle or bound parameters.
 - A pasted SimpleFIN setup token is checked as an address before anything is fetched (https, no credentials, no port, a public-looking

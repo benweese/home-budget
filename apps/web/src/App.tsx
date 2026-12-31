@@ -15,7 +15,7 @@ import { personOfSession, readSession } from "./data/signed-in.ts";
 import { MOCK_MODE, getDataSource } from "./data/index.ts";
 import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
 import { accountFoot, matchRoute, navLinks, routeParam } from "./route-match.ts";
-import { navCounts } from "./nav-counts.ts";
+import { navCounts, shownCounts } from "./nav-counts.ts";
 import { DockContext } from "./pages/bob/dock-context.ts";
 import { clearOpenFlags, readOpenFlags } from "./pages/flags/flags-count.ts";
 import { clearDueReminders, readDueReminders } from "./pages/reminders/reminders-count.ts";
@@ -137,7 +137,7 @@ export function App() {
 				<div class="shell">
 					<div class="shell-body">
 						<SiteChrome
-							links={navLinks(routes, currentPath.value, role, navCounts.value)}
+							links={navLinks(routes, currentPath.value, role, shownCounts(navCounts.value))}
 							known={role !== undefined}
 							person={person}
 							failed={failed}

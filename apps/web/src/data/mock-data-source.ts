@@ -56,6 +56,7 @@ import {
 	type AddedFact,
 	type AddPlan,
 	type DashboardSnapshot,
+	needsItemIds,
 	type EnvelopeMove,
 	type ForecastEntry,
 	type LedgerEntryFacts,
@@ -297,7 +298,7 @@ const RECONCILE_SCENARIO: Partial<Record<MockScenario, ReconcileScenario>> = {
 	undone: "undone",
 };
 
-const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
+const NOT_FOR_YOU = "Only the admin can use the Bank page.";
 
 export { LEDGER_UNDO_STALE };
 
@@ -634,8 +635,18 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** The signed-in person's own layouts of the dashboard, in memory (a screen that isn't there is the app's own). */
 	let dashboardLayout: StoredLayout = {};
 
+	/** The dashboard's "items need you": the mock Reconcile page's own count, the admin's only. */
+	const reconcileNeeds = (snapshot: DashboardSnapshot): { reconcileNeeds?: number } => {
+		const viewer = snapshot.people.find((p) => p.id === snapshot.viewerId);
+		const count = viewer?.role === "admin" ? needsItemIds(reconcileRead()).length : 0;
+		return count === 0 ? {} : { reconcileNeeds: count };
+	};
+
+	const dashboardFacts = (): DashboardSnapshot => shiftDashboardFacts(withDashboardFacts(read()), days);
+
 	const readDashboard = (): DashboardSnapshot => ({
-		...shiftDashboardFacts(withDashboardFacts(read()), days),
+		...dashboardFacts(),
+		...reconcileNeeds(dashboardFacts()),
 		...(dashboardLayout.wide === undefined && dashboardLayout.phone === undefined ? {} : { dashboardLayout }),
 	});
 

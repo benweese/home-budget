@@ -17,15 +17,14 @@ import type { Role } from "./data/data-source.ts";
  */
 export const TAB_BAR_SHOWS_WORDS = false;
 
-/** The four pages that get a tab, in the bar's order (the fifth tab is the Menu). */
-export const TAB_ORDER: readonly string[] = [PATHS.spend, PATHS.ledger, PATHS.goals, PATHS.bob];
+/** The three pages that get a tab, in the bar's order (the fourth tab is the Menu). */
+export const TAB_ORDER: readonly string[] = [PATHS.spend, PATHS.ledger, PATHS.goals];
 
 /** Each tab's icon and short word (the word is only drawn when `TAB_BAR_SHOWS_WORDS` is on). */
 const TAB_LOOKS: Readonly<Record<string, { icon: IconName; word: string }>> = {
 	[PATHS.spend]: { icon: "spend", word: "Spend" },
 	[PATHS.ledger]: { icon: "ledger", word: "Ledger" },
 	[PATHS.goals]: { icon: "goals", word: "Goals" },
-	[PATHS.bob]: { icon: "bob", word: "Ask Bob" },
 };
 
 /** The pages that belong to a tab's section without being in the navigation: the tab marks them as its current section. */
@@ -57,7 +56,7 @@ export interface Tab {
 	readonly state: TabState;
 }
 
-/** The fifth tab: a button that opens the panel, not a link. It is never "the page", only the current section. */
+/** The last tab: a button that opens the panel, not a link. It is never "the page", only the current section. */
 export interface MenuTab {
 	readonly label: "Menu";
 	readonly word: "Menu";
@@ -72,7 +71,7 @@ export interface TabBarModel {
 }
 
 /**
- * The tab bar for a path and a role: the four page tabs this person is offered (a page that is not theirs, or has no words in
+ * The tab bar for a path and a role: the three page tabs this person is offered (a page that is not theirs, or has no words in
  * the table, is left out), then the Menu. The current page's tab is "page"; a page inside a tab's section (the Ledger's Search)
  * marks that tab "section", and so does a page in a hub that has a tab (Debts marks Goals). The Menu is "section" when the
  * page lives in its panel: the rest of the sidebar's list (Dashboard, Envelopes and one envelope's charges, the other hubs

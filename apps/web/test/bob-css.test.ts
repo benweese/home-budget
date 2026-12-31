@@ -14,7 +14,7 @@ function body(selector: string): string {
 	return "";
 }
 
-describe("the Ask Bob page sheet", () => {
+describe("the sheet for Bob's messages and suggestions", () => {
 	it("takes every colour from the tokens: no hex, rgb or hsl value", () => {
 		expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
 	});
@@ -29,15 +29,7 @@ describe("the Ask Bob page sheet", () => {
 	});
 
 	it("keeps each of its grids' tracks shrinkable (minmax(0, 1fr)), for the largest text", () => {
-		for (const selector of [
-			".bob",
-			".bob-body",
-			".bob-form",
-			".bob-turns",
-			".bob-turn",
-			".bob-msg",
-			".bob-words",
-		]) {
+		for (const selector of [".bob-turn", ".bob-msg", ".bob-words"]) {
 			expect(body(selector), selector).toContain("grid-template-columns: minmax(0, 1fr)");
 		}
 	});
@@ -57,11 +49,6 @@ describe("the Ask Bob page sheet", () => {
 		expect(body(".bob-msg--you")).not.toContain("border-inline-start");
 	});
 
-	it("is not a grid with a gap in the conversation: an empty live region would add a blank row (spacing is on what is there)", () => {
-		expect(body(".bob-talk")).toBe("");
-		expect(body(".bob-talk > * + *:not(:empty)")).toContain("margin-block-start: var(--hb-space-3)");
-	});
-
 	it("gives a refused, unavailable or resting Bob his own outline and bar, from tokens", () => {
 		for (const kind of ["refused", "unavailable", "resting"]) {
 			expect(css).toContain(`.bob-msg--bob[data-kind="${kind}"]`);
@@ -69,12 +56,5 @@ describe("the Ask Bob page sheet", () => {
 		expect(css).toMatch(/--bob-tone:\s*var\(--hb-color-tight\)/);
 		expect(css).toMatch(/--bob-tone:\s*var\(--hb-color-bad\)/);
 		expect(css).toMatch(/--bob-tone:\s*var\(--hb-color-border-strong\)/);
-	});
-
-	it("keeps the status box and the log in the page while empty (zero height, never display: none)", () => {
-		for (const selector of [".bob-status:empty", ".bob-log:empty"]) {
-			expect(body(selector), selector).toContain("height: 0");
-			expect(body(selector), selector).not.toContain("display: none");
-		}
 	});
 });

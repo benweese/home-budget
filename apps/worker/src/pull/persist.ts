@@ -6,7 +6,8 @@
  * Nothing of the record is replaced or deleted (`bank_links`, which only says which entry a bank line is, is rewritten):
  * entries are inserted or updated (guarded on the `updated_at` the pull read, so a
  * change a person made in between wins and the pull's change to that entry is skipped), and an audit line follows each.
- * Audit lines and the run row hold counts, ids and dates, never the bank's text.
+ * Audit lines and the run row hold counts, ids and dates, never the bank's text (but for a connection's name in the run's
+ * note, to say which login to renew).
  */
 
 import type { EntryStatus, IsoDate, PullAdd, PullMove, PullUpdate, RollState } from "@home-budget/core";
@@ -39,7 +40,7 @@ export interface RunRecord {
 	};
 	readonly added: number;
 	readonly updated: number;
-	/** A fixed plain sentence or code list: never text from the bank. */
+	/** Why it failed, or a note on a run that worked. Our own words; the only bank text is a connection's name. */
 	readonly error?: string;
 }
 
@@ -343,7 +344,7 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 						// status), the unlock is over (MR-140).
 						unlocked: false,
 						postedOn: after.postedOn,
-						// The owner the bank line gave an entry nobody owned (MR-186); otherwise the column is left as it is.
+						// The owner the bank line gave the entry (MR-186); otherwise the column is left as it is.
 						...(change.owner === undefined ? {} : { owner: change.owner }),
 						// A line rolled to another day is a new line there: it loses its place among its old day's lines (MR-155).
 						...(after.date === before.date ? {} : { sortOrder: null }),

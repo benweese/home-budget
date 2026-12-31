@@ -634,14 +634,15 @@ describe("cardLookup", () => {
 		);
 	});
 
-	it("an alias's owner wins over the card", () => {
-		const result = look(debit("MODEL RAIL EMPORIUM", "1031"));
-		expect(result).toMatchObject({ owner: "gomez", rule: "alias", cardText: "Card ending 1031" });
+	it("an alias's owner speaks for a line with no registered card, and the card used beats it", () => {
+		expect(look(debit("MODEL RAIL EMPORIUM", "1031"))).toMatchObject({ owner: "morticia", rule: "card" });
+		const result = look(debit("MODEL RAIL EMPORIUM", "9999"));
+		expect(result).toMatchObject({ owner: "gomez", rule: "alias", cardText: "Card ending 9999" });
 		expect(result.kind === "read" && result.ruleText).toBe(
 			'The alias "Model Rail Emporium" gives it to Gomez.',
 		);
 		// An alias that gives the line to the household says Household.
-		expect(look(debit("RAVENS ROOST", "1031"))).toMatchObject({
+		expect(look(debit("RAVENS ROOST", "9999"))).toMatchObject({
 			owner: "household",
 			ownerLabel: "Household",
 			rule: "alias",

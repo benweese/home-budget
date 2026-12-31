@@ -16,7 +16,8 @@
  *   since the bank added it, its note carries a `#tag`, it is split across envelopes, or the envelope isn't open on the entry's day.
  * - **Owner:** the alias's usual owner, when the alias has one (an alias with no owner leaves the owner to the other rules, which
  *   need the bank line's card details, so it changes nothing). Left alone when the note carries a `#tag` or a person changed the
- *   entry: precedence is manual, then alias owner, then recurring, then card owner, then household (MR-040).
+ *   entry: a hand pick wins. The card's digits aren't stored on an entry, so an apply
+ *   can't see the card used (MR-040) on an unlocked line; the bank's next change to that line puts it back.
  * - **Card payment** is not stored on an entry (it only steers the owner rules while a line is read), so it applies to nothing here.
  *
  * Whole entries are left alone when they are locked (Posted and confirmed), archived (the Worker never sends those), typed by a

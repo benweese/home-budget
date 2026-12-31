@@ -136,7 +136,12 @@ export function DashboardPage({ source }: { source: DataSource }) {
 	return (
 		<div class="dash">
 			<h1 class="page-title">Dashboard</h1>
-			<AskBobDock source={source} />
+			<AskBobDock
+				source={source}
+				onSaved={() => {
+					void ctrl.changedElsewhere();
+				}}
+			/>
 			<SetupBanner source={source} />
 			<LoadStatus
 				state={state.kind}

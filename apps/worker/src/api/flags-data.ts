@@ -12,6 +12,9 @@
  */
 
 import {
+	bankAccountFacts,
+	bankTroublesOf,
+	type FlagBankTrouble,
 	MARK_LIMIT,
 	addDays,
 	computeFlags,
@@ -80,6 +83,7 @@ export function flagsInputOf(
 	today: IsoDate,
 	canaryHits: readonly FlagCanaryHit[] = [],
 	marks: readonly FlagMark[] = [],
+	bankTroubles: readonly FlagBankTrouble[] = [],
 ): FlagsInput {
 	const entriesFrom = addDays(today, -FLAG_HISTORY_DAYS);
 	const settings = householdSettings(household.settingRows, today);
@@ -113,6 +117,7 @@ export function flagsInputOf(
 		moves: household.moves.map((m) => m.move),
 		canaryHits,
 		marks,
+		bankTroubles,
 		markedEntries: entries.filter((entry) => old(entry) && markedIds.has(entry.id)),
 	};
 }
@@ -186,6 +191,12 @@ export async function canaryHitsOf(db: Db, clock: Clock): Promise<FlagCanaryHit[
 	});
 }
 
+/** The connected accounts that need a login or have stopped updating (MR-601), as the last pull that got an answer left them. */
+export async function bankTroublesNow(db: Db, clock: Clock): Promise<FlagBankTrouble[]> {
+	const rows = await db.select().from(t.bankAccounts);
+	return bankTroublesOf(bankAccountFacts(rows), (moment) => dateInZone(new Date(moment), clock.timeZone));
+}
+
 /** Every flag raised right now, before any dismissal (what a dismiss or undo id is checked against). */
 export async function raisedFlags(db: Db, clock: Clock): Promise<RawFlag[]> {
 	const marks = await marksOn(db, clock);
@@ -193,7 +204,15 @@ export async function raisedFlags(db: Db, clock: Clock): Promise<RawFlag[]> {
 		entriesFrom: addDays(clock.today, -FLAG_HISTORY_DAYS),
 		alsoEntryIds: marks.map((mark) => mark.entryId),
 	});
-	return computeFlags(flagsInputOf(household, clock.today, await canaryHitsOf(db, clock), marks));
+	return computeFlags(
+		flagsInputOf(
+			household,
+			clock.today,
+			await canaryHitsOf(db, clock),
+			marks,
+			await bankTroublesNow(db, clock),
+		),
+	);
 }
 
 /** The newest row of each given flag id. */
