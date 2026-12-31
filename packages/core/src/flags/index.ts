@@ -31,6 +31,13 @@ export {
 	perPaycheckCents,
 } from "./big-bill.ts";
 export { probablyEndedFlags, probablyEndedReason, endDayFor } from "./probably-ended.ts";
+export {
+	bankAccountFlags,
+	bankErrorReason,
+	bankLoginReason,
+	bankStuckReason,
+	bankTroublesOf,
+} from "./bank-account.ts";
 export { canaryHitFlags, canaryHitReason } from "./canary-hit.ts";
 export {
 	closedCardChargeFlags,

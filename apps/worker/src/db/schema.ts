@@ -19,6 +19,7 @@ import { fourDigits, isFlag, isoDate, isoTimestamp, oneOf, wholeCents } from "./
 import {
 	ACCOUNT_ROLES,
 	ACTOR_KINDS,
+	BANK_PROBLEMS,
 	BOB_ASK_KINDS,
 	BOB_CHANNELS,
 	CADENCE_KINDS,
@@ -1682,6 +1683,41 @@ export const bankLinks = sqliteTable(
 );
 
 /**
+ * How every account SimpleFIN returns is doing (MR-600): one row per account, rewritten by each pull that gets an answer, so it is
+ * working data (no guards, and disconnecting deletes it). Status only: nothing is added up from it. `bank_account_id` is empty for
+ * the held place of a bank that needs a login and sent no accounts; `connection_id` is empty when the bank didn't say.
+ */
+export const bankAccounts = sqliteTable(
+	"bank_accounts",
+	{
+		id: text("id").primaryKey().notNull(),
+		bankAccountId: text("bank_account_id").notNull(),
+		connectionId: text("connection_id").notNull(),
+		name: text("name").notNull(),
+		institution: text("institution"),
+		last4: text("last4"),
+		balanceCents: integer("balance_cents"),
+		balanceAt: text("balance_at"),
+		problem: text("problem", { enum: BANK_PROBLEMS }),
+		problemSince: text("problem_since"),
+		missingSince: text("missing_since"),
+		checkedAt: text("checked_at").notNull(),
+	},
+	(t) => [
+		check("bank_accounts_name", sql`length(trim(${t.name})) > 0`),
+		check("bank_accounts_last4", fourDigits(t.last4)),
+		check("bank_accounts_balance", wholeCents(t.balanceCents)),
+		check("bank_accounts_problem", oneOf(t.problem, BANK_PROBLEMS)),
+		check("bank_accounts_problem_since", sql`(${t.problem} IS NULL) = (${t.problemSince} IS NULL)`),
+		check(
+			"bank_accounts_times",
+			sql`${isoTimestamp(t.balanceAt)} AND ${isoTimestamp(t.problemSince)} AND ${isoTimestamp(t.missingSince)} AND ${isoTimestamp(t.checkedAt)}`,
+		),
+		uniqueIndex("bank_accounts_bank_unique").on(t.connectionId, t.bankAccountId),
+	],
+);
+
+/**
  * What one live reconcile run wrote to one entry, kept so the admin can take the run back (docs/reconcile-page.md "Undo the last
  * run", MR-370). One row per entry a live pull added (`added`) or changed (`changed`, with the entry as it was in `before_json`,
  * and its roll state), written in the pull's own batch and only for a change that landed. `bank_line_id` is the bank's own id for
@@ -2006,6 +2042,83 @@ export const retirementBalances = sqliteTable(
 	],
 );
 
+/** A workplace plan's percents and salary (MR-593): typed to look at, and nothing is worked out from them. */
+export const retirementPay = sqliteTable(
+	"retirement_pay",
+	{
+		accountId: text("account_id")
+			.primaryKey()
+			.references(() => retirementAccounts.id),
+		ownPercentBp: integer("own_percent_bp"),
+		employerPercentBp: integer("employer_percent_bp"),
+		salaryCents: integer("salary_cents"),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check(
+			"retirement_pay_own",
+			sql`${t.ownPercentBp} IS NULL OR (typeof(${t.ownPercentBp}) = 'integer' AND ${t.ownPercentBp} BETWEEN 0 AND 10000)`,
+		),
+		check(
+			"retirement_pay_employer",
+			sql`${t.employerPercentBp} IS NULL OR (typeof(${t.employerPercentBp}) = 'integer' AND ${t.employerPercentBp} BETWEEN 0 AND 10000)`,
+		),
+		check(
+			"retirement_pay_salary",
+			sql`${t.salaryCents} IS NULL OR (${wholeCents(t.salaryCents)} AND ${t.salaryCents} BETWEEN 0 AND 1000000000)`,
+		),
+		check("retirement_pay_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("retirement_pay_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+	],
+);
+
+// Savings accounts' bank lines (MR-590, MR-591). `holder_id` is the row of ours the bank account fills (a retirement account, and
+// any other savings row that reads deposits later), so it names no table.
+
+/** The days one holder's bank account has been seen without a gap. */
+export const depositFeeds = sqliteTable(
+	"deposit_feeds",
+	{
+		holderId: text("holder_id").notNull(),
+		bankAccountId: text("bank_account_id").notNull(),
+		sinceDay: text("since_day").notNull(),
+		throughDay: text("through_day").notNull(),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.holderId, t.bankAccountId] }),
+		check("deposit_feeds_since", sql`${isoDate(t.sinceDay)} AND ${t.sinceDay} IS NOT NULL`),
+		check("deposit_feeds_through", sql`${isoDate(t.throughDay)} AND ${t.throughDay} IS NOT NULL`),
+		check("deposit_feeds_order", sql`${t.sinceDay} <= ${t.throughDay}`),
+		check("deposit_feeds_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("deposit_feeds_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+	],
+);
+
+/** A posted line of a holder's bank account, kept as first seen. Which lines are deposits is worked out when read. */
+export const depositLines = sqliteTable(
+	"deposit_lines",
+	{
+		holderId: text("holder_id").notNull(),
+		bankLineId: text("bank_line_id").notNull(),
+		bankAccountId: text("bank_account_id").notNull(),
+		postedOn: text("posted_on").notNull(),
+		cents: integer("cents").notNull(),
+		description: text("description").notNull(),
+		createdAt: text("created_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.holderId, t.bankLineId] }),
+		check("deposit_lines_posted_on", sql`${isoDate(t.postedOn)} AND ${t.postedOn} IS NOT NULL`),
+		check("deposit_lines_cents", wholeCents(t.cents)),
+		check("deposit_lines_description", sql`length(${t.description}) <= 200`),
+		check("deposit_lines_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		index("deposit_lines_day_idx").on(t.holderId, t.postedOn),
+	],
+);
+
 /** A year's Social Security estimate for a person. Entering it again archives the old row, so what was typed stays. */
 export const retirementEstimates = sqliteTable(
 	"retirement_estimates",
@@ -2213,6 +2326,7 @@ export const TABLES = [
 	entryParts,
 	rollState,
 	bankLinks,
+	bankAccounts,
 	ledgerWork,
 	aliases,
 	moneyMovements,
@@ -2255,4 +2369,7 @@ export const TABLES = [
 	retirementAssumptions,
 	collegeKids,
 	collegeAssumptions,
+	retirementPay,
+	depositFeeds,
+	depositLines,
 ] as const;

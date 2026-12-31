@@ -49,7 +49,7 @@ the ten biggest are named; the rest are added up as "other stores".
 ## Who spent it
 
 Each purchase belongs to one owner: a person, or the household. The owner follows the same rules everywhere else (set by hand, the
-alias's usual owner, the card rules). The recap adds up each owner's spending, their share of the month, and their change against
+card used, the alias's usual owner). The recap adds up each owner's spending, their share of the month, and their change against
 their own average.
 
 **What it can't say.** It can't split by card. An entry keeps its owner, not the card it was paid with, and the owner already

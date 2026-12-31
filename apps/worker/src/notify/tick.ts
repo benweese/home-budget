@@ -3,11 +3,12 @@
  * message (one post, so the channel's rate limit is never an issue): a line per job that really ran, and a line for each
  * Setting that had to fall back (once a day: only when it is newly recorded). The lines hold job names, codes and counts only: the pull's own line is counts, the
  * backup's is counts and sizes, a failure is the error's class and code (and, for our three plain-sentence errors, that
- * sentence: it names what is late or failed, never a value).
+ * sentence: it names what is late or failed, never a value). A pull that wants a bank login renewed names the connection
+ * and is a warning.
  */
 
 import type { RanJob, TickResult } from "../jobs/dispatch.ts";
-import { NOT_CONNECTED_LINE } from "../pull/run.ts";
+import { NEW_LOGIN_WORDS, NOT_CONNECTED_LINE } from "../pull/run.ts";
 import type { Notice, NoticeLevel } from "./discord.ts";
 
 const JOB_NAMES = { pull: "Bank pull", "job-health": "Job health", backup: "Backup" } as const;
@@ -18,7 +19,9 @@ function lineOf(ran: RanJob): { level: NoticeLevel; line: string } {
 		const detail = ran.detail === undefined ? "" : ` ${ran.detail}`;
 		return { level: "error", line: `${name} failed (${ran.message}).${detail}` };
 	}
-	return { level: ran.job.job === "job-health" ? "ok" : "info", line: `${name}: ${ran.message}` };
+	const line = `${name}: ${ran.message}`;
+	if (ran.message.includes(NEW_LOGIN_WORDS)) return { level: "warn", line };
+	return { level: ran.job.job === "job-health" ? "ok" : "info", line };
 }
 
 /**

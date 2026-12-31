@@ -141,6 +141,13 @@ export const SETUP_WORDS = {
 	someSaved: "Some changes were saved and some were not. Fix the fields marked below, then save again.",
 	weeklyGone: "That envelope can't be changed any more. The list was read again.",
 
+	// "Don't ask about envelopes", on the envelopes step and the banner
+	skipEnvelopes: "Don't ask about envelopes",
+	envelopesSkippedTitle: "Saved",
+	envelopesSkipped:
+		"Setup won't ask about envelopes again. From tomorrow, you can change this on the Settings page.",
+	bannerSkipFailed: "That wasn't saved. Try again.",
+
 	// Banner
 	bannerLink: "Open the setup steps",
 	bannerDismiss: "Not now",

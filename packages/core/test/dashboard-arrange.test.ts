@@ -133,7 +133,7 @@ describe("which cards move, and how wide they may be", () => {
 	it("names a card by its title, and one that doesn't move by its id", () => {
 		expect(widgetTitle("tiles")).toBe("At a glance");
 		expect(widgetTitle("job-health")).toBe("Bank status");
-		expect(widgetTitle("flags")).toBe("Flags");
+		expect(widgetTitle("flags")).toBe("To do");
 		expect(widgetTitle("ask-bob")).toBe("ask-bob");
 	});
 

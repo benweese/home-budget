@@ -64,11 +64,11 @@ test("after a switch the foot follows the new person, and the Account page's Man
 	const root = await shell("member", 1280, 900);
 	const bar = () =>
 		[...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) =>
-			// The Dashboard link may carry the count of open flags (", 7 flags" for a screen reader, then the digits).
-			a.textContent.replace(/, \d+ flags?\d+$/, ""),
+			// The Dashboard link may carry the to-do count (", 7 to do" for a screen reader, then the digits).
+			a.textContent.replace(/, \d+ to do\d+$/, ""),
 		);
 	const foot = () => root.querySelector(".sidebar-foot-link")?.textContent;
-	const SIX = [
+	const PAGES = [
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
@@ -76,15 +76,14 @@ test("after a switch the foot follows the new person, and the Account page's Man
 		"Bills and dates",
 		"Goals",
 		"Reports",
-		"Ask Bob",
 	];
 	await expect.poll(foot).toBe("Morticia Account and settings");
-	expect(bar()).toEqual(SIX);
+	expect(bar()).toEqual(PAGES);
 	await page.getByRole("button", { name: "Logged in as Morticia" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Gomez" })).toBeVisible();
 	await expect.poll(foot).toBe("Gomez Account and settings");
 	// The sidebar's list is the same for both people: the admin's pages are on the Account page.
-	expect(bar()).toEqual(SIX);
+	expect(bar()).toEqual(PAGES);
 	await page.getByRole("link", { name: "Gomez Account and settings" }).click();
 	await expect.element(page.getByRole("heading", { level: 2, name: "Manage" })).toBeVisible();
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
@@ -175,7 +174,7 @@ test("the dashboard route: Try again keeps focus (on the status box) while it lo
 test("/reconcile: the admin gets the page in the shell", async () => {
 	await page.viewport(1280, 900);
 	mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Bank" })).toBeVisible();
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
 	expect(document.body.textContent).not.toContain("Back to the dashboard");
 });
@@ -263,14 +262,14 @@ test("/reconcile on a wide screen while loading: the page's heading and Loadingâ
 	const shown = (el: Element | null) => el?.checkVisibility({ checkVisibilityCSS: true }) === true;
 	expect(shown(root.querySelector(".desktop-only-card"))).toBe(false);
 	expect([...root.querySelectorAll("h1")].filter((h) => shown(h)).map((h) => h.textContent)).toEqual([
-		"Reconcile",
+		"Bank",
 	]);
 });
 
 test("the Reconcile page has no links of its own: not for a member, not for the admin (the menu is the way)", async () => {
 	history.replaceState(null, "", "/reconcile?as=admin&mock=stale");
 	const admin = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Bank" })).toBeVisible();
 	expect(admin.querySelectorAll("a")).toHaveLength(0);
 	history.replaceState(null, "", "/reconcile?mock=stale");
 	const member = mount(<ReconcilePage role="member" source={createMockDataSource()} />);
@@ -280,7 +279,7 @@ test("the Reconcile page has no links of its own: not for a member, not for the 
 
 test("the Reconcile page component renders per role", () => {
 	const admin = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
-	expect(admin.querySelector("h1")?.textContent).toBe("Reconcile");
+	expect(admin.querySelector("h1")?.textContent).toBe("Bank");
 	const member = mount(<ReconcilePage role="member" source={createMockDataSource()} />);
 	expect(member.querySelector("h1")?.textContent).toBe("This page is for the admin");
 });

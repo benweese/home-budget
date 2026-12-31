@@ -25,6 +25,7 @@ export const FLAG_RULES = [
 	"large-deposit",
 	"big-bill",
 	"probably-ended",
+	"bank-account",
 	"debt-payment",
 	"closed-card-charge",
 ] as const;
@@ -157,6 +158,15 @@ export type FlagFacts =
 			readonly daysSinceLast: number;
 	  }
 	| {
+			readonly rule: "bank-account";
+			/** `error`: the bank reports a problem with it, though new balances still come. */
+			readonly state: "needs-login" | "stuck" | "error";
+			/** The household's day it first asked for a login, stopped updating, or had the error. */
+			readonly since: IsoDate;
+			/** How many accounts the flag is about. */
+			readonly accounts: number;
+	  }
+	| {
 			readonly rule: "debt-payment";
 			readonly debtId: string;
 			/** The pay day that has nothing to show for it. */
@@ -272,6 +282,18 @@ export interface FlagMark {
 	readonly markedOn: IsoDate;
 }
 
+/** A connected account that needs a new login or has stopped updating (MR-601), from how the accounts stand now. */
+export interface FlagBankTrouble {
+	/** The app's own id for the account. */
+	readonly accountId: string;
+	/** Absent when the bank sent no accounts, only that it needs a login. */
+	readonly name?: string | undefined;
+	readonly institution: string | null;
+	readonly state: "needs-login" | "stuck" | "error";
+	/** The household's day it started. */
+	readonly since: IsoDate;
+}
+
 /** A debt payment that has not shown up on the debt's account (MR-620), already decided by `paymentCheck`. */
 export interface FlagMissedPayment {
 	readonly debtId: string;
@@ -313,6 +335,8 @@ export interface FlagsInput {
 	 * reads these: no other rule sees an entry outside its window.
 	 */
 	readonly markedEntries?: readonly FlagEntry[];
+	/** Connected accounts in trouble (MR-601). Left out = none. */
+	readonly bankTroubles?: readonly FlagBankTrouble[];
 	/** Debt payments that have not shown up (MR-624). Left out = none. */
 	readonly missedPayments?: readonly FlagMissedPayment[];
 	/** New purchases on cards that should be closed (MR-624). Left out = none. */

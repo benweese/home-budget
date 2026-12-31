@@ -20,7 +20,7 @@ why it is built the way it is. Every example uses the made-up Addams household.
 - [Warning flags](./flags): the things the app warns about (an unusual or doubled charge, a new subscription, a missing bill, an envelope running out), and the mark you set yourself.
 - [Insights widgets](./insights): "Where is the money going?" as six dashboard cards, made by plain rules with no AI.
 - [The Lynx Ledger](./ledger-page): the day-by-day view, the Danger zone, moving between days and Add a transaction.
-- [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
+- [The Bank page](./reconcile-page): the connected accounts, what each button does, what needs a decision, the last run and the run history.
 - [The Aliases page](./aliases-page): the admin's list of bank words that name a merchant, what a new Match would catch, and Try a bank line.
 - [The Merchant cleanup page](./cleanup-page): the admin's step-by-step screen for bank names no alias catches: name each place once, skip, or go back; one alias per step.
 - [The Cards page](./cards-page): the admin's list of cards (last four digits, whose, from which day to which day), End and Remove, and a look-up of whose a pasted bank line is.

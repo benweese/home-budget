@@ -9,7 +9,8 @@
  *   status (Planned, Charged or Pending by hand, never Posted) and Private. A bank-sourced entry's amount can be changed until
  *   it posts; once Posted it is the bank's: read-only. Income has no
  *   envelope. Which way the money goes (out or in) is not changed by editing. A recurring item's entry changes that one entry
- *   only. An entry split across envelopes keeps its split: its amount and envelope are read-only.
+ *   only. An entry split across envelopes keeps its split: its amount and envelope are read-only. Whose it is can be changed
+ *   while it is Planned or Charged; on a Pending or Posted line the card used decides (MR-186).
  * - **Locked** (Posted and confirmed by the bank): read-only, except Private, the note when the entry needed one or has no
  *   name (it stays open after it is filled in, in case it was filled in wrong), and the envelope of a money-out line with none.
  *   The admin can unlock it (MR-140): see {@link ledgerUnlockCheck}.
@@ -41,7 +42,11 @@ import {
 	INCOME_ENVELOPE_HINT,
 	INCOME_NO_ENVELOPE,
 	ledgerAddForm,
+	ownerOptions,
+	ownerProblem,
+	OWNER_UNKNOWN,
 	type LedgerDirection,
+	type OwnerOption,
 } from "./ledger-add.ts";
 import { entryOf, entryView, ledgerContext, shortDay, STATUS_WORDS } from "./ledger-columns.ts";
 import { columnKeyOf } from "./ledger-days.ts";
@@ -52,6 +57,7 @@ import {
 	type LedgerEntryFacts,
 	type LedgerSnapshot,
 } from "./ledger.ts";
+import { HOUSEHOLD } from "./owners.ts";
 import { needsPaymentNote, NOTE_MAX_LENGTH } from "./payment-notes.ts";
 import {
 	ADMIN_FALLBACK_NAME,
@@ -148,6 +154,11 @@ export const NEEDS_NOTE_HINT = 'Add a few words about what it was, like "Venmo -
 export const FIX_NOTE_HINT = "You can still fix the note if you got it wrong.";
 /** Said when the transaction has gone since the page was read. */
 export const NOT_THERE = "That transaction isn't there any more. Reload the page.";
+/** Under "Whose is it?" while it can be changed. */
+export const OWNER_HINT = "If the bank shows it on another person's card, it goes to them.";
+/** Why "Whose is it?" is closed on a Pending or Posted line. */
+export const OWNER_CARD_DECIDES =
+	"Pending, posted and bank charges follow the card used, so this can't be changed here.";
 /** Refuses a note that still doesn't say what a payment was. */
 export const STILL_NEEDS_NOTE =
 	'That still doesn\'t say what it was. Add a few words, like "Venmo - dinner".';
@@ -241,6 +252,8 @@ export interface LedgerEditValues {
 	readonly envelopeId: string;
 	readonly status: EntryStatus;
 	readonly private: boolean;
+	/** A person's id, or the household. */
+	readonly ownerId: string;
 }
 
 /** What the edit dialog shows: fields or read-only facts, and which actions are offered. */
@@ -277,6 +290,12 @@ export interface LedgerEditForm {
 	readonly status: {
 		readonly editable: boolean;
 		readonly options: readonly { readonly value: EntryStatus; readonly label: string }[];
+		readonly hint: string;
+	};
+	/** "Whose is it?": on an open transaction only; closed once it is Pending or Posted (MR-115). */
+	readonly owner?: {
+		readonly editable: boolean;
+		readonly options: readonly OwnerOption[];
 		readonly hint: string;
 	};
 	/** The Private checkbox; none when it is someone else's Private. */
@@ -323,6 +342,11 @@ const adminName = (snapshot: LedgerSnapshot): string => {
 /** Whether the person using the snapshot is the admin: the only one who unlocks (MR-140). */
 const viewerIsAdmin = (snapshot: LedgerSnapshot): boolean =>
 	snapshot.people.find((p) => p.id === snapshot.viewerId)?.role === "admin";
+
+/** Whether a person may still say whose it is: once the bank has it, the card used does (MR-186). */
+/** Planned or Charged, and typed by a person: a line from the bank is the card's, whatever status it was put back to. */
+const ownerOpen = (status: EntryStatus, fromBank: boolean): boolean =>
+	(status === "planned" || status === "charged") && !fromBank;
 
 /** The one envelope an entry draws on, or none; an entry split across envelopes has `split`. */
 function envelopeOf(entry: ForecastEntry): { readonly id: string; readonly split: boolean } {
@@ -389,6 +413,7 @@ export function ledgerEditForm(
 		envelopeId,
 		status: entry.status,
 		private: facts.privateBy !== undefined,
+		ownerId: facts.ownerId ?? HOUSEHOLD,
 	};
 
 	const envelopeName = view.envelope ?? "None";
@@ -525,6 +550,15 @@ export function ledgerEditForm(
 				? UNLOCKED_STATUS_HINT
 				: STATUS_HINT + (entry.status === "pending" && bank ? PENDING_BANK_HINT : ""),
 		},
+		...(mode === "open"
+			? {
+					owner: {
+						editable: ownerOpen(entry.status, bank),
+						options: withCurrentOwner(ownerOptions(snapshot), values.ownerId),
+						hint: ownerOpen(entry.status, bank) ? OWNER_HINT : OWNER_CARD_DECIDES,
+					},
+				}
+			: {}),
 		...(lock === undefined ? {} : { lock }),
 		...(isAdmin &&
 		bank &&
@@ -557,6 +591,12 @@ export function ledgerEditForm(
 		},
 	};
 }
+
+/** The options, with the line's own owner kept on the list when it is someone who can't be picked (a child, say). */
+const withCurrentOwner = (options: readonly OwnerOption[], ownerId: string): readonly OwnerOption[] =>
+	options.some((o) => o.value === ownerId)
+		? options
+		: [...options, { value: ownerId, label: "Someone else" }];
 
 /** "in Groceries": the envelope a locked line was just given (its option's label). */
 function envelopeLabel(options: readonly EnvelopeOption[], parts: readonly EnvelopePart[]): string {
@@ -667,6 +707,8 @@ export interface LedgerEntryWrite {
 	readonly privateBy?: string;
 	/** The entry needed a note once: its note stays open after it locks. */
 	readonly neededNote: boolean;
+	/** Whose it is now; none = the owner is left as it is. */
+	readonly ownerId?: string;
 }
 
 /** An entry and its facts: what a store holds for one transaction, and what Undo puts back. */
@@ -684,7 +726,10 @@ export function ledgerEntryState(snapshot: LedgerSnapshot, entryId: string): Led
 /** The entry and facts after a write: the same code the mock and the Worker apply, so they can't differ. */
 export function applyLedgerWrite(state: LedgerEntryState, write: LedgerEntryWrite): LedgerEntryState {
 	// Every fact an edit doesn't write is kept; Private and "needed a note" are rewritten from the write.
-	const { entryId, source, previousAmountCents, ownerId, createdBy, postedOn } = state.facts;
+	const { entryId, source, previousAmountCents, createdBy, postedOn } = state.facts;
+	// The household is no owner at all in the facts.
+	const owner = write.ownerId ?? state.facts.ownerId;
+	const ownerId = owner === HOUSEHOLD ? undefined : owner;
 	return {
 		entry: {
 			...state.entry,
@@ -723,6 +768,8 @@ export interface LedgerEditRequest {
 	readonly envelopeId?: string;
 	readonly status: EntryStatus;
 	readonly private: boolean;
+	/** Whose it is, when picked; none or the same as now = left as it is. */
+	readonly ownerId?: string;
 }
 
 /** What the person typed on a locked transaction: the Private box, its note when that is open, and its envelope when that is open. */
@@ -864,6 +911,14 @@ export function ledgerEditCheck(
 	);
 	if (!checked.ok) return fieldsFailed(checked.problems);
 	const drafted = checked.plan.entry;
+	const ownerNow = facts.ownerId ?? HOUSEHOLD;
+	const newOwner = request.ownerId === ownerNow ? undefined : request.ownerId;
+	if (newOwner !== undefined) {
+		if (!ownerOpen(entry.status, facts.source === "bank")) return refused(OWNER_CARD_DECIDES);
+		const problem = ownerProblem(snapshot, newOwner, request.note, Math.abs(drafted.amountCents));
+		if (problem === OWNER_UNKNOWN) return refused(problem);
+		if (problem !== undefined) return fieldsFailed([{ field: "note", message: problem }]);
+	}
 	// A status change is a hand move: it is refused for a locked entry (already handled) and never confirms.
 	let after: Entry = rules;
 	if (request.status !== entry.status) {
@@ -888,9 +943,14 @@ export function ledgerEditCheck(
 		confirmed,
 		unlocked: after.unlocked === true,
 		...(privateBy === undefined ? {} : { privateBy }),
+		...(newOwner === undefined ? {} : { ownerId: newOwner }),
 		neededNote: facts.neededNote === true || needsPaymentNote(entry.note),
 	};
 	const status = STATUS_WORDS[write.status];
+	const whose =
+		newOwner === undefined
+			? ""
+			: ` It is ${newOwner === HOUSEHOLD ? "the household" : (personName(snapshot, newOwner) ?? "someone else")}'s now.`;
 	const moved = write.date === entry.date ? "" : ` Moved to ${shortDay(write.date)}.`;
 	const awaiting =
 		write.status === "posted" && !write.confirmed
@@ -902,7 +962,7 @@ export function ledgerEditCheck(
 		ok: true,
 		plan: {
 			write,
-			confirmation: `Saved. ${write.note}, ${signed(write.amountCents)}, ${status}.${moved}${awaiting}`,
+			confirmation: `Saved. ${write.note}, ${signed(write.amountCents)}, ${status}.${moved}${whose}${awaiting}`,
 			undone: undoneWords(entry.note),
 			undoName: `Undo editing ${entry.note}`,
 		},

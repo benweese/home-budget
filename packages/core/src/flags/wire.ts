@@ -108,6 +108,12 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		daysSinceLast: days,
 	}),
 	z.strictObject({
+		rule: z.literal("bank-account"),
+		state: z.enum(["needs-login", "stuck", "error"]),
+		since: day,
+		accounts: days,
+	}),
+	z.strictObject({
 		rule: z.literal("debt-payment"),
 		debtId: z.string().min(1).max(64),
 		dueDate: day,

@@ -98,6 +98,8 @@ export interface SettingSpec {
 	readonly choices?: readonly SettingChoice[];
 	/** What the app does while the key has no value (optional keys). */
 	readonly fallback?: string;
+	/** An optional key with no Turn off: a blank would mean the opposite of what the button says, so its choices say it instead. */
+	readonly noTurnOff?: true;
 }
 
 /** The sections in page order, with their headings. */
@@ -132,6 +134,12 @@ export const RECONCILE_MODE_CHOICES: readonly SettingChoice[] = [
 	{ value: "live", label: "Live: the app writes what the bank shows" },
 	{ value: "dry-run", label: "Dry run: the app only reports" },
 	{ value: "off", label: "Off: the app doesn't read the bank" },
+];
+
+/** Whether setup asks about envelopes: a household that is done with them picks "Don't ask", once, for every device. */
+export const SETUP_ENVELOPES_CHOICES: readonly SettingChoice[] = [
+	{ value: "ask", label: "Ask while envelopes are missing" },
+	{ value: "skip", label: "Don't ask" },
 ];
 
 const spec = (
@@ -406,6 +414,19 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		help: "The household's own time zone. Every page's idea of today, the lock days and the hours of the daily jobs follow it. Change it only if the household really moves.",
 		fieldLabel: "Time zone",
 		fieldHint: "A name like America/New_York.",
+	}),
+	spec({
+		key: "setup_envelopes",
+		label: "Envelope setup reminder",
+		group: "household",
+		type: "choice",
+		choices: SETUP_ENVELOPES_CHOICES,
+		required: false,
+		help: 'Whether Household setup and the "Finish setting up" notice ask about envelopes. Pick "Don\'t ask" to stop it on every device. It changes no money.',
+		fieldLabel: "Envelope reminder",
+		fieldHint: "Applies to the whole household.",
+		fallback: "Setup asks while envelopes are missing.",
+		noTurnOff: true,
 	}),
 ];
 
@@ -780,7 +801,7 @@ function rowView(snapshot: SettingsSnapshot, s: SettingSpec): SettingRowView {
 		sinceText: current === undefined ? "" : `Since ${dayText(current.effectiveFrom)}.`,
 		inForce: current !== undefined && !off,
 		off,
-		canTurnOff: !s.required && newest !== undefined && newest.value !== "",
+		canTurnOff: !s.required && s.noTurnOff !== true && newest !== undefined && newest.value !== "",
 		turnOffLabel: `Turn off ${label.toLowerCase()}`,
 		fallbackText: current === undefined || off ? (s.fallback ?? "") : "",
 		scheduled: later.map(asScheduled),
@@ -1196,6 +1217,7 @@ export function settingOffCheck(snapshot: SettingsSnapshot, input: SettingOffInp
 		first: "effectiveFrom",
 	});
 	if (s.required) return refuse(`${label} can't be turned off: the app needs a value for it.`);
+	if (s.noTurnOff === true) return refuse(`${label} has no Turn off: change its value instead.`);
 	const dayProblem = dayCheck(snapshot, s, rows, input.effectiveFrom);
 	if (dayProblem !== undefined || !isIsoDate(input.effectiveFrom)) {
 		return refuse(dayProblem ?? "Pick the day this stops.");

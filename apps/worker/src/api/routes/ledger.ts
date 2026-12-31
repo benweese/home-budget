@@ -231,7 +231,7 @@ export const ledgerRoutes = new Hono<AppEnv>()
 		return c.json(ledgerSnapshotSchema.parse(ledgerSnapshotOf(input)));
 	})
 
-	// Add a transaction (charge or income). The owner and who made it come from the session, never the body.
+	// Add a transaction (charge or income). Who made it comes from the session; whose it is may be picked, and core checks it.
 	.post("/ledger/transactions", smallBody, validate("json", ledgerAddBodySchema), async (c) => {
 		const { requestId, envelopeId, ...rest } = c.req.valid("json");
 		const db = c.get("db");

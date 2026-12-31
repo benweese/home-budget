@@ -20,8 +20,10 @@ import {
 	type RetirementAssumptions,
 	type RetirementErrors,
 	type RetirementField,
+	type RetirementPay,
 	type SocialSecurityFigures,
 } from "@home-budget/core";
+import { RETIREMENT_WORDS } from "./retirement-words.ts";
 
 /** One person's birth month and year as picked. */
 export interface ProfileForm {
@@ -36,6 +38,10 @@ export interface AccountForm {
 	readonly own: string;
 	readonly employer: string;
 	readonly last4: string;
+	/** A workplace plan's percents and salary, for reference only; blank for none. */
+	readonly ownPercent: string;
+	readonly employerPercent: string;
+	readonly salary: string;
 	/** The first balance, on a new account only; blank for none. */
 	readonly balance: string;
 	readonly asOf: string;
@@ -72,7 +78,18 @@ type Problems = Partial<Record<RetirementField, string>>;
 /** The fields each form shows, in order: the first with a mistake takes focus. */
 export const FORM_ORDER = {
 	profile: ["birthMonth"],
-	account: ["name", "kind", "own", "employer", "last4", "balance", "asOf"],
+	account: [
+		"name",
+		"kind",
+		"own",
+		"employer",
+		"last4",
+		"ownPercent",
+		"employerPercent",
+		"salary",
+		"balance",
+		"asOf",
+	],
 	balance: ["balance", "asOf"],
 	estimate: ["at62", "at67", "at70"],
 	assumptions: ["growth", "spread", "withdrawal", "ssLow"],
@@ -109,6 +126,24 @@ export interface AccountRead {
 	readonly balance?: { readonly cents: number; readonly asOf: IsoDate };
 }
 
+/** The typed percents and salary; a blank box is not saved. */
+function payOf(form: AccountForm, problems: Problems): RetirementPay {
+	const percent = (text: string, field: "ownPercent" | "employerPercent"): number | undefined => {
+		const read = parseRateText(text);
+		if ("basisPoints" in read) return read.basisPoints;
+		problems[field] = RETIREMENT_WORDS.percentProblem;
+		return undefined;
+	};
+	const ownPercentBp = percent(form.ownPercent, "ownPercent");
+	const employerPercentBp = percent(form.employerPercent, "employerPercent");
+	const salaryCents = form.salary.trim() === "" ? undefined : amount(form.salary, "salary", problems);
+	return {
+		...(ownPercentBp === undefined ? {} : { ownPercentBp }),
+		...(employerPercentBp === undefined ? {} : { employerPercentBp }),
+		...(salaryCents === undefined ? {} : { salaryCents }),
+	};
+}
+
 /** Reads the typed account form and checks it with core. */
 export function readAccount(form: AccountForm, today: IsoDate): Read<AccountRead> {
 	const problems: Problems = {};
@@ -121,6 +156,7 @@ export function readAccount(form: AccountForm, today: IsoDate): Read<AccountRead
 		ownMonthlyCents: own,
 		employerMonthlyCents: employer,
 		last4: form.last4.trim(),
+		pay: form.kind === "ira" ? {} : payOf(form, problems),
 	});
 	const dated =
 		balance === undefined ? undefined : retirementBalanceCheck({ cents: balance, asOf: form.asOf }, today);
@@ -186,6 +222,9 @@ export const profileFormOf = (birthMonth: string | undefined): ProfileForm => ({
 	year: birthMonth?.slice(0, 4) ?? "",
 });
 
+const percentText = (bp: number | undefined): string =>
+	bp === undefined ? "" : aprText(bp).replace("%", "");
+
 /** The account form for a saved account, or a new one. */
 export const accountFormOf = (account: RetirementAccount | undefined, today: IsoDate): AccountForm => ({
 	name: account?.name ?? "",
@@ -196,6 +235,9 @@ export const accountFormOf = (account: RetirementAccount | undefined, today: Iso
 			? ""
 			: centsInputText(account.employerMonthlyCents),
 	last4: account?.last4 ?? "",
+	ownPercent: percentText(account?.pay?.ownPercentBp),
+	employerPercent: percentText(account?.pay?.employerPercentBp),
+	salary: account?.pay?.salaryCents === undefined ? "" : centsInputText(account.pay.salaryCents),
 	balance: "",
 	asOf: today,
 });

@@ -1,5 +1,5 @@
 /**
- * Warning flags, put together: `computeFlags` runs the rules over one input and sorts what they raise; `flagsFor` turns that
+ * Warning flags, put together: `computeFlags` runs every rule over one input and sorts what they raise; `flagsFor` turns that
  * into what one person is sent (the dismissed ones taken out, the names of what is private to someone else withheld, the
  * highest ones kept). The Worker and the demo both call these two and nothing else: there is no flag logic outside this folder.
  */
@@ -7,6 +7,7 @@
 import { dateInZone, type IsoDate } from "../dates.ts";
 import { formatMoment } from "../format.ts";
 import { updatedAtOf } from "../freshness.ts";
+import { bankAccountFlags } from "./bank-account.ts";
 import { bigBillFlags } from "./big-bill.ts";
 import { bigChargeFlags } from "./big-charge.ts";
 import { canaryHitFlags } from "./canary-hit.ts";
@@ -49,6 +50,7 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...largeDepositFlags(input, limits),
 		...bigBillFlags(input, limits),
 		...probablyEndedFlags(input, limits),
+		...bankAccountFlags(input),
 		...debtPaymentFlags(input),
 		...closedCardChargeFlags(input),
 	].sort(compareFlags);
@@ -125,8 +127,8 @@ export interface FlagsView {
 /** What is said when no flag is raised. */
 export const FLAGS_EMPTY_TEXT = "Nothing looks off.";
 
-/** The rules whose flags only the admin is sent: they speak of savings. */
-export const ADMIN_ONLY_RULES: ReadonlySet<FlagRule> = new Set<FlagRule>(["large-deposit"]);
+/** The rules whose flags only the admin is sent: they speak of savings, or of the bank connections. */
+export const ADMIN_ONLY_RULES: ReadonlySet<FlagRule> = new Set<FlagRule>(["large-deposit", "bank-account"]);
 
 /** The flags one person is sent. */
 export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): FlagsView {

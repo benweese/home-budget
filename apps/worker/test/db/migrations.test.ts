@@ -138,6 +138,7 @@ describe("the migrations", () => {
 					"roll_state",
 					"ledger_work",
 					"bank_links",
+					"bank_accounts",
 					"debt_bank_watch",
 					"debt_bank_lines",
 				].includes(n),
@@ -179,6 +180,8 @@ describe("the migrations", () => {
 			"retirement_assumptions",
 			"college_kids",
 			"college_assumptions",
+			"retirement_pay",
+			"deposit_feeds",
 		];
 		const expected = [
 			...history.map((n) => `${n}_no_delete`),
@@ -241,8 +244,9 @@ describe("the migrations", () => {
 			"retirement_estimates_archived_once",
 			"college_kids_created_fixed",
 			"college_kids_archived_once",
+			"deposit_lines_no_update",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(49);
+		expect(history).toHaveLength(52);
 	});
 });

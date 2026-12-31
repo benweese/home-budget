@@ -47,6 +47,7 @@ export const FLAG_RULE_IDS: Readonly<Record<FlagRule, string>> = {
 	"large-deposit": "MR-401",
 	"big-bill": "MR-380",
 	"probably-ended": "MR-390",
+	"bank-account": "MR-601",
 	"debt-payment": "MR-624",
 	"closed-card-charge": "MR-624",
 };
@@ -367,6 +368,45 @@ function probablyEnded(
 	};
 }
 
+function bankAccount(
+	facts: Extract<FlagFacts, { rule: "bank-account" }>,
+	flag: Flag,
+	name: string | undefined,
+): Pieces {
+	const who = name || "This account";
+	const kept = "Until then the app shows the last balance it read, with its date.";
+	if (facts.state === "needs-login") {
+		return {
+			compared: [`${who} asked for a new login on ${formatDay(facts.since)}.`, kept],
+			rated: rated(flag, "A login doesn't fix itself: someone has to sign in again."),
+			clears: [
+				"Sign in to this bank again in SimpleFIN Bridge. The flag goes by itself at the next pull after that.",
+			],
+		};
+	}
+	if (facts.state === "error") {
+		return {
+			compared: [
+				`The bank has reported a problem with ${who} since ${formatDay(facts.since)}.`,
+				"New balances still come, so what the app shows may be current.",
+			],
+			rated: rated(flag, "It may sort itself out, so it is a step below a login that is needed."),
+			clears: [
+				"It goes by itself at the first pull where the bank reports no problem with it.",
+				"If it stays, check the account in SimpleFIN Bridge.",
+			],
+		};
+	}
+	return {
+		compared: [`${who} hasn't had a newer balance since ${formatDay(facts.since)}.`, kept],
+		rated: rated(flag, "It may sort itself out, so it is a step below a login that is needed."),
+		clears: [
+			"It goes by itself at the next pull that brings a newer balance.",
+			"If it stays, check the account in SimpleFIN Bridge. An account removed there is forgotten by the app, at once or within about a month.",
+		],
+	};
+}
+
 function debtPayment(
 	facts: Extract<FlagFacts, { rule: "debt-payment" }>,
 	flag: Flag,
@@ -437,6 +477,8 @@ function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pie
 			return bigBill(facts, flag, name, limits);
 		case "probably-ended":
 			return probablyEnded(facts, flag, name, limits);
+		case "bank-account":
+			return bankAccount(facts, flag, name);
 		case "debt-payment":
 			return debtPayment(facts, flag, name);
 		case "closed-card-charge":

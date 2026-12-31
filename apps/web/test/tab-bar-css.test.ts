@@ -47,7 +47,7 @@ describe("the phone's tab bar", () => {
 		expect(bar).toContain("container-type: inline-size");
 	});
 
-	it("is five equal columns that may shrink (minmax(0, 1fr)), so 320px and large text never push the page sideways", () => {
+	it("is equal columns that may shrink (minmax(0, 1fr)), so 320px and large text never push the page sideways", () => {
 		const list = bodies(css, ".tab-bar-list");
 		expect(list).toContain("display: grid");
 		expect(list).toContain("grid-auto-flow: column");
@@ -55,7 +55,7 @@ describe("the phone's tab bar", () => {
 		expect(bodies(css, ".tab-bar-item")).toContain("min-width: 0");
 	});
 
-	it("makes every tab a target at least 56px tall, the full width of its column (a fifth of 320px is 64px)", () => {
+	it("makes every tab a target at least 56px tall, the full width of its column (a quarter of 320px is 80px)", () => {
 		const tab = bodies(css, ".tab-bar-tab");
 		expect(tab).toContain("min-height: 56px");
 		expect(tab).toContain("height: 100%");
