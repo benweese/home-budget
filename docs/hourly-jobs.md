@@ -212,6 +212,16 @@ dispatcher's table (no hour in Settings, no `JobKind`): it is a slot of its own,
 - **The mortgage set-aside change-over** (`jobs/mortgage-changeover.ts`, MR-181): once the Escrow split is in force, it
   ends the old set-aside recurring items, with a `system` audit line each. Nothing is deleted.
 
+## The day's balances
+
+So the Net worth card has a past, the tick writes down what checking, savings, each debt and each college fund hold (MR-642).
+
+- It records from 22:00 household time, after the day's last bank pull. A later tick the same day rewrites that day's figure.
+- The very first time, it records at once, whatever the hour.
+- Something with no balance, a debt paid off and anything removed are not written. Retirement keeps its own history.
+- A failure here never stops the other jobs or their message. It logs one line with the kind of error, and the next tick tries
+  again. A missed day is just a gap.
+
 ## The reminders ping
 
 The same tick, after the monthly recap, posts the free-form reminders that came due (`apps/worker/src/jobs/reminders.ts`, the rule is

@@ -279,10 +279,11 @@ describe("the Worker's source", () => {
 	 * The audit's finding, kept as a test: the only mentions of `console` in the Worker's code are the call in
 	 * `errors.ts`, which writes "Unhandled <error name>", and the backup job's one line in `bodies.ts`, which writes a
 	 * `BackupError`'s message (a fixed sentence per problem, never a key, row or table value), and the health check's one
-	 * line there, which writes a `HealthError`'s message (our own sentences about what is late or failed, never a value). Any other use of the
+	 * line there, which writes a `HealthError`'s message (our own sentences about what is late or failed, never a value), and the tick's
+	 * line in `scheduled.ts` when the day's balances can't be recorded, which writes the error's name alone. Any other use of the
 	 * identifier (a call, an alias, a destructure) must be added here on purpose, with a reason.
 	 */
-	test("uses the console identifier three times: the error's kind, the backup's fixed sentence and the health check's own sentences", () => {
+	test("uses the console identifier four times: two error kinds, the backup's fixed sentence and the health check's own sentences", () => {
 		const hits = Object.entries(sources).flatMap(([file, text]) =>
 			typeof text === "string"
 				? text
@@ -295,6 +296,7 @@ describe("the Worker's source", () => {
 			"api/errors.ts: console.error(`Unhandled ${error.name}`);",
 			"jobs/bodies.ts: if (error instanceof HealthError) console.error(`Job health: ${error.message}`);",
 			"jobs/bodies.ts: if (error instanceof BackupError) console.error(error.message);",
+			'jobs/scheduled.ts: console.error(`Balances not recorded: ${error instanceof Error ? error.name : "Error"}`);',
 		]);
 	});
 });

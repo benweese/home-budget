@@ -74,6 +74,7 @@ import { recapStates } from "./gallery-recap.tsx";
 import { breakdownStates } from "./gallery-breakdown.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
+import { netWorthStates } from "./gallery-net-worth.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
 import { tabBarStates } from "./gallery-tab-bar.tsx";
 import { accountLinks } from "./route-match.ts";
@@ -2334,6 +2335,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						yet, loading and an error with Try again.
 					</p>
 					{yearReviewStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-net-worth") && (
+				<section class="gallery-section" aria-labelledby="g-net-worth">
+					<h2 id="g-net-worth">Net worth card states</h2>
+					<p>
+						The dashboard's Net worth card: the demo household with its month ends, a first day with a balance
+						missing and another old, a total below zero, nothing to add up, loading and an error with Try
+						again.
+					</p>
+					{netWorthStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

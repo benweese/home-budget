@@ -204,6 +204,7 @@ describe("the migrations", () => {
 			"occurrence_changes_no_update",
 			...history.filter((n) => !replaceable.includes(n)).map((n) => `${n}_no_replace`),
 			...idTables.map((n) => `${n}_id_fixed`),
+			"balance_history_key_fixed",
 			"settings_key_fixed",
 			"envelope_weekly_amounts_key_fixed",
 			"envelope_weekly_amounts_weekly_only",
@@ -247,6 +248,6 @@ describe("the migrations", () => {
 			"deposit_lines_no_update",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(52);
+		expect(history).toHaveLength(53);
 	});
 });

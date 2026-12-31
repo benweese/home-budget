@@ -982,3 +982,16 @@ and `college-page.ts` (`collegePage`). Every figure is an estimate. ([College pa
   - Example (Addams): "Example Savings (0042)" holding $8,250.00 fills the kid with last 4 0042; a household account with that last 4 blocks it.
 - **MR-594: A 529's deposits.** A linked 529 (MR-567) is read as a retirement account is (MR-590, MR-591). When it has a usual month, that stands in for the typed monthly saving everywhere it counts: the projection, the monthly saving needed and what is "going in now". Without one the typed figure is used, and the kid's card says why. Only the admin is sent the bank's lines.
   - Example: $500.00 a month from the bank plans the same as $500.00 typed, whatever was typed.
+
+## Net worth
+
+The dashboard's Net worth card. The pure part is `netWorthView` in `packages/core/src/net-worth.ts`.
+
+- **MR-640: What is added up.** The checking and savings accounts, each retirement account and each kid's college savings are **added**; each debt still owed is **taken away** (with its live balance, tagged lines included). The mortgage trust account is not counted, and neither is the house or a car. Checking is what has **posted**, so it can differ from "Checking today". A debt paid off, and anything removed, stops counting that day. The total can be below zero. Both people see the card.
+  - Example: $1,000.00 checking, $5,000.00 savings and a $1,500.00 card make $4,500.00.
+- **MR-641: A balance nobody knows is not zero.** Something with no balance is left out of the total and **named**: "Not counted, no balance yet: Gomez's IRA." A balance is **old** after 4 days for checking and savings, and after 35 days for retirement, college and debts; it is still counted, and named with its day.
+  - Example: on Mar 15 a savings balance from Mar 11 is fine, and one from Mar 10 reads "Old balances, still counted: Savings (from Mar 10)."
+- **MR-642: The trend.** The app records each balance once a day. The card shows the **first recorded day, each month end after it, and today**, keeping the 12 latest before today. A day nobody recorded takes the record before it. A point that could not count something that was there says "Not counting" and its name. Before anything is recorded, today is the only point.
+  - Example: recording starts Dec 10; on Mar 15 the points are Dec 10, Dec 31, Jan 31, Feb 28 and today.
+- **MR-643: The change.** The card compares today with the latest of those points at least **28 days** old (with the oldest one until there is one). It only compares what has a balance **at both ends**, and names what it leaves out, so adding an account never reads as getting richer. A debt paid off since counts as a gain. Anything removed is left out on both sides.
+  - Example: $900.00 more in checking since Jan 31, and a savings account that only got a balance in between, reads as a change of $900.00. A savings account with no balance back then says "Savings had no balance then or was removed since, so it isn't in this change."; a loan added in between says "Family loan was added since Jan 31, so this change doesn't count it." A debt taken on and paid off in between is named too.

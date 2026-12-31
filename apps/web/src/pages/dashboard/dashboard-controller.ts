@@ -37,6 +37,7 @@ import {
 	type StoredEntry,
 	type StoredLayout,
 	type WidgetSpan,
+	type NetWorthView,
 	type YearReviewView,
 	widgetTitle,
 } from "@home-budget/core";
@@ -70,6 +71,13 @@ export type YearReviewState =
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly view: YearReviewView };
 
+/** What the Net worth card reads (MR-640 to MR-643): asked for only once the card is on the dashboard. */
+export type NetWorthState =
+	| { readonly kind: "idle" }
+	| { readonly kind: "loading" }
+	| { readonly kind: "error"; readonly message: string }
+	| { readonly kind: "ready"; readonly view: NetWorthView };
+
 /** What the last press told the person (in words, announced as a status). */
 export type Notice =
 	| { readonly kind: "added"; readonly text: string }
@@ -78,6 +86,7 @@ export type Notice =
 const UNREADABLE = "Can't load the numbers right now. Check the connection and try again.";
 const INSIGHTS_UNREADABLE = "Can't load the insights right now. Check the connection and try again.";
 const YEAR_REVIEW_UNREADABLE = "Can't load the year in review right now. Check the connection and try again.";
+const NET_WORTH_UNREADABLE = "Can't load net worth right now. Check the connection and try again.";
 const UNWRITABLE = "Couldn't reach the server, so nothing was added. Try again.";
 const BEHIND = " The numbers on this page may be out of date: reload the page.";
 
@@ -87,7 +96,13 @@ const messageOf = (error: unknown, fallback: string): string =>
 /** The part of the data source the dashboard reads and writes through (the gallery gives it a small in-memory one). */
 export type DashboardSource = Pick<
 	DataSource,
-	"dashboardSnapshot" | "saveDashboardLayout" | "addCharge" | "now" | "getInsights" | "getYearReview"
+	| "dashboardSnapshot"
+	| "saveDashboardLayout"
+	| "addCharge"
+	| "now"
+	| "getInsights"
+	| "getYearReview"
+	| "getNetWorth"
 >;
 
 /** The state and actions behind the dashboard. */
@@ -175,6 +190,34 @@ export function createDashboardController(
 		try {
 			const view = await source.getYearReview();
 			if (run === yearReviewRun) yearReview.value = { kind: "ready", view };
+		} catch {
+			// The old figures stay; they were true when read.
+		}
+	};
+
+	// The Net worth card's read, asked for by the card when it appears; a newer ask makes an older answer that arrives late be ignored.
+	const netWorth = signal<NetWorthState>({ kind: "idle" });
+	let netWorthRun = 0;
+	const loadNetWorth = async (force = false): Promise<void> => {
+		const now = netWorth.value.kind;
+		if (!force && (now === "loading" || now === "ready")) return;
+		const run = (netWorthRun += 1);
+		netWorth.value = { kind: "loading" };
+		try {
+			const view = await source.getNetWorth();
+			if (run === netWorthRun) netWorth.value = { kind: "ready", view };
+		} catch (error) {
+			if (run === netWorthRun)
+				netWorth.value = { kind: "error", message: messageOf(error, NET_WORTH_UNREADABLE) };
+		}
+	};
+	/** After a charge is added: reads again without hiding what is on screen; a failure keeps what was there. */
+	const refreshNetWorth = async (): Promise<void> => {
+		if (netWorth.value.kind !== "ready") return;
+		const run = (netWorthRun += 1);
+		try {
+			const view = await source.getNetWorth();
+			if (run === netWorthRun) netWorth.value = { kind: "ready", view };
 		} catch {
 			// The old figures stay; they were true when read.
 		}
@@ -362,6 +405,7 @@ export function createDashboardController(
 				const fresh = await refresh();
 				void refreshInsights();
 				void refreshYearReview();
+				void refreshNetWorth();
 				batch(() => {
 					if (amount.value === sent.amount) amount.value = "";
 					if (note.value === sent.note) note.value = "";
@@ -681,6 +725,8 @@ export function createDashboardController(
 		insightsRead,
 		yearReview,
 		loadYearReview,
+		netWorth,
+		loadNetWorth,
 		arranging,
 		arrangeSay,
 		arrangeFocus,

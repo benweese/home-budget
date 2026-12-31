@@ -35,7 +35,7 @@ async function openEditor() {
 	await expect.element(page.getByRole("button", { name: ARRANGE_WORDS.open })).toBeVisible();
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	await vi.waitFor(() => {
-		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(10);
+		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(11);
 		// The library has taken the cards on and placed them.
 		expect(
 			root
@@ -96,7 +96,7 @@ test("dragging a card with the mouse moves it, says so, and saves the place core
 		).not.toBeNull();
 	});
 	await expect
-		.element(page.getByText(/^Moved Savings\. It is now \d+ of 10, in column 2\.$/).first(), {
+		.element(page.getByText(/^Moved Savings\. It is now \d+ of 11, in column 2\.$/).first(), {
 			timeout: 5000,
 		})
 		.toBeVisible();

@@ -169,6 +169,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/insights", access: "any" },
 	// The Year in review's one read (MR-291 to MR-300): the year's spending by envelope and store, the funds and seven insights, built for whoever asks. Member and Admin; see routes/year-review.ts.
 	{ method: "GET", path: "/api/year-review", access: "any" },
+	// The Net worth card's one read (MR-640 to MR-643): balances both people already see on their own pages. Member and Admin; see routes/net-worth.ts.
+	{ method: "GET", path: "/api/net-worth", access: "any" },
 	// The monthly recap's one read (MR-410 to MR-416): one month against the average of the six before it, and who spent it, built for whoever asks (private amounts shown, names hidden). Member and Admin; see routes/recap.ts.
 	{ method: "GET", path: "/api/recap", access: "any" },
 	// The spending breakdown's one read (MR-510 to MR-513): one fund's or tag's lines to send on, built for whoever asks. Member and Admin; see routes/breakdown.ts.

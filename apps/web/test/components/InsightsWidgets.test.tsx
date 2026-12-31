@@ -562,13 +562,13 @@ test("edit mode: the Insights widgets are offered under Hidden cards, and Add pu
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	await expect.element(page.getByRole("button", { name: ARRANGE_WORDS.done })).toBeVisible();
 	// Highlights is already a card: it has an edit button; the others are offered.
-	await expect.element(page.getByRole("button", { name: /^Highlights, \d+ of 10$/ })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: /^Highlights, \d+ of 11$/ })).toBeVisible();
 	for (const title of TITLES.slice(1)) {
 		await expect.element(page.getByRole("button", { name: `Add ${title}` })).toBeVisible();
 	}
 	await page.getByRole("button", { name: "Add Top stores" }).click();
 	await expect
-		.element(page.getByText("Added Top stores. It is now 11 of 11, in column 1.").first())
+		.element(page.getByText("Added Top stores. It is now 12 of 12, in column 1.").first())
 		.toBeVisible();
 	await vi.waitFor(() => {
 		expect(root.querySelector(".grid-stack-item[data-dash-id='insights-stores'] .dash-bar")).not.toBeNull();

@@ -59,3 +59,4 @@ SELECT 'college_assumptions' AS table_name, count(*) AS row_count FROM college_a
 SELECT 'retirement_pay' AS table_name, count(*) AS row_count FROM retirement_pay;
 SELECT 'deposit_feeds' AS table_name, count(*) AS row_count FROM deposit_feeds;
 SELECT 'deposit_lines' AS table_name, count(*) AS row_count FROM deposit_lines;
+SELECT 'balance_history' AS table_name, count(*) AS row_count FROM balance_history;

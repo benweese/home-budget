@@ -2386,3 +2386,19 @@ export {
 	type BankLinkBalance,
 	type BankLinkRow,
 } from "./bank-link.ts";
+export {
+	NET_WORTH_BANK_STALE_DAYS,
+	NET_WORTH_CHANGE_DAYS,
+	NET_WORTH_GROUPS,
+	NET_WORTH_PAST_POINTS,
+	NET_WORTH_TYPED_STALE_DAYS,
+	netWorthView,
+	type NetWorthBalance,
+	type NetWorthGroup,
+	type NetWorthGroupView,
+	type NetWorthInput,
+	type NetWorthItem,
+	type NetWorthPoint,
+	type NetWorthRecord,
+	type NetWorthView,
+} from "./net-worth.ts";

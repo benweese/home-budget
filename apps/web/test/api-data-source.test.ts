@@ -2645,6 +2645,36 @@ describe("Year in review", () => {
 	});
 });
 
+describe("Net worth", () => {
+	it("reads GET /api/net-worth and takes the view as core's schema has it", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getNetWorth();
+		const server = fakeServer(() => json(view));
+		const source = await server.open();
+		expect(await source.getNetWorth()).toEqual(view);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/net-worth", body: undefined }]);
+	});
+
+	it("never takes an answer that isn't the card (a missing part, a stray field, a wrong state)", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getNetWorth();
+		for (const body of [
+			{ ...view, points: undefined },
+			{ ...view, extra: 1 },
+			{ ...view, state: "maybe" },
+			{ nothing: true },
+		]) {
+			const source = await fakeServer(() => json(body)).open();
+			await expect(source.getNetWorth()).rejects.toBeInstanceOf(DataSourceError);
+		}
+	});
+
+	it("says in words that it can't reach the server", async () => {
+		const down = await fakeServer(() => {
+			throw new TypeError("network down");
+		}).open();
+		await expect(down.getNetWorth()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+	});
+});
+
 describe("Spending breakdown", () => {
 	it("reads GET /api/breakdown with what was picked, and takes the page as core's schema has it", async () => {
 		const answer = await createMockDataSource({ as: "member", now: demoNow }).breakdown({

@@ -28,6 +28,7 @@ import { discordRoutes } from "./routes/discord.ts";
 import { envelopeEditorRoutes } from "./routes/envelope-editor.ts";
 import { flagRoutes } from "./routes/flags.ts";
 import { insightsRoutes } from "./routes/insights.ts";
+import { netWorthRoutes } from "./routes/net-worth.ts";
 import { yearReviewRoutes } from "./routes/year-review.ts";
 import { recapRoutes } from "./routes/recap.ts";
 import { breakdownRoutes } from "./routes/breakdown.ts";
@@ -100,6 +101,7 @@ export const api = new Hono<AppEnv>()
 	.route("/", collegeRoutes)
 	.route("/", insightsRoutes)
 	.route("/", yearReviewRoutes)
+	.route("/", netWorthRoutes)
 	.route("/", recapRoutes)
 	.route("/", breakdownRoutes)
 	.route("/", envelopeWeekRoutes)

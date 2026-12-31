@@ -164,3 +164,7 @@ export const RECEIPT_FILE_TYPES = [
 
 /** What a retirement account is, and where a balance of it came from (MR-546, MR-547): fixed in core, the CHECKs spell out the same words. */
 export { RETIREMENT_ACCOUNT_KINDS, RETIREMENT_BALANCE_SOURCES };
+
+/** Whose balance a row of `balance_history` is (MR-642). Retirement balances have their own history. */
+export const BALANCE_HISTORY_KINDS = ["account", "debt", "college"] as const;
+export type BalanceHistoryKind = (typeof BALANCE_HISTORY_KINDS)[number];

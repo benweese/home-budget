@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import "../../src/app.css";
 import { App } from "../../src/App.tsx";
 import type { DataSource } from "../../src/data/data-source.ts";
+import { loadOtherPages } from "../../src/lazy-page.tsx";
 import { navigate } from "../../src/router.ts";
 import { mount, unmountAll } from "./render.tsx";
 
@@ -31,6 +32,11 @@ vi.mock("../../src/data/index.ts", async () => {
 	};
 });
 
+// Account is in the second file, and the "Your account" heading shows while that file is still loading: fetch it
+// first, so the waits below are not also timing the download.
+beforeAll(async () => {
+	await loadOtherPages();
+});
 beforeEach(async () => {
 	control.failing = false;
 	control.fallback = undefined;

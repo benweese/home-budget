@@ -6,6 +6,7 @@ import {
 	buildYearReview,
 	debtCheck,
 	promoReminders,
+	netWorthView,
 	simulatePayoff,
 	type Debt,
 	type ForecastEntry,
@@ -175,6 +176,7 @@ import {
 	worksheetSchema,
 	retirementAccountCreateBodySchema,
 	retirementEstimateBodySchema,
+	netWorthViewSchema,
 	retirementProfileBodySchema,
 	retirementResponseSchema,
 	retirementWriteResultSchema,
@@ -2332,5 +2334,40 @@ describe("college on the wire (MR-560 to MR-566)", () => {
 		for (const answer of answers)
 			expect(collegeAssumptionsResultSchema.parse(overTheWire(answer))).toEqual(answer);
 		expect(collegeKidResultSchema.safeParse({ result: "other" }).success).toBe(false);
+	});
+});
+
+describe("the Net worth card on the wire (MR-640 to MR-643)", () => {
+	const today = parseIsoDate("2027-03-15");
+	const from = parseIsoDate("2026-01-01");
+	const then = parseIsoDate("2027-01-31");
+	// Every optional part at once: a change with something left out, a missing balance, an old one and a point's note.
+	const view = netWorthView({
+		today,
+		recordingSince: then,
+		items: [
+			{
+				key: "account:c",
+				group: "checking",
+				name: "Checking",
+				from,
+				now: { cents: 200, asOf: then },
+				records: [{ day: then, asOf: then, cents: 100 }],
+			},
+			{ key: "account:s", group: "savings", name: "Savings", from, records: [] },
+			{ key: "college:1", group: "college", name: "A", from, now: { cents: 5, asOf: today }, records: [] },
+		],
+	});
+
+	it("survives JSON with every optional part", () => {
+		expect([view.change?.leftOut, view.missing, view.old, view.points.at(0)?.note]).not.toContain(undefined);
+		expect(netWorthViewSchema.parse(overTheWire(view))).toEqual(view);
+	});
+
+	it("survives JSON when empty, and refuses a stray field or a fraction of a cent", () => {
+		const empty = netWorthView({ today, items: [] });
+		expect(netWorthViewSchema.parse(overTheWire(empty))).toEqual(empty);
+		expect(netWorthViewSchema.safeParse({ ...view, extra: 1 }).success).toBe(false);
+		expect(netWorthViewSchema.safeParse({ ...view, totalCents: 1.5 }).success).toBe(false);
 	});
 });
