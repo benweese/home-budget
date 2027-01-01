@@ -64,6 +64,9 @@
 		},
 		"vite-prerender-plugin": {
 			"node-html-parser": "9.0.22"
+		},
+		"miniflare": {
+			"ws": "8.23.4"
 		}
 	}
 }
