@@ -8,7 +8,12 @@
 
 import { daysBetween, type IsoDate } from "../dates.ts";
 import { aprText } from "../debts-page.ts";
-import { depositsText, listedLineViews, type ListedDepositLineView } from "../deposits.ts";
+import {
+	depositsText,
+	listedLineViews,
+	type DepositFallback,
+	type ListedDepositLineView,
+} from "../deposits.ts";
 import { formatDay, formatMoney } from "../format.ts";
 import { contributionLimitCents, contributionLimitsFor } from "./limits.ts";
 import {
@@ -33,6 +38,7 @@ import {
 	type RetirementAccount,
 	type RetirementAccountKind,
 	type RetirementEstimate,
+	type RetirementMissingPay,
 	type RetirementPay,
 	type RetirementPerson,
 	type RetirementSnapshot,
@@ -73,9 +79,12 @@ export interface RetirementAccountView {
 	readonly staleText: string;
 	readonly ownMonthlyCents: number;
 	readonly employerMonthlyCents: number;
+	/** What the monthly money still needs, and the sentence saying so; not there when the bank gives the figure. */
+	readonly missingPay?: RetirementMissingPay;
+	readonly payNote: string;
 	readonly linkText: string;
 	readonly last4?: string;
-	/** What goes in a month by the bank's own lines; when there, it stands in for the typed figures (MR-592). */
+	/** What goes in a month by the bank's own lines; when there, it stands in for the other figures (MR-592). */
 	readonly bankMonthlyCents?: number;
 	/** Where the figure in use comes from, or "" when no bank lines have been read. */
 	readonly depositsText: string;
@@ -140,13 +149,28 @@ export interface RetirementPage {
 
 const dayWithYear = (day: IsoDate): string => `${formatDay(day)}, ${day.slice(0, 4)}`;
 
-/** MR-592: what goes in a month: the bank's lines' figure when there is one, else what was typed. */
+/** What each missing piece of pay is called, for the note on the account. */
+const PAY_NOTES: Readonly<Record<RetirementMissingPay, string>> = {
+	percent: "What goes in each month isn't counted yet: no percent of pay is entered.",
+	salary: "What goes in each month isn't counted yet: the salary isn't entered.",
+};
+
+/** What the account still needs, unless the bank's lines already say what goes in. */
+const missingPayOf = (account: RetirementAccount): RetirementMissingPay | undefined =>
+	account.deposits?.monthly === undefined ? account.missingPay : undefined;
+
+const fallbackOf = (account: RetirementAccount): DepositFallback => {
+	if (account.kind === "ira") return "typed";
+	return account.missingPay === undefined ? "pay" : "none";
+};
+
+/** MR-592: what goes in a month: the bank's lines' figure when there is one, else the pay's or the typed one. */
 const monthlyOf = (account: RetirementAccount): number =>
 	account.deposits?.monthly?.cents ?? account.ownMonthlyCents + account.employerMonthlyCents;
 
 /**
  * MR-592: the person's own money a month, for the contribution limits. An IRA holds only their own. A workplace plan's lines must say
- * whose each deposit is; when they don't, the typed figure is used.
+ * whose each deposit is; when they don't, the figure from pay is used.
  */
 const ownMonthlyOf = (account: RetirementAccount): number => {
 	const monthly = account.deposits?.monthly;
@@ -156,6 +180,7 @@ const ownMonthlyOf = (account: RetirementAccount): number => {
 
 function accountView(account: RetirementAccount, today: IsoDate): RetirementAccountView {
 	const { balance } = account;
+	const missingPay = missingPayOf(account);
 	const age = balance === undefined ? 0 : daysBetween(balance.asOf, today);
 	return {
 		id: account.id,
@@ -173,6 +198,9 @@ function accountView(account: RetirementAccount, today: IsoDate): RetirementAcco
 				: "",
 		ownMonthlyCents: account.ownMonthlyCents,
 		employerMonthlyCents: account.employerMonthlyCents,
+		...(missingPay === undefined ? {} : { missingPay }),
+		// eslint-disable-next-line security/detect-object-injection -- missingPay is one of the two known words
+		payNote: missingPay === undefined ? "" : PAY_NOTES[missingPay],
 		linkText: account.linked
 			? "The bank pull fills the balance."
 			: account.last4 === undefined
@@ -180,7 +208,7 @@ function accountView(account: RetirementAccount, today: IsoDate): RetirementAcco
 				: `The bank pull looks for the account ending ${account.last4}.`,
 		...(account.last4 === undefined ? {} : { last4: account.last4 }),
 		...(account.deposits?.monthly === undefined ? {} : { bankMonthlyCents: account.deposits.monthly.cents }),
-		depositsText: depositsText(account.deposits, "figures"),
+		depositsText: depositsText(account.deposits, fallbackOf(account)),
 		...(account.pay === undefined ? {} : { pay: account.pay }),
 		bankLines: listedLineViews(account.bankLines),
 	};
@@ -226,7 +254,7 @@ function personView(snapshot: RetirementSnapshot, person: RetirementPerson, slid
 	const alreadyRetired = months === 0;
 
 	let savings: SavingsRange | undefined;
-	let savingsNote = "";
+	let savingsNote: string;
 	if (accounts.length === 0) savingsNote = "No retirement accounts yet.";
 	else if (counted.length === 0) savingsNote = "No balance entered yet.";
 	else if (months === undefined) savingsNote = "Add a birth month to see the savings at retirement.";
@@ -239,8 +267,14 @@ function personView(snapshot: RetirementSnapshot, person: RetirementPerson, slid
 			middleCents: projectBalanceCents(balance, monthly, rates.middle, months),
 			highCents: projectBalanceCents(balance, monthly, rates.high, months),
 		};
+		const notes: string[] = [];
 		if (uncounted.length > 0)
-			savingsNote = `Not counting ${namesText(uncounted)}: ${uncounted.length === 1 ? "it has" : "they have"} no balance yet.`;
+			notes.push(
+				`Not counting ${namesText(uncounted)}: ${uncounted.length === 1 ? "it has" : "they have"} no balance yet.`,
+			);
+		const unpaid = counted.filter((a) => missingPayOf(a) !== undefined).map((a) => a.name);
+		if (unpaid.length > 0) notes.push(`Not counting money still going into ${namesText(unpaid)}.`);
+		savingsNote = notes.join(" ");
 	}
 	const fromSavings =
 		savings === undefined
@@ -335,6 +369,12 @@ function householdView(people: readonly RetirementPersonView[]): RetirementHouse
 			p.income === undefined || (p.fromSavings !== undefined && p.socialSecurity !== undefined)
 				? []
 				: [`${p.name}'s figure is ${p.fromSavings === undefined ? "Social Security" : "savings"} only.`],
+		),
+		...people.flatMap((p) =>
+			p.savings !== undefined &&
+			p.accounts.some((a) => a.missingPay !== undefined && a.balanceCents !== undefined)
+				? [`${p.name}'s savings leave out some money still going in.`]
+				: [],
 		),
 	];
 	return {

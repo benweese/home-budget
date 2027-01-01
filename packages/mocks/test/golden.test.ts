@@ -92,7 +92,9 @@ import {
 	projectBalanceCents,
 	retirementBalanceCheck,
 	retirementMonth,
+	payContributions,
 	retirementPage,
+	withPayContributions,
 	retirementReminder,
 	scenarioRatesBp,
 	socialSecurityClaimAge,
@@ -6937,17 +6939,15 @@ describe("deposits read from the bank (MR-590 to MR-593)", () => {
 		expect(retirementPage(typedOver, "admin").household).toEqual(retirementPage(fixture, "admin").household);
 	});
 
-	rule("MR-593", "percents and salary change no figure", () => {
+	rule("MR-593", "a workplace plan's monthly money is each percent of pay on the salary", () => {
+		// 6% and 2% of $180,000.00: $900.00 and $300.00 a month, the demo's 401(k).
+		expect(payContributions({ ownPercentBp: 600, employerPercentBp: 200, salaryCents: 18_000_000 })).toEqual({
+			ownMonthlyCents: 90_000,
+			employerMonthlyCents: 30_000,
+		});
 		const fixture = retirementFixture();
-		const without = {
-			...fixture,
-			accounts: fixture.accounts.map((account) => {
-				const rest = { ...account };
-				delete rest.pay;
-				return rest;
-			}),
-		};
-		expect(retirementPage(without, "admin").household).toEqual(retirementPage(fixture, "admin").household);
+		expect(fixture.accounts.map(withPayContributions)).toEqual(fixture.accounts);
+		expect(payContributions({ ownPercentBp: 600 }).missing).toBe("salary");
 	});
 });
 

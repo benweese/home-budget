@@ -240,7 +240,7 @@ function kidRow(p: Projection, assumptions: CollegeAssumptions, today: IsoDate):
 			{ cents: collegeMonthlyCents(kid), plain: true },
 			kid.deposits?.monthly === undefined ? " a month." : " a month, by the bank's deposits.",
 		],
-		depositsText: depositsText(kid.deposits, "figure"),
+		depositsText: depositsText(kid.deposits, "typed"),
 		bankLines: listedLineViews(kid.bankLines),
 		costParts: [
 			"A school year costs ",

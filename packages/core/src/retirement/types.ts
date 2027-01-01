@@ -89,13 +89,18 @@ export interface RetirementBalance {
 	readonly source: RetirementBalanceSource;
 }
 
-/** A workplace plan's percents and salary: for reading only, nothing is worked out from them (MR-593). */
+/** A workplace plan's percents and salary: what goes in each month is worked out from them (MR-593). */
 export interface RetirementPay {
 	readonly ownPercentBp?: number | undefined;
 	readonly employerPercentBp?: number | undefined;
 	/** Yearly pay before tax. */
 	readonly salaryCents?: number | undefined;
 }
+
+/** What a workplace plan still needs before its monthly money can be worked out (MR-593). */
+export const RETIREMENT_MISSING_PAY = ["percent", "salary"] as const;
+/** No percent of pay, or no salary to take it of. */
+export type RetirementMissingPay = (typeof RETIREMENT_MISSING_PAY)[number];
 
 /** One of an account's newest bank lines, and whether it counts as a deposit (MR-590). */
 export type RetirementBankLine = ListedDepositLine;
@@ -106,8 +111,11 @@ export interface RetirementAccount {
 	readonly personId: string;
 	readonly name: string;
 	readonly kind: RetirementAccountKind;
+	/** What goes in a month: an IRA's typed figure, a workplace plan's worked out from pay (MR-593). */
 	readonly ownMonthlyCents: number;
 	readonly employerMonthlyCents: number;
+	/** There when a workplace plan's monthly money can't be worked out; the figures above are then 0. */
+	readonly missingPay?: RetirementMissingPay | undefined;
 	/** The last four digits for the bank link: the admin's only, a member is never sent them. */
 	readonly last4?: string | undefined;
 	/** The bank pull can fill this account's balance (it has a last four, or a matched bank account). */

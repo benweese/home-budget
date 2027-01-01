@@ -75,6 +75,7 @@ export function retirementFixture(): RetirementSnapshot {
 				employerMonthlyCents: 20_000,
 				linked: false,
 				balance: { asOf: d("2026-12-01"), cents: 9_600_000, source: "manual" },
+				pay: { ownPercentBp: 600, employerPercentBp: 200, salaryCents: 12_000_000 },
 			},
 		],
 		estimates: [
@@ -108,8 +109,12 @@ export function retirementScenario(scenario: RetirementScenario = "list"): Retir
 				...base,
 				accounts: base.accounts.map((a) => {
 					if (a.id !== "ret-001") return a;
-					// Typed figures only: the bank's lines would stand in for them.
-					const rest = { ...a, ownMonthlyCents: 250_000 };
+					// Pay only: the bank's lines would stand in for it. 15% of $200,000.00 is $2,500.00 a month.
+					const rest = {
+						...a,
+						ownMonthlyCents: 250_000,
+						pay: { ownPercentBp: 1_500, employerPercentBp: 180, salaryCents: 20_000_000 },
+					};
 					delete rest.deposits;
 					delete rest.bankLines;
 					return rest;

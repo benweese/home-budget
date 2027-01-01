@@ -374,6 +374,17 @@ describe("percents, salary and bank deposits (MR-590 to MR-593)", () => {
 		expect((await accountOf("ret-003")).pay).toEqual({});
 	});
 
+	test("works a workplace plan's month out of them for both people, and stores no typed amount", async () => {
+		await save({ ownPercentBp: 900, employerPercentBp: 300, salaryCents: 10_000_000 });
+		expect(await count("retirement_accounts", "id = 'ret-003' AND own_monthly_cents = 0")).toBe(1);
+		for (const as of ["gomez", "morticia"] as const) {
+			const text = await (await call("/api/retirement", { as })).text();
+			expect(text).toContain('"ownMonthlyCents":75000,"employerMonthlyCents":25000');
+		}
+		await save({ ownPercentBp: 900 });
+		expect(await accountOf("ret-003")).toMatchObject({ ownMonthlyCents: 0, missingPay: "salary" });
+	});
+
 	test("never writes them to the history, and never sends them or a bank line to a member", async () => {
 		const audits = await env.DB.prepare("SELECT after FROM audit_log").all<{ after: string | null }>();
 		expect(audits.results.map((r) => r.after).join()).not.toContain("5000000");

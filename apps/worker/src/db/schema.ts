@@ -2069,7 +2069,7 @@ export const retirementBalances = sqliteTable(
 	],
 );
 
-/** A workplace plan's percents and salary (MR-593): typed to look at, and nothing is worked out from them. */
+/** A workplace plan's percents and salary (MR-593): its monthly money is worked out from them. */
 export const retirementPay = sqliteTable(
 	"retirement_pay",
 	{

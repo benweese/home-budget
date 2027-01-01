@@ -56,7 +56,7 @@ describe("a retirement account", () => {
 	it("tidies the name", () => {
 		expect(retirementAccountCheck({ ...account, name: "  Sample   401(k) " })).toEqual({
 			ok: true,
-			value: { ...account },
+			value: { ...account, ownMonthlyCents: 0, employerMonthlyCents: 0 },
 		});
 	});
 
@@ -64,11 +64,17 @@ describe("a retirement account", () => {
 		["an empty name", { name: "   " }, "name"],
 		["a name of 61 characters", { name: "x".repeat(61) }, "name"],
 		["a control character in the name", { name: "a\u0007b" }, "name"],
-		["a negative contribution", { ownMonthlyCents: -1 }, "own"],
-		["part of a cent", { ownMonthlyCents: 1.5 }, "own"],
-		["more than $10,000.00 a month", { ownMonthlyCents: 1_000_001 }, "own"],
-		["a negative employer amount", { employerMonthlyCents: -1 }, "employer"],
-		["employer money above the limit", { employerMonthlyCents: 1_000_001 }, "employer"],
+		[
+			"a negative IRA contribution",
+			{ kind: "ira" as const, ownMonthlyCents: -1, employerMonthlyCents: 0 },
+			"own",
+		],
+		["part of a cent", { kind: "ira" as const, ownMonthlyCents: 1.5, employerMonthlyCents: 0 }, "own"],
+		[
+			"more than $10,000.00 a month",
+			{ kind: "ira" as const, ownMonthlyCents: 1_000_001, employerMonthlyCents: 0 },
+			"own",
+		],
 		["three digits", { last4: "123" }, "last4"],
 		["letters", { last4: "12a4" }, "last4"],
 		["five digits", { last4: "12345" }, "last4"],
@@ -81,8 +87,9 @@ describe("a retirement account", () => {
 			retirementAccountCheck({
 				...account,
 				name: "x".repeat(60),
+				kind: "ira",
 				ownMonthlyCents: 1_000_000,
-				employerMonthlyCents: 1_000_000,
+				employerMonthlyCents: 0,
 				last4: "0042",
 			}).ok,
 		).toBe(true);

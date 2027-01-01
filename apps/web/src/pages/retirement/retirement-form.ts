@@ -35,10 +35,10 @@ export interface ProfileForm {
 export interface AccountForm {
 	readonly name: string;
 	readonly kind: RetirementAccountKind;
+	/** An IRA's monthly amount; blank for none. */
 	readonly own: string;
-	readonly employer: string;
 	readonly last4: string;
-	/** A workplace plan's percents and salary, for reference only; blank for none. */
+	/** A workplace plan's percents and salary, which its monthly money is worked out from; blank for none. */
 	readonly ownPercent: string;
 	readonly employerPercent: string;
 	readonly salary: string;
@@ -78,18 +78,7 @@ type Problems = Partial<Record<RetirementField, string>>;
 /** The fields each form shows, in order: the first with a mistake takes focus. */
 export const FORM_ORDER = {
 	profile: ["birthMonth"],
-	account: [
-		"name",
-		"kind",
-		"own",
-		"employer",
-		"last4",
-		"ownPercent",
-		"employerPercent",
-		"salary",
-		"balance",
-		"asOf",
-	],
+	account: ["name", "kind", "own", "ownPercent", "employerPercent", "salary", "last4", "balance", "asOf"],
 	balance: ["balance", "asOf"],
 	estimate: ["at62", "at67", "at70"],
 	assumptions: ["growth", "spread", "withdrawal", "ssLow"],
@@ -147,14 +136,14 @@ function payOf(form: AccountForm, problems: Problems): RetirementPay {
 /** Reads the typed account form and checks it with core. */
 export function readAccount(form: AccountForm, today: IsoDate): Read<AccountRead> {
 	const problems: Problems = {};
-	const own = amount(form.own, "own", problems, 0);
-	const employer = form.kind === "ira" ? 0 : amount(form.employer, "employer", problems, 0);
+	// A workplace plan's monthly money comes from its pay (MR-593), so only an IRA's amount is typed.
+	const own = form.kind === "ira" ? amount(form.own, "own", problems, 0) : 0;
 	const balance = form.balance.trim() === "" ? undefined : amount(form.balance, "balance", problems);
 	const account = retirementAccountCheck({
 		name: form.name,
 		kind: form.kind,
 		ownMonthlyCents: own,
-		employerMonthlyCents: employer,
+		employerMonthlyCents: 0,
 		last4: form.last4.trim(),
 		pay: form.kind === "ira" ? {} : payOf(form, problems),
 	});
@@ -229,11 +218,8 @@ const percentText = (bp: number | undefined): string =>
 export const accountFormOf = (account: RetirementAccount | undefined, today: IsoDate): AccountForm => ({
 	name: account?.name ?? "",
 	kind: account?.kind ?? "workplace",
-	own: account === undefined || account.ownMonthlyCents === 0 ? "" : centsInputText(account.ownMonthlyCents),
-	employer:
-		account === undefined || account.employerMonthlyCents === 0
-			? ""
-			: centsInputText(account.employerMonthlyCents),
+	own:
+		account?.kind !== "ira" || account.ownMonthlyCents === 0 ? "" : centsInputText(account.ownMonthlyCents),
 	last4: account?.last4 ?? "",
 	ownPercent: percentText(account?.pay?.ownPercentBp),
 	employerPercent: percentText(account?.pay?.employerPercentBp),

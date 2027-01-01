@@ -2303,6 +2303,8 @@ export {
 	type RetirementAccount,
 	type RetirementBankLine,
 	type RetirementPay,
+	RETIREMENT_MISSING_PAY,
+	type RetirementMissingPay,
 	type RetirementAccountKind,
 	type RetirementAssumptions,
 	type RetirementBalance,
@@ -2351,6 +2353,7 @@ export {
 	retirementReminder,
 	type RetirementReminder,
 } from "./retirement/reminder.ts";
+export { payContributions, withPayContributions, type PayContributions } from "./retirement/pay.ts";
 export {
 	RETIREMENT_KIND_LABELS,
 	retirementPage,
@@ -2369,6 +2372,7 @@ export {
 	DEPOSIT_MONTHS,
 	depositBy,
 	depositsText,
+	type DepositFallback,
 	listedLines,
 	type ListedDepositLine,
 	type ListedDepositLineView,

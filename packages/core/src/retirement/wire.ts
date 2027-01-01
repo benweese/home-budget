@@ -19,6 +19,7 @@ import type { SocialSecurityFigures } from "./math.ts";
 import {
 	RETIREMENT_ACCOUNT_KINDS,
 	RETIREMENT_BALANCE_SOURCES,
+	RETIREMENT_MISSING_PAY,
 	type RetirementBankLine,
 	type RetirementPay,
 	type RetirementAccount,
@@ -90,6 +91,7 @@ const account: z.ZodType<RetirementAccount> = z.object({
 	kind,
 	ownMonthlyCents: cents,
 	employerMonthlyCents: cents,
+	missingPay: opt(z.enum(RETIREMENT_MISSING_PAY)),
 	last4: opt(z.string()),
 	linked: z.boolean(),
 	balance: opt(balance),

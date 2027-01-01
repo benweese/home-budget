@@ -7,13 +7,15 @@ month, and Social Security estimates from ssa.gov. Every figure is in **today's 
 ## In plain words
 
 - **Each person** has a birth month (the month and year, never the day), a retirement age (65 unless changed) and their accounts.
-- **Each account** is a 401(k) or 403(b), or an IRA, with what you put in each month, what the employer puts in (not on an IRA) and
-  its balance. The balance is typed each month, or filled by the bank pull when the bank shows the account.
+- **Each account** is a 401(k) or 403(b), or an IRA, with its balance. The balance is typed each month, or filled by the bank pull
+  when the bank shows the account.
+- **On a 401(k) or 403(b)** you enter your percent of pay, the company's percent and your salary before tax. The monthly money is
+  worked out from them. Without the salary nothing is counted, and the page says so. **An IRA** takes a monthly amount instead.
 - **Deposits are read off a linked account's own bank lines**, so they needn't be typed: after a full month with two deposit days,
-  the average of up to the last three full months stands in for the typed figures. A bank that sends no lines, or words them in a way
-  the app doesn't know, leaves the typed figures in charge. The account says which it is using, and the admin can open the latest
+  the average of up to the last three full months stands in for the figures from pay or the typed one. A bank that sends no lines,
+  or words them in a way the app doesn't know, leaves those in charge. The account says which it is using, and the admin can open the latest
   lines to see what counted.
-- **Your percent, the company's percent and your salary** can be noted on a 401(k) or 403(b). They are only shown, to the admin.
+- **Only the admin sees the percents and salary.** Both people see the monthly money they come to.
 - **Social Security** is typed once a year from your statement at ssa.gov: the monthly amount claiming at 62, 67 and 70.
 - **The assumptions** (the admin's to change): growth after inflation 4% a year, low and high 2% either side, 4% of the savings
   taken each year, and a low case for Social Security of 78% of the estimate.
@@ -34,7 +36,7 @@ retirement age sliders.
 - **Each person** has a **retirement age** slider from 55 to 70. Moving it reworks their figures at once and saves nothing; the admin
   can save it as the target. Below it are the monthly income estimate, the savings at retirement (low, middle and high), what comes
   from the savings and from Social Security, and the claim age (retiring before 62 claims at 62).
-- **Add an account** (admin) asks for a name, the kind, the monthly amounts, the last 4 digits at the bank if you want the pull to
+- **Add an account** (admin) asks for a name, the kind, the percents of pay and salary (or an IRA's monthly amount), the last 4 digits at the bank if you want the pull to
   fill the balance, and the balance now if you have it.
 - **Update balance** (admin) types this month's balance. A balance more than 35 days old says to update it.
 - **Remove** (admin) asks first. The account leaves the figures; what was typed is kept.

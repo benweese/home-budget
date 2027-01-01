@@ -15,7 +15,7 @@ growth, inflation, what Social Security will pay, and the balances themselves. A
 - **Always a range.** Savings are projected at the growth rate and a spread either side; Social Security from a share of the
   estimate (78% by default, from the 2026 Trustees Report) to all of it. Low adds to low and high to high.
 - **Whole cents, month by month.** The same rounding as debt interest (half up, per month). No floats are carried.
-- **Pure maths in core, run in the browser too.** The server sends what was entered; `retirementPage` makes the figures, so a
+- **Pure maths in core, run in the browser too.** The server sends what was entered (and a workplace plan's monthly money, worked out from its pay); `retirementPage` makes the figures, so a
   retirement age slider moves them without a request and the two can't disagree.
 - **The bank's balance is a separate step after the pull.** It has its own write, after the reconcile's has been saved, inside its
   own `try`. A failure says so in the pull's one line and changes nothing else. It takes a bank account only when exactly one
