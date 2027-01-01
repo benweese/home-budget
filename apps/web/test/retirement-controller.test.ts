@@ -147,21 +147,22 @@ describe("the forms", () => {
 	it("a mistake stays on its field, focus goes there, and typing clears only that one", async () => {
 		const { ctrl } = await open();
 		ctrl.openAccountNew("gomez");
-		ctrl.setField("own", "lots");
+		ctrl.setField("ownPercent", "lots");
 		await ctrl.save();
-		expect(Object.keys(ctrl.form.value?.errors ?? {}).sort()).toEqual(["name", "own"]);
+		expect(Object.keys(ctrl.form.value?.errors ?? {}).sort()).toEqual(["name", "ownPercent"]);
 		expect(ctrl.focusTarget.value.id).toBe("field:name");
 		ctrl.setField("name", "Test");
-		expect(Object.keys(ctrl.form.value?.errors ?? {})).toEqual(["own"]);
+		expect(Object.keys(ctrl.form.value?.errors ?? {})).toEqual(["ownPercent"]);
 	});
 
-	it("choosing IRA clears the employer mistake", async () => {
+	it("choosing IRA clears a percent's mistake", async () => {
 		const { ctrl } = await open();
 		ctrl.openAccountNew("gomez");
-		ctrl.setField("employer", "lots");
+		ctrl.setField("employerPercent", "lots");
 		await ctrl.save();
+		expect(ctrl.form.value?.errors).toHaveProperty("employerPercent");
 		ctrl.setKind("ira");
-		expect(ctrl.form.value?.errors).not.toHaveProperty("employer");
+		expect(ctrl.form.value?.errors).not.toHaveProperty("employerPercent");
 		expect(ctrl.form.value?.errors).toHaveProperty("name");
 	});
 

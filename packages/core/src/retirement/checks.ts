@@ -65,10 +65,10 @@ const ORDER: readonly RetirementField[] = [
 	"kind",
 	"own",
 	"employer",
-	"last4",
 	"ownPercent",
 	"employerPercent",
 	"salary",
+	"last4",
 	"balance",
 	"asOf",
 	"at62",
@@ -120,7 +120,7 @@ export function retirementProfileCheck(
 	return answer(errors, () => ({ birthMonth, targetAge }));
 }
 
-/** An account as typed. The monthly amounts are cents. */
+/** An account as typed. The monthly amounts are cents, and an IRA's only: a workplace plan's come from its pay (MR-593). */
 export interface RetirementAccountInput {
 	readonly name: string;
 	readonly kind: RetirementAccountKind;
@@ -139,7 +139,10 @@ const monthlyWords = `Enter an amount from $0.00 to ${formatMoney(RETIREMENT_MAX
 
 const percentWords = "Enter a percent from 0 to 100, or leave this blank.";
 
-/** Checks an account's form; an IRA takes no employer money and keeps no percents or salary. */
+/**
+ * Checks an account's form. An IRA takes a typed monthly amount, no employer money and no percents or salary; a workplace plan keeps
+ * no typed amount, whatever was sent.
+ */
 export function retirementAccountCheck(
 	input: RetirementAccountInput,
 ): RetirementCheck<RetirementAccountInput> {
@@ -149,14 +152,14 @@ export function retirementAccountCheck(
 	else if (name.length > RETIREMENT_NAME_MAX)
 		errors.name = `Use ${String(RETIREMENT_NAME_MAX)} characters or fewer.`;
 	else if (/\p{Cc}|\p{Cf}/u.test(name)) errors.name = "Take out the invisible characters.";
-	if (!isWholeIn(input.ownMonthlyCents, 0, RETIREMENT_MAX_MONTHLY_CENTS)) errors.own = monthlyWords;
-	if (!isWholeIn(input.employerMonthlyCents, 0, RETIREMENT_MAX_MONTHLY_CENTS)) errors.employer = monthlyWords;
-	else if (input.kind === "ira" && input.employerMonthlyCents !== 0)
+	const ira = input.kind === "ira";
+	if (ira && !isWholeIn(input.ownMonthlyCents, 0, RETIREMENT_MAX_MONTHLY_CENTS)) errors.own = monthlyWords;
+	if (ira && input.employerMonthlyCents !== 0)
 		errors.employer = "An IRA has no employer money. Leave this blank.";
 	if (input.last4 !== "" && !/^[0-9]{4}$/.test(input.last4))
 		errors.last4 = "Enter the last 4 digits, or leave this blank.";
 	// An IRA is always cleared, so a plan switched to one doesn't keep its old percents and salary.
-	const pay = input.kind === "ira" ? {} : input.pay;
+	const pay = ira ? {} : input.pay;
 	if (pay?.ownPercentBp !== undefined && !isWholeIn(pay.ownPercentBp, 0, RETIREMENT_MAX_PAY_PERCENT_BP))
 		errors.ownPercent = percentWords;
 	if (
@@ -166,7 +169,12 @@ export function retirementAccountCheck(
 		errors.employerPercent = percentWords;
 	if (pay?.salaryCents !== undefined && !isWholeIn(pay.salaryCents, 0, RETIREMENT_MAX_SALARY_CENTS))
 		errors.salary = `Enter an amount from $0.00 to ${formatMoney(RETIREMENT_MAX_SALARY_CENTS)} a year, or leave this blank.`;
-	return answer(errors, () => ({ ...input, name, ...(pay === undefined ? {} : { pay }) }));
+	return answer(errors, () => ({
+		...input,
+		name,
+		...(ira ? {} : { ownMonthlyCents: 0, employerMonthlyCents: 0 }),
+		...(pay === undefined ? {} : { pay }),
+	}));
 }
 
 /** Checks a typed balance and its day, which can't be in the future. */

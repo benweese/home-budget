@@ -8,6 +8,7 @@ import {
 	parseIsoDate,
 	retirementPage,
 	RETIREMENT_DEFAULT_ASSUMPTIONS,
+	withPayContributions,
 	type RetirementSnapshot,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
@@ -38,6 +39,7 @@ const household = (): RetirementSnapshot => ({
 			last4: "0042",
 			linked: true,
 			balance: { asOf: d("2026-12-02"), cents: 12_800_000, source: "bank" },
+			pay: { ownPercentBp: 600, employerPercentBp: 200, salaryCents: 18_000_000 },
 		},
 		{
 			id: "a2",
@@ -58,6 +60,7 @@ const household = (): RetirementSnapshot => ({
 			employerMonthlyCents: 20_000,
 			linked: false,
 			balance: { asOf: d("2026-11-30"), cents: 9_600_000, source: "manual" },
+			pay: { ownPercentBp: 600, employerPercentBp: 200, salaryCents: 12_000_000 },
 		},
 	],
 	estimates: [
@@ -165,7 +168,6 @@ const newAccount: Extract<OpenForm, { kind: "account" }> = {
 		name: "",
 		kind: "workplace",
 		own: "",
-		employer: "",
 		last4: "",
 		ownPercent: "",
 		employerPercent: "",
@@ -208,9 +210,27 @@ export function retirementStates(): readonly { readonly title: string; readonly 
 					...base,
 					accounts: base.accounts.map((a) => ({
 						...a,
-						...(a.id === "a1" ? { ownMonthlyCents: 250_000 } : {}),
+						...(a.id === "a1"
+							? {
+									ownMonthlyCents: 250_000,
+									pay: { ownPercentBp: 1_500, employerPercentBp: 180, salaryCents: 20_000_000 },
+								}
+							: {}),
 						...(a.balance === undefined ? {} : { balance: { ...a.balance, asOf: d("2026-10-01") } }),
 					})),
+				},
+			}),
+		},
+		{
+			title: "Retirement: percents of pay entered, no salary yet",
+			node: page({
+				snapshot: {
+					...base,
+					accounts: base.accounts.map((a) =>
+						a.id === "a1"
+							? withPayContributions({ ...a, pay: { ownPercentBp: 600, employerPercentBp: 200 } })
+							: a,
+					),
 				},
 			}),
 		},
@@ -329,11 +349,18 @@ export function retirementStates(): readonly { readonly title: string; readonly 
 			title: "Form: every field of a new account wrong",
 			node: form({
 				...newAccount,
-				input: { ...newAccount.input, own: "lots", employer: "x", last4: "12", balance: "?", asOf: "" },
+				input: {
+					...newAccount.input,
+					ownPercent: "six",
+					salary: "lots",
+					last4: "12",
+					balance: "?",
+					asOf: "",
+				},
 				errors: {
 					name: "Enter a name.",
-					own: "Enter an amount in dollars and cents, like 12.50.",
-					employer: "Enter an amount in dollars and cents, like 12.50.",
+					ownPercent: "Enter a percent, like 6 or 4.5.",
+					salary: "Enter an amount in dollars and cents, like 12.50.",
 					last4: "Enter the last 4 digits, or leave this blank.",
 					balance: "Enter an amount in dollars and cents, like 12.50.",
 					asOf: "Choose a day that is today or earlier, from 2000 on.",
@@ -351,7 +378,6 @@ export function retirementStates(): readonly { readonly title: string; readonly 
 					name: "Example IRA",
 					kind: "ira",
 					own: "500.00",
-					employer: "",
 					last4: "",
 					ownPercent: "",
 					employerPercent: "",

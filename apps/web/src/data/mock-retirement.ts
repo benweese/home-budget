@@ -14,6 +14,7 @@ import {
 	retirementBalanceCheck,
 	retirementEstimateCheck,
 	retirementProfileCheck,
+	withPayContributions,
 	type RetirementAccount,
 	type RetirementErrors,
 	type RetirementField,
@@ -140,18 +141,19 @@ export function createMockRetirement(options: {
 			const failed = fail();
 			if (failed !== undefined) return failed;
 			const admin = role === "admin";
-			const snapshot: RetirementSnapshot = admin
-				? state
-				: {
-						...state,
-						accounts: state.accounts.map((a) => {
+			const accounts = state.accounts.map(withPayContributions);
+			const snapshot: RetirementSnapshot = {
+				...state,
+				accounts: admin
+					? accounts
+					: accounts.map((a) => {
 							const rest = { ...a };
 							delete rest.last4;
 							delete rest.pay;
 							delete rest.bankLines;
 							return rest;
 						}),
-					};
+			};
 			return Promise.resolve({
 				snapshot,
 				canEdit: admin,

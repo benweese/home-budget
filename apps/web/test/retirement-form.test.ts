@@ -21,7 +21,6 @@ const account = (over: Partial<AccountForm> = {}): AccountForm => ({
 	name: "Sample 401(k)",
 	kind: "workplace",
 	own: "900",
-	employer: "300.50",
 	last4: " 0042 ",
 	ownPercent: "",
 	employerPercent: "",
@@ -71,6 +70,10 @@ describe("the birth month form", () => {
 });
 
 describe("the account form", () => {
+	it("starts a workplace plan's amount blank: it is worked out, not typed", () => {
+		expect(accountFormOf(retirementFixture().accounts[0], today).own).toBe("");
+	});
+
 	it("reads percents and a salary for a workplace plan, and none for an IRA", () => {
 		const typed = { ownPercent: "6%", employerPercent: " 4.5 ", salary: "$60,000" };
 		const read = readAccount(account(typed), today);
@@ -105,15 +108,15 @@ describe("the account form", () => {
 		});
 	});
 
-	it("reads the amounts into cents and trims the last four", () => {
-		expect(readAccount(account(), today)).toEqual({
+	it("reads an IRA's amount into cents and trims the last four", () => {
+		expect(readAccount(account({ kind: "ira", own: "900.50" }), today)).toEqual({
 			ok: true,
 			value: {
 				account: {
 					name: "Sample 401(k)",
-					kind: "workplace",
-					ownMonthlyCents: 90_000,
-					employerMonthlyCents: 30_050,
+					kind: "ira",
+					ownMonthlyCents: 90_050,
+					employerMonthlyCents: 0,
 					last4: "0042",
 					pay: {},
 				},
@@ -121,8 +124,8 @@ describe("the account form", () => {
 		});
 	});
 
-	it("reads blank contributions as none, and a first balance with its day", () => {
-		const read = readAccount(account({ own: "", employer: " ", balance: "1,000.25" }), today);
+	it("sends no typed amount for a workplace plan, whatever is left in the box", () => {
+		const read = readAccount(account({ own: "lots", balance: "1,000.25" }), today);
 		expect(read).toMatchObject({
 			ok: true,
 			value: {
@@ -132,17 +135,18 @@ describe("the account form", () => {
 		});
 	});
 
-	it("ignores employer money on an IRA, whatever is left in the box", () => {
-		const read = readAccount(account({ kind: "ira", employer: "lots" }), today);
-		expect(read).toMatchObject({ ok: true, value: { account: { employerMonthlyCents: 0 } } });
+	it("reads an IRA's blank amount as none", () => {
+		const read = readAccount(account({ kind: "ira", own: " " }), today);
+		expect(read).toMatchObject({ ok: true, value: { account: { ownMonthlyCents: 0 } } });
 	});
 
 	it("names every mistake, with the first field in the form's order", () => {
-		const read = readAccount(account({ name: " ", own: "lots", last4: "12", balance: "?", asOf: "" }), today);
+		const typed = { name: " ", ownPercent: "six", last4: "12", balance: "?", asOf: "" };
+		const read = readAccount(account(typed), today);
 		expect(read.ok).toBe(false);
 		if (read.ok) return;
 		expect(read.first).toBe("name");
-		expect(Object.keys(read.errors).sort()).toEqual(["asOf", "balance", "last4", "name", "own"]);
+		expect(Object.keys(read.errors).sort()).toEqual(["asOf", "balance", "last4", "name", "ownPercent"]);
 	});
 
 	it("a balance dated ahead of today is refused on its day", () => {
@@ -168,7 +172,6 @@ describe("the account form", () => {
 			name: "Example IRA",
 			kind: "ira",
 			own: "500.00",
-			employer: "",
 			last4: "",
 			ownPercent: "",
 			employerPercent: "",

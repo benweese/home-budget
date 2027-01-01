@@ -131,39 +131,65 @@ function Household({ view }: { view: RetirementPageView }) {
 	);
 }
 
-/** The two typed monthly figures (an IRA has no employer one). */
-function typedContributions(account: RetirementAccountView): SummaryItem[] {
-	const monthly = (term: string, cents: number): SummaryItem => ({
-		term,
-		value: (
-			<>
-				<Money cents={cents} plain /> {W.aMonth}
-			</>
-		),
-	});
-	return [
-		monthly(W.ownTerm, account.ownMonthlyCents),
-		...(account.kind === "ira" ? [] : [monthly(W.employerTerm, account.employerMonthlyCents)]),
-	];
-}
+const aMonth = (cents: number) => (
+	<>
+		<Money cents={cents} plain /> {W.aMonth}
+	</>
+);
 
-/** The percents and salary, the admin's only, for reading (MR-593). */
-function payItems({ pay }: RetirementAccountView): SummaryItem[] {
-	if (pay === undefined) return [];
-	const { ownPercentBp, employerPercentBp, salaryCents } = pay;
-	return [
-		...(ownPercentBp === undefined ? [] : [{ term: W.ownPercentTerm, value: aprText(ownPercentBp) }]),
-		...(employerPercentBp === undefined
+/**
+ * What goes in (MR-592, MR-593): the bank's figure when it has one, else an IRA's typed amount or a workplace plan's own and employer
+ * money. The Admin also sees each percent of pay beside it.
+ */
+function contributionItems(account: RetirementAccountView): SummaryItem[] {
+	const { bankMonthlyCents, pay } = account;
+	const bank: SummaryItem[] =
+		bankMonthlyCents === undefined
 			? []
-			: [{ term: W.employerPercentTerm, value: aprText(employerPercentBp) }]),
-		...(salaryCents === undefined
+			: [
+					{
+						term: W.goesInTerm,
+						value: (
+							<>
+								{aMonth(bankMonthlyCents)}, {W.fromBank}
+							</>
+						),
+					},
+				];
+	if (account.kind === "ira")
+		return bankMonthlyCents === undefined
+			? [{ term: W.ownTerm, value: aMonth(account.ownMonthlyCents) }]
+			: bank;
+	const known = bankMonthlyCents === undefined && account.missingPay === undefined;
+	const share = (term: string, percentBp: number | undefined, cents: number): SummaryItem[] => {
+		const ofPay = percentBp === undefined ? "" : W.ofPay(aprText(percentBp));
+		if (!known) return ofPay === "" ? [] : [{ term, value: ofPay }];
+		// A blank percent that comes to nothing would only read "$0.00 a month".
+		if (ofPay === "" && cents === 0) return [];
+		return [
+			{
+				term,
+				value: (
+					<>
+						{ofPay === "" ? "" : `${ofPay}, `}
+						{aMonth(cents)}
+					</>
+				),
+			},
+		];
+	};
+	return [
+		...bank,
+		...share(W.ownTerm, pay?.ownPercentBp, account.ownMonthlyCents),
+		...share(W.employerTerm, pay?.employerPercentBp, account.employerMonthlyCents),
+		...(pay?.salaryCents === undefined
 			? []
 			: [
 					{
 						term: W.salaryTerm,
 						value: (
 							<>
-								<Money cents={salaryCents} plain /> {W.aYear}
+								<Money cents={pay.salaryCents} plain /> {W.aYear}
 							</>
 						),
 					},
@@ -201,23 +227,12 @@ function AccountCard({
 					...(account.balanceCents === undefined
 						? []
 						: [{ term: W.balanceTerm, value: <Money cents={account.balanceCents} plain /> }]),
-					...(account.bankMonthlyCents === undefined
-						? typedContributions(account)
-						: [
-								{
-									term: W.goesInTerm,
-									value: (
-										<>
-											<Money cents={account.bankMonthlyCents} plain /> {W.aMonth}, {W.fromBank}
-										</>
-									),
-								},
-							]),
+					...contributionItems(account),
 					...(account.last4 === undefined ? [] : [{ term: W.lastFourTerm, value: account.last4 }]),
-					...payItems(account),
 				]}
 			/>
 			<p class="retirement-muted">{account.asOfText}</p>
+			{account.payNote !== "" && <p class="retirement-muted">{account.payNote}</p>}
 			{account.linkText !== "" && <p class="retirement-muted">{account.linkText}</p>}
 			{account.depositsText !== "" && <p class="retirement-muted">{account.depositsText}</p>}
 			<BankLines name={account.name} lines={account.bankLines} />
@@ -657,27 +672,16 @@ function FormView({
 								}}
 							/>
 						</div>
-						{text("own", W.own, form.input.own, {
-							hint: W.ownHint,
-							error: errors.own,
-							inputMode: "decimal",
-						})}
-						{form.input.kind === "workplace" &&
-							text("employer", W.employer, form.input.employer, {
-								hint: W.employerHint,
-								error: errors.employer,
+						{form.input.kind === "ira" ? (
+							text("own", W.own, form.input.own, {
+								hint: W.ownHint,
+								error: errors.own,
 								inputMode: "decimal",
-							})}
-						{text("last4", W.last4, form.input.last4, {
-							hint: W.last4Hint,
-							error: errors.last4,
-							inputMode: "numeric",
-							maxLength: 4,
-						})}
-						{form.input.kind === "workplace" && (
+							})
+						) : (
 							<>
 								{text("ownPercent", W.ownPercent, form.input.ownPercent, {
-									hint: W.payHint,
+									hint: W.percentHint,
 									error: errors.ownPercent,
 									inputMode: "decimal",
 								})}
@@ -686,11 +690,18 @@ function FormView({
 									inputMode: "decimal",
 								})}
 								{text("salary", W.salary, form.input.salary, {
+									hint: W.payHint,
 									error: errors.salary,
 									inputMode: "decimal",
 								})}
 							</>
 						)}
+						{text("last4", W.last4, form.input.last4, {
+							hint: W.last4Hint,
+							error: errors.last4,
+							inputMode: "numeric",
+							maxLength: 4,
+						})}
 						{form.accountId === undefined && (
 							<>
 								{text("balance", W.balanceOptional, form.input.balance, {

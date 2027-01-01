@@ -411,7 +411,7 @@ describe("deposits read from the bank (MR-592)", () => {
 		},
 	});
 
-	it("stands in for both typed figures in the projection, and says where it came from", () => {
+	it("stands in for both figures from pay in the projection, and says where it came from", () => {
 		const gomez = personOf(
 			snapshot({ accounts: [workplace({ employerMonthlyCents: 10_000, deposits: monthly(90_000) })] }),
 			"gomez",
@@ -419,7 +419,7 @@ describe("deposits read from the bank (MR-592)", () => {
 		expect(gomez.savings?.middleCents).toBe(projectBalanceCents(10_000_000, 90_000, 500, GOMEZ_MONTHS));
 		expect(gomez.accounts[0]?.bankMonthlyCents).toBe(90_000);
 		expect(gomez.accounts[0]?.depositsText).toBe(
-			"Worked out from the bank's deposits, September 2026 to November 2026. The typed figures are kept in case the bank stops showing deposits.",
+			"Worked out from the bank's deposits, September 2026 to November 2026. The figure from pay is kept in case the bank stops showing deposits.",
 		);
 	});
 
@@ -434,7 +434,7 @@ describe("deposits read from the bank (MR-592)", () => {
 		expect(gomez.accounts[0]?.depositsText).toContain("deposits, November 2026. ");
 	});
 
-	it("keeps the typed figures until there is a usual month, and says what has been seen", () => {
+	it("keeps the figure from pay until there is a usual month, and says what has been seen", () => {
 		const waiting = (soFarCents: number) =>
 			personOf(
 				snapshot({
@@ -447,10 +447,10 @@ describe("deposits read from the bank (MR-592)", () => {
 		);
 		expect(waiting(90_000).accounts[0]).not.toHaveProperty("bankMonthlyCents");
 		expect(waiting(90_000).accounts[0]?.depositsText).toBe(
-			"The bank has shown $900.00 in deposits since Tue, Dec 1, 2026. Until a full month has two deposit days, the typed figures are used.",
+			"The bank has shown $900.00 in deposits since Tue, Dec 1, 2026. Until a full month has two deposit days, the figure from pay is used.",
 		);
 		expect(waiting(0).accounts[0]?.depositsText).toBe(
-			"No deposits seen in the bank's lines since Tue, Dec 1, 2026, so the typed figures are used.",
+			"No deposits seen in the bank's lines since Tue, Dec 1, 2026, so the figure from pay is used.",
 		);
 		expect(personOf(snapshot(), "gomez").accounts[0]?.depositsText).toBe("");
 	});

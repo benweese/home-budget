@@ -167,14 +167,14 @@ describe("the forms", () => {
 		await button(W.addAccount("Morticia")).click();
 		const heading = page.getByRole("heading", { level: 2, name: W.accountNewHeading("Morticia") });
 		await expect.element(heading).toHaveFocus();
-		await page.getByLabelText(W.own).fill("lots");
+		await page.getByLabelText(W.ownPercent).fill("lots");
 		await button(W.save).click();
 		await expect.element(page.getByLabelText(W.accountName)).toHaveFocus();
 		await expect.element(page.getByLabelText(W.accountName)).toHaveAttribute("aria-invalid", "true");
 		expect(root.querySelector(".hb-error-summary")?.querySelectorAll("li")).toHaveLength(2);
 		await page.getByLabelText(W.accountName).fill("Test IRA");
 		await page.getByLabelText(W.kind).selectOptions("IRA");
-		expect(page.getByLabelText(W.employer).query()).toBeNull();
+		expect(page.getByLabelText(W.ownPercent).query()).toBeNull();
 		await page.getByLabelText(W.own).fill("100");
 		await page.getByLabelText(W.balanceOptional).fill("2500");
 		await button(W.save).click();
@@ -273,7 +273,7 @@ describe("deposits read from the bank", () => {
 		const text = spokenText(section(root, "gomez"));
 		expect(text).toContain("$1,200.00 a month, by the bank's deposits");
 		expect(text).toContain("Worked out from the bank's deposits, September 2026 to November 2026.");
-		expect(text).toContain("6%");
+		expect(text).toContain("6% of pay");
 		expect(text).toContain("$180,000.00 a year");
 		const fold = root.querySelector<HTMLDetailsElement>(".bank-lines");
 		expect(fold?.open).toBe(false);
@@ -291,6 +291,36 @@ describe("deposits read from the bank", () => {
 		expect(root.textContent).not.toContain("180,000.00 a year");
 		expect(root.querySelector(".bank-lines")).toBeNull();
 		expect(root.textContent).not.toContain(W.salaryTerm);
+	});
+
+	test("a workplace plan's monthly money comes from the typed percents and salary", async () => {
+		const { root } = await open();
+		await button(W.addAccount("Morticia")).click();
+		await page.getByLabelText(W.accountName).fill("Test 401(k)");
+		await page.getByLabelText(W.ownPercent).fill("9");
+		await page.getByLabelText(W.employerPercent).fill("3");
+		await button(W.save).click();
+		await expect.element(page.getByRole("heading", { level: 4, name: "Test 401(k)" })).toBeVisible();
+		const card = (): string => {
+			const found = [...root.querySelectorAll<HTMLElement>(".retirement-account")].find(
+				(el) => el.querySelector("h4")?.textContent === "Test 401(k)",
+			);
+			return spokenText(found ?? root);
+		};
+		expect(card()).toContain("9% of pay");
+		expect(card()).toContain("the salary isn't entered");
+		expect(card()).not.toContain("$0.00");
+		await button(`${W.change} Test 401(k)`).click();
+		await page.getByLabelText(W.employerPercent).fill("");
+		await button(W.save).click();
+		await expect.poll(card).not.toContain(W.employerTerm);
+		await button(`${W.change} Test 401(k)`).click();
+		await page.getByLabelText(W.employerPercent).fill("3");
+		await page.getByLabelText(W.salary).fill("100000");
+		await button(W.save).click();
+		await expect.poll(card).toContain("9% of pay, $750.00 a month");
+		expect(card()).toContain("3% of pay, $250.00 a month");
+		expect(card()).not.toContain("isn't entered");
 	});
 
 	test("the account form holds the percents and salary for a workplace plan only", async () => {

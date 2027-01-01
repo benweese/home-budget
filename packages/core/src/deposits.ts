@@ -166,26 +166,30 @@ const dayWithYear = (day: IsoDate): string => `${formatDay(day)}, ${day.slice(0,
 export const listedLineViews = (lines: readonly ListedDepositLine[] | undefined): ListedDepositLineView[] =>
 	(lines ?? []).map(({ day, cents, text, counted }) => ({ dayText: dayWithYear(day), cents, text, counted }));
 
+/** What stands in when the bank's lines give no figure: a typed one, the one from pay, or nothing yet. */
+export type DepositFallback = "typed" | "pay" | "none";
+
 /**
- * Says where the monthly figure is from, or why the typed one is still used; "" for an account whose lines were never read. `typed`
- * is what the page types: two figures on Retirement, one on College.
+ * Says where the monthly figure is from, or why the other one is still used; "" for an account whose lines were never read.
+ * `fallback` is what the page has without the bank: a typed figure (an IRA, a 529), a workplace plan's pay, or neither.
  */
-export function depositsText(deposits: AccountDeposits | undefined, typed: "figure" | "figures"): string {
+export function depositsText(deposits: AccountDeposits | undefined, fallback: DepositFallback): string {
 	if (deposits === undefined) return "";
-	const [kept, used] =
-		typed === "figure"
-			? ["typed figure is", "typed figure is used"]
-			: ["typed figures are", "typed figures are used"];
+	const name = fallback === "pay" ? "figure from pay" : "typed figure";
+	const kept = fallback === "none" ? "" : ` The ${name} is kept in case the bank stops showing deposits.`;
+	const used = fallback === "none" ? "." : `, so the ${name} is used.`;
 	const { monthly, since, soFarCents, readThrough } = deposits;
 	if (readThrough !== undefined)
-		return `The bank's lines haven't been read since ${dayWithYear(readThrough)}, so the ${used}.`;
+		return `The bank's lines haven't been read since ${dayWithYear(readThrough)}${used}`;
 	if (monthly !== undefined) {
 		const from = monthYearText(monthly.fromMonth);
 		const months =
 			monthly.fromMonth === monthly.toMonth ? from : `${from} to ${monthYearText(monthly.toMonth)}`;
-		return `Worked out from the bank's deposits, ${months}. The ${kept} kept in case the bank stops showing deposits.`;
+		return `Worked out from the bank's deposits, ${months}.${kept}`;
 	}
 	return soFarCents === 0
-		? `No deposits seen in the bank's lines since ${dayWithYear(since)}, so the ${used}.`
-		: `The bank has shown ${formatMoney(soFarCents)} in deposits since ${dayWithYear(since)}. Until a full month has two deposit days, the ${used}.`;
+		? `No deposits seen in the bank's lines since ${dayWithYear(since)}${used}`
+		: `The bank has shown ${formatMoney(soFarCents)} in deposits since ${dayWithYear(since)}.${
+				fallback === "none" ? "" : ` Until a full month has two deposit days, the ${name} is used.`
+			}`;
 }

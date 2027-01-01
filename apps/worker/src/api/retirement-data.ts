@@ -12,6 +12,7 @@ import {
 	RETIREMENT_BANK_LINES_SHOWN,
 	RETIREMENT_DEFAULT_AGE,
 	RETIREMENT_DEFAULT_ASSUMPTIONS,
+	withPayContributions,
 	type RetirementAccount,
 	type RetirementSnapshot,
 } from "@home-budget/core";
@@ -58,7 +59,8 @@ export async function loadRetirementResponse(
 		db,
 		accounts.map((a) => ({ holderId: a.id, bankAccountId: a.bankAccountId })),
 	);
-	const payRows = viewer.role === "admin" ? await db.select().from(t.retirementPay) : [];
+	// Read for everyone, since the monthly money is worked out from it; only the Admin is sent the percents and salary.
+	const payRows = await db.select().from(t.retirementPay);
 	const payOf = new Map(payRows.map((row) => [row.accountId, row]));
 	const household = people.filter((person) => person.role !== null);
 	const year = Number(clock.today.slice(0, 4));
@@ -67,12 +69,12 @@ export async function loadRetirementResponse(
 	const assumptions = assumptionRows.at(0);
 	const admin = viewer.role === "admin";
 
-	const viewAccounts = accounts.map((row): RetirementAccount => {
+	const viewAccounts = accounts.map((row) => {
 		const balance = balanceOf.get(row.id);
 		const feed = fed.get(row.id);
 		const pay = payOf.get(row.id);
 		const lines = feed?.lines ?? [];
-		return {
+		const account: { -readonly [K in keyof RetirementAccount]: RetirementAccount[K] } = withPayContributions({
 			id: row.id,
 			personId: row.personId,
 			name: row.name,
@@ -99,7 +101,9 @@ export async function loadRetirementResponse(
 			...(balance === undefined
 				? {}
 				: { balance: { asOf: parseIsoDate(balance.asOf), cents: balance.cents, source: balance.source } }),
-		};
+		});
+		if (!admin) delete account.pay;
+		return account;
 	});
 	const snapshot: RetirementSnapshot = {
 		today: clock.today,

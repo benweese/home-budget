@@ -326,8 +326,9 @@ function retirementRows(): Pick<
 			personId: account.personId,
 			name: account.name,
 			kind: account.kind,
-			ownMonthlyCents: account.ownMonthlyCents,
-			employerMonthlyCents: account.employerMonthlyCents,
+			// A workplace plan stores no monthly figure: it is worked out from its pay (MR-593).
+			ownMonthlyCents: account.kind === "workplace" ? 0 : account.ownMonthlyCents,
+			employerMonthlyCents: account.kind === "workplace" ? 0 : account.employerMonthlyCents,
 			last4: account.last4 ?? null,
 			createdBy: "gomez",
 			createdAt: at,
